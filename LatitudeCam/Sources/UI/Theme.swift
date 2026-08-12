@@ -244,7 +244,7 @@ enum Pref {
     static let galleryLayoutOptions = ["Organizer", "Contact Roll", "Archive", "Storyboard", "Darkroom"]
     /// How the viewfinder presents its settings. Film Label keeps the active
     /// stock readable below the shutter and opens its selector only on intent.
-    static let viewfinderControlOptions = ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip"]
+    static let viewfinderControlOptions = ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill"]
 
     static func string(_ key: String, default fallback: String) -> String {
         UserDefaults.standard.string(forKey: key) ?? fallback

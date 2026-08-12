@@ -222,6 +222,8 @@ struct ViewfinderScreen: View {
     /// Which setting the Strip style's barrel is driving. Held here so the
     /// selector at the top and the barrel at the bottom are the same choice.
     @State private var stripSetting: ActiveDial.Key = .shutter
+    /// Pill deck only. Whether the value pill has grown into its scale.
+    @State private var pillOpen = false
     @State private var lastPreviewSize: CGSize?
     @State private var lastPinch: CGFloat = 1
     /// Bellows only. Kept here rather than inside the drawer so the drawer's
@@ -772,9 +774,53 @@ struct ViewfinderScreen: View {
         switch controlStyle {
         case "Bellows Drawer": bellowsDeck
         case "Crown": crownDeck
+        case "Pill": pillDeck
         default: filmLabelDeck
         }
     }
+
+    /// 06 · One value, on a pill that becomes its own scale.
+    ///
+    /// The bar above names what is being turned and keeps the rest visible but
+    /// faded, so a single rail is never ambiguous about what it drives. The
+    /// shutter row is untouched — gallery, release and film are what you reach
+    /// for on every frame, and no control style should move them.
+    private var pillDeck: some View {
+        GeometryReader { geo in
+            let w = PillMetrics.railWidth(forWidth: geo.size.width)
+            VStack(spacing: 10) {
+                Spacer(minLength: 0)
+
+                if app.proMode {
+                    SettingBar(keys: Self.pillKeys, active: $stripSetting, width: w)
+                        .rotationEffect(orientation.angle)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                }
+
+                ValuePill(key: stripSetting, open: $pillOpen, width: w)
+                    .rotationEffect(orientation.angle)
+
+                shutterRow
+                    .frame(height: Self.shutterBand)
+                    .padding(.bottom, 10)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .animation(.spring(response: 0.32, dampingFraction: 0.84), value: app.proMode)
+            // Off PRO there is no bar, so an open scale would be a ladder with
+            // nothing naming it.
+            .onChange(of: app.proMode) { _, pro in
+                if !pro { pillOpen = false }
+            }
+        }
+        .background(alignment: .bottom) {
+            deckShade.frame(height: 260)
+                .opacity(orientation.edge == .bottom ? 1 : 0)
+        }
+    }
+
+    /// Focus is left off: it has its own peaking and its own tap-to-focus, and
+    /// a sixth segment takes the bar under the 44pt floor at phone widths.
+    private static let pillKeys: [ActiveDial.Key] = [.shutter, .iso, .aperture, .white, .exposure]
 
     /// The fifth style: an edge meter and a strip, with the switches from the
     /// plate kept at the top. Everything the deck draws is stacked upward from

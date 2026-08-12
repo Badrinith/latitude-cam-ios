@@ -31,6 +31,7 @@
 		A022 /* ViewfinderControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B022 /* ViewfinderControls.swift */; };
 		A023 /* CameraControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B023 /* CameraControls.swift */; };
 		A024 /* StripDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B024 /* StripDeck.swift */; };
+		A025 /* PillDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025 /* PillDeck.swift */; };
 		A100 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100 /* Assets.xcassets */; };
 		A200 /* FilmProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200 /* FilmProfileTests.swift */; };
 		A201 /* ExposureControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B201 /* ExposureControlTests.swift */; };
@@ -62,6 +63,7 @@
 		B004 /* CameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraManager.swift; sourceTree = "<group>"; };
 		B023 /* CameraControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControls.swift; sourceTree = "<group>"; };
 		B024 /* StripDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripDeck.swift; sourceTree = "<group>"; };
+		B025 /* PillDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillDeck.swift; sourceTree = "<group>"; };
 		B005 /* PhotoExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoExporter.swift; sourceTree = "<group>"; };
 		B006 /* PreviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewEngine.swift; sourceTree = "<group>"; };
 		B007 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGallery.swift; sourceTree = "<group>"; };
@@ -113,6 +115,7 @@
 				B021 /* Barrel.swift */,
 				B022 /* ViewfinderControls.swift */,
 				B024 /* StripDeck.swift */,
+				B025 /* PillDeck.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -281,6 +284,7 @@
 				A022 /* ViewfinderControls.swift in Sources */,
 				A023 /* CameraControls.swift in Sources */,
 				A024 /* StripDeck.swift in Sources */,
+				A025 /* PillDeck.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
