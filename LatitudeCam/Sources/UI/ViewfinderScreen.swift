@@ -787,6 +787,16 @@ struct ViewfinderScreen: View {
     /// turned and let it drift off centre upright — `band` already lays a
     /// station along the screen's width and turns it about its own centre, and
     /// every deck that works here goes through it.
+    /// Every station keeps its place when the body is turned; only the lettering
+    /// follows gravity.
+    ///
+    /// The other decks march their bands round to whichever edge is now the
+    /// ground, which is faithful to a camera but means the film selector — the
+    /// one control the thumb reaches for without looking — is somewhere new
+    /// every time the phone moves. Here the deck is the deck, and turning the
+    /// body turns the engraving rather than the furniture. `Barrel` already had
+    /// `engravingRotation` for exactly this; the rest of the deck now does the
+    /// same thing.
     private var pillDeck: some View {
         GeometryReader { geo in
             let size = geo.size
@@ -794,15 +804,23 @@ struct ViewfinderScreen: View {
                 deckShade
                     .frame(height: 190)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .opacity(orientation.edge == .bottom ? 1 : 0)
 
-                band(pillCluster(across: size), thickness: Self.pillBand,
-                     centre: pillCentre(in: size), length: size.width)
+                pillCluster(across: size)
+                    .frame(width: size.width, height: Self.pillBand)
+                    .position(
+                        x: size.width / 2,
+                        y: size.height - Self.bandInset - Self.filmBand
+                            - Self.shutterBand - Self.pillBand / 2
+                    )
 
                 // The film selector belongs to every deck, not to one of them.
                 // Leaving it out of the first pass is what lost the filters.
-                band(filmSelector, thickness: Self.filmBand,
-                     centre: filmCentre(in: size), length: size.width)
+                FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
+                    .frame(width: size.width, height: Self.filmBand)
+                    .position(
+                        x: size.width / 2,
+                        y: size.height - Self.bandInset - Self.filmBand / 2
+                    )
 
                 shutterRow
                     .frame(width: size.width, height: Self.shutterBand)
@@ -820,16 +838,17 @@ struct ViewfinderScreen: View {
         }
     }
 
-    /// The bar and the pill, as one block so the band can turn them together.
+    /// The bar and the pill, as one block.
     private func pillCluster(across size: CGSize) -> some View {
-        let long = orientation.edge == .bottom ? size.width : size.height
-        let w = PillMetrics.railWidth(forWidth: long)
+        let w = PillMetrics.railWidth(forWidth: size.width)
         return VStack(spacing: 10) {
             if app.proMode {
-                SettingBar(keys: Self.pillKeys, active: $stripSetting, width: w)
+                SettingBar(keys: Self.pillKeys, active: $stripSetting,
+                           width: w, rotation: orientation.angle)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
-            ValuePill(key: stripSetting, open: $pillOpen, width: w)
+            ValuePill(key: stripSetting, open: $pillOpen,
+                      width: w, rotation: orientation.angle)
         }
         // Centred in the band rather than pushed to its foot: bottom-aligned
         // put the pill hard against the release, and the two read as one
@@ -840,23 +859,6 @@ struct ViewfinderScreen: View {
     /// Bar plus pill plus the air around them, with room for the bar to leave
     /// without the pill moving.
     private static let pillBand: CGFloat = PillMetrics.barHeight + 10 + PillMetrics.railHeight + 20
-
-    private func pillCentre(in size: CGSize) -> CGPoint {
-        switch orientation.edge {
-        case .bottom:
-            return CGPoint(
-                x: size.width / 2,
-                y: size.height - Self.bandInset - Self.filmBand
-                    - Self.shutterBand - Self.pillBand / 2
-            )
-        case .leading:
-            return CGPoint(x: Self.bandInset + Self.filmBand + Self.pillBand / 2,
-                           y: size.height / 2)
-        case .trailing:
-            return CGPoint(x: size.width - Self.bandInset - Self.filmBand - Self.pillBand / 2,
-                           y: size.height / 2)
-        }
-    }
 
     /// Focus is left off: it has its own peaking and its own tap-to-focus, and
     /// a sixth segment takes the bar under the 44pt floor at phone widths.

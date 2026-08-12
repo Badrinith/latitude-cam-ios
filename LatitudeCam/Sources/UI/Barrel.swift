@@ -415,6 +415,10 @@ struct Barrel: View {
 struct FilmTwoTier: View {
     @EnvironmentObject var app: AppState
     var onOpenDetail: () -> Void
+    /// Turns the engraved names without turning the tiers, so the selector can
+    /// stay where the thumb left it while the body is turned. Zero unless a
+    /// deck asks for it, which leaves every existing caller unchanged.
+    var rotation: Angle = .zero
 
     var body: some View {
         VStack(spacing: 5) {
@@ -425,7 +429,8 @@ struct FilmTwoTier: View {
                 height: 26,
                 pitch: 108,
                 pointsPerStop: 52,
-                radius: 6
+                radius: 6,
+                engravingRotation: rotation
             )
             .opacity(0.82)
 
@@ -439,7 +444,8 @@ struct FilmTwoTier: View {
                 pitch: 104,
                 pointsPerStop: 50,
                 radius: 9,
-                tints: stocks.map(\.engraved)
+                tints: stocks.map(\.engraved),
+                engravingRotation: rotation
             )
             .overlay(alignment: .top) {
                 Triangle()
@@ -452,6 +458,7 @@ struct FilmTwoTier: View {
                 .font(.mono(7, .medium))
                 .kerning(0.9)
                 .foregroundStyle(Tone.quaternary)
+                .rotationEffect(rotation)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     Haptics.tap()

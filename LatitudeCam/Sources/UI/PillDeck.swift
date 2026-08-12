@@ -115,6 +115,11 @@ struct SettingBar: View {
     var keys: [ActiveDial.Key]
     @Binding var active: ActiveDial.Key
     var width: CGFloat
+    /// Turns the names without turning the bar. The bar is a physical thing in
+    /// a fixed place — rotating the whole control moves it out from under the
+    /// thumb and reverses the direction it answers to. Only the lettering needs
+    /// to follow the body.
+    var rotation: Angle = .zero
 
     /// Short enough to fit a fifth of the bar, which the long names do not.
     private func short(_ key: ActiveDial.Key) -> String {
@@ -140,6 +145,8 @@ struct SettingBar: View {
                         .kerning(1)
                         .foregroundStyle(hot ? Accent.amber : Tone.primary)
                         .opacity(hot ? 1 : 0.38)
+                        .fixedSize()
+                        .rotationEffect(rotation)
                         .frame(width: seg, height: PillMetrics.barHeight - 8)
                         .background {
                             if hot {
@@ -178,6 +185,8 @@ struct ValuePill: View {
     var key: ActiveDial.Key
     @Binding var open: Bool
     var width: CGFloat
+    /// Turns the engraving, not the pill. See `SettingBar.rotation`.
+    var rotation: Angle = .zero
 
     /// Live offset while a drag is in flight, in stops.
     @GestureState private var drag: CGFloat = 0
@@ -241,7 +250,11 @@ struct ValuePill: View {
                 .kerning(1.9)
                 .foregroundStyle(Accent.amber)
         }
+        // Turned as one block, not line by line. Rotating each line about its
+        // own centre put the value and its name on top of each other.
         .fixedSize()
+        .rotationEffect(rotation)
+        .frame(width: 60, height: 44)
     }
 
     /// The ladder, clipped to the window and faded over the padding so a value
@@ -256,6 +269,8 @@ struct ValuePill: View {
                     .font(.mono(hot ? 15 : 11.5, hot ? .semibold : .regular))
                     .foregroundStyle(hot ? Accent.amber : Tone.primary)
                     .opacity(hot ? 1 : max(0.22, 0.62 - abs(d * pitch) / (w / 2) * 0.42))
+                    .fixedSize()
+                    .rotationEffect(rotation)
                     .offset(x: d * pitch)
             }
         }
@@ -283,6 +298,7 @@ struct ValuePill: View {
                 .frame(width: 10, height: 6)
         }
         .frame(height: h - 2)
+        .rotationEffect(rotation)
     }
 
     private var roll: some Gesture {
