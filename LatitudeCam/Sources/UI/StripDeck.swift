@@ -55,15 +55,13 @@ enum StripMetrics {
     /// height, the rule that once clipped the plate's switches to "PORTI".
     static func barrelHeight(forWidth width: CGFloat, turned: Bool = false) -> CGFloat {
         let reading = readingSize(forWidth: width)
-        let upright = (reading * 1.5 + labelSize(forWidth: width) * 2.4).rounded()
+        // Slim. A ring is a rim, not a panel — the reference's is barely wider
+        // than its own lettering, and the weight comes from the shading across
+        // it rather than from its depth.
+        // Type, plus the milled rim above it.
+        let upright = (reading * 2.9).rounded()
         guard turned else { return upright }
-        return max(upright, (laidOverLength(forWidth: width) + reading * 1.6).rounded())
-    }
-
-    /// The meter's breadth. Narrow on the picture, wide to the thumb — its
-    /// touch target is set separately and is more than twice this.
-    static func meterBreadth(forWidth width: CGFloat) -> CGFloat {
-        min(36, max(28, width * 0.078))
+        return max(upright, (laidOverLength(forWidth: width) + reading * 1.5).rounded())
     }
 
     /// Air between stations. One value, so the rhythm is even.
@@ -80,66 +78,43 @@ enum StripMetrics {
     static func releaseHeight(forWidth width: CGFloat) -> CGFloat {
         min(124, max(98, width * 0.25))
     }
-
     /// Where each station sits, measured up from the bottom of the screen.
     ///
-    /// A running total, not a set of independent offsets. That is the whole
-    /// defence against overlap: a station cannot be placed without first
-    /// accounting for everything beneath it.
+    /// A running total. Radial geometry is gone: a ring and a rectangle share
+    /// no grid, so every station placed against one was misaligned against the
+    /// other. On one axis a station cannot be placed without accounting for
+    /// everything beneath it, which is what makes overlap unrepresentable
+    /// rather than repeatedly fixed.
     struct Stack {
         var releaseBottom: CGFloat
         var releaseTop: CGFloat
-        /// PRO and reset, tucked inside the inner ring, above the shutter.
         var handleBottom: CGFloat
         var handleTop: CGFloat
-        /// The shutter's centre, measured up from the bottom of the screen.
-        /// The rings are struck from here.
-        var shutterCentre: CGFloat
+        var barrelBottom: CGFloat
+        var barrelTop: CGFloat
     }
 
-    static let handleHeight: CGFloat = 32
+    static let handleHeight: CGFloat = 50
 
     static func stack(forWidth width: CGFloat, safeBottom: CGFloat,
                       turned: Bool = false) -> Stack {
-        let gap = gap(forWidth: width)
+        // Turned, the barrel is deeper — a rotated word needs its width in the
+        // frame's height — so the whole cluster climbs the screen unless the
+        // gaps come in. Tight enough that it stays down by the hand, which is
+        // the only place a control on a phone this size is any use.
+        let gap = gap(forWidth: width) * (turned ? 0.3 : 1)
+        // Always respect safe-area inset. On iPad and some devices, the home
+        // indicator or safe area extends to the bottom even in landscape.
         let releaseBottom = max(safeBottom, gap)
-        let releaseHeight = releaseHeight(forWidth: width)
-        let releaseTop = releaseBottom + releaseHeight
+        let releaseTop = releaseBottom + releaseHeight(forWidth: width)
         let handleBottom = releaseTop + gap * 0.5
-        return Stack(
-            releaseBottom: releaseBottom, releaseTop: releaseTop,
-            handleBottom: handleBottom, handleTop: handleBottom + handleHeight,
-            shutterCentre: releaseBottom + releaseHeight / 2
-        )
+        let handleTop = handleBottom + handleHeight
+        let barrelBottom = handleTop + gap * 0.6
+        let barrelTop = barrelBottom + barrelHeight(forWidth: width, turned: turned)
+        return Stack(releaseBottom: releaseBottom, releaseTop: releaseTop,
+                     handleBottom: handleBottom, handleTop: handleTop,
+                     barrelBottom: barrelBottom, barrelTop: barrelTop)
     }
-
-    /// How far across a barrel counts as "show me the other one".
-    static let crossThreshold: CGFloat = 34
-
-    /// The inner ring's radius, measured from the shutter's centre.
-    ///
-    /// Half the screen, so the ring passes through both screen edges at the
-    /// shutter's own height — which is what makes reaching the edges a fact
-    /// about the geometry instead of a constant to tune.
-    static func innerRadius(forWidth width: CGFloat) -> CGFloat {
-        width / 2
-    }
-
-    /// The outer ring clears the inner one by a band and a hair.
-    static func outerRadius(forWidth width: CGFloat, turned: Bool = false) -> CGFloat {
-        innerRadius(forWidth: width)
-            + barrelHeight(forWidth: width, turned: turned)
-            + gap(forWidth: width) * 0.5
-    }
-
-    /// The topmost point a ring reaches above the shutter's centre.
-    static func reachAboveShutter(forWidth width: CGFloat, turned: Bool = false) -> CGFloat {
-        outerRadius(forWidth: width, turned: turned)
-            + barrelHeight(forWidth: width, turned: turned) / 2
-    }
-
-    /// How far a full sweep of the meter travels, as a fraction of its length.
-    static let meterTravel: CGFloat = 0.62
 
     /// How far the thumb moves to step one stop along the barrel.
     static func stopPitch(forWidth width: CGFloat) -> CGFloat {
@@ -156,142 +131,164 @@ enum StripMetrics {
 
 // MARK: - The barrel
 
-/// A ring of engravings sweeping around the shutter.
+/// A straight milled barrel, edge to edge, above the release.
 ///
-/// **Why it circles the release.** A thumb resting on the shutter pivots about
-/// the shutter; every point on this ring is the same distance from that pivot,
-/// so the whole scale is equally easy to reach without moving the hand. It also
-/// makes reaching the screen edges structural: a ring centred on the release
-/// with radius `width / 2` passes through both edges by construction.
+/// **Why straight.** The ring version was genuinely thumb-shaped, but a radial
+/// scale and a rectangular frame share no grid, so every station placed against
+/// one was misaligned against the other — and the space above the shutter was
+/// claimed by three controls at once. A straight barrel has the same axis as
+/// everything else on the screen, which is the whole reason the collisions stop.
 ///
-/// **It does not cover the picture.** The band is translucent and its touch
-/// area is the ring itself, so everything inside and outside it — which is most
-/// of the frame — still shows the photograph and still takes a tap.
-struct ArcBarrel: View {
+/// **Built like the reference dial.** A milled rim along the top edge, a copper
+/// hairline under it, then a smooth face carrying the engravings — grip and
+/// scale as different surfaces. You hold the first and read the second.
+struct MilledBarrel: View {
     var items: [String]
     var index: Int
     var rotation: Angle = .zero
-    /// The shutter's centre, in this view's own space.
-    var centre: CGPoint
-    var radius: CGFloat
-    var thickness: CGFloat
-    var live: Bool = false
-    var presence: Double = 1
+    var width: CGFloat
+    var height: CGFloat
+    var live: Bool = true
     var onStep: (Int) -> Void
-    var onTap: () -> Void
-    var onCross: () -> Void
-    var onWake: () -> Void
 
     @GestureState private var holding = false
     @GestureState private var drag: CGFloat = 0
     @State private var carried: CGFloat = 0
-    @State private var crossed = false
 
-    /// Distance along the rim between engravings, from the type so they are
-    /// spaced to be legible and no further apart than that.
+    /// The grip takes the top third; the rest is the reading surface.
+    private var rimHeight: CGFloat { height * 0.34 }
+    private var faceHeight: CGFloat { height - rimHeight }
+
+    /// Spacing between engravings, from the type. Wide, as the reference is.
     private var pitch: CGFloat {
-        min(120, max(78, StripMetrics.readingSize(forWidth: radius * 2) * 4.2))
-    }
-
-    private var angularPitch: Double { Double(pitch / radius) }
-
-    private var band: ArcBand {
-        ArcBand(centre: centre, radius: radius, thickness: thickness)
+        min(190, max(118, StripMetrics.readingSize(forWidth: width) * 6.4))
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
+            face
             rim
+            ticks
             engravings
             indexMark
         }
-        // Only the ring takes touches. The picture inside and outside it stays
-        // live, which is the difference between controls *on* the viewfinder
-        // and controls *over* it.
-        .contentShape(band)
-        .opacity(presence)
-        .scaleEffect(presence < 1 ? 0.97 : 1, anchor: .bottom)
-        .animation(.easeOut(duration: 0.32), value: presence)
+        .frame(width: width, height: height)
+        .clipped()
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.white.opacity(0.22)).frame(height: 1)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.black.opacity(0.7)).frame(height: 1)
+        }
+        .shadow(color: .black.opacity(0.55), radius: 11, y: 4)
+        .scaleEffect(holding ? 1.008 : 1)
+        .animation(.spring(response: 0.24, dampingFraction: 0.8), value: holding)
+        .contentShape(Rectangle())
         .gesture(roll)
-        .simultaneousGesture(TapGesture().onEnded { onWake(); onTap() })
     }
 
+    /// The smooth reading surface, dished so it is brightest just under the
+    /// copper line and falls away toward the bottom edge.
+    private var face: some View {
+        LinearGradient(
+            colors: [Color(hex: 0x2E2A24), Color(hex: 0x1E1B17), Color(hex: 0x141210)],
+            startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: height)
+    }
+
+    /// The scale band along the top edge.
+    ///
+    /// Cut marks only — no milling. Dense knurling behind a row of numbers is
+    /// texture competing with the reading; the reference's rim looks like an
+    /// instrument because every line on it *means* something. So the only lines
+    /// here are the ticks in `ticks`, and this is the surface they sit on.
     private var rim: some View {
-        ZStack {
-            band
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: 0x413C34).opacity(0.86),
-                                 Color(hex: 0x26231E).opacity(0.82),
-                                 Color(hex: 0x1B1916).opacity(0.86)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                )
-                .background { band.fill(.ultraThinMaterial) }
+        ZStack(alignment: .top) {
+            LinearGradient(
+                colors: [Color(hex: 0x4A443A), Color(hex: 0x322E28)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: rimHeight)
 
-            ArcBand(centre: centre, radius: radius, thickness: thickness, edge: .centre)
-                .stroke(Color.white.opacity(0.05),
-                        style: StrokeStyle(lineWidth: thickness, dash: [1.6, 5.4]))
-
-            ArcBand(centre: centre, radius: radius, thickness: thickness, edge: .top)
-                .stroke(Color.white.opacity(live ? 0.26 : 0.15), lineWidth: 1)
-            ArcBand(centre: centre, radius: radius, thickness: thickness, edge: .bottom)
-                .stroke(Color.black.opacity(0.5), lineWidth: 1)
+            // The copper line between scale and face — the detail that makes
+            // the reference read as machined rather than drawn.
+            Rectangle()
+                .fill(Color(hex: 0xB4784A).opacity(live ? 0.85 : 0.55))
+                .frame(height: 1)
+                .offset(y: rimHeight - 1)
         }
-        .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
+        .frame(height: height, alignment: .top)
+    }
+
+    /// A cut mark above each value, and a shorter one between — the way a
+    /// distance scale is engraved. Aligned to the numbers, so the scale and the
+    /// reading are the same information rather than two competing patterns.
+    private var ticks: some View {
+        GeometryReader { geo in
+            let centre = geo.size.width / 2
+            ZStack {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, _ in
+                    let x = centre + CGFloat(i - index) * pitch + drag
+                    let here = i == index
+
+                    Rectangle()
+                        .fill(here ? Accent.amber : Color.white.opacity(0.42))
+                        .frame(width: here ? 1.8 : 1, height: rimHeight * (here ? 0.66 : 0.46))
+                        .position(x: x, y: rimHeight * (here ? 0.67 : 0.77))
+
+                    if i < items.count - 1 {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.18))
+                            .frame(width: 1, height: rimHeight * 0.24)
+                            .position(x: x + pitch / 2, y: rimHeight * 0.88)
+                    }
+                }
+            }
+        }
+        .frame(height: height)
         .allowsHitTesting(false)
     }
 
-    /// The words, standing upright on the ring.
-    ///
-    /// Upright, not tangential. Engravings on a real dial follow the rim, but
-    /// tilted type is the thing this control keeps getting wrong, and the ring
-    /// already carries the curve.
+    /// The values, on the face. All one size — the reference's live value
+    /// differs by colour, not by scale.
     private var engravings: some View {
-        ZStack {
+        GeometryReader { geo in
+            let centre = geo.size.width / 2
             ForEach(Array(items.enumerated()), id: \.offset) { i, label in
-                let theta = Double(i - index) * angularPitch + Double(drag / radius)
-                let here = abs(theta) < angularPitch * 0.5
-                let near = 1 - min(1, abs(theta) / (angularPitch * 3.2))
+                let x = centre + CGFloat(i - index) * pitch + drag
+                let here = i == index
+                let near = 1 - min(1, abs(x - centre) / max(centre, 1))
 
                 Text(label)
-                    .font(.mono(here ? StripMetrics.readingSize(forWidth: radius * 2)
-                                     : StripMetrics.readingSize(forWidth: radius * 2) * 0.6,
-                                here ? .bold : .medium))
+                    .font(.system(size: StripMetrics.readingSize(forWidth: width) * 0.86,
+                                  weight: here ? .semibold : .regular))
+                    .kerning(0.7)
                     .foregroundStyle(here ? (live ? Accent.amber : Tone.primary)
-                                          : Color(hex: 0x9A9488))
+                                          : Color(hex: 0xB6AFA2))
                     .lineLimit(1)
                     .fixedSize()
-                    .shadow(color: .black.opacity(0.85), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.9), radius: 0.5, y: -0.6)
+                    .shadow(color: .white.opacity(0.12), radius: 0.5, y: 0.7)
                     .rotationEffect(rotation)
-                    .position(
-                        x: centre.x + radius * sin(theta),
-                        y: centre.y - radius * cos(theta)
-                    )
+                    .position(x: x, y: rimHeight + faceHeight / 2)
                     .opacity(0.12 + 0.88 * Double(near))
             }
         }
+        .frame(height: height)
         .allowsHitTesting(false)
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: index)
     }
 
-    /// The mark the ring runs under, at the top of the sweep.
+    /// One amber mark cut through the face at the centre.
     private var indexMark: some View {
-        VStack(spacing: 0) {
-            bar
-            Spacer(minLength: 0)
-            bar
-        }
-        .frame(height: thickness * 0.94)
-        .position(x: centre.x, y: centre.y - radius)
-        .allowsHitTesting(false)
-    }
-
-    private var bar: some View {
         Rectangle()
-            .fill(live ? Accent.amber : Color.white.opacity(0.45))
-            .frame(width: 2, height: thickness * 0.15)
-            .shadow(color: Accent.amber.opacity(live ? 0.6 : 0), radius: 3)
+            .fill(live ? Accent.amber : Color.white.opacity(0.5))
+            .frame(width: 1.5, height: faceHeight * 0.86)
+            .shadow(color: Accent.amber.opacity(live ? 0.7 : 0), radius: 4)
+            .frame(width: width, height: height, alignment: .center)
+            .offset(y: rimHeight / 2)
+            .allowsHitTesting(false)
     }
 
     private var roll: some Gesture {
@@ -301,136 +298,28 @@ struct ArcBarrel: View {
                 state = value.translation.width - self.carried
             }
             .onChanged { value in
-                onWake()
-
-                let across = value.translation.height
-                if !crossed, abs(across) > StripMetrics.crossThreshold,
-                   abs(across) > abs(value.translation.width) {
-                    crossed = true
-                    onCross()
-                    return
-                }
-                guard !crossed else { return }
-
                 let moved = value.translation.width - carried
                 guard abs(moved) >= pitch else { return }
                 let steps = Int(moved / pitch)
                 carried += CGFloat(steps) * pitch
                 onStep(-steps)
             }
-            .onEnded { _ in carried = 0; crossed = false }
+            .onEnded { _ in carried = 0 }
     }
 }
 
-// MARK: - 05 · the edge meter
-
-/// Exposure compensation, as a strip down the side of the frame.
-///
-/// Driven by a *relative* drag: wherever the thumb lands is the starting point.
-/// Absolute positioning would mean reaching the top of the frame to ask for +2,
-/// which on a large phone is two-handed — the thing this style exists to avoid.
-struct EdgeMeter: View {
-    @Binding var value: Double
-    var reading: String
-    var detents: Int
-    var rotation: Angle = .zero
-    var breadth: CGFloat
-    var length: CGFloat
-
-    @GestureState private var dragging = false
-    @State private var startValue: Double?
-    @State private var lastDetent: Int?
-
-    var body: some View {
-        ZStack {
-            Capsule()
-                .fill(Color.black.opacity(0.42))
-                .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
-                .background(.ultraThinMaterial, in: Capsule())
-
-            VStack(spacing: 0) {
-                sign("+")
-                Spacer(minLength: 0)
-                sign("−")
-            }
-            .padding(.vertical, 7)
-
-            GeometryReader { geo in
-                let travel = geo.size.height * StripMetrics.meterTravel
-                let centre = geo.size.height / 2
-                ZStack {
-                    ForEach(0..<5, id: \.self) { i in
-                        Rectangle()
-                            .fill(Color.white.opacity(i == 2 ? 0.22 : 0.13))
-                            .frame(width: i == 2 ? breadth * 0.5 : breadth * 0.3, height: 1)
-                            .position(x: geo.size.width / 2,
-                                      y: centre + travel * (CGFloat(i) - 2) / 4)
-                    }
-
-                    Circle()
-                        .fill(Accent.amber)
-                        .shadow(color: Accent.amber.opacity(0.5), radius: dragging ? 7 : 0)
-                        .frame(width: breadth * 0.6, height: breadth * 0.6)
-                        .position(x: geo.size.width / 2,
-                                  y: centre - travel * (CGFloat(value) - 0.5))
-                        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: value)
-                }
-            }
-            .padding(.vertical, breadth * 0.7)
-        }
-        .frame(width: breadth, height: length)
-        .rotationEffect(rotation)
-        .overlay {
-            // Wider than what is drawn. A slim thing on the picture is right;
-            // a slim thing to hit is not.
-            Color.clear
-                .frame(width: max(breadth * 2.1, 60), height: length)
-                .rotationEffect(rotation)
-                .contentShape(Rectangle())
-                .gesture(scrub)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Exposure compensation")
-        .accessibilityValue(reading)
-        .accessibilityAdjustableAction { direction in
-            let step = 1.0 / Double(max(detents, 1))
-            value = KnobMath.clamp(value + (direction == .increment ? step : -step))
-            Haptics.detent()
-        }
-    }
-
-    private func sign(_ text: String) -> some View {
-        Text(text)
-            .font(.mono(9, .semibold))
-            .foregroundStyle(Color(hex: 0x6A6459))
-            .rotationEffect(rotation)
-    }
-
-    private var scrub: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .updating($dragging) { _, state, _ in state = true }
-            .onChanged { drag in
-                let base = startValue ?? value
-                if startValue == nil { startValue = value }
-                let along = -DragAxis.along(drag.translation, rotation: rotation)
-                let span = length * StripMetrics.meterTravel
-                guard span > 0 else { return }
-                value = KnobMath.clamp(base + Double(along / span))
-
-                let detent = KnobMath.detent(value, stops: max(detents, 1))
-                if detent != lastDetent {
-                    lastDetent = detent
-                    Haptics.detent()
-                }
-            }
-            .onEnded { _ in startValue = nil; lastDetent = nil }
-    }
-}
+// The exposure meter that used to run down the edge of the frame is gone.
+// Exposure compensation is a stop on the barrel like every other setting, and a
+// second permanent control for one of them was a strip of glass spent on
+// something the barrel already does.
 
 // MARK: - The deck
 
 struct StripDeck: View {
     @EnvironmentObject var app: AppState
+    /// Which setting the barrel drives. Chosen at the top of the screen and
+    /// held there, so the selector and the barrel are one choice.
+    @Binding var setting: ActiveDial.Key
     var rotation: Angle = .zero
     var edge: DeviceOrientation.Edge = .bottom
     var onSettings: () -> Void
@@ -456,21 +345,11 @@ struct StripDeck: View {
         }
     }
 
-    @State private var setting: ActiveDial.Key = .shutter
-    @State private var valuesOpen = false
     /// The arcs are behind PRO now. At rest this style is a picture, a shutter
     /// and a roll of film — which was always its argument.
     @State private var proOpen = false
-    /// Whether the controls are being attended to. They fade out when left
-    /// alone, so the picture gets the glass back — the whole argument for this
-    /// style — and come back on a touch.
-    @State private var awake = true
     @State private var idle: Task<Void, Never>?
 
-    /// What is left of a band once it has been put away. Low, but not nothing:
-    /// the arcs slide down behind the release row and leave a sliver showing,
-    /// which is both the affordance and the handle.
-    private static let ghost: Double = 0.22
 
     var body: some View {
         GeometryReader { geo in
@@ -480,33 +359,14 @@ struct StripDeck: View {
             let stack = StripMetrics.stack(forWidth: width,
                                            safeBottom: geo.safeAreaInsets.bottom,
                                            turned: turned)
-            let thickness = StripMetrics.barrelHeight(forWidth: width, turned: turned)
-            let breadth = StripMetrics.meterBreadth(forWidth: width)
-            let inset = StripMetrics.gap(forWidth: width)
-            // Everything circles this.
-            let shutter = CGPoint(x: width / 2, y: size.height - stack.shutterCentre)
 
             ZStack(alignment: .bottom) {
-                meter(in: size, breadth: breadth, inset: inset)
-
                 if proOpen {
-                    ArcBarrel(
-                        items: Self.order.map(Self.engraved),
-                        index: Self.order.firstIndex(of: setting) ?? 0,
-                        rotation: rotation, centre: shutter,
-                        radius: StripMetrics.innerRadius(forWidth: width),
-                        thickness: thickness,
-                        live: awake && !valuesOpen,
-                        presence: awake ? 1 : Self.ghost,
-                        onStep: stepSetting, onTap: toggleValues,
-                        onCross: toggleValues, onWake: wake
-                    )
-                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
-
-                    if valuesOpen {
-                        valueRing(shutter: shutter, width: width, thickness: thickness)
-                            .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
-                    }
+                    valueBarrel(width: width,
+                                height: StripMetrics.barrelHeight(forWidth: width, turned: turned))
+                        .padding(.bottom, stack.barrelBottom)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .transition(.opacity.combined(with: .offset(y: 24)))
                 }
 
                 proHandle
@@ -518,32 +378,24 @@ struct StripDeck: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .frame(width: size.width, height: size.height)
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: valuesOpen)
-            .animation(.spring(response: 0.36, dampingFraction: 0.84), value: proOpen)
+            .animation(.spring(response: 0.34, dampingFraction: 0.85), value: proOpen)
         }
     }
 
-    private func stepSetting(_ steps: Int) {
-        let current = Self.order.firstIndex(of: setting) ?? 0
-        let next = min(max(current + steps, 0), Self.order.count - 1)
-        guard next != current else { return }
-        Haptics.detent()
-        setting = Self.order[next]
-    }
-
-    private func valueRing(shutter: CGPoint, width: CGFloat, thickness: CGFloat) -> some View {
+    /// The values of whatever setting is live. Which setting that is gets
+    /// chosen at the top of the screen, on a line with the readout — a row of
+    /// words belongs on a line, and keeping it out of here is what stops the
+    /// two competing for the same strip.
+    private func valueBarrel(width: CGFloat, height: CGFloat) -> some View {
         let ladder = app.ladder(for: setting)
         let items = ladder.hasAuto ? ["AUTO"] + ladder.labels : ladder.labels
         let index = ladder.isAuto ? 0 : (ladder.hasAuto ? ladder.index + 1 : ladder.index)
 
-        return ArcBarrel(
-            items: items, index: index,
-            rotation: rotation, centre: shutter,
-            radius: StripMetrics.outerRadius(forWidth: width,
-                                             turned: edge != .bottom),
-            thickness: thickness,
-            live: awake, presence: awake ? 1 : Self.ghost,
+        return MilledBarrel(
+            items: items, index: index, rotation: rotation,
+            width: width, height: height, live: true,
             onStep: { steps in
+                guard !items.isEmpty else { return }
                 let next = min(max(index + steps, 0), items.count - 1)
                 guard next != index else { return }
                 Haptics.detent()
@@ -553,25 +405,9 @@ struct StripDeck: View {
                 } else {
                     app.select(setting, stop: next)
                 }
-            },
-            onTap: toggleValues, onCross: toggleValues, onWake: wake
+                restartIdle()
+            }
         )
-    }
-
-    private func toggleValues() {
-        Haptics.toggle()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-            valuesOpen.toggle()
-        }
-        restartIdle()
-    }
-
-    /// Any touch brings them back, and resets the clock.
-    private func wake() {
-        if !awake {
-            withAnimation(.easeOut(duration: 0.2)) { awake = true }
-        }
-        restartIdle()
     }
 
     /// Left alone, the bands fade and the value arc goes away entirely. A
@@ -583,11 +419,7 @@ struct StripDeck: View {
         idle = Task { @MainActor in
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.4)) {
-                awake = false
-                valuesOpen = false
-                proOpen = false
-            }
+            withAnimation(.easeOut(duration: 0.4)) { proOpen = false }
         }
     }
 
@@ -595,46 +427,9 @@ struct StripDeck: View {
         Haptics.toggle()
         withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
             proOpen.toggle()
-            awake = true
-            if !proOpen { valuesOpen = false }
         }
         restartIdle()
     }
-
-    /// Portrait puts the meter on the trailing edge. Turned, it goes to the top
-    /// of the screen — the side away from the release whichever way the body is
-    /// held, so the thumbs get one job each.
-    @ViewBuilder
-    private func meter(in size: CGSize, breadth: CGFloat, inset: CGFloat) -> some View {
-        let vertical = edge == .bottom
-        // Stops above the outermost ring's reach, so a ring appearing never
-        // lands on the meter and the meter never has to move.
-        let clearance = StripMetrics.reachAboveShutter(forWidth: size.width,
-                                                       turned: edge != .bottom)
-            + StripMetrics.releaseHeight(forWidth: size.width) / 2 + inset
-        let length = vertical
-            ? max(140, size.height - clearance - inset - switchRowDepth)
-            : max(140, size.width * 0.62)
-
-        EdgeMeter(
-            value: $app.exposureComp,
-            reading: app.exposureLabel,
-            detents: AppState.evDetents,
-            rotation: rotation,
-            breadth: breadth,
-            length: length
-        )
-        .position(
-            vertical
-                ? CGPoint(x: size.width - inset - breadth / 2,
-                          y: switchRowDepth + inset + length / 2)
-                : CGPoint(x: size.width / 2, y: inset + breadth / 2 + switchRowDepth)
-        )
-    }
-
-    /// The switch row's depth, so the meter starts below it rather than under
-    /// it. Erring large only shortens the meter.
-    private var switchRowDepth: CGFloat { 68 }
 
     private func releaseRow(width: CGFloat) -> some View {
         ZStack {
@@ -654,9 +449,13 @@ struct StripDeck: View {
                 // than a label that opens a screen. Sized to clear the shutter:
                 // the release owns the middle of this row and nothing may reach
                 // into it.
-                FilmCardStack(rotation: rotation, invertNames: false, onOpen: onFilmSim)
+                FilmCardStack(invertNames: false, onOpen: onFilmSim)
                     .frame(width: filmSide(forWidth: width),
                            height: filmSide(forWidth: width))
+                    // Turned as one piece, so the cards, the names and the
+                    // swipe hint all stay together and legible — and the
+                    // gesture inside it keeps meaning "along the strip".
+                    .rotationEffect(rotation)
             }
             .padding(.horizontal, 14)
         }
@@ -678,54 +477,35 @@ struct StripDeck: View {
     /// it is the way out of all of them, and putting it on a scale would mean
     /// rolling past it by accident.
     private var proHandle: some View {
-        HStack(spacing: 10) {
-            if proOpen {
-                Button {
-                    Haptics.toggle()
-                    app.resetControls()
-                    restartIdle()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xC9C2B4))
-                        .rotationEffect(rotation)
-                        .frame(width: 34, height: 30)
-                        .background {
-                            Capsule().fill(Color.black.opacity(0.4))
-                                .overlay { Capsule().strokeBorder(Color.white.opacity(0.14)) }
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Reset controls")
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        HStack(spacing: 12) {
+            KeyButton(width: 52, height: StripMetrics.handleHeight, lit: false,
+                      rotation: rotation) {
+                Haptics.toggle()
+                app.resetControls()
+                restartIdle()
+            } content: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 15, weight: .semibold))
             }
+            .accessibilityLabel("Reset controls")
 
-            Button(action: togglePro) {
-                HStack(spacing: 5) {
-                    Text("PRO")
-                        .font(.mono(9, .bold))
-                        .kerning(1.1)
-                    Image(systemName: proOpen ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 9, weight: .bold))
-                }
-                .foregroundStyle(proOpen ? Accent.amber : Color(hex: 0xC9C2B4))
-                .frame(width: 74, height: 30)
-                .background {
-                    Capsule()
-                        .fill(Color.black.opacity(0.4))
-                        .overlay {
-                            Capsule().strokeBorder(
-                                proOpen ? Accent.amber.opacity(0.6) : Color.white.opacity(0.18),
-                                lineWidth: 1
-                            )
-                        }
-                }
-                .contentShape(Capsule())
+            KeyButton(width: 104, height: StripMetrics.handleHeight, lit: proOpen,
+                      rotation: rotation) {
+                togglePro()
+            } content: {
+                Text("PRO")
+                    .font(.system(size: 14, weight: .semibold))
+                    .kerning(2)
             }
-            .buttonStyle(.plain)
             .accessibilityLabel(proOpen ? "Hide pro controls" : "Show pro controls")
+
+            // The lens keeps its own barrel: it is a scale, not a key.
+            LensBarrel(camera: app.cameraManager,
+                       selected: app.lensID,
+                       onSelect: { app.selectLens($0) },
+                       engravingRotation: rotation)
+                .fixedSize()
         }
-        // A swipe opens it too, in the direction the arcs travel.
         .simultaneousGesture(
             DragGesture(minimumDistance: 18).onEnded { drag in
                 guard abs(drag.translation.height) > 24 else { return }

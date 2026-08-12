@@ -191,6 +191,12 @@ struct Barrel: View {
     /// Values that are shown for context but cannot be selected in the current
     /// capture mode, such as focal lengths without Sensor RAW support.
     var disabledIndices: Set<Int> = []
+    /// Turns the engraved values without turning the barrel.
+    ///
+    /// The barrel is a physical thing in a fixed place — rotating the whole
+    /// control moves it out from under the thumb and reverses the direction it
+    /// answers to. Only the lettering needs to follow the body.
+    var engravingRotation: Angle = .zero
     /// Set when the barrel sits inside a scroll view.
     ///
     /// A barrel claims any drag that starts on it, vertical ones included — and
@@ -293,6 +299,11 @@ struct Barrel: View {
                             .font(.mono(slot == clamped ? 15 : 12, slot == clamped ? .bold : .medium))
                             .foregroundStyle(engravingColour(slot))
                             .shadow(color: .black.opacity(tints == nil ? 0.6 : 0.25), radius: 1, y: 0.5)
+                            .fixedSize()
+                            // Only the engraving turns. The barrel stays where
+                            // the thumb left it, and so does the direction it
+                            // answers to.
+                            .rotationEffect(engravingRotation)
                     }
                     .frame(width: pitch)
                 }
@@ -897,6 +908,9 @@ struct LensBarrel: View {
     @ObservedObject var camera: CameraManager
     var selected: String
     var onSelect: (CameraManager.Lens) -> Void
+    /// Turns the focal lengths without turning the barrel: the control keeps
+    /// its place and its swipe direction, and only the numbers follow the body.
+    var engravingRotation: Angle = .zero
 
     @AppStorage(Pref.captureFormat) private var captureFormat = "RAW + JPEG"
     @AppStorage(Pref.rawCaptureSource) private var rawCaptureSource = "Sensor RAW"
@@ -929,7 +943,8 @@ struct LensBarrel: View {
                 radius: 8,
                 disabledIndices: Set(camera.lenses.indices.filter {
                     unavailableLensIDs.contains(camera.lenses[$0].id)
-                })
+                }),
+                engravingRotation: engravingRotation
             )
             .frame(width: 106)
             .overlay(alignment: .top) {

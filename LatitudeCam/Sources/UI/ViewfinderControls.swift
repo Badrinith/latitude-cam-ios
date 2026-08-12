@@ -1147,8 +1147,13 @@ struct DialBarrel: View {
 /// matches the space it occupies.
 struct FilmCardStack: View {
     @EnvironmentObject var app: AppState
+    /// Unused inside. The strip is turned *as a whole* by whoever places it —
+    /// rotating each label separately left the layout upright while the words
+    /// lay on their sides, which put the names in the wrong place and made the
+    /// swipe axis disagree with what the eye saw. Turning the whole component
+    /// keeps its own left-to-right meaning "along the strip" whichever way the
+    /// body is held, so the gesture below needs no orientation at all.
     var rotation: Angle = .zero
-    /// Kept for the call sites; the strip no longer turns anything internally.
     var invertNames: Bool = false
     var onOpen: () -> Void
 
@@ -1169,10 +1174,6 @@ struct FilmCardStack: View {
                 .font(.mono(8, .semibold))
                 .kerning(1.4)
                 .foregroundStyle(Color.white.opacity(0.34))
-                // Turned with the body, like every other engraving in the app.
-                // This view took a rotation and never used it, so the stock
-                // names stayed upright while the phone was on its side.
-                .rotationEffect(rotation)
                 .fixedSize()
         }
         .contentShape(Rectangle())
@@ -1245,9 +1246,7 @@ struct FilmCardStack: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .fixedSize()
-                // Turned with the body. A stock name is an engraving like any
-                // other and has to be readable whichever way the phone is held.
-                .rotationEffect(rotation + (invertNames ? .degrees(180) : .zero))
+                .rotationEffect(invertNames ? .degrees(180) : .zero)
         }
         .padding(5)
         .frame(width: 54, height: 74)
@@ -2585,5 +2584,204 @@ struct DevelopingOverlay: View {
     private var developing: Bool {
         if case .developing = phase { return true }
         return false
+    }
+}
+
+
+// MARK: - The frame readout
+
+/// What the camera is set to, stated once at the top of the frame.
+///
+/// The reference panel lists the shot's terms in a column — format, aspect,
+/// resolution, ISO, shutter, aperture — as a plate you read rather than a set
+/// of controls you work. This is that, laid along the top of the viewfinder in
+/// the app's own language: mono, engraved, one line.
+///
+/// It is a readout and nothing more. Everything here is set on the rings; a
+/// number you can also touch in two places is a number that will eventually
+/// disagree with itself.
+struct FrameReadout: View {
+    @EnvironmentObject var app: AppState
+    /// Unused inside: the pill is turned as a whole by whoever places it.
+    /// Turning each term separately left the capsule lying flat while the words
+    /// stood on end, which is what pushed "RAW Only" out of its own background.
+    var rotation: Angle = .zero
+    var aspect: String
+    var format: String
+
+    var body: some View {
+        HStack(spacing: 9) {
+            term(format, lit: format.contains("RAW"))
+            divider
+            term(aspect)
+            divider
+            term(app.isoLabel.replacingOccurrences(of: "ISO ", with: "ISO\u{2009}"))
+            divider
+            term(app.shutterLabel)
+            divider
+            term(AppState.apertureLabels[app.apertureIndex])
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background {
+            Capsule()
+                .fill(Color.black.opacity(0.42))
+                .overlay { Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1) }
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .fixedSize()
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.14))
+            .frame(width: 1, height: 11)
+    }
+
+    private func term(_ text: String, lit: Bool = false) -> some View {
+        Text(text)
+            .font(.mono(9.5, .semibold))
+            .kerning(0.5)
+            .foregroundStyle(lit ? Accent.amber : Color(hex: 0xC9C2B4))
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
+
+/// Which setting the barrel drives. A line of words, on the line the readout
+/// already occupies — the one place on this screen where a row of labels is
+/// not fighting a curve or a control for space.
+struct SettingSelector: View {
+    @Binding var setting: ActiveDial.Key
+
+    static let order: [ActiveDial.Key] = [.shutter, .aperture, .iso, .white, .focus, .exposure]
+
+    static func name(_ key: ActiveDial.Key) -> String {
+        switch key {
+        case .shutter:  return "SHUTTER"
+        case .aperture: return "APERTURE"
+        case .iso:      return "ISO"
+        case .white:    return "WHITE"
+        case .focus:    return "FOCUS"
+        case .exposure: return "EV"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Self.order, id: \.self) { key in
+                let on = key == setting
+                Button {
+                    guard !on else { return }
+                    Haptics.tap()
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+                        setting = key
+                    }
+                } label: {
+                    Text(Self.name(key))
+                        .font(.mono(8.5, on ? .bold : .medium))
+                        .kerning(1.1)
+                        .foregroundStyle(on ? Accent.amber : Color(hex: 0x8A8478))
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background {
+                            Capsule().fill(on ? Accent.amber.opacity(0.13) : .clear)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.name(key))
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+        }
+        .padding(.horizontal, 4)
+        .background {
+            Capsule()
+                .fill(Color.black.opacity(0.38))
+                .overlay { Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .fixedSize()
+    }
+}
+
+
+/// A key: a machined button that travels when pressed.
+///
+/// Depth comes from four things together, and leaving any of them out is what
+/// makes a "3D" button look like a rectangle with a gradient — a lit top edge,
+/// a dark lower one, a face that is brighter at the top than the bottom, and a
+/// shadow that *collapses* on the way down. A button close to the surface casts
+/// a tighter shadow; one that only scales is a picture shrinking.
+struct KeyButton<Content: View>: View {
+    var width: CGFloat
+    var height: CGFloat
+    var lit: Bool
+    /// Turns the lettering without turning the key. The key stays where the
+    /// thumb left it; only what is written on it follows the body.
+    var rotation: Angle = .zero
+    var action: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @GestureState private var pressed = false
+
+    var body: some View {
+        content()
+            .foregroundStyle(lit ? Accent.amber : Color(hex: 0xBDB6A6))
+            .rotationEffect(rotation)
+            .frame(width: width, height: height)
+            .background {
+                RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: pressed
+                                ? [Color(hex: 0x2A2721), Color(hex: 0x39352E)]
+                                : [Color(hex: 0x454037), Color(hex: 0x24211C)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(pressed ? 0.10 : 0.28), .clear,
+                                             Color.black.opacity(0.65)],
+                                    startPoint: .top, endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
+                            .strokeBorder(Accent.amber.opacity(lit ? 0.55 : 0), lineWidth: 1)
+                    }
+            }
+            // The well it sits down into, drawn behind and never moved, so the
+            // key has something to travel against.
+            .background {
+                RoundedRectangle(cornerRadius: height * 0.3, style: .continuous)
+                    .fill(Color.black.opacity(0.5))
+                    .blur(radius: 3)
+                    .offset(y: 2)
+            }
+            .scaleEffect(pressed ? 0.965 : 1)
+            .offset(y: pressed ? 1.5 : 0)
+            .shadow(color: .black.opacity(pressed ? 0.3 : 0.55),
+                    radius: pressed ? 2 : 7, y: pressed ? 1 : 4)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: pressed)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($pressed) { _, state, _ in state = true }
+                    .onEnded { drag in
+                        // Only fire if the finger is still on the key.
+                        let inside = abs(drag.translation.width) < width
+                            && abs(drag.translation.height) < height
+                        if inside { action() }
+                    }
+            )
+            .accessibilityAddTraits(.isButton)
     }
 }

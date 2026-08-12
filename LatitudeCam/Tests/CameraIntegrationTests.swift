@@ -935,99 +935,69 @@ final class StripLayoutTests: XCTestCase {
 
     private let widths: [CGFloat] = [320, 375, 390, 393, 430, 440]
 
-    /// A ring struck from the shutter with radius width/2 passes through both
-    /// screen edges at the shutter's own height.
-    ///
-    /// This is the point of centring on the release: reaching the edges stops
-    /// being a constant to tune and becomes a fact about the geometry. Three
-    /// earlier versions widened an arc centred somewhere else, and each fell
-    /// short differently.
-    func testTheRingsLeaveTheScreenOnBothSides() {
+    /// One axis, one running total. Radial geometry is gone — a ring and a
+    /// rectangle share no grid, which is why every station placed against one
+    /// was misaligned against the other.
+    func testNoTwoStationsOverlap() {
         for width in widths {
-            for turned in [false, true] {
-                let thickness = StripMetrics.barrelHeight(forWidth: width, turned: turned)
-                let shutter = CGPoint(x: width / 2, y: 800)
-
-                for radius in [StripMetrics.innerRadius(forWidth: width),
-                               StripMetrics.outerRadius(forWidth: width, turned: turned)] {
-                    let drawn = ArcBand(centre: shutter, radius: radius, thickness: thickness)
-                        .path(in: CGRect(x: 0, y: 0, width: width, height: 900))
-                        .boundingRect
-
-                    XCTAssertLessThanOrEqual(drawn.minX, 0,
-                        "a gap at the left edge, \(width)pt r\(Int(radius)) turned:\(turned)")
-                    XCTAssertGreaterThanOrEqual(drawn.maxX, width,
-                        "a gap at the right edge, \(width)pt r\(Int(radius)) turned:\(turned)")
+            for safe in [CGFloat(0), 34] {
+                for turned in [false, true] {
+                    let s = StripMetrics.stack(forWidth: width, safeBottom: safe, turned: turned)
+                    XCTAssertLessThan(s.releaseBottom, s.releaseTop)
+                    XCTAssertLessThanOrEqual(s.releaseTop, s.handleBottom,
+                        "PRO sits on the release at \(width)/\(safe)/turned:\(turned)")
+                    XCTAssertLessThan(s.handleBottom, s.handleTop)
+                    XCTAssertLessThanOrEqual(s.handleTop, s.barrelBottom,
+                        "the barrel sits on PRO at \(width)/\(safe)/turned:\(turned)")
+                    XCTAssertLessThan(s.barrelBottom, s.barrelTop)
                 }
             }
         }
     }
 
-    /// The rings must clear the shutter they are struck from, or the controls
-    /// sit on the release.
-    func testTheRingsClearTheShutter() {
-        let shutterRadius: CGFloat = 39
+    /// Real air between stations, not merely non-overlap. Controls that touch
+    /// read as one control.
+    func testEveryStationIsSeparatedByRealAir() {
         for width in widths {
-            for turned in [false, true] {
-                let thickness = StripMetrics.barrelHeight(forWidth: width, turned: turned)
-                let inner = StripMetrics.innerRadius(forWidth: width) - thickness / 2
-                XCTAssertGreaterThan(inner, shutterRadius + 16,
-                                     "the inner ring crowds the shutter at \(width)")
-            }
+            let gap = StripMetrics.gap(forWidth: width)
+            let s = StripMetrics.stack(forWidth: width, safeBottom: 34)
+            XCTAssertGreaterThan(s.handleBottom - s.releaseTop, gap * 0.4)
+            XCTAssertGreaterThan(s.barrelBottom - s.handleTop, gap * 0.4)
         }
     }
 
-    /// The two rings are concentric and must not touch.
-    func testTheRingsDoNotTouch() {
-        for width in widths {
-            for turned in [false, true] {
-                let thickness = StripMetrics.barrelHeight(forWidth: width, turned: turned)
-                let innerOuterEdge = StripMetrics.innerRadius(forWidth: width) + thickness / 2
-                let outerInnerEdge = StripMetrics.outerRadius(forWidth: width, turned: turned)
-                    - thickness / 2
-                XCTAssertGreaterThan(outerInnerEdge, innerOuterEdge,
-                                     "the rings overlap at \(width), turned: \(turned)")
-            }
-        }
-    }
-
-    /// PRO and reset sit above the shutter and below the inner ring, and the
-    /// release row keeps its own space.
-    func testNoStationBorrowsAnother() {
-        for width in widths {
+    /// Everything the deck draws stays within reach of a thumb, on every body
+    /// and in both orientations.
+    func testEverythingStaysInThumbReach() {
+        for (width, height) in [(CGFloat(320), CGFloat(568)), (375, 812), (393, 852), (440, 956)] {
             for turned in [false, true] {
                 let s = StripMetrics.stack(forWidth: width, safeBottom: 34, turned: turned)
-                XCTAssertGreaterThan(s.handleBottom, s.releaseTop,
-                                     "PRO reaches into the release row at \(width)")
-
-                let thickness = StripMetrics.barrelHeight(forWidth: width, turned: turned)
-                let ringInnerEdge = s.shutterCentre
-                    + StripMetrics.innerRadius(forWidth: width) - thickness / 2
-                XCTAssertLessThan(s.handleTop, ringInnerEdge,
-                                  "PRO reaches into the inner ring at \(width)")
+                XCTAssertLessThan(s.barrelTop, height * 0.5,
+                    "the barrel is out of thumb range at \(width)x\(height), turned: \(turned)")
             }
         }
     }
 
     /// Readable type in a control that stays out of the way.
-    func testTheReadingIsLegibleAndTheBandStaysSlim() {
+    func testTheReadingIsLegibleAndTheBarrelStaysSlim() {
         for width in widths {
             let reading = StripMetrics.readingSize(forWidth: width)
             XCTAssertGreaterThanOrEqual(reading, 16, "the reading is too small at \(width)")
-            XCTAssertLessThanOrEqual(StripMetrics.barrelHeight(forWidth: width), 76,
-                                     "the band has grown into a slab at \(width)")
+            let h = StripMetrics.barrelHeight(forWidth: width)
+            XCTAssertLessThanOrEqual(h, 66, "the barrel has grown into a slab at \(width)")
+            XCTAssertGreaterThan(h, reading * 2.2, "no room for the milled rim at \(width)")
         }
     }
 
-    /// Turned, the band has to be deep enough for its own lettering: a rotated
-    /// word needs its width in the frame's height.
-    func testTheTurnedBandHasRoomForTurnedLettering() {
+    /// Turned, the barrel has to be deep enough for its own lettering: a
+    /// rotated word needs its width in the frame's height.
+    func testTheTurnedBarrelHasRoomForTurnedLettering() {
         for width in widths {
             let turned = StripMetrics.barrelHeight(forWidth: width, turned: true)
             XCTAssertGreaterThan(turned, StripMetrics.barrelHeight(forWidth: width))
             let laidOver = CGFloat("1/1000".count) * StripMetrics.readingSize(forWidth: width) * 0.6
             XCTAssertLessThan(laidOver, turned,
-                              "a turned reading still overruns the band at \(width)")
+                              "a turned reading still overruns the barrel at \(width)")
         }
     }
 }

@@ -211,9 +211,17 @@ struct ViewfinderScreen: View {
     @AppStorage(Pref.histogramStyle) private var histogramStyle = "Luma"
     @AppStorage(Pref.rawProgressDesign) private var rawProgressDesign = "01 Aperture Bloom"
     @AppStorage(Pref.viewfinderControls) private var controlStyle = "Top Plate"
+    @AppStorage(Pref.captureFormat) private var captureFormat = "RAW + JPEG"
 
     @StateObject private var orientation = DeviceOrientation()
     @State private var reticle: CGPoint?
+    /// Whether the switch row is unfolded. Collapsed by default is wrong — the
+    /// switches are how the frame is set up — but it has to be foldable, since
+    /// five buttons across the top is five buttons over the picture.
+    @State private var stripMenuOpen = true
+    /// Which setting the Strip style's barrel is driving. Held here so the
+    /// selector at the top and the barrel at the bottom are the same choice.
+    @State private var stripSetting: ActiveDial.Key = .shutter
     @State private var lastPreviewSize: CGSize?
     @State private var lastPinch: CGFloat = 1
     /// Bellows only. Kept here rather than inside the drawer so the drawer's
@@ -772,36 +780,102 @@ struct ViewfinderScreen: View {
     /// plate kept at the top. Everything the deck draws is stacked upward from
     /// the bottom of the screen, so no station can land on another.
     private var stripChrome: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if app.cameraManager.supportsPortrait {
-                    switchButton(systemImage: "person.and.background.dotted",
-                                 on: app.portrait, label: "Portrait") { app.togglePortrait() }
-                }
-                switchButton(systemImage: "grid", on: false, label: "Grid", action: cycleGrid)
-                switchButton(text: aspect, on: false, label: "Aspect ratio", action: cycleAspect)
-                switchButton(systemImage: "camera.filters", on: app.focusPeaking,
-                             label: "Focus peaking") { app.focusPeaking.toggle() }
-                switchButton(systemImage: "gearshape", on: false, label: "Settings") {
-                    app.go(.settings)
-                }
-            }
-            .padding(.top, 8)
+        GeometryReader { geo in
+            let turned = orientation.edge != .bottom
+            ZStack {
+                // The top chrome is built upright and turned as one piece, then
+                // stationed on the edge that is physically the sky. Rotating
+                // its children instead left every plate lying flat with its
+                // lettering stood on end — the readout's capsule and the PRO
+                // plate both, which is what threw the controls out of place.
+                topChrome
+                    .fixedSize()
+                    // Bigger when the body is turned. Landscape gives the block
+                    // the screen's long side to sit along, and at portrait size
+                    // it reads as a thin ribbon lost against the picture.
+                    .scaleEffect(turned ? 1.22 : 1, anchor: .center)
+                    .rotationEffect(orientation.angle)
+                    .position(topChromeCentre(in: geo.size))
 
-            Spacer(minLength: 0)
+                StripDeck(
+                    setting: $stripSetting,
+                    rotation: orientation.angle,
+                    edge: orientation.edge,
+                    onSettings: { app.go(.settings) },
+                    onCycleGrid: cycleGrid,
+                    onCycleAspect: cycleAspect,
+                    aspect: aspect,
+                    onFilmSim: { app.go(.filmSim) },
+                    onLibrary: { app.go(.library) },
+                    onFire: fire
+                )
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .animation(.spring(response: 0.32, dampingFraction: 0.84), value: turned)
         }
-        .overlay {
-            StripDeck(
-                rotation: orientation.angle,
-                edge: orientation.edge,
-                onSettings: { app.go(.settings) },
-                onCycleGrid: cycleGrid,
-                onCycleAspect: cycleAspect,
-                aspect: aspect,
-                onFilmSim: { app.go(.filmSim) },
-                onLibrary: { app.go(.library) },
-                onFire: fire
-            )
+    }
+
+    /// Readout above, switches below — the order they are read in.
+    private var topChrome: some View {
+        VStack(spacing: 8) {
+            FrameReadout(aspect: aspect, format: captureFormat)
+
+            // Which setting the barrel drives. A row of words belongs on a
+            // line, not squeezed into the strip the barrel needs.
+            SettingSelector(setting: $stripSetting)
+
+            if stripMenuOpen {
+                HStack(spacing: 8) {
+                    if app.cameraManager.supportsPortrait {
+                        switchButton(systemImage: "person.and.background.dotted",
+                                     on: app.portrait, label: "Portrait") { app.togglePortrait() }
+                    }
+                    switchButton(systemImage: "grid", on: false, label: "Grid", action: cycleGrid)
+                    switchButton(text: aspect, on: false, label: "Aspect ratio", action: cycleAspect)
+                    switchButton(systemImage: "camera.filters", on: app.focusPeaking,
+                                 label: "Focus peaking") { app.focusPeaking.toggle() }
+                    switchButton(systemImage: "gearshape", on: false, label: "Settings") {
+                        app.go(.settings)
+                    }
+                }
+                .transition(.opacity.combined(with: .offset(y: -18)))
+            }
+        }
+        // Swipe them away in the direction they would physically go: up when
+        // the phone is upright, toward the sky when it is turned — which the
+        // hand reads as left. The reverse brings them back.
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 22)
+                .onEnded { drag in
+                    guard abs(drag.translation.height) > 30 else { return }
+                    guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                    let hide = drag.translation.height < 0
+                    guard hide == stripMenuOpen else { return }
+                    Haptics.toggle()
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                        stripMenuOpen = !hide
+                    }
+                }
+        )
+    }
+
+    /// Where the top chrome sits: the sky edge, whichever way the body is held.
+    /// Turned, it is a tall narrow block against one side rather than a wide
+    /// one across the top, so it needs the side's centre, not the top's.
+    private func topChromeCentre(in size: CGSize) -> CGPoint {
+        switch orientation.edge {
+        case .bottom:
+            return CGPoint(x: size.width / 2, y: 96)
+        // Turned, the block is tall and narrow and stands against whichever
+        // edge is physically the sky, centred along it — which is the top of
+        // the picture as the hand sees it. The barrel is at the far end of the
+        // screen now, so nothing is in the way of using the whole side.
+        case .leading:
+            // Ground at the screen's leading edge, so the sky is trailing.
+            return CGPoint(x: size.width - 104, y: size.height / 2)
+        case .trailing:
+            return CGPoint(x: 104, y: size.height / 2)
         }
     }
 
@@ -825,7 +899,6 @@ struct ViewfinderScreen: View {
                     }
                 }
                 .foregroundStyle(on ? Ink.base : Color(hex: 0xA09A8D))
-                .rotationEffect(orientation.angle)
                 .frame(width: side, height: side)
                 .background {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)

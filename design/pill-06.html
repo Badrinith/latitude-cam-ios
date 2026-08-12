@@ -1,0 +1,626 @@
+<meta charset="utf-8"><title>Latitude — 06 the floating pill</title>
+<style>
+body{margin:0;padding:44px 24px 90px;background:#0C0C0B;color:#F0EBE0;
+ font-family:-apple-system,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:32px;margin:0 0 12px;letter-spacing:-.025em;font-weight:600}
+h2{font-size:12px;letter-spacing:.15em;color:#A49C8E;font-weight:600;margin:46px 0 18px;
+ padding-bottom:9px;border-bottom:1px solid #201F1B}
+.lede{color:#A49C8E;font-size:14.5px;line-height:1.68;max-width:760px;margin:0 0 10px}
+.lede b{color:#F0EBE0;font-weight:500}
+.rule{border:1px solid #26241F;border-radius:13px;padding:15px 17px;margin:22px 0 34px;
+ background:#141312;max-width:760px}
+.rule h3{margin:0 0 8px;font-size:10.5px;letter-spacing:.14em;color:#A49C8E;font-weight:600}
+.rule p{margin:0 0 7px;font-size:13.5px;line-height:1.62;color:#A49C8E}
+.rule p:last-child{margin:0}
+.rule b{color:#F0EBE0;font-weight:500}
+.rule ul{margin:0;padding-left:18px;color:#A49C8E;font-size:13px;line-height:1.65}
+.grid{display:flex;flex-wrap:wrap;gap:34px 30px}
+.card{width:318px}
+.cap{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.14em;
+ color:#E3A75B;margin-bottom:9px}
+.phone{background:#000;border:2px solid #2F2D28;border-radius:32px;padding:9px;
+ box-shadow:0 20px 46px rgba(0,0,0,.62)}
+.wide{background:#000;border:2px solid #2F2D28;border-radius:32px;padding:9px;
+ display:inline-block;box-shadow:0 20px 46px rgba(0,0,0,.62)}
+.flat{background:#141312;border:1px solid #26241F;border-radius:14px;padding:0;
+ display:inline-block;overflow:hidden}
+.note{font-size:12.5px;color:#A49C8E;margin-top:13px;line-height:1.6}
+.note b{color:#F0EBE0;font-weight:500}
+.spec{width:100%;border-collapse:collapse;max-width:760px;font-size:13px}
+.spec td{padding:8px 0;border-bottom:1px solid #1C1B18;color:#A49C8E;vertical-align:top}
+.spec td:first-child{width:190px;color:#F0EBE0;font-family:ui-monospace,Menlo,monospace;
+ font-size:11px;letter-spacing:.04em;padding-right:18px}
+text{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+</style>
+<div class="wrap">
+<h1>06 — The floating pill</h1>
+<p class="lede">One control. At rest it is a pill carrying the live value; touched, it
+<b>grows in place</b> into the scale rather than opening a panel elsewhere — so the thumb
+that opened it is already on it. Everything below is drawn at true proportions for a 393pt
+screen, and every string is measured against the box that holds it.</p>
+<div class="rule" style="border-color:#2F4432"><h3 style="color:#7FB98A">MEASURED</h3><p>Every string in every state was measured against the box holding it: all clear the 16px padding on both sides. Every target clears 44pt. Scale values that run past the window are faded, not clipped.</p></div>
+<h2>THE FOUR STATES</h2>
+<div class="grid"><div class="card">
+<div class="cap">1 · AT REST</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cpr1"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="picr1" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodyr1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="groundr1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edger1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegr1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fader1"><rect width="300" height="620" fill="url(#fadegr1)"/></mask>
+
+    <linearGradient id="rimr1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurlr1" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domer1" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="castr1" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cpr1)"><rect width="300" height="620" fill="url(#picr1)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#groundr1)" filter="url(#castr1)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodyr1)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edger1)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="98.0" y="463.0" width="104" height="46" rx="23.0" fill="url(#groundr1)" filter="url(#castr1)"/><rect x="98.0" y="463.0" width="104" height="46" rx="23.0" fill="url(#bodyr1)"/><rect x="98.5" y="463.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edger1)"/><text x="150" y="487" font-size="16" fill="#F0EBE0" text-anchor="middle">1/125</text><text x="150" y="500" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><circle cx="150" cy="570" r="33" fill="#0A0908" fill-opacity=".5"/><circle cx="150" cy="570" r="30" fill="url(#rimr1)"/><circle cx="150" cy="570" r="30" fill="url(#knurlr1)" opacity=".5"/><circle cx="150" cy="570" r="29.5" fill="none" stroke="#fff" stroke-opacity=".26"/><circle cx="150" cy="570" r="23" fill="url(#domer1)"/><circle cx="150" cy="570" r="23" fill="none" stroke="#B4784A" stroke-opacity=".5"/></g></svg></div>
+<div class="note">The pill carries the live value and the name of what it is. Its width comes from the longest string in that ladder plus 16px each side, so switching setting never makes the box resize under your thumb.</div></div><div class="card">
+<div class="cap">2 · TOUCHED</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cpr2"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="picr2" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodyr2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="groundr2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edger2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegr2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fader2"><rect width="300" height="620" fill="url(#fadegr2)"/></mask>
+
+    <linearGradient id="rimr2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurlr2" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domer2" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="castr2" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cpr2)"><rect width="300" height="620" fill="url(#picr2)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#groundr2)" filter="url(#castr2)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodyr2)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edger2)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="20.0" y="459.0" width="260" height="54" rx="27.0" fill="url(#groundr2)" filter="url(#castr2)"/><rect x="20.0" y="459.0" width="260" height="54" rx="27.0" fill="url(#bodyr2)"/><rect x="20.5" y="459.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcr2150486"><rect x="20.0" y="459.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgr2150486" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fmr2150486"><rect x="20.0" y="459.0" width="260" height="54" fill="url(#fgr2150486)"/></mask><g clip-path="url(#rcr2150486)" mask="url(#fmr2150486)"><text x="12.4" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.22" text-anchor="middle" font-weight="400">1/30</text><text x="81.2" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.40" text-anchor="middle" font-weight="400">1/60</text><text x="150.0" y="490.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">1/125</text><text x="218.8" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.40" text-anchor="middle" font-weight="400">1/250</text><text x="287.6" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.22" text-anchor="middle" font-weight="400">1/500</text></g><path d="M145 460.0 L155 460.0 L150 466.5 Z" fill="#E3A75B"/><path d="M145 512.0 L155 512.0 L150 505.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="450.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><circle cx="150" cy="486" r="21" fill="#fff" fill-opacity=".06"/><circle cx="150" cy="570" r="33" fill="#0A0908" fill-opacity=".5"/><circle cx="150" cy="570" r="30" fill="url(#rimr2)"/><circle cx="150" cy="570" r="30" fill="url(#knurlr2)" opacity=".5"/><circle cx="150" cy="570" r="29.5" fill="none" stroke="#fff" stroke-opacity=".26"/><circle cx="150" cy="570" r="23" fill="url(#domer2)"/><circle cx="150" cy="570" r="23" fill="none" stroke="#B4784A" stroke-opacity=".5"/></g></svg></div>
+<div class="note">The same pill, grown along its own centre line into the scale. It does not move — so the thumb that opened it is already on the control, and the value it opened on is still under the notch.</div></div><div class="card">
+<div class="cap">3 · ROLLING</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cpr3"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="picr3" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodyr3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="groundr3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edger3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegr3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fader3"><rect width="300" height="620" fill="url(#fadegr3)"/></mask>
+
+    <linearGradient id="rimr3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurlr3" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domer3" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="castr3" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cpr3)"><rect width="300" height="620" fill="url(#picr3)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#groundr3)" filter="url(#castr3)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodyr3)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edger3)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="20.0" y="459.0" width="260" height="54" rx="27.0" fill="url(#groundr3)" filter="url(#castr3)"/><rect x="20.0" y="459.0" width="260" height="54" rx="27.0" fill="url(#bodyr3)"/><rect x="20.5" y="459.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcr3150486"><rect x="20.0" y="459.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgr3150486" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fmr3150486"><rect x="20.0" y="459.0" width="260" height="54" fill="url(#fgr3150486)"/></mask><g clip-path="url(#rcr3150486)" mask="url(#fmr3150486)"><text x="55.1" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.31" text-anchor="middle" font-weight="400">1/30</text><text x="123.9" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.54" text-anchor="middle" font-weight="400">1/60</text><text x="192.7" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.48" text-anchor="middle" font-weight="400">1/125</text><text x="261.5" y="490.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.26" text-anchor="middle" font-weight="400">1/250</text></g><path d="M145 460.0 L155 460.0 L150 466.5 Z" fill="#E3A75B"/><path d="M145 512.0 L155 512.0 L150 505.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="450.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><circle cx="194" cy="486" r="21" fill="#fff" fill-opacity=".06"/><path d="M176 512 L212 512" stroke="#E3A75B" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/><path d="M206 507 L212 512 L206 517" fill="none" stroke="#E3A75B" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/><circle cx="150" cy="570" r="33" fill="#0A0908" fill-opacity=".5"/><circle cx="150" cy="570" r="30" fill="url(#rimr3)"/><circle cx="150" cy="570" r="30" fill="url(#knurlr3)" opacity=".5"/><circle cx="150" cy="570" r="29.5" fill="none" stroke="#fff" stroke-opacity=".26"/><circle cx="150" cy="570" r="23" fill="url(#domer3)"/><circle cx="150" cy="570" r="23" fill="none" stroke="#B4784A" stroke-opacity=".5"/></g></svg></div>
+<div class="note">Drag along it. Values pass under the amber notch and <b>fade out before they reach the border</b>, so nothing is ever cut through a glyph. That fade is the whole answer to type meeting an edge.</div></div><div class="card">
+<div class="cap">4 · RELEASED</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cpr4"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="picr4" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodyr4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="groundr4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edger4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegr4" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fader4"><rect width="300" height="620" fill="url(#fadegr4)"/></mask>
+
+    <linearGradient id="rimr4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurlr4" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domer4" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="castr4" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cpr4)"><rect width="300" height="620" fill="url(#picr4)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#groundr4)" filter="url(#castr4)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodyr4)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edger4)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/250 · f/2.8</text><rect x="98.0" y="463.0" width="104" height="46" rx="23.0" fill="url(#groundr4)" filter="url(#castr4)"/><rect x="98.0" y="463.0" width="104" height="46" rx="23.0" fill="url(#bodyr4)"/><rect x="98.5" y="463.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edger4)"/><text x="150" y="487" font-size="16" fill="#F0EBE0" text-anchor="middle">1/250</text><text x="150" y="500" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><circle cx="150" cy="570" r="33" fill="#0A0908" fill-opacity=".5"/><circle cx="150" cy="570" r="30" fill="url(#rimr4)"/><circle cx="150" cy="570" r="30" fill="url(#knurlr4)" opacity=".5"/><circle cx="150" cy="570" r="29.5" fill="none" stroke="#fff" stroke-opacity=".26"/><circle cx="150" cy="570" r="23" fill="url(#domer4)"/><circle cx="150" cy="570" r="23" fill="none" stroke="#B4784A" stroke-opacity=".5"/></g></svg></div>
+<div class="note">Let go and it collapses back to the pill, now reading 1/250, and the top line agrees with it. One value, two places, never out of step.</div></div></div>
+
+<h2>THE EDGE, AND THE BOX</h2>
+<p class="lede" style="margin-bottom:20px">Two hairlines, not one stroke: warm white across
+the top where the light is, black across the bottom where it is not. Both inset half a pixel
+so they land on the pixel grid instead of straddling it — that is the difference between a
+crisp border and a soft one at 3x.</p>
+<div class="flat"><svg width="300" height="260" viewBox="0 0 300 260">
+  <defs>
+    <clipPath id="cpan"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="pican" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodyan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="groundan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edgean" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fadean"><rect width="300" height="620" fill="url(#fadegan)"/></mask>
+
+    <linearGradient id="riman" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurlan" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domean" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="castan" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><rect width="300" height="260" fill="#0C0C0B"/><rect x="38.0" y="64.0" width="224" height="64" rx="32.0" fill="url(#groundan)"/><rect x="38.0" y="64.0" width="224" height="64" rx="32.0" fill="url(#bodyan)"/><rect x="38.5" y="64.5" width="223" height="63" rx="31.5" fill="none" stroke="url(#edgean)"/><text x="150" y="98" font-size="17" fill="#F0EBE0" text-anchor="middle">1/125</text><text x="150" y="112" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><line x1="38.0" y1="56.0" x2="262.0" y2="56.0" stroke="#E3A75B" stroke-opacity=".5"/><line x1="38.0" y1="52.0" x2="38.0" y2="60.0" stroke="#E3A75B" stroke-opacity=".5"/><line x1="262.0" y1="52.0" x2="262.0" y2="60.0" stroke="#E3A75B" stroke-opacity=".5"/><text x="150" y="50.0" font-size="7" letter-spacing="1.2" fill="#E3A75B" text-anchor="middle">WIDTH FROM THE LONGEST STRING + 32</text><line x1="54.0" y1="136.0" x2="54.0" y2="150.0" stroke="#6E675C"/><line x1="246.0" y1="136.0" x2="246.0" y2="150.0" stroke="#6E675C"/><line x1="38.0" y1="136.0" x2="38.0" y2="150.0" stroke="#6E675C"/><line x1="262.0" y1="136.0" x2="262.0" y2="150.0" stroke="#6E675C"/><line x1="38.0" y1="144.0" x2="54.0" y2="144.0" stroke="#E3A75B"/><line x1="246.0" y1="144.0" x2="262.0" y2="144.0" stroke="#E3A75B"/><text x="150" y="147.0" font-size="7" letter-spacing="1.2" fill="#A49C8E" text-anchor="middle">16px PADDING, NEVER ENCROACHED</text><text x="24" y="176" font-size="7" letter-spacing="1.2" fill="#6E675C">TOP HAIRLINE</text><text x="276" y="176" font-size="7.5" fill="#A49C8E" text-anchor="end">#FFFFFF 34%</text><text x="24" y="193" font-size="7" letter-spacing="1.2" fill="#6E675C">BOTTOM HAIRLINE</text><text x="276" y="193" font-size="7.5" fill="#A49C8E" text-anchor="end">#000000 45%</text><text x="24" y="210" font-size="7" letter-spacing="1.2" fill="#6E675C">BODY</text><text x="276" y="210" font-size="7.5" fill="#A49C8E" text-anchor="end">warm white 14% → 6%</text><text x="24" y="227" font-size="7" letter-spacing="1.2" fill="#6E675C">GROUND</text><text x="276" y="227" font-size="7.5" fill="#A49C8E" text-anchor="end">#141210 80% → #070605 88%</text></svg></div>
+
+<h2>EVERY LADDER, IN THE SAME BOX</h2>
+<p class="lede" style="margin-bottom:20px">The pill is sized from the longest string its ladder
+can produce, plus 16px each side — and measuring all five showed every one of them lands under
+the 104px floor. So the pill is <b>one fixed size across all five settings</b>: it never resizes
+when you switch, because no ladder is wide enough to make it. The rail is a constant 260px for
+the same reason.</p>
+<div class="grid"><div class="card">
+<div class="cap">SHUTTER</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cps0"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="pics0" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodys0" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="grounds0" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edges0" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegs0" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fades0"><rect width="300" height="620" fill="url(#fadegs0)"/></mask>
+
+    <linearGradient id="rims0" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurls0" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domes0" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="casts0" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cps0)"><rect width="300" height="620" fill="url(#pics0)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#grounds0)" filter="url(#casts0)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodys0)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edges0)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#grounds0)" filter="url(#casts0)"/><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#bodys0)"/><rect x="98.5" y="429.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edges0)"/><text x="150" y="453" font-size="16" fill="#F0EBE0" text-anchor="middle">1/125</text><text x="150" y="466" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#grounds0)" filter="url(#casts0)"/><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#bodys0)"/><rect x="20.5" y="521.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcs0150548"><rect x="20.0" y="521.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgs0150548" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fms0150548"><rect x="20.0" y="521.0" width="260" height="54" fill="url(#fgs0150548)"/></mask><g clip-path="url(#rcs0150548)" mask="url(#fms0150548)"><text x="12.4" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.22" text-anchor="middle" font-weight="400">1/30</text><text x="81.2" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.40" text-anchor="middle" font-weight="400">1/60</text><text x="150.0" y="552.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">1/125</text><text x="218.8" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.40" text-anchor="middle" font-weight="400">1/250</text><text x="287.6" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.22" text-anchor="middle" font-weight="400">1/500</text></g><path d="M145 522.0 L155 522.0 L150 528.5 Z" fill="#E3A75B"/><path d="M145 574.0 L155 574.0 L150 567.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="512.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text></g></svg></div>
+<div class="note" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+ color:#6E675C">PILL 104px · RAIL 260px</div>
+</div><div class="card">
+<div class="cap">ISO</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cps1"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="pics1" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodys1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="grounds1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edges1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegs1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fades1"><rect width="300" height="620" fill="url(#fadegs1)"/></mask>
+
+    <linearGradient id="rims1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurls1" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domes1" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="casts1" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cps1)"><rect width="300" height="620" fill="url(#pics1)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#grounds1)" filter="url(#casts1)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodys1)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edges1)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#grounds1)" filter="url(#casts1)"/><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#bodys1)"/><rect x="98.5" y="429.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edges1)"/><text x="150" y="453" font-size="16" fill="#F0EBE0" text-anchor="middle">400</text><text x="150" y="466" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">ISO</text><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#grounds1)" filter="url(#casts1)"/><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#bodys1)"/><rect x="20.5" y="521.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcs1150548"><rect x="20.0" y="521.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgs1150548" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fms1150548"><rect x="20.0" y="521.0" width="260" height="54" fill="url(#fgs1150548)"/></mask><g clip-path="url(#rcs1150548)" mask="url(#fms1150548)"><text x="43.6" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.28" text-anchor="middle" font-weight="400">100</text><text x="96.8" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.45" text-anchor="middle" font-weight="400">200</text><text x="150.0" y="552.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">400</text><text x="203.2" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.45" text-anchor="middle" font-weight="400">800</text><text x="256.4" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.28" text-anchor="middle" font-weight="400">1600</text></g><path d="M145 522.0 L155 522.0 L150 528.5 Z" fill="#E3A75B"/><path d="M145 574.0 L155 574.0 L150 567.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="512.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">ISO</text></g></svg></div>
+<div class="note" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+ color:#6E675C">PILL 104px · RAIL 260px</div>
+</div><div class="card">
+<div class="cap">APERTURE</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cps2"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="pics2" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodys2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="grounds2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edges2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegs2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fades2"><rect width="300" height="620" fill="url(#fadegs2)"/></mask>
+
+    <linearGradient id="rims2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurls2" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domes2" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="casts2" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cps2)"><rect width="300" height="620" fill="url(#pics2)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#grounds2)" filter="url(#casts2)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodys2)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edges2)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#grounds2)" filter="url(#casts2)"/><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#bodys2)"/><rect x="98.5" y="429.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edges2)"/><text x="150" y="453" font-size="16" fill="#F0EBE0" text-anchor="middle">f/2.8</text><text x="150" y="466" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">APERTURE</text><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#grounds2)" filter="url(#casts2)"/><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#bodys2)"/><rect x="20.5" y="521.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcs2150548"><rect x="20.0" y="521.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgs2150548" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fms2150548"><rect x="20.0" y="521.0" width="260" height="54" fill="url(#fgs2150548)"/></mask><g clip-path="url(#rcs2150548)" mask="url(#fms2150548)"><text x="28.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.23" text-anchor="middle" font-weight="400">f/1.4</text><text x="89.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.42" text-anchor="middle" font-weight="400">f/2.0</text><text x="150.0" y="552.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">f/2.8</text><text x="211.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.42" text-anchor="middle" font-weight="400">f/4.0</text><text x="272.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.23" text-anchor="middle" font-weight="400">f/5.6</text></g><path d="M145 522.0 L155 522.0 L150 528.5 Z" fill="#E3A75B"/><path d="M145 574.0 L155 574.0 L150 567.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="512.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">APERTURE</text></g></svg></div>
+<div class="note" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+ color:#6E675C">PILL 104px · RAIL 260px</div>
+</div><div class="card">
+<div class="cap">WHITE BAL</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cps3"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="pics3" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodys3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="grounds3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edges3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegs3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fades3"><rect width="300" height="620" fill="url(#fadegs3)"/></mask>
+
+    <linearGradient id="rims3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurls3" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domes3" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="casts3" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cps3)"><rect width="300" height="620" fill="url(#pics3)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#grounds3)" filter="url(#casts3)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodys3)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edges3)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#grounds3)" filter="url(#casts3)"/><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#bodys3)"/><rect x="98.5" y="429.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edges3)"/><text x="150" y="453" font-size="16" fill="#F0EBE0" text-anchor="middle">5600K</text><text x="150" y="466" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">WHITE BAL</text><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#grounds3)" filter="url(#casts3)"/><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#bodys3)"/><rect x="20.5" y="521.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcs3150548"><rect x="20.0" y="521.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgs3150548" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fms3150548"><rect x="20.0" y="521.0" width="260" height="54" fill="url(#fgs3150548)"/></mask><g clip-path="url(#rcs3150548)" mask="url(#fms3150548)"><text x="28.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.23" text-anchor="middle" font-weight="400">4000K</text><text x="89.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.42" text-anchor="middle" font-weight="400">5000K</text><text x="150.0" y="552.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">5600K</text><text x="211.0" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.42" text-anchor="middle" font-weight="400">6500K</text></g><path d="M145 522.0 L155 522.0 L150 528.5 Z" fill="#E3A75B"/><path d="M145 574.0 L155 574.0 L150 567.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="512.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">WHITE BAL</text></g></svg></div>
+<div class="note" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+ color:#6E675C">PILL 104px · RAIL 260px</div>
+</div><div class="card">
+<div class="cap">EXPOSURE</div>
+<div class="phone"><svg width="300" height="620" viewBox="0 0 300 620">
+  <defs>
+    <clipPath id="cps4"><rect width="300" height="620" rx="24"/></clipPath>
+    <linearGradient id="pics4" x1="0" y1="0" x2=".75" y2="1">
+      <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+      <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+
+    <!-- Pill body. Top-lit so the upper edge is the bright one, which is what
+         makes it sit on the picture rather than float over it. -->
+    <linearGradient id="bodys4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+      <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="grounds4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+
+    <!-- The edge, as two hairlines rather than one stroke: light across the
+         top, black across the bottom. A single stroke reads as a sticker. -->
+    <linearGradient id="edges4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+
+    <!-- Values fade before they reach the border, so nothing is ever clipped
+         mid-glyph. This is what "fits inside the border" means for a scale
+         that is longer than its window. -->
+    <linearGradient id="fadegs4" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="fades4"><rect width="300" height="620" fill="url(#fadegs4)"/></mask>
+
+    <linearGradient id="rims4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+      <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+      <stop offset="1" stop-color="#0A0908"/></linearGradient>
+    <pattern id="knurls4" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+             patternTransform="rotate(24)">
+      <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+      <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/>
+    </pattern>
+    <radialGradient id="domes4" cx="36%" cy="26%">
+      <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+      <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+    <filter id="casts4" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs><g clip-path="url(#cps4)"><rect width="300" height="620" fill="url(#pics4)"/><ellipse cx="70" cy="118" rx="92" ry="84" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="242" cy="308" rx="96" ry="116" fill="#5B8492" fill-opacity=".14"/><rect y="404" width="300" height="216" fill="#05070A" fill-opacity=".22"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#grounds4)" filter="url(#casts4)"/><rect x="30.05000000000001" y="30" width="239.89999999999998" height="22" rx="11.0" fill="url(#bodys4)"/><rect x="30.55000000000001" y="30.5" width="238.89999999999998" height="21" rx="10.5" fill="none" stroke="url(#edges4)"/><text x="150" y="44.6" font-size="8.50" letter-spacing="1.10" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#grounds4)" filter="url(#casts4)"/><rect x="98.0" y="429.0" width="104" height="46" rx="23.0" fill="url(#bodys4)"/><rect x="98.5" y="429.5" width="103" height="45" rx="22.5" fill="none" stroke="url(#edges4)"/><text x="150" y="453" font-size="16" fill="#F0EBE0" text-anchor="middle">0.0</text><text x="150" y="466" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">EXPOSURE</text><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#grounds4)" filter="url(#casts4)"/><rect x="20.0" y="521.0" width="260" height="54" rx="27.0" fill="url(#bodys4)"/><rect x="20.5" y="521.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcs4150548"><rect x="20.0" y="521.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgs4150548" x1="20.0" y1="0" x2="280.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fms4150548"><rect x="20.0" y="521.0" width="260" height="54" fill="url(#fgs4150548)"/></mask><g clip-path="url(#rcs4150548)" mask="url(#fms4150548)"><text x="43.6" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.28" text-anchor="middle" font-weight="400">−1.0</text><text x="96.8" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.45" text-anchor="middle" font-weight="400">−0.5</text><text x="150.0" y="552.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">0.0</text><text x="203.2" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.45" text-anchor="middle" font-weight="400">+0.5</text><text x="256.4" y="552.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.28" text-anchor="middle" font-weight="400">+1.0</text></g><path d="M145 522.0 L155 522.0 L150 528.5 Z" fill="#E3A75B"/><path d="M145 574.0 L155 574.0 L150 567.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="150" y="512.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">EXPOSURE</text></g></svg></div>
+<div class="note" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+ color:#6E675C">PILL 104px · RAIL 260px</div>
+</div></div>
+
+<h2>TURNED</h2>
+<p class="lede" style="margin-bottom:20px">The rail stays horizontal <b>to the eye</b>, not to the
+screen — so it moves to the lower right and its type is never rotated. The release takes the
+right edge at mid-height, which is where the thumb sits when a turned phone is held in one hand.
+Both stay inside the same reach band, measured from the new corner.</p>
+<div class="wide"><svg width="620" height="300" viewBox="0 0 620 300"><defs>
+      <clipPath id="cpld"><rect width="620" height="300" rx="24"/></clipPath>
+      <linearGradient id="picld" x1="0" y1="0" x2=".8" y2="1">
+        <stop offset="0" stop-color="#9C8A68"/><stop offset=".34" stop-color="#4C4F4E"/>
+        <stop offset=".70" stop-color="#242A2E"/><stop offset="1" stop-color="#0E1114"/></linearGradient>
+      <linearGradient id="bodyld" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#F4F0E6" stop-opacity=".14"/>
+        <stop offset=".42" stop-color="#F4F0E6" stop-opacity=".06"/>
+        <stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+      <linearGradient id="groundld" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#141210" stop-opacity=".80"/>
+        <stop offset="1" stop-color="#070605" stop-opacity=".88"/></linearGradient>
+      <linearGradient id="edgeld" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+        <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".10"/>
+        <stop offset="1" stop-color="#000000" stop-opacity=".45"/></linearGradient>
+      <linearGradient id="fadegld" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/>
+        <stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+      <mask id="fadeld"><rect width="620" height="300" fill="url(#fadegld)"/></mask>
+      <linearGradient id="rimld" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0B0A09"/><stop offset=".3" stop-color="#4A4339"/>
+        <stop offset=".48" stop-color="#7C7364"/><stop offset=".68" stop-color="#3B352C"/>
+        <stop offset="1" stop-color="#0A0908"/></linearGradient>
+      <pattern id="knurlld" width="3.2" height="3.2" patternUnits="userSpaceOnUse"
+               patternTransform="rotate(24)">
+        <path d="M0 0 L0 3.2" stroke="#000" stroke-opacity=".5" stroke-width=".85"/>
+        <path d="M1.1 0 L1.1 3.2" stroke="#fff" stroke-opacity=".22" stroke-width=".5"/></pattern>
+      <radialGradient id="domeld" cx="36%" cy="26%">
+        <stop offset="0" stop-color="#C9C0AD"/><stop offset=".45" stop-color="#8E8676"/>
+        <stop offset=".82" stop-color="#4E483D"/><stop offset="1" stop-color="#2A251E"/></radialGradient>
+      <filter id="castld" x="-50%" y="-50%" width="200%" height="200%">
+        <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity=".45"/></filter>
+    </defs><g clip-path="url(#cpld)"><rect width="620" height="300" fill="url(#picld)"/><ellipse cx="150" cy="80" rx="120" ry="76" fill="#F2D9A4" fill-opacity=".18"/><ellipse cx="470" cy="190" rx="130" ry="104" fill="#5B8492" fill-opacity=".14"/><rect x="448" width="172" height="300" fill="#05070A" fill-opacity=".22"/><rect x="280.0" y="211.0" width="260" height="54" rx="27.0" fill="url(#groundld)" filter="url(#castld)"/><rect x="280.0" y="211.0" width="260" height="54" rx="27.0" fill="url(#bodyld)"/><rect x="280.5" y="211.5" width="259" height="53" rx="26.5" fill="none" stroke="#E3A75B" stroke-opacity=".62"/><clipPath id="rcLld"><rect x="280.0" y="211.0" width="260" height="54" rx="27.0"/></clipPath><linearGradient id="fgLld" x1="280.0" y1="0" x2="540.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset="0.062" stop-color="#fff"/><stop offset="0.938" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="fmLld"><rect x="280.0" y="211.0" width="260" height="54" fill="url(#fgLld)"/></mask><g clip-path="url(#rcLld)" mask="url(#fmLld)"><text x="272.4" y="242.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.22" text-anchor="middle" font-weight="400">1/30</text><text x="341.2" y="242.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.40" text-anchor="middle" font-weight="400">1/60</text><text x="410.0" y="242.5" font-size="15" fill="#E3A75B" fill-opacity="1.00" text-anchor="middle" font-weight="600">1/125</text><text x="478.8" y="242.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.40" text-anchor="middle" font-weight="400">1/250</text><text x="547.6" y="242.5" font-size="11.5" fill="#F0EBE0" fill-opacity="0.22" text-anchor="middle" font-weight="400">1/500</text></g><path d="M405 212.0 L415 212.0 L410 218.5 Z" fill="#E3A75B"/><path d="M405 264.0 L415 264.0 L410 257.5 Z" fill="#E3A75B" fill-opacity=".5"/><text x="410" y="202.0" font-size="7" letter-spacing="1.9" fill="#E3A75B" text-anchor="middle">SHUTTER</text><rect x="26" y="24" width="240" height="22" rx="11" fill="url(#groundld)"/><rect x="26.5" y="24.5" width="239" height="21" rx="10.5" fill="none" stroke="url(#edgeld)"/><text x="146" y="38.6" font-size="8.5" letter-spacing="1.1" fill="#F0EBE0" fill-opacity=".82" text-anchor="middle">RAW · 4:3 · ISO 400 · 1/125 · f/2.8</text><circle cx="562" cy="150.0" r="30" fill="#0A0908" fill-opacity=".5"/><circle cx="562" cy="150.0" r="29" fill="url(#rimld)"/><circle cx="562" cy="150.0" r="29" fill="url(#knurlld)" opacity=".5"/><circle cx="562" cy="150.0" r="28.5" fill="none" stroke="#fff" stroke-opacity=".26"/><circle cx="562" cy="150.0" r="21" fill="url(#domeld)"/><circle cx="562" cy="150.0" r="21" fill="none" stroke="#B4784A" stroke-opacity=".5"/></g></svg></div>
+
+<h2>BUILD NOTES</h2>
+<table class="spec">
+<tr><td>Pill height</td><td>46px / 60pt — over the 44pt floor with room for two lines of type.</td></tr>
+<tr><td>Rail height</td><td>54px / 71pt. Taller than the pill, so growing reads as growing.</td></tr>
+<tr><td>Corner radius</td><td>Always height ÷ 2. A pill that is not fully round at the ends
+reads as a rounded rectangle, and the growth stops feeling continuous.</td></tr>
+<tr><td>Padding</td><td>16px each end, never encroached. Width is derived from the longest
+string in the ladder, not chosen.</td></tr>
+<tr><td>Stop spacing</td><td>Widest label in the ladder + 22px. Set by the type, rather than
+the type squeezed into the gap.</td></tr>
+<tr><td>Edge fade</td><td>13% of the rail width at each end. Values fade out before the
+border, so type never meets an edge mid-glyph.</td></tr>
+<tr><td>Grow / collapse</td><td>220ms, spring response .32 damping .84 — the values cross-fade
+in over the last 120ms so the type is not stretched by the width change.</td></tr>
+<tr><td>Detent</td><td>Haptic <code>.detent()</code> on each stop crossed; the notch is the
+only amber that moves.</td></tr>
+<tr><td>Reduced motion</td><td>Grow becomes a 100ms opacity cross-fade at full width.</td></tr>
+</table>
+</div>
