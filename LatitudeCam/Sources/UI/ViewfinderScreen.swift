@@ -781,30 +781,36 @@ struct ViewfinderScreen: View {
 
     /// 06 · One value, on a pill that becomes its own scale.
     ///
-    /// The bar above names what is being turned and keeps the rest visible but
-    /// faded, so a single rail is never ambiguous about what it drives. The
-    /// shutter row is untouched — gallery, release and film are what you reach
-    /// for on every frame, and no control style should move them.
+    /// Built on the same three bands as the film-label deck rather than a
+    /// VStack of its own. The first pass used a stack with a rotation on each
+    /// child, which put the pill in the middle of the frame when the body was
+    /// turned and let it drift off centre upright — `band` already lays a
+    /// station along the screen's width and turns it about its own centre, and
+    /// every deck that works here goes through it.
     private var pillDeck: some View {
         GeometryReader { geo in
-            let w = PillMetrics.railWidth(forWidth: geo.size.width)
-            VStack(spacing: 10) {
-                Spacer(minLength: 0)
+            let size = geo.size
+            ZStack(alignment: .topLeading) {
+                deckShade
+                    .frame(height: 190)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .opacity(orientation.edge == .bottom ? 1 : 0)
 
-                if app.proMode {
-                    SettingBar(keys: Self.pillKeys, active: $stripSetting, width: w)
-                        .rotationEffect(orientation.angle)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
-                }
+                band(pillCluster(across: size), thickness: Self.pillBand,
+                     centre: pillCentre(in: size), length: size.width)
 
-                ValuePill(key: stripSetting, open: $pillOpen, width: w)
-                    .rotationEffect(orientation.angle)
+                // The film selector belongs to every deck, not to one of them.
+                // Leaving it out of the first pass is what lost the filters.
+                band(filmSelector, thickness: Self.filmBand,
+                     centre: filmCentre(in: size), length: size.width)
 
                 shutterRow
-                    .frame(height: Self.shutterBand)
-                    .padding(.bottom, 10)
+                    .frame(width: size.width, height: Self.shutterBand)
+                    .position(
+                        x: size.width / 2,
+                        y: size.height - Self.bandInset - Self.filmBand - Self.shutterBand / 2
+                    )
             }
-            .frame(width: geo.size.width, height: geo.size.height)
             .animation(.spring(response: 0.32, dampingFraction: 0.84), value: app.proMode)
             // Off PRO there is no bar, so an open scale would be a ladder with
             // nothing naming it.
@@ -812,9 +818,43 @@ struct ViewfinderScreen: View {
                 if !pro { pillOpen = false }
             }
         }
-        .background(alignment: .bottom) {
-            deckShade.frame(height: 260)
-                .opacity(orientation.edge == .bottom ? 1 : 0)
+    }
+
+    /// The bar and the pill, as one block so the band can turn them together.
+    private func pillCluster(across size: CGSize) -> some View {
+        let long = orientation.edge == .bottom ? size.width : size.height
+        let w = PillMetrics.railWidth(forWidth: long)
+        return VStack(spacing: 10) {
+            if app.proMode {
+                SettingBar(keys: Self.pillKeys, active: $stripSetting, width: w)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+            }
+            ValuePill(key: stripSetting, open: $pillOpen, width: w)
+        }
+        // Centred in the band rather than pushed to its foot: bottom-aligned
+        // put the pill hard against the release, and the two read as one
+        // crowded row instead of two stations.
+        .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    /// Bar plus pill plus the air around them, with room for the bar to leave
+    /// without the pill moving.
+    private static let pillBand: CGFloat = PillMetrics.barHeight + 10 + PillMetrics.railHeight + 20
+
+    private func pillCentre(in size: CGSize) -> CGPoint {
+        switch orientation.edge {
+        case .bottom:
+            return CGPoint(
+                x: size.width / 2,
+                y: size.height - Self.bandInset - Self.filmBand
+                    - Self.shutterBand - Self.pillBand / 2
+            )
+        case .leading:
+            return CGPoint(x: Self.bandInset + Self.filmBand + Self.pillBand / 2,
+                           y: size.height / 2)
+        case .trailing:
+            return CGPoint(x: size.width - Self.bandInset - Self.filmBand - Self.pillBand / 2,
+                           y: size.height / 2)
         }
     }
 

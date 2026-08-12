@@ -205,7 +205,13 @@ struct ValuePill: View {
         ZStack {
             EdgedCapsule(lit: open)
             if open {
+                // Clipped as well as masked. `.offset` does not shrink a view's
+                // bounds, so the far stops of the ladder were drawing outside
+                // the capsule and running off the screen edge — the mask alone
+                // did not contain them.
                 scale(width: w)
+                    .frame(width: w, height: h)
+                    .clipShape(Capsule())
                 index(marks: h)
             } else {
                 resting
