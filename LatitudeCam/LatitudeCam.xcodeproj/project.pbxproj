@@ -44,6 +44,7 @@
 		A208 /* LiveHistogramTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B208 /* LiveHistogramTests.swift */; };
 		A209 /* HapticsAndDetentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B209 /* HapticsAndDetentTests.swift */; };
 		A210 /* SplashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B210 /* SplashTests.swift */; };
+		A900 /* LevelSwipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B900 /* LevelSwipeTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -94,6 +95,7 @@
 		B208 /* LiveHistogramTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveHistogramTests.swift; sourceTree = "<group>"; };
 		B209 /* HapticsAndDetentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsAndDetentTests.swift; sourceTree = "<group>"; };
 		B210 /* SplashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashTests.swift; sourceTree = "<group>"; };
+		B900 /* LevelSwipeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSwipeTests.swift; sourceTree = "<group>"; };
 		C001 /* LatitudeCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LatitudeCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C002 /* LatitudeCamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatitudeCamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -172,6 +174,7 @@
 				B208 /* LiveHistogramTests.swift */,
 				B209 /* HapticsAndDetentTests.swift */,
 				B210 /* SplashTests.swift */,
+				B900 /* LevelSwipeTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -303,6 +306,7 @@
 				A208 /* LiveHistogramTests.swift in Sources */,
 				A209 /* HapticsAndDetentTests.swift in Sources */,
 				A210 /* SplashTests.swift in Sources */,
+				A900 /* LevelSwipeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -62,6 +62,34 @@ enum PillMetrics {
     }
 }
 
+// MARK: - Level swipe
+//
+// Whether a drag should hide or show levels 1 and 2, as a pure function of the
+// translation and the current state. Pulled out of the gesture so the rules can
+// be tested: the simulator's input tool has been unavailable for two rounds, and
+// "swipe to hide" has twice gone to the device unexercised.
+
+enum LevelSwipe {
+    /// Far enough to mean it, and more vertical than horizontal.
+    static let threshold: CGFloat = 32
+
+    /// The new open-state, or nil when the drag says nothing.
+    ///
+    /// The dominance test matters because the film selector sits directly
+    /// below and takes horizontal drags — without it a swipe along the film
+    /// closes the levels on its way past.
+    static func decide(translation: CGSize, open: Bool) -> Bool? {
+        guard abs(translation.height) > threshold else { return nil }
+        guard abs(translation.height) > abs(translation.width) else { return nil }
+        let hide = translation.height > 0
+        // Down when already hidden, or up when already showing, is a no-op
+        // rather than a toggle — so a second swipe the same way does nothing
+        // instead of undoing the first.
+        guard hide == open else { return nil }
+        return !hide
+    }
+}
+
 // MARK: - The edge
 
 /// A pill or rail with a real edge.
@@ -148,10 +176,10 @@ struct SettingBar: View {
                 ForEach(keys, id: \.self) { key in
                     let hot = key == active
                     Text(short(key))
-                        .font(.mono(turned ? 7 : 8.5, .semibold))
-                        .kerning(turned ? 0.2 : 1)
+                        .font(.mono(turned ? 8 : 8.5, .semibold))
+                        .kerning(turned ? 0.4 : 1)
                         .foregroundStyle(hot ? Accent.amber : Tone.primary)
-                        .opacity(hot ? 1 : 0.38)
+                        .opacity(hot ? 1 : (turned ? 0.6 : 0.38))
                         .fixedSize()
                         .rotationEffect(rotation)
                         .frame(width: seg, height: PillMetrics.barHeight - 8)
@@ -275,10 +303,12 @@ struct ValuePill: View {
                 let d = CGFloat(i - index) - drag
                 let hot = abs(d) < 0.34
                 Text(label)
-                    .font(.mono(turned ? (hot ? 12 : 9.5) : (hot ? 15 : 11.5),
+                    .font(.mono(turned ? (hot ? 13 : 10.5) : (hot ? 15 : 11.5),
                                 hot ? .semibold : .regular))
                     .foregroundStyle(hot ? Accent.amber : Tone.primary)
-                    .opacity(hot ? 1 : max(0.22, 0.62 - abs(d * pitch) / (w / 2) * 0.42))
+                    .opacity(hot ? 1 : max(turned ? 0.4 : 0.22,
+                                           (turned ? 0.8 : 0.62)
+                                           - abs(d * pitch) / (w / 2) * 0.42))
                     .fixedSize()
                     .rotationEffect(rotation)
                     .offset(x: d * pitch)

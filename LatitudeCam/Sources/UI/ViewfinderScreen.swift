@@ -890,7 +890,7 @@ struct ViewfinderScreen: View {
                     .position(
                         x: thumbX(in: size),
                         y: size.height - Self.bandInset - Self.filmBand
-                            - Self.shutterBand - Self.lensBand - Self.pillBand / 2
+                            - Self.shutterBand - Self.pillBand / 2
                     )
 
                 // The film selector belongs to every deck, not to one of them.
@@ -911,20 +911,12 @@ struct ViewfinderScreen: View {
                         y: size.height - Self.bandInset - Self.filmBand - Self.shutterBand / 2
                     )
 
-                lensRow
-                    .frame(width: Self.deckWidth(in: size, turned: turned),
-                           height: Self.lensBand)
-                    .position(
-                        x: thumbX(in: size),
-                        y: size.height - Self.bandInset - Self.filmBand
-                            - Self.shutterBand - Self.lensBand / 2
-                    )
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.84), value: app.proMode)
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: orientation.edge)
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: levelsOpen)
             .contentShape(Rectangle())
-            .gesture(levelSwipe)
+            .simultaneousGesture(levelSwipe)
             // Off PRO there is no bar, so an open scale would be a ladder with
             // nothing naming it.
             .onChange(of: app.proMode) { _, pro in
@@ -967,14 +959,13 @@ struct ViewfinderScreen: View {
     private var levelSwipe: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { drag in
-                let dy = drag.translation.height
-                guard abs(dy) > 32, abs(dy) > abs(drag.translation.width) else { return }
-                let hide = dy > 0
-                guard hide == levelsOpen else { return }
+                guard let next = LevelSwipe.decide(translation: drag.translation,
+                                                   open: levelsOpen) else { return }
                 Haptics.toggle()
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    levelsOpen = !hide
-                    if hide { pillOpen = false }
+                    levelsOpen = next
+                    // A ladder with nothing naming it is not a control.
+                    if !next { pillOpen = false }
                 }
             }
     }
@@ -1045,7 +1036,6 @@ struct ViewfinderScreen: View {
     private static let pillBand: CGFloat =
         PillMetrics.barHeight + 10 + PillMetrics.railHeight + 20
 
-    private static let lensBand: CGFloat = 52
 
     private var turned: Bool { orientation.edge != .bottom }
 
@@ -1083,6 +1073,9 @@ struct ViewfinderScreen: View {
             }
             .offset(x: Self.switchOffset)
 
+            lensChip
+                .offset(x: Self.switchOffset + 54)
+
             HStack {
                 Button { app.go(.library) } label: {
                     LibraryThumbnail(gallery: app.gallery)
@@ -1097,24 +1090,42 @@ struct ViewfinderScreen: View {
     /// Clear of the release's 105pt, with 6pt of air.
     private static let switchOffset: CGFloat = 80
 
-    /// Focal length, on its own line above the release.
+    /// Focal length, beside RESET.
     ///
-    /// It used to share the shutter row, but gallery, PRO, the release, RESET
-    /// and the lens come to more than 402pt however they are packed — the two
-    /// switches cannot clear a 105pt release and still leave the lens its 106.
-    /// A line of its own costs 52pt and is always there, because which lens you
-    /// are on is not something to hide with the settings.
-    private var lensRow: some View {
-        HStack {
-            Spacer(minLength: 0)
-            LensBarrel(
-                camera: app.cameraManager,
-                selected: app.lensID,
-                onSelect: { app.selectLens($0) },
-                engravingRotation: orientation.angle
-            )
-            Spacer(minLength: 0)
+    /// The full `LensBarrel` is 106pt, and gallery + PRO + a 105pt release +
+    /// RESET + that barrel do not fit 402 however they are packed — which is
+    /// why it spent a round on a line of its own. Shown as the live lens alone
+    /// it is 46, and the row closes up: at that width a neighbouring focal
+    /// length would only be a half-glyph anyway.
+    ///
+    /// Tap steps to the next lens, which is what the barrel's detents did one
+    /// stop at a time.
+    private var lensChip: some View {
+        let lenses = app.cameraManager.lenses
+        let current = lenses.firstIndex { $0.id == app.lensID }
+        let label = current.map { lenses[$0].label } ?? "1×"
+        return Button {
+            guard !lenses.isEmpty else { return }
+            Haptics.detent()
+            let next = ((current ?? 0) + 1) % lenses.count
+            app.selectLens(lenses[next])
+        } label: {
+            Text(label)
+                .font(.mono(11, .semibold))
+                .foregroundStyle(Accent.amber)
+                .fixedSize()
+                .rotationEffect(orientation.angle)
+                .frame(width: 46, height: 46)
+                .background {
+                    Circle().fill(Ink.raised.opacity(0.82))
+                        .overlay(Circle().strokeBorder(Accent.amber.opacity(0.45)))
+                }
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .opacity(lenses.isEmpty ? 0 : 1)
+        .accessibilityLabel("Focal length")
+        .accessibilityValue(label)
     }
 
     private func roundSwitch(_ label: String, lit: Bool, dimmed: Bool,
