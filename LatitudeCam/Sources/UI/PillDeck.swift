@@ -35,6 +35,8 @@ enum PillMetrics {
     static let railHeight: CGFloat = 71
     /// The segments are targets, not labels.
     static let barHeight: CGFloat = 44
+    /// Reset is a press, and presses are 44 too.
+    static let resetHeight: CGFloat = 44
     /// Never encroached, at either end.
     static let padding: CGFloat = 21
 
@@ -133,6 +135,11 @@ struct SettingBar: View {
         }
     }
 
+    /// Turned, a label has the segment's height to live in rather than its
+    /// width, which is half as much. Dropping a size and losing the tracking is
+    /// what keeps SHUT and APER inside the pill instead of over its edge.
+    private var turned: Bool { rotation != .zero }
+
     var body: some View {
         let seg = width / CGFloat(keys.count)
         ZStack {
@@ -141,8 +148,8 @@ struct SettingBar: View {
                 ForEach(keys, id: \.self) { key in
                     let hot = key == active
                     Text(short(key))
-                        .font(.mono(8.5, .semibold))
-                        .kerning(1)
+                        .font(.mono(turned ? 7 : 8.5, .semibold))
+                        .kerning(turned ? 0.2 : 1)
                         .foregroundStyle(hot ? Accent.amber : Tone.primary)
                         .opacity(hot ? 1 : 0.38)
                         .fixedSize()
@@ -193,6 +200,8 @@ struct ValuePill: View {
     /// The stop the last drag settled on, so a detent fires once per crossing.
     @State private var lastStop: Int?
 
+    private var turned: Bool { rotation != .zero }
+
     private var ladder: AppState.DialLadder { app.ladder(for: key) }
 
     /// Index 0 is AUTO when the ladder has one, so the scale and the ladder's
@@ -242,12 +251,12 @@ struct ValuePill: View {
     private var resting: some View {
         VStack(spacing: 1) {
             Text(ladder.isAuto ? "AUTO" : (items.indices.contains(index) ? items[index] : "—"))
-                .font(.mono(16))
+                .font(.mono(turned ? 13 : 16))
                 .foregroundStyle(Tone.primary)
                 .contentTransition(.numericText())
             Text(ladder.name)
-                .font(.mono(7, .medium))
-                .kerning(1.9)
+                .font(.mono(turned ? 6 : 7, .medium))
+                .kerning(turned ? 0.9 : 1.9)
                 .foregroundStyle(Accent.amber)
         }
         // Turned as one block, not line by line. Rotating each line about its
@@ -266,7 +275,8 @@ struct ValuePill: View {
                 let d = CGFloat(i - index) - drag
                 let hot = abs(d) < 0.34
                 Text(label)
-                    .font(.mono(hot ? 15 : 11.5, hot ? .semibold : .regular))
+                    .font(.mono(turned ? (hot ? 12 : 9.5) : (hot ? 15 : 11.5),
+                                hot ? .semibold : .regular))
                     .foregroundStyle(hot ? Accent.amber : Tone.primary)
                     .opacity(hot ? 1 : max(0.22, 0.62 - abs(d * pitch) / (w / 2) * 0.42))
                     .fixedSize()

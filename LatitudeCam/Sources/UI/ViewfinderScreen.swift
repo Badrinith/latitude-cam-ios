@@ -357,6 +357,7 @@ struct ViewfinderScreen: View {
             switch controlStyle {
             case "Top Plate": topPlateChrome
             case "Strip":     stripChrome
+            case "Pill":      pillChrome
             default:          classicChrome
             }
         }
@@ -370,6 +371,80 @@ struct ViewfinderScreen: View {
         // changes.
         .opacity(app.cameraManager.cameraControlActive ? 0.25 : 1)
         .animation(.easeOut(duration: 0.2), value: app.cameraManager.cameraControlActive)
+    }
+
+    /// The classic top, plus the capture readout stationed on the sky edge.
+    ///
+    /// The readout is turned as one piece rather than term by term — `FrameReadout`
+    /// says so in its own doc comment, and turning the terms separately leaves the
+    /// capsule lying flat while the words stand on end. Positioned rather than
+    /// stacked, so growing tall when turned pushes nothing else down.
+    private var pillChrome: some View {
+        GeometryReader { geo in
+            ZStack {
+                VStack(spacing: 9) {
+                    controlRow
+                        .padding(.top, 6)
+
+                    HStack(spacing: 7) {
+                        MeterReadout(
+                            frames: app.cameraManager.frames,
+                            rotation: orientation.angle
+                        )
+                        if let wide = app.cameraManager.lenses.first(where: { $0.id == "wide" }) {
+                            Text(String(format: "%.1f×", app.zoom / Double(wide.zoom)))
+                                .font(.mono(11, .semibold))
+                                .foregroundStyle(Accent.amber)
+                                .rotationEffect(orientation.angle)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .glass(radius: 14)
+                        }
+                    }
+
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            LiveHistogramView(
+                                frames: app.cameraManager.frames,
+                                style: histogramStyle
+                            )
+                            CameraStatusPill(camera: app.cameraManager)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+
+                    Spacer(minLength: 0)
+                }
+
+                FrameReadout(aspect: aspect, format: captureFormat)
+                    .fixedSize()
+                    .rotationEffect(orientation.angle)
+                    .position(readoutCentre(in: geo.size))
+                    .animation(.spring(response: 0.32, dampingFraction: 0.84),
+                               value: orientation.edge)
+            }
+            .overlay(alignment: .bottom) { pillDeck }
+        }
+    }
+
+    /// Under the switches upright; against whichever side is the sky once the
+    /// body is turned, where a tall block has the screen's long edge to lie
+    /// along instead of its short one.
+    ///
+    /// Not centred on that edge: turned, the readout is about 240pt long and the
+    /// bar and pill occupy the lower half, so a centred block sat across the
+    /// setting bar. A third of the way down clears both it and the meter row
+    /// above.
+    private func readoutCentre(in size: CGSize) -> CGPoint {
+        switch orientation.edge {
+        case .bottom:   return CGPoint(x: size.width / 2, y: 122)
+        // Turned anticlockwise the left edge is the ground, so the right is the
+        // sky, and the readout goes there. Mirrored the other way.
+        case .leading:  return CGPoint(x: size.width - 52, y: size.height * 0.32)
+        case .trailing: return CGPoint(x: 52, y: size.height * 0.32)
+        }
     }
 
     /// The handoff's screen. Unlike the other three styles this is not a deck
@@ -841,8 +916,15 @@ struct ViewfinderScreen: View {
     /// The bar and the pill, as one block.
     private func pillCluster(across size: CGSize) -> some View {
         let w = PillMetrics.railWidth(forWidth: size.width)
-        return VStack(spacing: 10) {
+        return VStack(spacing: 8) {
             if app.proMode {
+                HStack {
+                    Spacer(minLength: 0)
+                    resetChip
+                }
+                .frame(width: w)
+                .transition(.opacity)
+
                 SettingBar(keys: Self.pillKeys, active: $stripSetting,
                            width: w, rotation: orientation.angle)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
@@ -856,9 +938,40 @@ struct ViewfinderScreen: View {
         .frame(maxHeight: .infinity, alignment: .center)
     }
 
-    /// Bar plus pill plus the air around them, with room for the bar to leave
-    /// without the pill moving.
-    private static let pillBand: CGFloat = PillMetrics.barHeight + 10 + PillMetrics.railHeight + 20
+    /// Hands every dial back to the camera. Only offered with PRO, because off
+    /// PRO there is nothing set to hand back — and dimmed when the camera is
+    /// already deciding everything, so the control says whether it would do
+    /// anything before it is pressed.
+    private var resetChip: some View {
+        let idle = app.isFullyAutomatic
+        return Button {
+            Haptics.toggle()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                app.resetControls()
+            }
+        } label: {
+            Text("RESET")
+                .font(.mono(8, .semibold))
+                .kerning(1.4)
+                .foregroundStyle(idle ? Tone.tertiary : Accent.amber)
+                .rotationEffect(orientation.angle)
+                .frame(width: 74, height: PillMetrics.resetHeight)
+                .background {
+                    Capsule().fill(Ink.raised.opacity(0.82))
+                        .overlay(Capsule().strokeBorder(
+                            idle ? Tone.hairline : Accent.amber.opacity(0.5)))
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(idle)
+        .accessibilityLabel("Reset manual controls")
+    }
+
+    /// Reset row plus bar plus pill plus the air around them, with room for all
+    /// three to leave with PRO without the pill moving.
+    private static let pillBand: CGFloat =
+        PillMetrics.resetHeight + 8 + PillMetrics.barHeight + 8 + PillMetrics.railHeight + 20
 
     /// Focus is left off: it has its own peaking and its own tap-to-focus, and
     /// a sixth segment takes the bar under the 44pt floor at phone widths.
@@ -1172,7 +1285,10 @@ struct ViewfinderScreen: View {
                 LensBarrel(
                     camera: app.cameraManager,
                     selected: app.lensID,
-                    onSelect: { app.selectLens($0) }
+                    onSelect: { app.selectLens($0) },
+                    // The focal lengths were the one set of engravings still
+                    // lying on their side when the body was turned.
+                    engravingRotation: orientation.angle
                 )
             }
             .padding(.horizontal, 18)
