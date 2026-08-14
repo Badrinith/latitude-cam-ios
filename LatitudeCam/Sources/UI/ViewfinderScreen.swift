@@ -881,9 +881,10 @@ struct ViewfinderScreen: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
 
                 pillCluster(across: size)
-                    .frame(width: size.width, height: Self.pillBand)
+                    .frame(width: Self.deckWidth(in: size, turned: turned),
+                           height: Self.pillBand)
                     .position(
-                        x: size.width / 2,
+                        x: thumbX(in: size),
                         y: size.height - Self.bandInset - Self.filmBand
                             - Self.shutterBand - Self.pillBand / 2
                     )
@@ -891,20 +892,23 @@ struct ViewfinderScreen: View {
                 // The film selector belongs to every deck, not to one of them.
                 // Leaving it out of the first pass is what lost the filters.
                 FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
-                    .frame(width: size.width, height: Self.filmBand)
+                    .frame(width: Self.deckWidth(in: size, turned: turned),
+                           height: Self.filmBand)
                     .position(
-                        x: size.width / 2,
+                        x: thumbX(in: size),
                         y: size.height - Self.bandInset - Self.filmBand / 2
                     )
 
-                shutterRow
-                    .frame(width: size.width, height: Self.shutterBand)
+                pillShutterRow
+                    .frame(width: Self.deckWidth(in: size, turned: turned),
+                           height: Self.shutterBand)
                     .position(
-                        x: size.width / 2,
+                        x: thumbX(in: size),
                         y: size.height - Self.bandInset - Self.filmBand - Self.shutterBand / 2
                     )
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.84), value: app.proMode)
+            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: orientation.edge)
             // Off PRO there is no bar, so an open scale would be a ladder with
             // nothing naming it.
             .onChange(of: app.proMode) { _, pro in
@@ -915,15 +919,16 @@ struct ViewfinderScreen: View {
 
     /// The bar and the pill, as one block.
     private func pillCluster(across size: CGSize) -> some View {
-        let w = PillMetrics.railWidth(forWidth: size.width)
+        let w = PillMetrics.railWidth(forWidth: Self.deckWidth(in: size, turned: turned))
         return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                pillProChip
+                Spacer(minLength: 0)
+                if app.proMode { resetChip.transition(.opacity) }
+            }
+            .frame(width: w)
+
             if app.proMode {
-                HStack {
-                    Spacer(minLength: 0)
-                    resetChip
-                }
-                .frame(width: w)
-                .transition(.opacity)
 
                 SettingBar(keys: Self.pillKeys, active: $stripSetting,
                            width: w, rotation: orientation.angle)
@@ -936,6 +941,37 @@ struct ViewfinderScreen: View {
         // put the pill hard against the release, and the two read as one
         // crowded row instead of two stations.
         .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    /// PRO, sized to sit beside RESET rather than in the shutter row. Same
+    /// action and same lit state as the shared button — only the shape differs,
+    /// because here it is one of a pair of switches rather than one of a row of
+    /// destinations.
+    private var pillProChip: some View {
+        Button {
+            Haptics.toggle()
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                app.proMode.toggle()
+            }
+        } label: {
+            Text("PRO")
+                .font(.mono(8, .semibold))
+                .kerning(1.4)
+                .foregroundStyle(app.proMode ? Ink.base : Tone.secondary)
+                .rotationEffect(orientation.angle)
+                .frame(width: 74, height: PillMetrics.resetHeight)
+                .background {
+                    Capsule().fill(app.proMode
+                                   ? AnyShapeStyle(Accent.amber)
+                                   : AnyShapeStyle(Ink.raised.opacity(0.82)))
+                        .overlay(Capsule().strokeBorder(
+                            app.proMode ? .clear : Tone.hairline))
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pro controls")
+        .accessibilityAddTraits(app.proMode ? [.isButton, .isSelected] : .isButton)
     }
 
     /// Hands every dial back to the camera. Only offered with PRO, because off
@@ -972,6 +1008,65 @@ struct ViewfinderScreen: View {
     /// three to leave with PRO without the pill moving.
     private static let pillBand: CGFloat =
         PillMetrics.resetHeight + 8 + PillMetrics.barHeight + 8 + PillMetrics.railHeight + 20
+
+    private var turned: Bool { orientation.edge != .bottom }
+
+    /// The shutter row, minus PRO.
+    ///
+    /// The shared row carries gallery, PRO, the release and the lens, which
+    /// needs about 380pt. Hung off the thumb's edge the band is 300, and PRO
+    /// landed on the release. PRO goes up beside RESET instead — where the
+    /// design had it, and where the two switches that govern the bar belong
+    /// together anyway. What is left is the three things reached for on every
+    /// frame.
+    private var pillShutterRow: some View {
+        ZStack {
+            ShutterButton { fire() }
+
+            HStack(spacing: 9) {
+                Button { app.go(.library) } label: {
+                    LibraryThumbnail(gallery: app.gallery)
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
+
+                LensBarrel(
+                    camera: app.cameraManager,
+                    selected: app.lensID,
+                    onSelect: { app.selectLens($0) },
+                    engravingRotation: orientation.angle
+                )
+            }
+            .padding(.horizontal, 14)
+        }
+    }
+
+    /// How wide the deck's stations are allowed to be.
+    ///
+    /// Upright, the screen's width is about a thumb's reach and the full width
+    /// is fine. Turned, that same width is standing up in the frame — the
+    /// thumb has to travel the screen's *long* side to get from one end of a
+    /// full-width band to the other, and the far end is simply out of reach.
+    /// So turned, a station is only as long as a thumb, and it is hung off the
+    /// ground edge rather than centred.
+    private static func deckWidth(in size: CGSize, turned: Bool) -> CGFloat {
+        turned ? min(size.width, 300) : size.width
+    }
+
+    /// Where a station's centre goes along the screen's width.
+    ///
+    /// Turned, the hand grips the body's lower edge, and `edge` is which screen
+    /// side that is. Hugging it puts every control in the arc the thumb already
+    /// covers instead of spreading them across a frame it cannot span.
+    private func thumbX(in size: CGSize) -> CGFloat {
+        let w = Self.deckWidth(in: size, turned: turned)
+        switch orientation.edge {
+        case .bottom:   return size.width / 2
+        case .leading:  return w / 2
+        case .trailing: return size.width - w / 2
+        }
+    }
 
     /// Focus is left off: it has its own peaking and its own tap-to-focus, and
     /// a sixth segment takes the bar under the 44pt floor at phone widths.
