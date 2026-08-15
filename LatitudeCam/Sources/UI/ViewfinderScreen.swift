@@ -475,19 +475,31 @@ struct ViewfinderScreen: View {
         .animation(.spring(response: 0.32, dampingFraction: 0.84), value: orientation.edge)
     }
 
-    /// Hard against the sky edge, and centred along it.
+    /// Hard against the sky edge, and centred in the run of it the deck leaves.
     ///
-    /// Centred used to put its foot on the setting bar. It no longer can: the
-    /// deck now steps aside by the panel's own breadth when the body is turned,
-    /// so the two occupy different columns rather than fighting for one.
+    /// Not the screen's midpoint. The deck is the screen's full width now, so a
+    /// panel centred on the midpoint puts its foot across the setting bar's far
+    /// end. Centred between the switches above and the deck below it clears
+    /// both, and with the deck at one end of that edge it still reads as
+    /// centred on the run the eye actually sees.
     private func instrumentCentre(in size: CGSize) -> CGPoint {
         switch orientation.edge {
-        case .bottom:   return CGPoint(x: size.width / 2, y: 122)
-        case .leading:  return CGPoint(x: size.width - Self.instrumentBreadth / 2,
-                                       y: size.height / 2)
-        case .trailing: return CGPoint(x: Self.instrumentBreadth / 2,
-                                       y: size.height / 2)
+        case .bottom:
+            return CGPoint(x: size.width / 2, y: 122)
+        case .leading:
+            return CGPoint(x: size.width - Self.instrumentBreadth / 2,
+                           y: Self.instrumentRun(in: size))
+        case .trailing:
+            return CGPoint(x: Self.instrumentBreadth / 2,
+                           y: Self.instrumentRun(in: size))
         }
+    }
+
+    /// Midway between the switches at the head of the frame and the deck at its
+    /// foot — the only stretch of the sky edge that belongs to nothing else.
+    private static func instrumentRun(in size: CGSize) -> CGFloat {
+        let headroom: CGFloat = 96
+        return (headroom + (size.height - deckHeight)) / 2
     }
 
     /// How much of the screen's width the turned panel takes: its upright
@@ -1256,24 +1268,19 @@ struct ViewfinderScreen: View {
     /// different control, and the reach it bought was not worth relearning the
     /// deck every time the phone turned. Reach is handled by letting the two
     /// upper levels get out of the way instead.
+    /// The deck is the screen's width in both orientations, full stop.
+    ///
+    /// It has been narrowed twice now — once for thumb reach, once to make room
+    /// beside the instruments — and both were wrong for the same reason. A bar
+    /// that is one length upright and another turned is two controls to learn,
+    /// and the thumb has to find the ends again every time the body moves. The
+    /// instruments give way instead.
     private static func deckWidth(in size: CGSize, turned: Bool) -> CGFloat {
-        // Turned, the instruments hold one edge and the deck takes what is
-        // left. Centring the deck without also narrowing it pushed the gallery
-        // clean off the screen — the frame moved but kept the screen's full
-        // width, so its far end went past the edge.
-        turned ? size.width - instrumentBreadth : size.width
+        size.width
     }
 
-    /// Turned, the instruments hold one edge, so the deck centres on what is
-    /// left rather than on the screen. Upright there is no panel beside it and
-    /// nothing moves.
-    private func thumbX(in size: CGSize) -> CGFloat {
-        switch orientation.edge {
-        case .bottom:   return size.width / 2
-        case .leading:  return (size.width - Self.instrumentBreadth) / 2
-        case .trailing: return (size.width + Self.instrumentBreadth) / 2
-        }
-    }
+    /// Centred, in both orientations, for the same reason the width is fixed.
+    private func thumbX(in size: CGSize) -> CGFloat { size.width / 2 }
 
     /// Focus is left off: it has its own peaking and its own tap-to-focus, and
     /// a sixth segment takes the bar under the 44pt floor at phone widths.
