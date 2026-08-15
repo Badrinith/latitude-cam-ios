@@ -420,13 +420,22 @@ struct FilmTwoTier: View {
     /// deck asks for it, which leaves every existing caller unchanged.
     var rotation: Angle = .zero
 
+    /// A name on its side needs its *length* in the tier's height. VERMILION is
+    /// about 43pt at this size, and the upright tiers are 26 and 42 — which is
+    /// why the rotated names were clipping, and why they were left flat and
+    /// unreadable across the body instead. Turned, the tiers grow to carry
+    /// them; the band already has the room.
+    private var turned: Bool { rotation != .zero }
+    private var shelfHeight: CGFloat { turned ? 52 : 26 }
+    private var stockHeight: CGFloat { turned ? 56 : 42 }
+
     var body: some View {
         VStack(spacing: 5) {
             // Upper tier: the shelf.
             Barrel(
                 values: AppState.filmFamilies.map { $0.uppercased() },
                 index: Binding(get: { app.familyIndex }, set: { app.familyIndex = $0 }),
-                height: 26,
+                height: shelfHeight,
                 pitch: 108,
                 pointsPerStop: 52,
                 radius: 6,
@@ -440,7 +449,7 @@ struct FilmTwoTier: View {
             Barrel(
                 values: stocks.map { $0.name.uppercased() },
                 index: Binding(get: { app.stockIndex }, set: { app.stockIndex = $0 }),
-                height: 42,
+                height: stockHeight,
                 pitch: 104,
                 pointsPerStop: 50,
                 radius: 9,

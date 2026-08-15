@@ -1078,7 +1078,7 @@ final class ViewfinderControlStyleTests: XCTestCase {
 
     func testEveryStyleIsOffered() {
         XCTAssertEqual(Pref.viewfinderControlOptions,
-                       ["Film Label", "Bellows Drawer", "Crown", "Top Plate"])
+                       ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill"])
     }
 
     /// Top Plate is the only style that replaces the chrome outright rather

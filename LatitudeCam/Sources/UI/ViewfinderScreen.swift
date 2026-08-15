@@ -224,10 +224,6 @@ struct ViewfinderScreen: View {
     @State private var stripSetting: ActiveDial.Key = .shutter
     /// Pill deck only. Whether the value pill has grown into its scale.
     @State private var pillOpen = false
-    /// Pill deck only. Whether the bar and the pill — levels 1 and 2 — are on
-    /// screen. Swiped away, the deck is the shutter row and the film selector,
-    /// and the picture takes the band back.
-    @State private var levelsOpen = true
     @State private var lastPreviewSize: CGSize?
     @State private var lastPinch: CGFloat = 1
     /// Bellows only. Kept here rather than inside the drawer so the drawer's
@@ -895,13 +891,19 @@ struct ViewfinderScreen: View {
 
                 // The film selector belongs to every deck, not to one of them.
                 // Leaving it out of the first pass is what lost the filters.
-                FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
-                    .frame(width: Self.deckWidth(in: size, turned: turned),
-                           height: Self.filmBand)
-                    .position(
-                        x: thumbX(in: size),
-                        y: size.height - Self.bandInset - Self.filmBand / 2
-                    )
+                Group {
+                    if turned {
+                        turnedFilmChip
+                    } else {
+                        FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
+                    }
+                }
+                .frame(width: Self.deckWidth(in: size, turned: turned),
+                       height: Self.filmBand)
+                .position(
+                    x: thumbX(in: size),
+                    y: size.height - Self.bandInset - Self.filmBand / 2
+                )
 
                 pillShutterRow
                     .frame(width: Self.deckWidth(in: size, turned: turned),
@@ -914,7 +916,6 @@ struct ViewfinderScreen: View {
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.84), value: app.proMode)
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: orientation.edge)
-            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: levelsOpen)
             .contentShape(Rectangle())
             .simultaneousGesture(levelSwipe)
             // Off PRO there is no bar, so an open scale would be a ladder with
@@ -929,23 +930,20 @@ struct ViewfinderScreen: View {
     private func pillCluster(across size: CGSize) -> some View {
         let w = PillMetrics.railWidth(forWidth: Self.deckWidth(in: size, turned: turned))
         return VStack(spacing: 10) {
-            // Level 1 — what you are turning.
             if app.proMode {
+                // Level 1 — what you are turning.
                 SettingBar(keys: Self.pillKeys, active: $stripSetting,
                            width: w, rotation: orientation.angle)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                // Level 2 — how much of it.
+                ValuePill(key: stripSetting, open: $pillOpen,
+                          width: w, rotation: orientation.angle)
             }
-            // Level 2 — how much of it.
-            ValuePill(key: stripSetting, open: $pillOpen,
-                      width: w, rotation: orientation.angle)
         }
+        .transition(.opacity.combined(with: .offset(y: 22)))
         // Centred in the band rather than pushed to its foot: bottom-aligned
         // put the pill hard against the release, and the two read as one
         // crowded row instead of two stations.
         .frame(maxHeight: .infinity, alignment: .center)
-        .opacity(levelsOpen ? 1 : 0)
-        .offset(y: levelsOpen ? 0 : 26)
-        .allowsHitTesting(levelsOpen)
     }
 
     /// Swipe the two upper levels away, and back.
@@ -960,11 +958,13 @@ struct ViewfinderScreen: View {
         DragGesture(minimumDistance: 24)
             .onEnded { drag in
                 guard let next = LevelSwipe.decide(translation: drag.translation,
-                                                   open: levelsOpen) else { return }
+                                                   open: app.proMode) else { return }
                 Haptics.toggle()
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    levelsOpen = next
-                    // A ladder with nothing naming it is not a control.
+                    // Pulling the levels up *is* asking for pro controls, so the
+                    // button lights with them rather than disagreeing with what
+                    // is on screen.
+                    app.proMode = next
                     if !next { pillOpen = false }
                 }
             }
@@ -1089,6 +1089,62 @@ struct ViewfinderScreen: View {
 
     /// Clear of the release's 105pt, with 6pt of air.
     private static let switchOffset: CGFloat = 80
+
+    /// The film selector, turned.
+    ///
+    /// The two-tier barrel does not survive rotation. `Barrel` sets its live
+    /// engraving at 15pt, so a name on its side wants about 63pt of the tier's
+    /// height — VERMILION more — and the tiers are 26 and 42. Growing them was
+    /// tried: 52 and 56 is all the 128pt band affords, and the names still
+    /// clipped. A horizontal roller and vertical type are not reconcilable at
+    /// this size.
+    ///
+    /// So turned, it becomes what the lens already is: the live stock, its
+    /// colour, and a tap through to the rest. Drag steps the stock, which is
+    /// the barrel's gesture kept.
+    private var turnedFilmChip: some View {
+        let stocks = AppState.stocks(in: app.selectedFilm.family)
+        return HStack {
+            Spacer(minLength: 0)
+            VStack(spacing: 9) {
+                Circle()
+                    .fill(app.selectedFilm.swatch)
+                    .frame(width: 26, height: 26)
+                    .overlay(Circle().strokeBorder(.white.opacity(0.22)))
+                Text(app.selectedFilm.name.uppercased())
+                    .font(.mono(10, .semibold))
+                    .kerning(0.6)
+                    .foregroundStyle(Tone.primary)
+                    .fixedSize()
+                    .rotationEffect(orientation.angle)
+            }
+            .frame(width: 72, height: 108)
+            .background {
+                Capsule().fill(Ink.raised.opacity(0.82))
+                    .overlay(Capsule().strokeBorder(Tone.hairline))
+            }
+            .contentShape(Capsule())
+            .onTapGesture {
+                Haptics.tap()
+                app.go(.filmSim)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 18)
+                    .onEnded { drag in
+                        guard !stocks.isEmpty else { return }
+                        let step = drag.translation.height > 0 ? 1 : -1
+                        let next = min(max(app.stockIndex + step, 0), stocks.count - 1)
+                        guard next != app.stockIndex else { return }
+                        Haptics.detent()
+                        app.stockIndex = next
+                    }
+            )
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Film")
+        .accessibilityValue(app.selectedFilm.name)
+    }
 
     /// Focal length, beside RESET.
     ///
@@ -1451,7 +1507,7 @@ struct ViewfinderScreen: View {
     }
 
     private var filmSelector: some View {
-        FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
+        FilmTwoTier(onOpenDetail: { app.go(.filmSim) }, rotation: orientation.angle)
     }
 
     /// The release is centred in its own layer so nothing beside it can shift it.
