@@ -1698,6 +1698,30 @@ final class GravityOrientationTests: XCTestCase {
         XCTAssertNil(read(0.45, -0.45, 0.2))
     }
 
+    /// The dead band is real on both diagonals, not just the one sampled above.
+    ///
+    /// It was not: the threshold was compared against the larger of two terms
+    /// whose squares sum to one, so it could never fall below cos 45° and the
+    /// test could never fail. Every reading past `level` committed. These pin
+    /// all four diagonals so a threshold that quietly does nothing cannot come
+    /// back.
+    func testEveryDiagonalHoldsTheLastReading() {
+        let d = 0.7071
+        XCTAssertNil(read(d, d, 0), "down-right diagonal")
+        XCTAssertNil(read(-d, d, 0), "down-left diagonal")
+        XCTAssertNil(read(d, -d, 0), "up-right diagonal")
+        XCTAssertNil(read(-d, -d, 0), "up-left diagonal")
+    }
+
+    /// And that the band has width — a few degrees off the diagonal is still
+    /// ambiguous, rather than the answer flipping the instant it is crossed.
+    func testJustOffTheDiagonalIsStillAmbiguous() {
+        // ~5° toward the x axis: nearer landscape, not near enough to commit.
+        XCTAssertNil(read(0.77, -0.64, 0))
+        // ~5° the other way.
+        XCTAssertNil(read(0.64, -0.77, 0))
+    }
+
     /// Upside down keeps the last good answer rather than turning the whole
     /// camera over for a grip nobody shoots with.
     func testUpsideDownHoldsRatherThanInverting() {

@@ -34,10 +34,22 @@ final class DeviceOrientation: ObservableObject {
     private let motion = CMMotionManager()
     private var token: NSObjectProtocol?
 
-    /// How far past level the phone has to be tilted before the answer changes.
-    /// Below this the reading is ambiguous and the last good answer stands, so
-    /// the controls do not flick about while the phone is being picked up.
-    private static let commitment = 0.62
+    /// How near an axis the phone has to be held before the answer changes.
+    /// Short of this the reading is ambiguous and the last good answer stands,
+    /// so the controls do not flick about while the phone is being picked up.
+    ///
+    /// Compared against the **larger** of the two normalised in-plane terms,
+    /// which is why it has to be above 0.7071. `nx² + ny² = 1`, so the larger
+    /// of them is never below cos 45° — at 0.62 the test could not fail, there
+    /// was no dead band at all, and every reading past `level` committed. A
+    /// phone held on the diagonal snapped to portrait instead of holding, which
+    /// is what `testAnAmbiguousTiltHoldsTheLastReading` was catching.
+    ///
+    /// 0.82 is cos 35°: the phone commits within 35° of an axis, leaving about
+    /// 20° straddling each diagonal where the last reading stands. Its ceiling
+    /// is 0.943 — the least-square grip in the tests — so this sits roughly
+    /// midway in the usable range rather than against either end.
+    private static let commitment = 0.82
     /// How much of gravity has to lie in the screen's plane before there is any
     /// left or right to read. Below this the phone is flat on its back or face
     /// and the last good answer stands.
@@ -132,13 +144,18 @@ final class DeviceOrientation: ObservableObject {
         let nx = x / horizontal
         let ny = y / horizontal
 
+        // Which axis is nearer, and near enough to act on. Asking that first
+        // makes the ambiguous case a single answer rather than something that
+        // falls out of whichever branch the tie happened to take — at exactly
+        // 45° the old `abs(nx) > abs(ny)` was false, so a diagonal was decided
+        // by the y branch as though y had won.
+        guard max(abs(nx), abs(ny)) > commitment else { return nil }
+
         if abs(nx) > abs(ny) {
-            guard abs(nx) > commitment else { return nil }
             // Turned anticlockwise the phone's left edge swings down, so the
             // controls go there and the block turns +90 to face the user.
             return nx < 0 ? (.degrees(90), .leading) : (.degrees(-90), .trailing)
         } else {
-            guard abs(ny) > commitment else { return nil }
             // Upside down keeps the last good answer rather than turning the
             // whole camera over for a grip nobody shoots with.
             return ny < 0 ? (.zero, .bottom) : nil
