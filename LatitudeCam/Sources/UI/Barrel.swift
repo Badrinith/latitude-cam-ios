@@ -927,6 +927,11 @@ struct LensBarrel: View {
     /// Turns the focal lengths without turning the barrel: the control keeps
     /// its place and its swipe direction, and only the numbers follow the body.
     var engravingRotation: Angle = .zero
+    /// Narrow enough that only the live focal length is in the window. The
+    /// barrel and its swipe are unchanged — the others are still there, just
+    /// off the ends — so this hides the neighbours without turning the control
+    /// into something you tap.
+    var compact = false
 
     @AppStorage(Pref.captureFormat) private var captureFormat = "RAW + JPEG"
     @AppStorage(Pref.rawCaptureSource) private var rawCaptureSource = "Sensor RAW"
@@ -953,7 +958,7 @@ struct LensBarrel: View {
                         onSelect(camera.lenses[clamped])
                     }
                 ),
-                height: 38,
+                height: compact ? 44 : 38,
                 pitch: 46,
                 pointsPerStop: 44,
                 radius: 8,
@@ -962,7 +967,7 @@ struct LensBarrel: View {
                 }),
                 engravingRotation: engravingRotation
             )
-            .frame(width: 106)
+            .frame(width: compact ? 52 : 106)
             .overlay(alignment: .top) {
                 Triangle()
                     .fill(Accent.amber)

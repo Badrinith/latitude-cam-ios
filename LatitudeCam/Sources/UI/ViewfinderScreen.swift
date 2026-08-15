@@ -891,15 +891,14 @@ struct ViewfinderScreen: View {
 
                 // The film selector belongs to every deck, not to one of them.
                 // Leaving it out of the first pass is what lost the filters.
-                Group {
-                    if turned {
-                        turnedFilmChip
-                    } else {
-                        FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
-                    }
-                }
-                .frame(width: Self.deckWidth(in: size, turned: turned),
-                       height: Self.filmBand)
+                // Identical in both orientations, and deliberately not turned.
+                // Two attempts at rotating it are in the history: the tiers are
+                // 26 and 42pt and Barrel sets its live engraving at 15, so a
+                // name on its side clips whatever the tiers grow to inside a
+                // 128pt band. Left alone it stays where the thumb learned it.
+                FilmTwoTier(onOpenDetail: { app.go(.filmSim) })
+                    .frame(width: Self.deckWidth(in: size, turned: turned),
+                           height: Self.filmBand)
                 .position(
                     x: thumbX(in: size),
                     y: size.height - Self.bandInset - Self.filmBand / 2
@@ -1073,8 +1072,14 @@ struct ViewfinderScreen: View {
             }
             .offset(x: Self.switchOffset)
 
-            lensChip
-                .offset(x: Self.switchOffset + 54)
+            LensBarrel(
+                camera: app.cameraManager,
+                selected: app.lensID,
+                onSelect: { app.selectLens($0) },
+                engravingRotation: orientation.angle,
+                compact: true
+            )
+            .offset(x: Self.switchOffset + 54)
 
             HStack {
                 Button { app.go(.library) } label: {
@@ -1089,100 +1094,6 @@ struct ViewfinderScreen: View {
 
     /// Clear of the release's 105pt, with 6pt of air.
     private static let switchOffset: CGFloat = 80
-
-    /// The film selector, turned.
-    ///
-    /// The two-tier barrel does not survive rotation. `Barrel` sets its live
-    /// engraving at 15pt, so a name on its side wants about 63pt of the tier's
-    /// height — VERMILION more — and the tiers are 26 and 42. Growing them was
-    /// tried: 52 and 56 is all the 128pt band affords, and the names still
-    /// clipped. A horizontal roller and vertical type are not reconcilable at
-    /// this size.
-    ///
-    /// So turned, it becomes what the lens already is: the live stock, its
-    /// colour, and a tap through to the rest. Drag steps the stock, which is
-    /// the barrel's gesture kept.
-    private var turnedFilmChip: some View {
-        let stocks = AppState.stocks(in: app.selectedFilm.family)
-        return HStack {
-            Spacer(minLength: 0)
-            VStack(spacing: 9) {
-                Circle()
-                    .fill(app.selectedFilm.swatch)
-                    .frame(width: 26, height: 26)
-                    .overlay(Circle().strokeBorder(.white.opacity(0.22)))
-                Text(app.selectedFilm.name.uppercased())
-                    .font(.mono(10, .semibold))
-                    .kerning(0.6)
-                    .foregroundStyle(Tone.primary)
-                    .fixedSize()
-                    .rotationEffect(orientation.angle)
-            }
-            .frame(width: 72, height: 108)
-            .background {
-                Capsule().fill(Ink.raised.opacity(0.82))
-                    .overlay(Capsule().strokeBorder(Tone.hairline))
-            }
-            .contentShape(Capsule())
-            .onTapGesture {
-                Haptics.tap()
-                app.go(.filmSim)
-            }
-            .gesture(
-                DragGesture(minimumDistance: 18)
-                    .onEnded { drag in
-                        guard !stocks.isEmpty else { return }
-                        let step = drag.translation.height > 0 ? 1 : -1
-                        let next = min(max(app.stockIndex + step, 0), stocks.count - 1)
-                        guard next != app.stockIndex else { return }
-                        Haptics.detent()
-                        app.stockIndex = next
-                    }
-            )
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Film")
-        .accessibilityValue(app.selectedFilm.name)
-    }
-
-    /// Focal length, beside RESET.
-    ///
-    /// The full `LensBarrel` is 106pt, and gallery + PRO + a 105pt release +
-    /// RESET + that barrel do not fit 402 however they are packed — which is
-    /// why it spent a round on a line of its own. Shown as the live lens alone
-    /// it is 46, and the row closes up: at that width a neighbouring focal
-    /// length would only be a half-glyph anyway.
-    ///
-    /// Tap steps to the next lens, which is what the barrel's detents did one
-    /// stop at a time.
-    private var lensChip: some View {
-        let lenses = app.cameraManager.lenses
-        let current = lenses.firstIndex { $0.id == app.lensID }
-        let label = current.map { lenses[$0].label } ?? "1×"
-        return Button {
-            guard !lenses.isEmpty else { return }
-            Haptics.detent()
-            let next = ((current ?? 0) + 1) % lenses.count
-            app.selectLens(lenses[next])
-        } label: {
-            Text(label)
-                .font(.mono(11, .semibold))
-                .foregroundStyle(Accent.amber)
-                .fixedSize()
-                .rotationEffect(orientation.angle)
-                .frame(width: 46, height: 46)
-                .background {
-                    Circle().fill(Ink.raised.opacity(0.82))
-                        .overlay(Circle().strokeBorder(Accent.amber.opacity(0.45)))
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .opacity(lenses.isEmpty ? 0 : 1)
-        .accessibilityLabel("Focal length")
-        .accessibilityValue(label)
-    }
 
     private func roundSwitch(_ label: String, lit: Bool, dimmed: Bool,
                              action: @escaping () -> Void) -> some View {

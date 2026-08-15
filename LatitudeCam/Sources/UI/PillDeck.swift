@@ -314,7 +314,15 @@ struct ValuePill: View {
                     .offset(x: d * pitch)
             }
         }
-        .frame(width: w)
+        // Height as well as width, and before the mask.
+        //
+        // `.rotationEffect` draws a glyph turned but reports its *unrotated*
+        // bounds for layout, so this stack was only as tall as a line of type —
+        // about 16pt. The mask sizes itself to what it masks, so it became a
+        // 16pt band across the middle of a 71pt rail and cut the turned values
+        // down to their middles: AUTO rendered as UT. Fixing the height first
+        // gives the mask the whole rail to cover.
+        .frame(width: w, height: PillMetrics.railHeight)
         .mask(
             LinearGradient(
                 stops: [
@@ -338,7 +346,6 @@ struct ValuePill: View {
                 .frame(width: 10, height: 6)
         }
         .frame(height: h - 2)
-        .rotationEffect(rotation)
     }
 
     private var roll: some Gesture {
