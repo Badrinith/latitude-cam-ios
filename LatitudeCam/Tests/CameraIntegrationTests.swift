@@ -1081,6 +1081,22 @@ final class ViewfinderControlStyleTests: XCTestCase {
                        ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill"])
     }
 
+    /// The pill deck must not reach the switches at the top of the frame.
+    ///
+    /// It is a GeometryReader and fills whatever it is handed. Overlaid without
+    /// a height it took the whole screen, and because it also set a
+    /// contentShape it answered every press meant for flip, settings, portrait
+    /// and aspect — the buttons looked dead. Bounding it is the fix, and this
+    /// holds the bound down.
+    ///
+    /// 480 is the shortest supported screen (667pt) less enough room for the
+    /// switches and the readouts under them. If the deck ever grows past this,
+    /// it is eating the top of the frame again.
+    func testThePillDeckLeavesTheTopOfTheFrameAlone() {
+        XCTAssertLessThan(ViewfinderScreen.deckHeight, 480,
+                          "the deck reaches the top switches and will swallow their taps")
+    }
+
     /// Top Plate is the only style that replaces the chrome outright rather
     /// than hanging a deck beneath it, so it is the only one that has to inset
     /// the picture. If the band height and that inset ever disagree, the frame

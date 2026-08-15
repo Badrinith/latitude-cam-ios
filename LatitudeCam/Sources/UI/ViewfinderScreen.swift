@@ -498,7 +498,11 @@ struct ViewfinderScreen: View {
     private static let instrumentLength: CGFloat = 400
 
     /// Everything the deck occupies, measured from the bottom of the screen.
-    private static let deckHeight: CGFloat =
+    ///
+    /// Not private, so a test can hold it down. The deck is a GeometryReader
+    /// and will fill whatever it is handed; unbounded it covered the frame and
+    /// took every press meant for the switches at the top.
+    static let deckHeight: CGFloat =
         bandInset + filmBand + shutterBand + pillBand
 
     /// Under the switches upright; against whichever side is the sky once the
