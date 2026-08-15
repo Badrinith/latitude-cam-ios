@@ -224,6 +224,15 @@ struct ViewfinderScreen: View {
     @State private var stripSetting: ActiveDial.Key = .shutter
     /// Pill deck only. Whether the value pill has grown into its scale.
     @State private var pillOpen = false
+    /// Pill deck only. Whether the levels are lit and answering.
+    ///
+    /// Distinct from `proMode`, which is whether they exist at all. A camera
+    /// that keeps its dials up after you have stopped using them is covering
+    /// the thing you are trying to look at — so they dim themselves and come
+    /// back on a touch. Swiping them away is the deliberate act, and that is
+    /// what turns PRO off.
+    @State private var dialsAwake = true
+    @State private var dialIdle: Task<Void, Never>?
     @State private var lastPreviewSize: CGSize?
     @State private var lastPinch: CGFloat = 1
     /// Bellows only. Kept here rather than inside the drawer so the drawer's
@@ -386,48 +395,86 @@ struct ViewfinderScreen: View {
                     controlRow
                         .padding(.top, 6)
 
-                    HStack(spacing: 7) {
-                        MeterReadout(
-                            frames: app.cameraManager.frames,
-                            rotation: orientation.angle
-                        )
-                        if let wide = app.cameraManager.lenses.first(where: { $0.id == "wide" }) {
-                            Text(String(format: "%.1f×", app.zoom / Double(wide.zoom)))
-                                .font(.mono(11, .semibold))
-                                .foregroundStyle(Accent.amber)
-                                .rotationEffect(orientation.angle)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 6)
-                                .glass(radius: 14)
-                        }
-                    }
-
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            LiveHistogramView(
-                                frames: app.cameraManager.frames,
-                                style: histogramStyle
-                            )
-                            CameraStatusPill(camera: app.cameraManager)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 2)
+                    if !turned { upsideInstruments }
 
                     Spacer(minLength: 0)
                 }
 
-                FrameReadout(aspect: aspect, format: captureFormat)
-                    .fixedSize()
-                    .rotationEffect(orientation.angle)
-                    .position(readoutCentre(in: geo.size))
-                    .animation(.spring(response: 0.32, dampingFraction: 0.84),
-                               value: orientation.edge)
+                if turned { turnedInstruments(in: geo.size) }
             }
             .overlay(alignment: .bottom) { pillDeck }
         }
     }
+
+    /// Upright: meter and zoom on a line, histogram and status beneath, and the
+    /// capture readout under the switches. Three stations down the top of the
+    /// frame, which is what the screen's width affords.
+    private var upsideInstruments: some View {
+        VStack(spacing: 9) {
+            FrameReadout(aspect: aspect, format: captureFormat)
+                .fixedSize()
+
+            HStack(spacing: 7) {
+                MeterReadout(frames: app.cameraManager.frames, rotation: .zero)
+                if let wide = app.cameraManager.lenses.first(where: { $0.id == "wide" }) {
+                    Text(String(format: "%.1f×", app.zoom / Double(wide.zoom)))
+                        .font(.mono(11, .semibold))
+                        .foregroundStyle(Accent.amber)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .glass(radius: 14)
+                }
+            }
+
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 8) {
+                    LiveHistogramView(frames: app.cameraManager.frames, style: histogramStyle)
+                    CameraStatusPill(camera: app.cameraManager)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    /// Turned: the same three things become one panel along the sky edge.
+    ///
+    /// They were scattered — the readout on the edge, the histogram left flat
+    /// at the top-left, the meter squeezed under the switches — which is three
+    /// instruments in three places and only one of them facing the reader. Laid
+    /// out on a line and turned as a single piece, they read as one panel down
+    /// what is now the top of the frame, in the order you use them: what the
+    /// exposure is doing, what the frame contains, what the camera is set to.
+    private func turnedInstruments(in size: CGSize) -> some View {
+        HStack(spacing: 10) {
+            MeterReadout(frames: app.cameraManager.frames, rotation: .zero)
+            LiveHistogramView(frames: app.cameraManager.frames, style: histogramStyle)
+            FrameReadout(aspect: aspect, format: captureFormat)
+        }
+        .fixedSize()
+        // A shade under full size. At 1.0 the panel is about 440pt long and its
+        // foot lands on the setting bar; this buys the clearance without
+        // costing legibility.
+        .scaleEffect(0.92)
+        .rotationEffect(orientation.angle)
+        .position(instrumentCentre(in: size))
+        .animation(.spring(response: 0.32, dampingFraction: 0.84), value: orientation.edge)
+    }
+
+    /// Hard against the sky edge, and anchored at its head rather than centred:
+    /// the panel is long, and centred on the edge its foot reached the setting
+    /// bar.
+    private func instrumentCentre(in size: CGSize) -> CGPoint {
+        let halfLength = Self.instrumentLength / 2
+        switch orientation.edge {
+        case .bottom:   return CGPoint(x: size.width / 2, y: 122)
+        case .leading:  return CGPoint(x: size.width - 34, y: 30 + halfLength)
+        case .trailing: return CGPoint(x: 34, y: 30 + halfLength)
+        }
+    }
+
+    /// Meter, histogram and readout on a line, at 0.92.
+    private static let instrumentLength: CGFloat = 400
 
     /// Under the switches upright; against whichever side is the sky once the
     /// body is turned, where a tall block has the screen's long edge to lie
@@ -920,8 +967,19 @@ struct ViewfinderScreen: View {
             // Off PRO there is no bar, so an open scale would be a ladder with
             // nothing naming it.
             .onChange(of: app.proMode) { _, pro in
-                if !pro { pillOpen = false }
+                if pro {
+                    wakeDials()
+                } else {
+                    pillOpen = false
+                    dialIdle?.cancel()
+                    dialsAwake = true
+                }
             }
+            // Also on appear, not only on change. Launching with PRO already
+            // on fires no change, so the clock never started and the levels sat
+            // lit forever — which is exactly the state this is meant to end.
+            .onAppear { wakeDials() }
+            .onDisappear { dialIdle?.cancel() }
         }
     }
 
@@ -939,6 +997,14 @@ struct ViewfinderScreen: View {
             }
         }
         .transition(.opacity.combined(with: .offset(y: 22)))
+        .opacity(dialsAwake ? 1 : 0.16)
+        .animation(.easeOut(duration: 0.45), value: dialsAwake)
+        // Any touch on the levels is using them, so it wakes them and restarts
+        // the clock. Simultaneous, so the bar's taps and the pill's drag still
+        // land — this only listens.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0).onChanged { _ in wakeDials() }
+        )
         // Centred in the band rather than pushed to its foot: bottom-aligned
         // put the pill hard against the release, and the two read as one
         // crowded row instead of two stations.
@@ -962,11 +1028,31 @@ struct ViewfinderScreen: View {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
                     // Pulling the levels up *is* asking for pro controls, so the
                     // button lights with them rather than disagreeing with what
-                    // is on screen.
+                    // is on screen. Swiping them away turns it off again.
                     app.proMode = next
                     if !next { pillOpen = false }
                 }
+                if next { wakeDials() } else { dialIdle?.cancel() }
             }
+    }
+
+    /// Lights the levels and restarts the clock that dims them.
+    ///
+    /// Six seconds, matching the strip deck — long enough to think between two
+    /// adjustments, short enough that a camera put down mid-thought clears its
+    /// own glass. Dimming rather than hiding: they stay where the thumb left
+    /// them, so coming back is a touch rather than a hunt.
+    private func wakeDials() {
+        if !dialsAwake {
+            withAnimation(.easeOut(duration: 0.2)) { dialsAwake = true }
+        }
+        dialIdle?.cancel()
+        guard app.proMode else { return }
+        dialIdle = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.45)) { dialsAwake = false }
+        }
     }
 
     /// PRO, sized to sit beside RESET rather than in the shutter row. Same
