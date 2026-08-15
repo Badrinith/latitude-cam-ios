@@ -402,7 +402,17 @@ struct ViewfinderScreen: View {
 
                 if turned { turnedInstruments(in: geo.size) }
             }
-            .overlay(alignment: .bottom) { pillDeck }
+            // Bounded, and anchored at the bottom.
+            //
+            // pillDeck is a GeometryReader, which fills whatever it is given —
+            // as a plain overlay that was the entire frame, and its
+            // contentShape made all of it hit-testable. Every tap meant for the
+            // switches at the top was landing on the deck instead. Its internal
+            // positions are all measured up from its own foot, so bounding the
+            // height leaves them where they were.
+            .overlay(alignment: .bottom) {
+                pillDeck.frame(height: Self.deckHeight)
+            }
         }
     }
 
@@ -458,23 +468,38 @@ struct ViewfinderScreen: View {
         .scaleEffect(0.92)
         .rotationEffect(orientation.angle)
         .position(instrumentCentre(in: size))
+        // `.position` gives a view its parent's whole frame and then draws the
+        // content at a point, so this panel was covering the screen for hit
+        // testing. Nothing here is a control.
+        .allowsHitTesting(false)
         .animation(.spring(response: 0.32, dampingFraction: 0.84), value: orientation.edge)
     }
 
-    /// Hard against the sky edge, and anchored at its head rather than centred:
-    /// the panel is long, and centred on the edge its foot reached the setting
-    /// bar.
+    /// Hard against the sky edge, and centred along it.
+    ///
+    /// Centred used to put its foot on the setting bar. It no longer can: the
+    /// deck now steps aside by the panel's own breadth when the body is turned,
+    /// so the two occupy different columns rather than fighting for one.
     private func instrumentCentre(in size: CGSize) -> CGPoint {
-        let halfLength = Self.instrumentLength / 2
         switch orientation.edge {
         case .bottom:   return CGPoint(x: size.width / 2, y: 122)
-        case .leading:  return CGPoint(x: size.width - 34, y: 30 + halfLength)
-        case .trailing: return CGPoint(x: 34, y: 30 + halfLength)
+        case .leading:  return CGPoint(x: size.width - Self.instrumentBreadth / 2,
+                                       y: size.height / 2)
+        case .trailing: return CGPoint(x: Self.instrumentBreadth / 2,
+                                       y: size.height / 2)
         }
     }
 
+    /// How much of the screen's width the turned panel takes: its upright
+    /// height, at 0.92, plus air.
+    private static let instrumentBreadth: CGFloat = 56
+
     /// Meter, histogram and readout on a line, at 0.92.
     private static let instrumentLength: CGFloat = 400
+
+    /// Everything the deck occupies, measured from the bottom of the screen.
+    private static let deckHeight: CGFloat =
+        bandInset + filmBand + shutterBand + pillBand
 
     /// Under the switches upright; against whichever side is the sky once the
     /// body is turned, where a tall block has the screen's long edge to lie
@@ -979,6 +1004,13 @@ struct ViewfinderScreen: View {
             // on fires no change, so the clock never started and the levels sat
             // lit forever — which is exactly the state this is meant to end.
             .onAppear { wakeDials() }
+            // And again when the viewfinder actually becomes the screen. The
+            // deck mounts behind the splash, so the clock was running while the
+            // splash still covered it and the dials had timed out before they
+            // were ever seen.
+            .onChange(of: app.screen) { _, screen in
+                if screen == .viewfinder { wakeDials() }
+            }
             .onDisappear { dialIdle?.cancel() }
         }
     }
@@ -997,8 +1029,9 @@ struct ViewfinderScreen: View {
             }
         }
         .transition(.opacity.combined(with: .offset(y: 22)))
-        .opacity(dialsAwake ? 1 : 0.16)
-        .animation(.easeOut(duration: 0.45), value: dialsAwake)
+        .opacity(dialsAwake ? 1 : 0)
+        .allowsHitTesting(dialsAwake)
+        .animation(.easeOut(duration: 0.35), value: dialsAwake)
         // Any touch on the levels is using them, so it wakes them and restarts
         // the clock. Simultaneous, so the bar's taps and the pill's drag still
         // land — this only listens.
@@ -1022,26 +1055,37 @@ struct ViewfinderScreen: View {
     private var levelSwipe: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { drag in
-                guard let next = LevelSwipe.decide(translation: drag.translation,
-                                                   open: app.proMode) else { return }
+                let showing = app.proMode && dialsAwake
+                guard let show = LevelSwipe.decide(translation: drag.translation,
+                                                   open: showing) else { return }
                 Haptics.toggle()
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    // Pulling the levels up *is* asking for pro controls, so the
-                    // button lights with them rather than disagreeing with what
-                    // is on screen. Swiping them away turns it off again.
-                    app.proMode = next
-                    if !next { pillOpen = false }
+                if show {
+                    // Pulling the dials up is asking for pro controls, so the
+                    // button lights with them.
+                    if !app.proMode {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            app.proMode = true
+                        }
+                    }
+                    wakeDials()
+                } else {
+                    // Away, not off. PRO answers to its own button and nothing
+                    // else — swiping the dials aside is the same act as letting
+                    // them time out, and neither should silently drop the camera
+                    // out of manual.
+                    dialIdle?.cancel()
+                    withAnimation(.easeOut(duration: 0.35)) { dialsAwake = false }
+                    pillOpen = false
                 }
-                if next { wakeDials() } else { dialIdle?.cancel() }
             }
     }
 
-    /// Lights the levels and restarts the clock that dims them.
+    /// Shows the levels and restarts the clock that takes them away.
     ///
-    /// Six seconds, matching the strip deck — long enough to think between two
-    /// adjustments, short enough that a camera put down mid-thought clears its
-    /// own glass. Dimming rather than hiding: they stay where the thumb left
-    /// them, so coming back is a touch rather than a hunt.
+    /// Three seconds, and gone rather than dimmed. Dimmed still sits over the
+    /// picture, and the whole point of the clock is to give the frame back.
+    /// PRO stays on through it — the dials are away, not off, and a touch
+    /// anywhere on the deck brings them straight back.
     private func wakeDials() {
         if !dialsAwake {
             withAnimation(.easeOut(duration: 0.2)) { dialsAwake = true }
@@ -1049,9 +1093,9 @@ struct ViewfinderScreen: View {
         dialIdle?.cancel()
         guard app.proMode else { return }
         dialIdle = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.45)) { dialsAwake = false }
+            withAnimation(.easeOut(duration: 0.35)) { dialsAwake = false }
         }
     }
 
@@ -1209,10 +1253,23 @@ struct ViewfinderScreen: View {
     /// deck every time the phone turned. Reach is handled by letting the two
     /// upper levels get out of the way instead.
     private static func deckWidth(in size: CGSize, turned: Bool) -> CGFloat {
-        size.width
+        // Turned, the instruments hold one edge and the deck takes what is
+        // left. Centring the deck without also narrowing it pushed the gallery
+        // clean off the screen — the frame moved but kept the screen's full
+        // width, so its far end went past the edge.
+        turned ? size.width - instrumentBreadth : size.width
     }
 
-    private func thumbX(in size: CGSize) -> CGFloat { size.width / 2 }
+    /// Turned, the instruments hold one edge, so the deck centres on what is
+    /// left rather than on the screen. Upright there is no panel beside it and
+    /// nothing moves.
+    private func thumbX(in size: CGSize) -> CGFloat {
+        switch orientation.edge {
+        case .bottom:   return size.width / 2
+        case .leading:  return (size.width - Self.instrumentBreadth) / 2
+        case .trailing: return (size.width + Self.instrumentBreadth) / 2
+        }
+    }
 
     /// Focus is left off: it has its own peaking and its own tap-to-focus, and
     /// a sixth segment takes the bar under the 44pt floor at phone widths.
