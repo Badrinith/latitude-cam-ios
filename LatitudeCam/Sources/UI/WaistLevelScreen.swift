@@ -12,6 +12,7 @@
 
 import SwiftUI
 import Combine
+import OSLog
 
 struct WaistLevelScreen: View {
     @EnvironmentObject var app: AppState
@@ -40,13 +41,14 @@ struct WaistLevelScreen: View {
         }
     }
 
-    private func layout(_ geo: GeometryProxy) -> (frame: CGRect, panel: CGRect, panelContentTop: CGFloat) {
+    private func layout(_ geo: GeometryProxy) -> ScreenLayout {
+        var division: CGRect?
+        var occlusions: [CGRect] = []
         if #available(iOS 27.1, *) {
-            let division = geo.reservedRegions(kind: .division).first?.frame
-            let occlusions = geo.reservedRegions(kind: .occlusion).map(\.frame)
-            return WaistLevelLayout.open(size: geo.size, division: division, occlusions: occlusions)
+            division = geo.reservedRegions(kind: .division).first?.frame
+            occlusions = geo.reservedRegions(kind: .occlusion).map(\.frame)
         }
-        return WaistLevelLayout.open(size: geo.size)
+        return WaistLevelLayout.resolve(size: geo.size, safe: geo.safeAreaInsets, division: division, occlusions: occlusions)
     }
 }
 
@@ -54,7 +56,7 @@ struct WaistLevelScreen: View {
 private struct WaistLevelDeck: View {
     @EnvironmentObject var app: AppState
     @ObservedObject var model: WaistLevelModel
-    let layout: (frame: CGRect, panel: CGRect, panelContentTop: CGFloat)
+    let layout: ScreenLayout
     let haptics: MechanismHaptics
     @AppStorage(Pref.mirrorGroundGlass) private var mirrored = true
     @Environment(\.scenePhase) private var scenePhase
@@ -66,20 +68,22 @@ private struct WaistLevelDeck: View {
 
     var body: some View {
         let panel = layout.panel
-        let top = layout.panelContentTop
         ZStack(alignment: .topLeading) {
             GroundGlass(frames: app.cameraManager.frames, mirrored: mirrored, loupe: model.loupe)
-                .frame(width: layout.frame.width, height: layout.frame.height)
-                .offset(x: layout.frame.minX, y: layout.frame.minY)
+                .frame(width: layout.glass.width, height: layout.glass.height)
+                .offset(x: layout.glass.minX, y: layout.glass.minY)
 
             ControlPanel(model: model, readout: app.cameraManager.readout,
-                         size: CGSize(width: panel.width, height: panel.height - top),
+                         size: panel.size,
                          capture: { app.capture() },
                          onSettings: { app.go(.settings) })
-                .frame(width: panel.width, height: panel.height - top)
-                .offset(x: panel.minX, y: top)
+                .frame(width: panel.width, height: panel.height)
+                .offset(x: panel.minX, y: panel.minY)
         }
         .onReceive(model.events) { haptics.play($0) }
+        .onChange(of: layout, initial: true) { _, l in
+            Logger(subsystem: "com.latitude.cam", category: "hinge").info("\(String(describing: l))")
+        }
         // Only when what the camera gets changes, not on every crank or loupe tick.
         // The base is fixed: the model's part of the settings is what can change here.
         .onChange(of: model.renderSettings(base: RenderSettings())) { app.syncCamera() }
