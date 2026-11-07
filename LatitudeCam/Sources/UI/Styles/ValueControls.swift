@@ -25,13 +25,14 @@ struct ValueControlView: View {
 
     @State private var drag: Double?   // the finger's position in drawn stops, rubber-banded
     @State private var grab: Grab?
+    @State private var coast: Task<Void, Never>?
     @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Grab {
         let start: CGPoint
         let base: Double
-        var reported: Int
+        var reported: Int   // a stop index, so a change to `allowed` mid-drag can't strand it
         var bumped = false
         var angle = 0.0
         var turned = 0.0
@@ -51,15 +52,18 @@ struct ValueControlView: View {
     private var label: String { stops.indices.contains(index) ? stops[index] : "" }
     private var settle: Animation {
         if reduceMotion { return .easeOut(duration: 0.15) }
-        return inertial ? .spring(response: 0.45, dampingFraction: 0.85) : .spring(response: 0.2, dampingFraction: 0.8)
+        return inertial ? .spring(response: 0.57, dampingFraction: 0.91) : .spring(response: 0.2, dampingFraction: 0.8)
     }
 
     var body: some View {
         GeometryReader { g in
             control(g.size).frame(width: g.size.width, height: g.size.height)
         }
-        .animation(drag == nil ? settle : nil, value: position)
-        .onChange(of: touching) { if !touching { finish() } }   // a cancelled drag never reaches onEnded
+        .animation(grab == nil ? settle : nil, value: position)
+        .onChange(of: touching) {
+            // A cancelled drag never reaches onEnded; deferred so a real end's onEnded always runs first.
+            if !touching { DispatchQueue.main.async { finish(cancelled: true) } }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name.capitalized)
         .accessibilityValue(label)
@@ -79,7 +83,8 @@ struct ValueControlView: View {
 
     private func begin(_ start: CGPoint, base: Double, angle: Double = 0) -> Bool {
         guard let n = ControlPhysics.nearest(current, in: live) else { return false }
-        grab = Grab(start: start, base: base, reported: n, angle: angle)
+        coast?.cancel()
+        grab = Grab(start: start, base: base, reported: shown[n], angle: angle)
         return true
     }
 
@@ -89,27 +94,43 @@ struct ValueControlView: View {
         let past = raw < Double(lo) - 0.5 ? -1 : raw > Double(hi) + 0.5 ? 1 : 0
         if past != 0, !g.bumped, stepping { onStep(past) }   // the model answers with its end-stop haptic
         g.bumped = past != 0
-        if let n = ControlPhysics.nearest(raw, in: live), n != g.reported {
-            send(from: g.reported, to: n)
-            g.reported = n
+        if let n = ControlPhysics.nearest(raw, in: live), shown[n] != g.reported {
+            send(from: g.reported, to: shown[n])
+            g.reported = shown[n]
         }
         grab = g
     }
 
+    /// From one stop index to another.
     private func send(from a: Int, to b: Int) {
-        guard stepping else { return onSet(shown[b]) }
-        let steps = live.firstIndex(of: b)! - live.firstIndex(of: a)!
+        guard stepping else { return onSet(b) }
+        let steps = ControlPhysics.steps(from: a, to: b, allowed: allowed)
         for _ in 0..<abs(steps) { onStep(steps.signum()) }
     }
 
-    private func finish() {
+    /// Drums and wheels coast on, one stop at a time so the model ticks for each value passed.
+    private func finish(cancelled: Bool) {
         guard let g = grab else { return }
-        if inertial, !reduceMotion, let pos = drag,
-           let n = ControlPhysics.nearest(ControlPhysics.landing(position: pos, velocity: g.velocity), in: live), n != g.reported {
-            send(from: g.reported, to: n)
-        }
         grab = nil
-        drag = nil
+        guard !cancelled, inertial, !reduceMotion, let pos = drag,
+              let n = ControlPhysics.nearest(ControlPhysics.landing(position: pos, velocity: g.velocity), in: live) else {
+            drag = nil
+            return
+        }
+        let target = shown[n]
+        let passed = allowed.sorted().filter { min(g.reported, target) <= $0 && $0 <= max(g.reported, target) && $0 != g.reported }
+        let path = target < g.reported ? passed.reversed() : passed
+        coast = Task { @MainActor in
+            var last = g.reported
+            for (k, stop) in path.enumerated() {
+                send(from: last, to: stop)
+                last = stop
+                if let p = shown.firstIndex(of: stop) { drag = Double(p) }
+                try? await Task.sleep(for: .milliseconds(20 + 160 * (k + 1) / path.count))   // slowing, like the settle spring
+                if Task.isCancelled { return }
+            }
+            drag = nil
+        }
     }
 
     private func adjust(_ step: Int) {
@@ -128,7 +149,7 @@ struct ValueControlView: View {
                 grab!.angle = a
                 follow(grab!.base + sign * grab!.turned / step)
             }
-            .onEnded { _ in finish() }
+            .onEnded { _ in finish(cancelled: false) }
     }
 
     private func linearDrag(unit: CGFloat, vertical: Bool, jump: @escaping (CGPoint) -> Double? = { _ in nil }) -> some Gesture {
@@ -139,7 +160,7 @@ struct ValueControlView: View {
                 grab!.velocity = Double(vertical ? -g.velocity.height : g.velocity.width) / unit
                 follow(grab!.base + Double(vertical ? -g.translation.height : g.translation.width) / unit)
             }
-            .onEnded { _ in finish() }
+            .onEnded { _ in finish(cancelled: false) }
     }
 
     // MARK: Drawing

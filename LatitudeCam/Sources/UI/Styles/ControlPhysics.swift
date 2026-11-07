@@ -12,6 +12,11 @@ enum ControlPhysics {
     /// Where a flicked drum or wheel coasts to; velocity in stops per second.
     static func landing(position: Double, velocity: Double) -> Double { position + velocity * 0.14 }
 
+    /// Allowed stops crossed between two stop indices, signed; either end may already be refused.
+    static func steps(from a: Int, to b: Int, allowed: [Int]) -> Int {
+        allowed.filter { $0 <= b }.count - allowed.filter { $0 <= a }.count
+    }
+
     static func nearest(_ position: Double, in allowed: [Int]) -> Int? {
         allowed.min { abs(Double($0) - position) < abs(Double($1) - position) }
     }

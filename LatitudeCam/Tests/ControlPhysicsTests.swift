@@ -14,4 +14,12 @@ final class ControlPhysicsTests: XCTestCase {
         XCTAssertEqual(ControlPhysics.nearest(3.4, in: [0, 1, 6, 7]), 1)
         XCTAssertNil(ControlPhysics.nearest(2, in: []))
     }
+
+    func testStepsCountTheCurrentAllowedList() {
+        XCTAssertEqual(ControlPhysics.steps(from: 2, to: 4, allowed: [0, 1, 2, 3, 4, 5]), 2)
+        let shrunk = [0, 1, 4, 5]   // 2 and 3 refused mid-drag
+        XCTAssertEqual(ControlPhysics.steps(from: 2, to: 5, allowed: shrunk), 2)
+        XCTAssertEqual(ControlPhysics.steps(from: 4, to: 1, allowed: shrunk), -1)
+        XCTAssertEqual(ControlPhysics.steps(from: 3, to: 3, allowed: shrunk), 0)
+    }
 }
