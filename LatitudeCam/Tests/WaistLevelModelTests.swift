@@ -119,6 +119,23 @@ final class WaistLevelModelTests: XCTestCase {
         XCTAssertEqual(s.filmID, "ledger")
     }
 
+    func testWaistLevelSavesSquare() {
+        XCTAssertEqual(model().renderSettings(base: RenderSettings()).cropHeightOverWidth, 1)
+        XCTAssertNil(RenderSettings().cropHeightOverWidth)
+    }
+
+    func testCentreCropToSquare() {
+        let full = CGRect(x: 0, y: 0, width: 4032, height: 3024)
+        XCTAssertEqual(CameraManager.centreCrop(full, heightOverWidth: 1),
+                       CGRect(x: 504, y: 0, width: 3024, height: 3024))
+        let portrait = CGRect(x: 0, y: 0, width: 3024, height: 4032)
+        XCTAssertEqual(CameraManager.centreCrop(portrait, heightOverWidth: 1),
+                       CGRect(x: 0, y: 504, width: 3024, height: 3024))
+        XCTAssertEqual(CameraManager.centreCrop(full, heightOverWidth: nil), full)
+        XCTAssertEqual(CameraManager.centreCrop(full, heightOverWidth: 0), full)
+        XCTAssertEqual(CameraManager.centreCrop(full, heightOverWidth: -1), full)
+    }
+
     func testNoRollLoadsNeutral() {
         let m = model()
         XCTAssertEqual(m.roll.stockID, "neutral")

@@ -17,7 +17,6 @@ struct WaistLevelScreen: View {
     @EnvironmentObject var app: AppState
     @State private var model: WaistLevelModel?
     @State private var haptics = MechanismHaptics()
-    @State private var savedAspect: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -31,15 +30,11 @@ struct WaistLevelScreen: View {
             let m = WaistLevelModel(readout: app.cameraManager.readout)
             app.waistLevel = m
             model = m
-            // shortcut: borrows the aspect pref until capture takes a per-screen aspect (roadmap phase 6)
-            savedAspect = UserDefaults.standard.string(forKey: Pref.aspect)
-            UserDefaults.standard.set("1:1", forKey: Pref.aspect)
             app.syncCamera()
         }
         .onDisappear {
             app.waistLevel = nil
             model = nil
-            UserDefaults.standard.set(savedAspect, forKey: Pref.aspect)
             app.cameraManager.setPortrait(app.portrait) { _ in }
             app.syncCamera()
         }

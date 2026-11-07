@@ -77,6 +77,9 @@ public struct RenderSettings: Equatable {
     /// Lock the sensor's white balance to daylight so the film stock, not the
     /// camera's AWB, decides the colour. Off = the device's WB is not touched.
     public var lockDaylightWhiteBalance = false
+    /// Centre-crops the saved JPEG to this height ÷ width. Nil = full frame.
+    /// The DNG is never cropped.
+    public var cropHeightOverWidth: CGFloat? = nil
 
     public init() {}
 }
@@ -1308,7 +1311,9 @@ public final class CameraManager: NSObject, ObservableObject {
                         source = self.separate(source, matte: matte, aperture: aperture)
                     }
                     let rendered = self.render(source, with: renderSettings)
-                    if let cg = self.ciContext.createCGImage(rendered, from: source.extent) {
+                    // source is already upright here, so the crop is square in the saved image.
+                    let frame = Self.centreCrop(source.extent, heightOverWidth: renderSettings.cropHeightOverWidth)
+                    if let cg = self.ciContext.createCGImage(rendered, from: frame) {
                         result.image = UIImage(cgImage: cg)
                         result.pixelWidth = cg.width
                         result.pixelHeight = cg.height
@@ -1358,6 +1363,17 @@ public final class CameraManager: NSObject, ObservableObject {
             kCIInputBackgroundImageKey: background,
             kCIInputMaskImageKey: mask
         ])
+    }
+
+    /// The largest centred rect of `extent` at height ÷ width `ratio`. Nil or
+    /// non-positive keeps the whole extent.
+    static func centreCrop(_ extent: CGRect, heightOverWidth ratio: CGFloat?) -> CGRect {
+        guard let ratio, ratio > 0 else { return extent }
+        let width = min(extent.width, extent.height / ratio).rounded()
+        let height = min(extent.height, extent.width * ratio).rounded()
+        return CGRect(x: (extent.midX - width / 2).rounded(),
+                      y: (extent.midY - height / 2).rounded(),
+                      width: width, height: height)
     }
 
     private func finishCapture(id: Int64) {

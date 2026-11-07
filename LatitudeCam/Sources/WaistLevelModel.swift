@@ -244,6 +244,7 @@ final class WaistLevelModel: ObservableObject {
         s.iso = roll.iso
         s.exposureRequest = aeLock ?? request ?? base.exposureRequest
         s.lockDaylightWhiteBalance = true
+        s.cropHeightOverWidth = 1   // spec §6.2: the saved JPEG is square
         s.kelvin = Double(roll.stock.balance.renderKelvin)
         switch focus {
         case .auto:
