@@ -328,4 +328,11 @@ final class WaistLevelModelTests: XCTestCase {
         m.abandonWind()   // still cocked
         XCTAssertEqual(events, [])
     }
+
+    func testStyleSwitchCancelsGestures() {
+        let m = model(); fire(m); m.turnCrank(byDegrees: 100); m.pressDown()
+        m.interruptGestures()
+        XCTAssertFalse(m.halfPressed); XCTAssertEqual(m.crankAngle, 0); XCTAssertFalse(m.loupe)
+        XCTAssertEqual(m.roll.shot, 1)            // nothing fired
+    }
 }

@@ -1,0 +1,116 @@
+import SwiftUI
+
+/// One camera style drawn into the control panel: every control in its area of the style's frames.
+struct StylePanel: View {
+    let style: CameraStyle
+    @ObservedObject var model: WaistLevelModel
+    let readout: ExposureReadout
+    let size: CGSize
+    let interactive: Bool
+    let capture: () -> Bool
+    var onSettings: (() -> Void)? = nil   // previews have no gear
+
+    var body: some View {
+        let (frames, gear) = Self.layout(style: style, size: size)
+        ZStack(alignment: .topLeading) {
+            ForEach(PanelArea.allCases.filter { frames[$0] != nil }, id: \.self) { area in
+                let f = frames[area]!
+                control(area).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+            }
+            if let onSettings {
+                Button(action: onSettings) {
+                    Image(systemName: "gearshape").font(.system(size: 17)).foregroundStyle(style.materials.muted)
+                        .frame(width: gear.width, height: gear.height).contentShape(Rectangle())
+                }
+                .offset(x: gear.minX, y: gear.minY)
+                .accessibilityLabel("Settings")
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .background(style.materials.body)
+        .allowsHitTesting(interactive)
+    }
+
+    @ViewBuilder private func control(_ area: PanelArea) -> some View {
+        let m = style.materials
+        switch area {
+        case .meter: MeterView(kind: style.meter, readout: readout, frozen: model.halfPressed, materials: m)
+        case .roll: FrameCounterView(roll: model.roll, cocked: model.roll.cocked, stamp: style.id == .filmBox, materials: m)
+        case .focus:
+            if style.focus == .knob {
+                FocusKnobView(model: model, materials: m, color: m.focusColor)
+            } else {
+                let all = FocusStop.allCases
+                ValueControlView(kind: style.focus, stops: all.map(\.label), index: all.firstIndex(of: model.focusStop)!,
+                                 allowed: Array(all.indices), name: "FOCUS", materials: m,
+                                 onStep: { step in
+                                     let i = all.firstIndex(of: model.focusStop)! + step
+                                     if all.indices.contains(i) { model.setFocus(all[i]) }
+                                 },
+                                 onSet: { model.setFocus(all[$0]) }, color: m.focusColor)
+            }
+        case .shut:
+            ValueControlView(kind: style.shutter, stops: Self.shutterStops, index: model.shutterIndex,
+                             allowed: model.landableShutterIndices, name: "SHUTTER", materials: m,
+                             onStep: { model.turnShutter(by: $0) }, onSet: { model.setShutter(index: $0) }, color: m.shutterColor)
+        case .ap:
+            ValueControlView(kind: style.aperture, stops: Self.apertureStops(model.wheel), index: model.apertureIndex,
+                             allowed: model.landableApertureIndices, name: Self.apertureName(model.wheel), materials: m,
+                             onStep: { model.turnAperture(by: $0) }, onSet: { model.setAperture(index: $0) }, color: m.apertureColor)
+        case .wind: WindControlView(kind: style.wind, model: model, materials: m)
+        case .rel: release
+        case .rew: RewindKnobView(model: model, materials: m)
+        case .loupe: LoupeButtonView(model: model, materials: m)
+        case .rings:
+            LensRingsView(model: model, shutterStops: Self.shutterStops, apertureStops: Self.apertureStops(model.wheel),
+                          materials: m) { release }
+        }
+    }
+
+    private var release: some View {
+        ReleaseView(model: model, capture: capture,
+                    label: style.id == .signal ? "SHOOT" : style.id == .filmBox ? "PRESS" : nil,
+                    materials: style.materials, bar: style.id == .signal)
+    }
+
+    /// Short dial engravings, as on a real shutter dial: A, 1, 2 … 1000.
+    static let shutterStops = ShutterStop.ladder.map { stop in
+        if case .speed(let d) = stop { return "\(d)" }
+        return "A"
+    }
+
+    static func apertureStops(_ wheel: ApertureWheel) -> [String] {
+        switch wheel {
+        case .real(let stops): stops.map { String(format: "%.1f", $0) }
+        case .simulated(let stops): stops.map { String(format: $0 < 10 ? "%.1f" : "%.0f", $0) }
+        }
+    }
+
+    /// The simulated wheel is the depth-matte blur, not an iris, so it says so.
+    static func apertureName(_ wheel: ApertureWheel) -> String {
+        if case .simulated = wheel { return "APERTURE SIM" }
+        return "APERTURE"
+    }
+
+    /// The style's frames plus a 44 pt spot for the settings gear, clear of every control: the trailing-most free spot
+    /// on the top edge, else a free corner, else room trimmed off the meter or counter.
+    static func layout(style: CameraStyle, size: CGSize) -> (frames: [PanelArea: CGRect], gear: CGRect) {
+        var frames = style.frames(in: size)
+        let s: CGFloat = 44
+        let spot = { (x: CGFloat, y: CGFloat) in CGRect(x: x, y: y, width: s, height: s) }
+        let hits = { (r: CGRect) in frames.filter { $0.value.intersects(r) }.map(\.key) }
+        let spots = stride(from: size.width - s, through: 0, by: -4).map { spot($0, 0) } + [spot(0, size.height - s), spot(0, 0)]
+        if let free = spots.first(where: { hits($0).isEmpty }) { return (frames, free) }
+        // Grid styles fill every corner; the meter and counter are read-only, so they give up the room.
+        let gear = spots.first { Set(hits($0)).isSubset(of: [.meter, .roll]) } ?? spots[0]
+        for area in hits(gear) where area == .meter || area == .roll {
+            let f = frames[area]!
+            let across = gear.midX > f.midX ? CGRect(x: f.minX, y: f.minY, width: gear.minX - f.minX, height: f.height)
+                                            : CGRect(x: gear.maxX, y: f.minY, width: f.maxX - gear.maxX, height: f.height)
+            let along = gear.midY > f.midY ? CGRect(x: f.minX, y: f.minY, width: f.width, height: gear.minY - f.minY)
+                                           : CGRect(x: f.minX, y: gear.maxY, width: f.width, height: f.maxY - gear.maxY)
+            frames[area] = across.width * across.height >= along.width * along.height ? across : along
+        }
+        return (frames, gear)
+    }
+}

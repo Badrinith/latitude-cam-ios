@@ -83,4 +83,23 @@ final class CameraStyleTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(s.id).\(area) \(size)") } }
         }
     }
+
+    func testSettingsGearClearsEveryControl() {
+        let fold = CGRect(x: 441, y: 0, width: 8, height: 626)
+        let layouts = [
+            WaistLevelLayout.resolve(size: CGSize(width: 402, height: 874), safe: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), division: nil, occlusions: []),
+            WaistLevelLayout.resolve(size: CGSize(width: 375, height: 667), safe: EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0), division: nil, occlusions: []),
+            WaistLevelLayout.resolve(size: CGSize(width: 890, height: 626), safe: EdgeInsets(), division: fold, occlusions: []),
+        ]
+        for l in layouts {
+            for s in CameraStyle.all {
+                let (frames, gear) = StylePanel.layout(style: s, size: l.panel.size)
+                XCTAssertTrue(CGRect(origin: .zero, size: l.panel.size).contains(gear), "\(s.id)")
+                for (area, f) in frames {
+                    XCTAssertFalse(f.intersects(gear), "\(s.id).\(area) at \(l.panel.size)")
+                    XCTAssertGreaterThan(f.width, 0, "\(s.id).\(area)")
+                }
+            }
+        }
+    }
 }

@@ -343,6 +343,14 @@ final class WaistLevelModel: ObservableObject {
 
     private func unlock() { afLock = nil; aeLock = nil }
 
+    /// The touch went away without an end (scene change, style switch): drop every gesture in flight.
+    func interruptGestures() {
+        cancelRelease()
+        abandonWind()
+        endRewind()
+        setLoupe(false)
+    }
+
     func setLoupe(_ on: Bool) {
         guard on != loupe else { return }
         loupe = on

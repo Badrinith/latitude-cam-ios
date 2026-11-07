@@ -22,6 +22,7 @@ struct ValueControlView: View {
     let onStep: (Int) -> Void
     let onSet: (Int) -> Void
     var ring: DialRing? = nil
+    var color: (face: Color, edge: Color)? = nil   // Signal's colour-coded encoders
 
     @State private var drag: Double?   // the finger's position in drawn stops, rubber-banded
     @State private var grab: Grab?
@@ -176,7 +177,7 @@ struct ValueControlView: View {
                      on: shown[i] == index, live: live.contains(i))
         }
         return DialFace(d: d, marks: marks, turn: fixed ? (position - mid) * step : -position * step,
-                        fixed: fixed, name: name, m: materials, ring: ring)
+                        fixed: fixed, name: name, m: materials, ring: ring, color: color)
             .contentShape(Circle())
             .gesture(rotaryDrag(d: d, step: step, sign: fixed ? 1 : -1))
     }
@@ -311,6 +312,7 @@ struct FocusKnobView: View {
     @ObservedObject var model: WaistLevelModel
     let materials: StyleMaterials
     var ring: DialRing? = nil
+    var color: (face: Color, edge: Color)? = nil
 
     @State private var grab: (start: CGPoint, angle: Double)?
     @State private var push = 0.0   // degrees the model refused, drawn rubber-banded
@@ -334,7 +336,7 @@ struct FocusKnobView: View {
                          on: s == model.focusStop, live: true)
             }
             DialFace(d: d, marks: marks, turn: -(angle + ControlPhysics.rubberBand(push, lower: 0, upper: 0)),
-                     fixed: false, name: "FOCUS", m: materials, ring: ring)
+                     fixed: false, name: "FOCUS", m: materials, ring: ring, color: color)
                 .contentShape(Circle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($touching) { _, s, _ in s = true }
@@ -423,21 +425,22 @@ private struct DialFace: View {
     let name: String
     let m: StyleMaterials
     let ring: DialRing?
+    let color: (face: Color, edge: Color)?
 
     var body: some View {
         let f = fixed ? d * 0.52 : d
         let capInset = f * (fixed ? 0.08 : 0.11)
         ZStack {
-            Circle().fill(Color(hex: 0x1B1B1B))
+            Circle().fill(color?.edge ?? Color(hex: 0x1B1B1B))
                 .overlay(Circle().strokeBorder(.white.opacity(0.07), lineWidth: 1))
                 .shadow(color: .black.opacity(0.6), radius: 4.5, x: 2, y: 7)
             ZStack {
-                Circle().fill(m.knurl)
-                Knurl().fill(.black.opacity(0.45))
+                Circle().fill(color?.face ?? m.knurl)
+                if color == nil { Knurl().fill(.black.opacity(0.45)) }
                 if let ring {
                     Circle().fill(ring.fill).padding(f * 0.075)
                 } else {
-                    Circle().fill(m.cap)
+                    Circle().fill(color.map { AnyShapeStyle($0.face) } ?? m.cap)
                         .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.12), .black.opacity(0.6)],
                                                                       startPoint: .top, endPoint: .bottom), lineWidth: 2))
                         .padding(capInset)

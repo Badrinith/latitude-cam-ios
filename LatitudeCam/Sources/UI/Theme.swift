@@ -1390,6 +1390,9 @@ final class AppState: ObservableObject {
             proSheetOpen = ProcessInfo.processInfo.environment["LAT_SHEET"] == "pro"
             exportSheetOpen = ProcessInfo.processInfo.environment["LAT_SHEET"] == "export"
         }
+        if let style = ProcessInfo.processInfo.environment["LAT_STYLE"] {
+            UserDefaults.standard.set(style, forKey: Pref.cameraStyle)
+        }
         #endif
     }
 }
