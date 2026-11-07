@@ -60,6 +60,10 @@
 		A214 /* ExposureResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B214 /* ExposureResolverTests.swift */; };
 		A215 /* DeviceApertureCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B215 /* DeviceApertureCapabilityTests.swift */; };
 		A216 /* ExposureCoreWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B216 /* ExposureCoreWiringTests.swift */; };
+		A220 /* CameraStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B220 /* CameraStyleTests.swift */; };
+		A036 /* CameraStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B036 /* CameraStyle.swift */; };
+		A037 /* PanelArrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = B037 /* PanelArrangement.swift */; };
+		A038 /* CameraStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B038 /* CameraStyles.swift */; };
 		A217 /* WaistLevelLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B217 /* WaistLevelLayoutTests.swift */; };
 		A218 /* WaistLevelModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B218 /* WaistLevelModelTests.swift */; };
 		A219 /* MechanismHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B219 /* MechanismHapticsTests.swift */; };
@@ -130,6 +134,10 @@
 		B214 /* ExposureResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolverTests.swift; sourceTree = "<group>"; };
 		B215 /* DeviceApertureCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapabilityTests.swift; sourceTree = "<group>"; };
 		B216 /* ExposureCoreWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureCoreWiringTests.swift; sourceTree = "<group>"; };
+		B220 /* CameraStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyleTests.swift; sourceTree = "<group>"; };
+		B036 /* CameraStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyle.swift; sourceTree = "<group>"; };
+		B037 /* PanelArrangement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelArrangement.swift; sourceTree = "<group>"; };
+		B038 /* CameraStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyles.swift; sourceTree = "<group>"; };
 		B217 /* WaistLevelLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayoutTests.swift; sourceTree = "<group>"; };
 		B218 /* WaistLevelModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelModelTests.swift; sourceTree = "<group>"; };
 		B219 /* MechanismHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHapticsTests.swift; sourceTree = "<group>"; };
@@ -139,6 +147,16 @@
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		D020 /* Styles */ = {
+			isa = PBXGroup;
+			children = (
+				B036 /* CameraStyle.swift */,
+				B037 /* PanelArrangement.swift */,
+				B038 /* CameraStyles.swift */,
+			);
+			path = Styles;
+			sourceTree = "<group>";
+		};
 		D000 /* UI */ = {
 			isa = PBXGroup;
 			children = (
@@ -159,6 +177,7 @@
 				B032 /* WaistLevelLayout.swift */,
 				B034 /* MechanismHaptics.swift */,
 				B035 /* WaistLevelScreen.swift */,
+				D020 /* Styles */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -229,6 +248,7 @@
 				B215 /* DeviceApertureCapabilityTests.swift */,
 				B216 /* ExposureCoreWiringTests.swift */,
 				B217 /* WaistLevelLayoutTests.swift */,
+				B220 /* CameraStyleTests.swift */,
 				B218 /* WaistLevelModelTests.swift */,
 				B219 /* MechanismHapticsTests.swift */,
 				B900 /* LevelSwipeTests.swift */,
@@ -346,6 +366,9 @@
 				A024 /* StripDeck.swift in Sources */,
 				A025 /* PillDeck.swift in Sources */,
 				A032 /* WaistLevelLayout.swift in Sources */,
+				A036 /* CameraStyle.swift in Sources */,
+				A037 /* PanelArrangement.swift in Sources */,
+				A038 /* CameraStyles.swift in Sources */,
 				A034 /* MechanismHaptics.swift in Sources */,
 				A035 /* WaistLevelScreen.swift in Sources */,
 				A026 /* FilmStock.swift in Sources */,
@@ -380,6 +403,7 @@
 				A215 /* DeviceApertureCapabilityTests.swift in Sources */,
 				A216 /* ExposureCoreWiringTests.swift in Sources */,
 				A217 /* WaistLevelLayoutTests.swift in Sources */,
+				A220 /* CameraStyleTests.swift in Sources */,
 				A218 /* WaistLevelModelTests.swift in Sources */,
 				A219 /* MechanismHapticsTests.swift in Sources */,
 				A900 /* LevelSwipeTests.swift in Sources */,

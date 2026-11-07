@@ -213,6 +213,7 @@ enum Pref {
     static let rawProgressDesign = "settings.rawProgressDesign"
     static let captureResolution = "settings.captureResolution"
     static let proMode = "settings.proMode"
+    static let cameraStyle = "settings.cameraStyle"
     static let galleryLayout = "settings.galleryLayout"
     static let viewfinderControls = "settings.viewfinderControls"
     /// Records that the one-time move to Top Plate has happened, so it is not
