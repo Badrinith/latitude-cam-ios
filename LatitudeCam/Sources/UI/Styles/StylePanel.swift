@@ -11,6 +11,9 @@ struct StylePanel: View {
     var onSettings: (() -> Void)? = nil   // previews have no gear
 
     var body: some View {
+        if size.width < 44 || size.height < 44 {   // a transient panel mid-unfold has no room for controls
+            EmptyView()
+        } else {
         let (frames, gear) = Self.cachedLayout(style: style, size: size)
         ZStack(alignment: .topLeading) {
             ForEach(PanelArea.allCases.filter { frames[$0] != nil }, id: \.self) { area in
@@ -36,6 +39,7 @@ struct StylePanel: View {
         }
         .clipped()   // nothing draws past the panel, though the lens rings may hang over its bottom edge
         .allowsHitTesting(interactive)
+        }
     }
 
     @ViewBuilder private func control(_ area: PanelArea) -> some View {
@@ -114,6 +118,7 @@ struct StylePanel: View {
     static func layout(style: CameraStyle, size: CGSize) -> (frames: [PanelArea: CGRect], gear: CGRect) {
         var frames = style.frames(in: size)
         let s: CGFloat = 44
+        guard size.width >= s, size.height >= s else { return (frames, CGRect(x: max(0, size.width - s), y: 0, width: s, height: s)) }
         let spot = { (x: CGFloat, y: CGFloat) in CGRect(x: x, y: y, width: s, height: s) }
         let hits = { (r: CGRect) in frames.filter { overlaps($0.key, $0.value, r) }.map(\.key) }
         let spots = stride(from: size.width - s, through: 0, by: -4).map { spot($0, 0) } + [spot(0, size.height - s), spot(0, 0)]
@@ -122,8 +127,7 @@ struct StylePanel: View {
         // from the panel's edge or else from their own top-trailing corner.
         let inside = [PanelArea.meter, .roll].compactMap { frames[$0] }.filter { $0.width >= s && $0.height >= s }.map { spot($0.maxX - s, $0.minY) }
         guard let gear = (spots + inside).first(where: { Set(hits($0)).isSubset(of: [.meter, .roll]) }) else {
-            assertionFailure("no room for the settings gear in \(style.id) at \(size)")
-            return (frames, spots[0])
+            return (frames, spot(max(0, size.width - s), 0))   // no free spot: the top-trailing corner
         }
         for area in hits(gear) {
             let f = frames[area]!

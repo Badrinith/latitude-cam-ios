@@ -31,6 +31,9 @@ struct WaistLevelScreen: View {
                                haptics: haptics)
                     .onChange(of: "\(String(describing: division)) \(occlusions) \(safe)", initial: true) { _, r in
                         Logger(subsystem: "com.latitude.cam", category: "hinge").info("division/occlusions/safe: \(r, privacy: .public)")
+                        #if DEBUG
+                        print("hinge division/occlusions/safe: \(r)")   // devicectl --console captures stdout, not os_log
+                        #endif
                     }
             }
           }

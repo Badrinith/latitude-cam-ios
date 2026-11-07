@@ -147,4 +147,11 @@ final class CameraStyleTests: XCTestCase {
             try XCTUnwrap(r.uiImage?.pngData()).write(to: out.appendingPathComponent("\(s.id)-\(name).png"))
         } }
     }
+
+    func testPanelLayoutNeverTrapsOnADegenerateSize() {
+        for s in CameraStyle.all { for size in [CGSize(width: 649, height: 0), .zero, CGSize(width: 44, height: 44), CGSize(width: 100, height: 30)] {
+            let g = StylePanel.layout(style: s, size: size).gear
+            XCTAssertTrue(g.minX.isFinite && g.minY.isFinite, "\(s.id) \(size)")
+        } }
+    }
 }

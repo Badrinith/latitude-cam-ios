@@ -55,4 +55,17 @@ final class WaistLevelLayoutTests: XCTestCase {
         XCTAssertEqual(l.panel.minY, 40)
         XCTAssertEqual(l.panel.maxY, 626)
     }
+
+    func testNoSizeYieldsAnUnusablePanel() {
+        let widths = stride(from: 300.0, through: 1400, by: 50), heights = stride(from: 300.0, through: 1400, by: 50)
+        for w in widths { for h in heights {
+            let divisions: [CGRect?] = [nil, CGRect(x: w / 2 - 8, y: 0, width: 16, height: h), CGRect(x: 0, y: h / 2 - 8, width: w, height: 16)]
+            for d in divisions {
+                let l = WaistLevelLayout.resolve(size: CGSize(width: w, height: h), safe: EdgeInsets(top: 30, leading: 0, bottom: 20, trailing: 0),
+                                                 division: d, occlusions: [CGRect(x: 0, y: 0, width: w, height: h)])
+                XCTAssertGreaterThanOrEqual(l.panel.width, 44, "\(w)x\(h) \(String(describing: d))")
+                XCTAssertGreaterThanOrEqual(l.panel.height, 44, "\(w)x\(h) \(String(describing: d))")
+            }
+        } }
+    }
 }
