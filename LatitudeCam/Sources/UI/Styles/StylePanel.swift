@@ -11,7 +11,7 @@ struct StylePanel: View {
     var onSettings: (() -> Void)? = nil   // previews have no gear
 
     var body: some View {
-        let (frames, gear) = Self.layout(style: style, size: size)
+        let (frames, gear) = Self.cachedLayout(style: style, size: size)
         ZStack(alignment: .topLeading) {
             ForEach(PanelArea.allCases.filter { frames[$0] != nil }, id: \.self) { area in
                 let f = frames[area]!
@@ -63,7 +63,7 @@ struct StylePanel: View {
         case .loupe: LoupeButtonView(model: model, materials: m)
         case .rings:
             LensRingsView(model: model, shutterStops: Self.shutterStops, apertureStops: Self.apertureStops(model.wheel),
-                          materials: m) { release }
+                          apertureName: Self.apertureName(model.wheel), materials: m) { release }
         }
     }
 
@@ -90,6 +90,16 @@ struct StylePanel: View {
     static func apertureName(_ wheel: ApertureWheel) -> String {
         if case .simulated = wheel { return "APERTURE SIM" }
         return "APERTURE"
+    }
+
+    // The body runs on every model publish (crank and focus ticks); the layout only depends on style and size.
+    private static var layouts: [String: (frames: [PanelArea: CGRect], gear: CGRect)] = [:]
+    private static func cachedLayout(style: CameraStyle, size: CGSize) -> (frames: [PanelArea: CGRect], gear: CGRect) {
+        let key = "\(style.id) \(size.width)x\(size.height)"
+        if let hit = layouts[key] { return hit }
+        let l = layout(style: style, size: size)
+        layouts[key] = l
+        return l
     }
 
     /// The style's frames plus a 44 pt spot for the settings gear, clear of every control: the trailing-most free spot

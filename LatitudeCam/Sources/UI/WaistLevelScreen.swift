@@ -6,7 +6,7 @@
 //  chosen camera style (StylePanel). On an open Duo the panel is past the crease.
 //
 //  Observation (HANDOVER constraint 1): only CameraPreview observes `frames`
-//  and only MeterView observes `readout`. Controls observe the model.
+//  and only MeterView and GlassReadout observe `readout`. Controls observe the model.
 //
 
 import SwiftUI
@@ -81,6 +81,11 @@ private struct WaistLevelDeck: View {
         ZStack(alignment: .topLeading) {
             GroundGlass(frames: app.cameraManager.frames, mirrored: mirrored, loupe: model.loupe, events: model.events,
                         desaturate: style.id == .safelight)
+                .overlay(alignment: .bottom) {
+                    GlassReadout(readout: app.cameraManager.readout, shutter: model.shutter, wheel: model.wheel,
+                                 apertureIndex: model.apertureIndex, focus: model.focus == .auto ? nil : model.focusStop,
+                                 roll: model.roll, color: .white.opacity(0.88))
+                }
                 .frame(width: layout.glass.width, height: layout.glass.height)
                 .offset(x: layout.glass.minX, y: layout.glass.minY)
 
@@ -179,5 +184,51 @@ private struct BookCaption: View {
         .font(.mono(11, .semibold)).foregroundStyle(Tone.secondary)
         .lineLimit(1).minimumScaleFactor(0.7)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The readout strip along the bottom of the glass: what the sensor is actually using.
+private struct GlassReadout: View {
+    @ObservedObject var readout: ExposureReadout
+    let shutter: ShutterStop
+    let wheel: ApertureWheel
+    let apertureIndex: Int
+    let focus: FocusStop?   // nil on AF
+    let roll: Roll
+    let color: Color   // Task 7 recolours it per style
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(speed)
+            Spacer(minLength: 0)
+            Text(aperture)
+            Spacer(minLength: 0)
+            Text(focus.map { $0 == .infinity ? "∞" : "\($0.label) m" } ?? "AF")
+            Spacer(minLength: 0)
+            Text(String(format: "%02d/%02d", roll.nextFrame, roll.length))
+        }
+        .font(.mono(10.5, .semibold)).foregroundStyle(color)
+        .shadow(color: .black, radius: 1, y: 1)
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// On A the speed the meter chose; the dial's own speed otherwise.
+    private var speed: String {
+        guard shutter == .auto else { return shutter.label }
+        let s = readout.exposureDuration
+        guard s > 0 else { return "A" }
+        return "A·" + (s >= 1 ? String(format: "%.0fs", s) : "1/\(Int((1 / s).rounded()))")
+    }
+
+    private var aperture: String {
+        switch wheel {
+        case .real: return String(format: "ƒ%.1f", readout.lensAperture)
+        case .simulated(let stops):
+            let s = stops[apertureIndex]
+            return "ƒ" + String(format: s < 10 ? "%.1f" : "%.0f", s) + " SIM"
+        }
     }
 }

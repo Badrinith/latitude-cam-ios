@@ -376,6 +376,7 @@ struct LensRingsView<Release: View>: View {
     @ObservedObject var model: WaistLevelModel
     let shutterStops: [String]
     let apertureStops: [String]
+    var apertureName = "APERTURE"
     let materials: StyleMaterials
     @ViewBuilder let release: Release
 
@@ -387,7 +388,7 @@ struct LensRingsView<Release: View>: View {
                               ring: DialRing(step: 22, radius: 0.445, font: 0.046, fill: Color(hex: 0x121212), ink: Color(hex: 0xF2C230)))
                     .frame(width: d, height: d)
                 ValueControlView(kind: .knob, stops: apertureStops, index: model.apertureIndex, allowed: model.landableApertureIndices,
-                                 name: "APERTURE", materials: materials,
+                                 name: apertureName, materials: materials,
                                  onStep: { model.turnAperture(by: $0) }, onSet: { model.setAperture(index: $0) },
                                  ring: DialRing(step: 30, radius: 0.43, font: 0.06, fill: Color(hex: 0x1A1A1A), ink: Color(hex: 0xFF9A3C)))
                     .frame(width: d * 0.74, height: d * 0.74)
