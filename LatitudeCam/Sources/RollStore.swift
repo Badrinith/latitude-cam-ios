@@ -21,7 +21,8 @@ final class RollStore: ObservableObject {
         current = defaults.data(forKey: Pref.currentRoll)
             .flatMap { try? JSONDecoder().decode(Roll.self, from: $0) }
         history = defaults.data(forKey: Pref.rollHistory)
-            .flatMap { try? JSONDecoder().decode([Roll].self, from: $0) } ?? []
+            .flatMap { try? JSONDecoder().decode([Lossy<Roll>].self, from: $0) }?
+            .compactMap(\.value) ?? []
     }
 
     /// Loads a roll into the camera. Refuses while another roll is loaded.
@@ -51,6 +52,15 @@ final class RollStore: ObservableObject {
 
     static func isAvailable(stock: FilmPreset, push: Int, isoRange: ClosedRange<Float>) -> Bool {
         isoRange.contains(Float(Roll.iso(box: stock.boxISO, push: push)))
+    }
+
+    /// Decodes to nil instead of throwing, so one invalid stored roll is
+    /// dropped without taking the rest of the shelf with it.
+    private struct Lossy<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws {
+            value = try? decoder.singleValueContainer().decode(T.self)
+        }
     }
 
     private func persist() {

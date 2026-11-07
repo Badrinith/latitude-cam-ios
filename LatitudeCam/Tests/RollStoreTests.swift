@@ -76,6 +76,20 @@ final class RollStoreTests: XCTestCase {
         XCTAssertNil(RollStore(defaults: defaults).current)
     }
 
+    func testOneBadHistoryEntryKeepsTheRest() throws {
+        let enc = JSONEncoder()
+        let good = Roll(stock: harbour)!
+        var bad = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: enc.encode(Roll(stock: ash)!)) as? [String: Any])
+        bad["shot"] = 99
+        let goodObj = try JSONSerialization.jsonObject(with: enc.encode(good))
+        defaults.set(try JSONSerialization.data(withJSONObject: [bad, goodObj]),
+                     forKey: Pref.rollHistory)
+        let store = RollStore(defaults: defaults)
+        XCTAssertEqual(store.history.count, 1)
+        XCTAssertEqual(store.history.first, good)
+    }
+
     func testPushBeyondSensorIsUnavailable() {
         XCTAssertFalse(RollStore.isAvailable(stock: ledger, push: 2, isoRange: 50...1600))
         XCTAssertTrue(RollStore.isAvailable(stock: harbour, push: 2, isoRange: 50...3200))
