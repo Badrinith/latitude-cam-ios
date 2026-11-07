@@ -261,4 +261,71 @@ final class WaistLevelModelTests: XCTestCase {
         XCTAssertFalse(events.contains(.rewindDone))
         XCTAssertEqual(m.roll.id, first)
     }
+
+    // MARK: Entry points for the camera styles
+
+    func testSetShutterSnapsToLandable() {
+        let m = model()
+        m.capability = FakeCapability(isVariable: false, longestSeconds: 1.0 / 30)
+        m.setShutter(index: 1)   // 1 s is not landable
+        XCTAssertEqual(m.shutter, .speed(denominator: 30))
+    }
+
+    func testSetShutterSameIndexIsSilent() {
+        let m = model()
+        m.setShutter(index: m.shutterIndex)
+        XCTAssertEqual(events, [])
+    }
+
+    func testSetApertureSnapsAndIsSilentWhenUnchanged() {
+        let m = model(variable: true)
+        events = []
+        m.setAperture(index: m.apertureIndex)
+        XCTAssertEqual(events, [])
+        m.setAperture(index: 99)
+        XCTAssertEqual(m.apertureIndex, m.landableApertureIndices.last)
+        XCTAssertEqual(events, [.wheelDetent])
+    }
+
+    func testTurnPastEndEmitsEndStop() {
+        let m = model()
+        m.turnShutter(by: -1)   // starts at A, index 0
+        XCTAssertEqual(events, [.endStop])
+    }
+
+    func testSetFocusEvents() {
+        let m = model()
+        m.setFocus(.m3)
+        XCTAssertEqual(events, [.afDetent])
+        m.setFocus(.m0_9)
+        XCTAssertEqual(events.last, .focusEndStop)
+        m.setFocus(.m5)
+        XCTAssertEqual(events.last, .focusTexture)
+        m.setFocus(.auto)
+        XCTAssertEqual(events.last, .afDetent)
+        XCTAssertEqual(m.focus, .auto)
+    }
+
+    func testFocusStopNearest() {
+        let m = model()
+        m.setFocus(.m5)
+        XCTAssertEqual(m.focusStop, .m5)
+    }
+
+    func testAbandonWindResetsPartialTurn() {
+        let m = model()
+        fire(m)
+        m.turnCrank(byDegrees: 100)
+        m.abandonWind()
+        XCTAssertEqual(m.crankAngle, 0)
+        XCTAssertEqual(events.last, .windAbandoned)
+        m.turnCrank(byDegrees: 300)
+        XCTAssertFalse(m.roll.cocked)   // progress really was discarded
+    }
+
+    func testAbandonWindAfterRefusalIsSilent() {
+        let m = model()
+        m.abandonWind()   // still cocked
+        XCTAssertEqual(events, [])
+    }
 }

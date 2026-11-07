@@ -14,12 +14,47 @@ import Foundation
 
 enum MechanismEvent: CaseIterable {
     case ratchet, crankStop, focusTexture, focusEndStop, afDetent, wheelDetent, wheelAutoDetent,
-         halfPress, shutterFire, shutterLocked, loupeOn, loupeOff, rewindDrag, rewindDone
+         halfPress, shutterFire, shutterLocked, loupeOn, loupeOff, rewindDrag, rewindDone,
+         endStop, windAbandoned
 }
 
 enum FocusSetting: Equatable {
     case auto
     case manual(Double)   // 0 near limit … 1 ∞
+}
+
+/// A detent on the focus scale; the styles with discrete focus controls set these.
+enum FocusStop: CaseIterable, Equatable {
+    case m0_9, m1, m1_5, m2, m3, m5, m10, infinity, auto
+
+    var label: String {
+        switch self {
+        case .m0_9: "0.9"
+        case .m1: "1"
+        case .m1_5: "1.5"
+        case .m2: "2"
+        case .m3: "3"
+        case .m5: "5"
+        case .m10: "10"
+        case .infinity: "∞"
+        case .auto: "AF"
+        }
+    }
+
+    // shortcut: guessed table, until lens calibration exists
+    var lensPosition: Double? {
+        switch self {
+        case .m0_9: 0.0
+        case .m1: 0.08
+        case .m1_5: 0.3
+        case .m2: 0.45
+        case .m3: 0.6
+        case .m5: 0.75
+        case .m10: 0.88
+        case .infinity: 1.0
+        case .auto: nil
+        }
+    }
 }
 
 /// Stands in until the camera reports its format: no stops, so the SIM wheel.
@@ -60,7 +95,7 @@ final class WaistLevelModel: ObservableObject {
                 apertureIndex = Self.defaultApertureIndex(for: capability)
             }
             // The placeholder took any speed; snap to the nearest one the real format lands.
-            let landable = landableShutterIndices()
+            let landable = landableShutterIndices
             if !landable.contains(shutterIndex) {
                 shutterIndex = landable.filter { $0 > 0 }
                     .min { abs($0 - shutterIndex) < abs($1 - shutterIndex) } ?? 0
@@ -103,15 +138,26 @@ final class WaistLevelModel: ObservableObject {
 
     /// One detent per call, onto the next stop the camera accepts.
     func turnShutter(by step: Int) {
-        let landable = landableShutterIndices()
+        let landable = landableShutterIndices
         guard let next = step > 0 ? landable.first(where: { $0 > shutterIndex })
-                                  : landable.last(where: { $0 < shutterIndex }) else { return }
+                                  : landable.last(where: { $0 < shutterIndex }) else { return emit(.endStop) }
+        land(shutter: next)
+    }
+
+    /// Straight to the nearest landable speed. A is a mode, so only index 0 itself lands on it.
+    func setShutter(index: Int) {
+        let pool = index == 0 ? landableShutterIndices : landableShutterIndices.filter { $0 > 0 }
+        guard let next = pool.min(by: { abs($0 - index) < abs($1 - index) }), next != shutterIndex else { return }
+        land(shutter: next)
+    }
+
+    private func land(shutter next: Int) {
         shutterIndex = next
         emit(next == 0 ? .wheelAutoDetent : .wheelDetent)
         resolve()
     }
 
-    private func landableShutterIndices() -> [Int] {
+    var landableShutterIndices: [Int] {
         let ok = ExposureResolver.landableShutterStops(apertureIndex: apertureIndex, iso: roll.iso,
                                                        capability: capability)
         return ShutterStop.ladder.indices.filter { ok.contains(ShutterStop.ladder[$0]) }
@@ -125,13 +171,26 @@ final class WaistLevelModel: ObservableObject {
     }
 
     func turnAperture(by step: Int) {
-        let landable = ExposureResolver.landableApertureIndices(shutter: shutter, iso: roll.iso,
-                                                                capability: capability)
+        let landable = landableApertureIndices
         guard let next = step > 0 ? landable.first(where: { $0 > apertureIndex })
-                                  : landable.last(where: { $0 < apertureIndex }) else { return }
+                                  : landable.last(where: { $0 < apertureIndex }) else { return emit(.endStop) }
+        land(aperture: next)
+    }
+
+    func setAperture(index: Int) {
+        guard let next = landableApertureIndices.min(by: { abs($0 - index) < abs($1 - index) }),
+              next != apertureIndex else { return }
+        land(aperture: next)
+    }
+
+    private func land(aperture next: Int) {
         apertureIndex = next
         emit(.wheelDetent)
         resolve()
+    }
+
+    var landableApertureIndices: [Int] {
+        ExposureResolver.landableApertureIndices(shutter: shutter, iso: roll.iso, capability: capability)
     }
 
     private static func defaultApertureIndex(for capability: ApertureCapability) -> Int {
@@ -179,6 +238,21 @@ final class WaistLevelModel: ObservableObject {
         }
     }
 
+    var focusStop: FocusStop {
+        guard case .manual(let v) = focus else { return .auto }
+        return FocusStop.allCases.filter { $0 != .auto }
+            .min { abs($0.lensPosition! - v) < abs($1.lensPosition! - v) }!
+    }
+
+    func setFocus(_ stop: FocusStop) {
+        let next: FocusSetting = stop.lensPosition.map { .manual($0) } ?? .auto
+        guard next != focus else { return }
+        let touchesAF = focus == .auto || next == .auto
+        focus = next
+        afOvershoot = 0
+        emit(touchesAF ? .afDetent : stop == .m0_9 ? .focusEndStop : .focusTexture)
+    }
+
     // MARK: Crank and rewind
 
     /// Clockwise only, one full turn to wind. Inert while cocked or finished.
@@ -196,6 +270,13 @@ final class WaistLevelModel: ObservableObject {
         guard wound else { return }
         unlock()   // the last frame's AE/AF lock lasts until the next frame is wound on
         emit(.crankStop)
+    }
+
+    /// Let go of a partial wind: the turn is thrown away.
+    func abandonWind() {
+        guard !roll.cocked, !roll.isFinished, crankAngle > 0 else { return }
+        crankAngle = 0
+        emit(.windAbandoned)
     }
 
     /// Two full clockwise turns in one gesture take the roll out; turning back

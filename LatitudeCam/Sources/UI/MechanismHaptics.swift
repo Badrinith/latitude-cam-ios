@@ -60,6 +60,8 @@ final class MechanismHaptics {
         case .loupeOn, .loupeOff: events = [tap(0.25, 0.6)]
         case .rewindDrag: events = [tap(0.2, 0.1)]
         case .rewindDone: events = [tap(0.8, 0.7)]
+        case .endStop: events = [tap(0.8, 0.1)]
+        case .windAbandoned: events = [tap(0.3, 0.4)]
         }
         return try CHHapticPattern(events: events, parameters: [])
     }
