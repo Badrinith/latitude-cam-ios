@@ -34,6 +34,35 @@ struct Roll: Codable, Equatable, Identifiable {
         self.assetIDs = []
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, stockID, length, push, startedAt, shot, cocked, assetIDs
+    }
+
+    /// Decoding re-checks what `init?` guarantees, so a hand-edited or stale
+    /// stored roll can never load in a state the camera could not have made.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        stockID = try c.decode(String.self, forKey: .stockID)
+        length = try c.decode(Int.self, forKey: .length)
+        push = try c.decode(Int.self, forKey: .push)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        shot = try c.decode(Int.self, forKey: .shot)
+        cocked = try c.decode(Bool.self, forKey: .cocked)
+        assetIDs = try c.decode([String].self, forKey: .assetIDs)
+        guard Roll.lengths.contains(length),
+              Roll.pushes.contains(push),
+              0...length ~= shot,
+              assetIDs.count <= shot,
+              !(shot >= length && cocked),
+              FilmPreset.all.contains(where: { $0.id == stockID })
+        else {
+            throw DecodingError.dataCorrupted(.init(
+                codingPath: decoder.codingPath,
+                debugDescription: "Stored roll is inconsistent"))
+        }
+    }
+
     var stock: FilmPreset {
         FilmPreset.all.first { $0.id == stockID } ?? FilmPreset.all[0]
     }

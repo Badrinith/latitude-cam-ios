@@ -222,6 +222,10 @@ enum Pref {
     /// Set once the entry flow has been completed, so later cold launches go
     /// straight from the splash to the viewfinder.
     static let onboarded = "app.onboarded"
+    /// The roll currently loaded in the camera, JSON-encoded.
+    static let currentRoll = "roll.current"
+    /// Finished and rewound rolls, newest first, JSON-encoded.
+    static let rollHistory = "roll.history"
 
     static let gridOptions = ["Rule of Thirds", "Golden Ratio", "Off"]
     static let aspectOptions = ["3:2", "4:3", "1:1", "16:9"]
