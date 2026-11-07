@@ -70,6 +70,13 @@ public struct RenderSettings: Equatable {
     /// Background blur as an aperture, because that is what it imitates. Smaller
     /// number, shallower depth of field.
     public var aperture: Double = 2.8
+    /// A validated exposure for the device. nil = today's behaviour, unchanged:
+    /// the LOCK / auto / manual branches below run exactly as before. Internal
+    /// rather than public because ExposureRequest is an internal type.
+    var exposureRequest: ExposureRequest? = nil
+    /// Lock the sensor's white balance to daylight so the film stock, not the
+    /// camera's AWB, decides the colour. Off = the device's WB is not touched.
+    public var lockDaylightWhiteBalance = false
 
     public init() {}
 }
@@ -101,6 +108,12 @@ public final class CameraManager: NSObject, ObservableObject {
 
     /// Per-stock thumbnails for the film knob.
     public let filmPreviews = FilmPreviewBuffer()
+
+    /// Meter needle and physical iris position. Its own object, like `frames`:
+    /// updated at most 5×/s on the main queue, so only the leaf that shows it redraws.
+    public let readout = ExposureReadout()
+
+    static let daylightKelvin: Float = 5500
 
     @Published public private(set) var status: Status = .idle
 
@@ -151,6 +164,13 @@ public final class CameraManager: NSObject, ObservableObject {
     /// stops simulating ISO/shutter and only applies EV compensation.
     private var usingDeviceExposure = false
 
+    /// KVO on the active device feeding `readout`. Replaced whenever the device
+    /// changes; dropping the old tokens invalidates them. Touched only on cameraQueue.
+    private var readoutObservations: [NSKeyValueObservation] = []
+    /// True once this manager locked WB to daylight, so turning the option off
+    /// hands the sensor back to auto instead of leaving it stuck. cameraQueue only.
+    private var lockedDaylightWhiteBalance = false
+
     private var lastFrameTime: CFTimeInterval = 0
     private let minFrameInterval: CFTimeInterval = 1.0 / 30.0
 
@@ -187,6 +207,8 @@ public final class CameraManager: NSObject, ObservableObject {
             || new.shutterDenominator != _settings.shutterDenominator
             || new.autoExposure != _settings.autoExposure
             || new.metering != _settings.metering
+            || new.exposureRequest != _settings.exposureRequest
+        let whiteBalanceChanged = new.lockDaylightWhiteBalance != _settings.lockDaylightWhiteBalance
         let focusChanged = new.autoFocus != _settings.autoFocus
             || new.lensPosition != _settings.lensPosition
             || new.metering != _settings.metering
@@ -199,12 +221,13 @@ public final class CameraManager: NSObject, ObservableObject {
             cameraQueue.async { [weak self] in self?.applyZoom(CGFloat(new.zoomFactor)) }
         }
 
-        if exposureChanged || focusChanged {
+        if exposureChanged || focusChanged || whiteBalanceChanged {
             cameraQueue.async { [weak self] in
                 // Point of interest before exposure mode: a lock must freeze the
                 // reading taken at the new point, not the old one.
                 if focusChanged { self?.applyDeviceFocus(new) }
                 if exposureChanged { self?.applyDeviceExposure(new) }
+                if whiteBalanceChanged { self?.applyDeviceWhiteBalance(new) }
             }
         }
         persist(new)
@@ -538,6 +561,8 @@ public final class CameraManager: NSObject, ObservableObject {
         isFrontCamera = front
         applyDeviceFocus(settings)
         applyDeviceExposure(settings)
+        applyDeviceWhiteBalance(settings)
+        attachReadout(to: device)
         return true
     }
 
@@ -748,6 +773,8 @@ public final class CameraManager: NSObject, ObservableObject {
             self.publishLenses(for: next)
             self.applyDeviceFocus(self.settings)
             self.applyDeviceExposure(self.settings)
+            self.applyDeviceWhiteBalance(self.settings)
+            self.attachReadout(to: next)
             DispatchQueue.main.async { completion(target) }
         }
     }
@@ -837,6 +864,8 @@ public final class CameraManager: NSObject, ObservableObject {
         publishLenses(for: camera)
         applyDeviceFocus(settings)
         applyDeviceExposure(settings)
+        applyDeviceWhiteBalance(settings)
+        attachReadout(to: camera)
 
         session.startRunning()
         // ProRAW capability is connection-dependent on physical devices. Refresh
@@ -885,6 +914,13 @@ public final class CameraManager: NSObject, ObservableObject {
     /// genuine exposure changes rather than a brightness curve.
     private func applyDeviceExposure(_ s: RenderSettings) {
         guard let device = videoDevice else { return }
+
+        // Opt-in path: a request already validated by ExposureResolver. Nothing
+        // sets it yet, so every existing caller falls through to the branches below.
+        if let request = s.exposureRequest {
+            applyExposureRequest(request, to: device)
+            return
+        }
 
         // Lock outranks both auto and manual: it holds the reading already taken,
         // which is the whole point of an AE lock.
@@ -940,6 +976,109 @@ public final class CameraManager: NSObject, ObservableObject {
         } catch {
             usingDeviceExposure = false
         }
+    }
+
+    /// Applies an ExposureRequest, re-validated against the format that is
+    /// active *now* (inside the configuration lock — a lens flip or RAW swap may
+    /// have changed it since the request was built). Nothing is clamped: an
+    /// unsupported combination leaves the device exactly as it was.
+    private func applyExposureRequest(_ r: ExposureRequest, to device: AVCaptureDevice) {
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+
+            if #available(iOS 27.0, *) {
+                guard device.isExposureModeSupported(.custom),
+                      DeviceApertureCapability(format: device.activeFormat)
+                        .supports(aperture: r.lensAperture, duration: r.duration, iso: r.iso)
+                else { return }
+                // A simulated aperture arrives as nil and never reaches the iris.
+                device.setExposureModeCustom(
+                    lensAperture: r.lensAperture ?? AVCaptureDevice.currentLensAperture,
+                    duration: r.duration ?? AVCaptureDevice.autoExposureDuration,
+                    iso: r.iso,
+                    completionHandler: nil)
+                usingDeviceExposure = true
+                return
+            }
+
+            // Below iOS 27: fixed iris, and no ISO-priority auto. An auto shutter
+            // hands the whole exposure back to the camera rather than emulating it.
+            guard r.lensAperture == nil else { return }
+            guard let duration = r.duration else {
+                guard device.isExposureModeSupported(.continuousAutoExposure) else { return }
+                device.exposureMode = .continuousAutoExposure
+                usingDeviceExposure = true
+                return
+            }
+            guard device.isExposureModeSupported(.custom),
+                  DeviceApertureCapability(format: device.activeFormat)
+                    .supports(aperture: nil, duration: duration, iso: r.iso)
+            else { return }
+            device.setExposureModeCustom(duration: duration, iso: r.iso, completionHandler: nil)
+            usingDeviceExposure = true
+        } catch {
+            usingDeviceExposure = false
+        }
+    }
+
+    /// Daylight white balance on the sensor, when asked for. With the option off
+    /// the device's WB mode is left alone — unless this manager locked it, in
+    /// which case it goes back to continuous auto, which is where it started.
+    private func applyDeviceWhiteBalance(_ s: RenderSettings) {
+        guard let device = videoDevice else { return }
+
+        if s.lockDaylightWhiteBalance {
+            guard device.isWhiteBalanceModeSupported(.locked) else { return }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                let daylight = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(
+                    temperature: Self.daylightKelvin, tint: 0)
+                let gains = Self.clampedGains(device.deviceWhiteBalanceGains(for: daylight),
+                                              max: device.maxWhiteBalanceGain)
+                device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+                lockedDaylightWhiteBalance = true
+            } catch {
+                // Refused: the sensor keeps whatever white balance it had.
+            }
+            return
+        }
+
+        guard lockedDaylightWhiteBalance else { return }
+        lockedDaylightWhiteBalance = false
+        guard device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) else { return }
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+            device.whiteBalanceMode = .continuousAutoWhiteBalance
+        } catch {}
+    }
+
+    /// setWhiteBalanceModeLocked throws an exception for any gain outside
+    /// 1…maxWhiteBalanceGain, and deviceWhiteBalanceGains(for:) can return one.
+    static func clampedGains(_ g: AVCaptureDevice.WhiteBalanceGains,
+                             max: Float) -> AVCaptureDevice.WhiteBalanceGains {
+        let upper = Swift.max(1, max)
+        func clamp(_ v: Float) -> Float { Swift.min(Swift.max(v, 1), upper) }
+        return AVCaptureDevice.WhiteBalanceGains(redGain: clamp(g.redGain),
+                                                 greenGain: clamp(g.greenGain),
+                                                 blueGain: clamp(g.blueGain))
+    }
+
+    /// Point the readout at the device now in use. KVO fires on whatever thread
+    /// changed the value; the readout coalesces and publishes on main at ≤5 Hz.
+    /// The closures capture the readout, never self or AppState.
+    private func attachReadout(to device: AVCaptureDevice) {
+        let readout = self.readout
+        readoutObservations = [
+            device.observe(\.exposureTargetOffset, options: [.initial, .new]) { d, _ in
+                readout.ingest(targetOffset: d.exposureTargetOffset)
+            },
+            device.observe(\.lensAperture, options: [.initial, .new]) { d, _ in
+                readout.ingest(lensAperture: d.lensAperture)
+            },
+        ]
     }
 
     private func setStatus(_ new: Status) {
