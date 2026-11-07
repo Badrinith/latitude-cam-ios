@@ -32,6 +32,7 @@
 		A023 /* CameraControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B023 /* CameraControls.swift */; };
 		A024 /* StripDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B024 /* StripDeck.swift */; };
 		A025 /* PillDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025 /* PillDeck.swift */; };
+		A026 /* FilmStock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B026 /* FilmStock.swift */; };
 		A100 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100 /* Assets.xcassets */; };
 		A200 /* FilmProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200 /* FilmProfileTests.swift */; };
 		A201 /* ExposureControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B201 /* ExposureControlTests.swift */; };
@@ -44,6 +45,7 @@
 		A208 /* LiveHistogramTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B208 /* LiveHistogramTests.swift */; };
 		A209 /* HapticsAndDetentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B209 /* HapticsAndDetentTests.swift */; };
 		A210 /* SplashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B210 /* SplashTests.swift */; };
+		A211 /* FilmStockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B211 /* FilmStockTests.swift */; };
 		A900 /* LevelSwipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B900 /* LevelSwipeTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -65,6 +67,7 @@
 		B023 /* CameraControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControls.swift; sourceTree = "<group>"; };
 		B024 /* StripDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripDeck.swift; sourceTree = "<group>"; };
 		B025 /* PillDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillDeck.swift; sourceTree = "<group>"; };
+		B026 /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
 		B005 /* PhotoExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoExporter.swift; sourceTree = "<group>"; };
 		B006 /* PreviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewEngine.swift; sourceTree = "<group>"; };
 		B007 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGallery.swift; sourceTree = "<group>"; };
@@ -95,6 +98,7 @@
 		B208 /* LiveHistogramTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveHistogramTests.swift; sourceTree = "<group>"; };
 		B209 /* HapticsAndDetentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsAndDetentTests.swift; sourceTree = "<group>"; };
 		B210 /* SplashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashTests.swift; sourceTree = "<group>"; };
+		B211 /* FilmStockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStockTests.swift; sourceTree = "<group>"; };
 		B900 /* LevelSwipeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSwipeTests.swift; sourceTree = "<group>"; };
 		C001 /* LatitudeCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LatitudeCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C002 /* LatitudeCamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatitudeCamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -131,6 +135,7 @@
 				B003 /* ExposureControl.swift */,
 				B004 /* CameraManager.swift */,
 				B023 /* CameraControls.swift */,
+				B026 /* FilmStock.swift */,
 				B005 /* PhotoExporter.swift */,
 				B006 /* PreviewEngine.swift */,
 				B007 /* PhotoGallery.swift */,
@@ -174,6 +179,7 @@
 				B208 /* LiveHistogramTests.swift */,
 				B209 /* HapticsAndDetentTests.swift */,
 				B210 /* SplashTests.swift */,
+				B211 /* FilmStockTests.swift */,
 				B900 /* LevelSwipeTests.swift */,
 			);
 			path = Tests;
@@ -288,6 +294,7 @@
 				A023 /* CameraControls.swift in Sources */,
 				A024 /* StripDeck.swift in Sources */,
 				A025 /* PillDeck.swift in Sources */,
+				A026 /* FilmStock.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -306,6 +313,7 @@
 				A208 /* LiveHistogramTests.swift in Sources */,
 				A209 /* HapticsAndDetentTests.swift in Sources */,
 				A210 /* SplashTests.swift in Sources */,
+				A211 /* FilmStockTests.swift in Sources */,
 				A900 /* LevelSwipeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
