@@ -36,6 +36,12 @@ final class WaistLevelLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(l.panel.minY, fold.maxY)
     }
 
+    func testTabletopPanelStopsAboveBottomInset() {
+        let fold = CGRect(x: 0, y: 437, width: 626, height: 16)
+        let l = WaistLevelLayout.resolve(size: CGSize(width: 626, height: 890), safe: EdgeInsets(top: 0, leading: 0, bottom: 20, trailing: 0), division: fold, occlusions: [])
+        XCTAssertEqual(l.panel.maxY, 870)
+    }
+
     func testOddDivisionFallsBackToPhone() {
         for d in [CGRect(x: 400, y: 300, width: 20, height: 20), .zero] {
             XCTAssertEqual(WaistLevelLayout.resolve(size: CGSize(width: 626, height: 890), safe: EdgeInsets(), division: d, occlusions: []).screen, .phone)

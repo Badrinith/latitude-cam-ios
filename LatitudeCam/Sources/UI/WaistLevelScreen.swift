@@ -20,12 +20,23 @@ struct WaistLevelScreen: View {
     @State private var haptics = MechanismHaptics()
 
     var body: some View {
-        GeometryReader { geo in
+        // The insets come from a reader inside the safe area: one that ignores it reports zeros.
+        GeometryReader { outer in
+          let safe = outer.safeAreaInsets
+          GeometryReader { geo in
             if let model {
-                WaistLevelDeck(model: model, layout: layout(geo), haptics: haptics)
+                let (division, occlusions) = reserved(geo)
+                WaistLevelDeck(model: model,
+                               layout: WaistLevelLayout.resolve(size: geo.size, safe: safe,
+                                                                division: division, occlusions: occlusions),
+                               haptics: haptics)
+                    .onChange(of: "\(String(describing: division)) \(occlusions) \(safe)", initial: true) { _, r in
+                        Logger(subsystem: "com.latitude.cam", category: "hinge").info("division/occlusions/safe: \(r, privacy: .public)")
+                    }
             }
+          }
+          .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .background(Ink.base.ignoresSafeArea())
         .onAppear {
             let m = WaistLevelModel(readout: app.cameraManager.readout)
@@ -41,14 +52,12 @@ struct WaistLevelScreen: View {
         }
     }
 
-    private func layout(_ geo: GeometryProxy) -> ScreenLayout {
-        var division: CGRect?
-        var occlusions: [CGRect] = []
+    private func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
         if #available(iOS 27.1, *) {
-            division = geo.reservedRegions(kind: .division).first?.frame
-            occlusions = geo.reservedRegions(kind: .occlusion).map(\.frame)
+            return (geo.reservedRegions(kind: .division).first?.frame,
+                    geo.reservedRegions(kind: .occlusion).map(\.frame))
         }
-        return WaistLevelLayout.resolve(size: geo.size, safe: geo.safeAreaInsets, division: division, occlusions: occlusions)
+        return (nil, [])
     }
 }
 
@@ -81,9 +90,6 @@ private struct WaistLevelDeck: View {
                 .offset(x: panel.minX, y: panel.minY)
         }
         .onReceive(model.events) { haptics.play($0) }
-        .onChange(of: layout, initial: true) { _, l in
-            Logger(subsystem: "com.latitude.cam", category: "hinge").info("\(String(describing: l))")
-        }
         // Only when what the camera gets changes, not on every crank or loupe tick.
         // The base is fixed: the model's part of the settings is what can change here.
         .onChange(of: model.renderSettings(base: RenderSettings())) { app.syncCamera() }
