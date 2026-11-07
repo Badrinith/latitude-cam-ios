@@ -179,9 +179,6 @@ final class CameraStylePickerTests: XCTestCase {
     @MainActor func testPreviewModelDoesNotTouchRealRoll() {
         let preview = UserDefaults(suiteName: CameraStylePicker.previewSuite)!
         preview.removePersistentDomain(forName: CameraStylePicker.previewSuite)
-        let real = UserDefaults(suiteName: "SettingsTests.real")!
-        real.removePersistentDomain(forName: "SettingsTests.real")
-        let realStore = RollStore(defaults: real)
         let standardBefore = UserDefaults.standard.data(forKey: Pref.currentRoll)
 
         let model = CameraStylePicker.makePreviewModel()
@@ -190,8 +187,6 @@ final class CameraStylePickerTests: XCTestCase {
         model.release { true }
 
         XCTAssertNotEqual(preview.data(forKey: Pref.currentRoll), previewBefore, "the preview suite should take the shot")
-        XCTAssertNil(realStore.current)
-        XCTAssertNil(real.data(forKey: Pref.currentRoll))
         XCTAssertEqual(UserDefaults.standard.data(forKey: Pref.currentRoll), standardBefore)
         preview.removePersistentDomain(forName: CameraStylePicker.previewSuite)
     }

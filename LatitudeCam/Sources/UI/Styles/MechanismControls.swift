@@ -412,16 +412,23 @@ struct FrameCounterView: View {
 
 // MARK: - Shared
 
+private struct StylePreviewKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// True inside Settings previews, which must hold still.
+    var stylePreview: Bool { get { self[StylePreviewKey.self] } set { self[StylePreviewKey.self] = newValue } }
+}
+
 private enum Turn { case moved, held, refused }
 
 /// Safelight's release glows, and breathes over 1.8 s while it's ready.
 private struct Lamp: ViewModifier {
     let lit: Bool
     let pulsing: Bool
+    @Environment(\.stylePreview) private var preview
     private let red = Color(red: 1, green: 0.16, blue: 0.08)
 
     func body(content: Content) -> some View {
-        if pulsing {
+        if pulsing && !preview {
             content.phaseAnimator([false, true]) { c, up in c.shadow(color: red.opacity(up ? 0.9 : 0.5), radius: up ? 15 : 9) }
                 animation: { _ in .easeInOut(duration: 0.9) }
         } else {

@@ -31,7 +31,7 @@ struct CameraStylePicker: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ScreenHeader(title: "Camera Style", leading: AnyView(back)) { EmptyView() }
                         .padding(.bottom, 20)
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(CameraStyle.all.enumerated()), id: \.element.id) { i, style in
                             row(style, isLast: i == CameraStyle.all.count - 1)
                         }
@@ -43,6 +43,7 @@ struct CameraStylePicker: View {
                 .padding(.bottom, 32)
             }
         }
+        .presentationBackground(Ink.base)
     }
 
     private var back: some View {
@@ -66,6 +67,7 @@ struct CameraStylePicker: View {
             HStack(spacing: 14) {
                 StylePanel(style: style, model: model, readout: readout, size: Self.panel,
                            interactive: false, capture: { false })
+                    .environment(\.stylePreview, true)
                     .scaleEffect(scale)
                     .frame(width: Self.tile.width, height: Self.tile.height)
                     .background(style.materials.body)

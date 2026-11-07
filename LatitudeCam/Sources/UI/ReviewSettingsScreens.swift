@@ -315,7 +315,7 @@ struct SettingsScreen: View {
                                   options: Pref.viewfinderControlOptions,
                                   selection: $viewfinderControls)
                         Button { Haptics.tap(); showStylePicker = true } label: {
-                            SettingsRow(title: "Camera style",
+                            SettingsRow(title: "Camera Style",
                                         detail: CameraStyle.named(cameraStyle).name, isLast: true)
                         }
                         .buttonStyle(.plain)
