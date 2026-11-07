@@ -1078,7 +1078,7 @@ final class ViewfinderControlStyleTests: XCTestCase {
 
     func testEveryStyleIsOffered() {
         XCTAssertEqual(Pref.viewfinderControlOptions,
-                       ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill"])
+                       ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill", "Waist Level"])
     }
 
     /// The pill deck must not reach the switches at the top of the frame.

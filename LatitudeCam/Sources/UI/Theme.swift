@@ -226,6 +226,8 @@ enum Pref {
     static let currentRoll = "roll.current"
     /// Finished and rewound rolls, newest first, JSON-encoded.
     static let rollHistory = "roll.history"
+    /// Waist Level shows the live view mirrored left to right, like a TLR's ground glass.
+    static let mirrorGroundGlass = "settings.mirrorGroundGlass"
 
     static let gridOptions = ["Rule of Thirds", "Golden Ratio", "Off"]
     static let aspectOptions = ["3:2", "4:3", "1:1", "16:9"]
@@ -248,7 +250,7 @@ enum Pref {
     static let galleryLayoutOptions = ["Organizer", "Contact Roll", "Archive", "Storyboard", "Darkroom"]
     /// How the viewfinder presents its settings. Film Label keeps the active
     /// stock readable below the shutter and opens its selector only on intent.
-    static let viewfinderControlOptions = ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill"]
+    static let viewfinderControlOptions = ["Film Label", "Bellows Drawer", "Crown", "Top Plate", "Strip", "Pill", "Waist Level"]
 
     static func string(_ key: String, default fallback: String) -> String {
         UserDefaults.standard.string(forKey: key) ?? fallback
@@ -296,7 +298,7 @@ enum Pref {
 // MARK: - Navigation state
 
 enum Screen {
-    case splash, onboarding, login, viewfinder, filmSim, library, edit, review, settings
+    case splash, onboarding, login, viewfinder, filmSim, library, edit, review, settings, waistLevel
 }
 
 @MainActor
@@ -321,6 +323,8 @@ final class AppState: ObservableObject {
     @Published var exportSheetOpen = false
 
     let cameraManager = CameraManager()
+    /// Set while the Waist Level screen is up; its roll and wheels then own the exposure.
+    var waistLevel: WaistLevelModel?
     let gallery = PhotoGallery()
     /// Encoding and library writes, kept off the main queue so the shutter stays
     /// responsive while a frame is still being filed.
@@ -771,6 +775,7 @@ final class AppState: ObservableObject {
         s.zoomFactor = zoom
         s.portrait = portrait
         s.aperture = apertureValue
+        if let w = waistLevel { s = w.renderSettings(base: s) }
         cameraManager.apply(s)
         // Every path that changes a setting comes through here, so this is the
         // one place the hardware HUD has to be told the dial moved without it.
@@ -1373,7 +1378,8 @@ final class AppState: ObservableObject {
             let routes: [String: Screen] = [
                 "splash": .splash, "onboarding": .onboarding, "login": .login,
                 "viewfinder": .viewfinder, "filmsim": .filmSim, "library": .library,
-                "edit": .edit, "review": .review, "settings": .settings
+                "edit": .edit, "review": .review, "settings": .settings,
+                "waistlevel": .waistLevel
             ]
             if let target = routes[name.lowercased()] { screen = target }
             proSheetOpen = ProcessInfo.processInfo.environment["LAT_SHEET"] == "pro"

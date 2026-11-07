@@ -34,6 +34,7 @@
 		A025 /* PillDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025 /* PillDeck.swift */; };
 		A032 /* WaistLevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B032 /* WaistLevelLayout.swift */; };
 		A034 /* MechanismHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B034 /* MechanismHaptics.swift */; };
+		A035 /* WaistLevelScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B035 /* WaistLevelScreen.swift */; };
 		A026 /* FilmStock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B026 /* FilmStock.swift */; };
 		A027 /* Roll.swift in Sources */ = {isa = PBXBuildFile; fileRef = B027 /* Roll.swift */; };
 		A028 /* RollStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B028 /* RollStore.swift */; };
@@ -85,6 +86,7 @@
 		B025 /* PillDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillDeck.swift; sourceTree = "<group>"; };
 		B032 /* WaistLevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayout.swift; sourceTree = "<group>"; };
 		B034 /* MechanismHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHaptics.swift; sourceTree = "<group>"; };
+		B035 /* WaistLevelScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelScreen.swift; sourceTree = "<group>"; };
 		B026 /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
 		B027 /* Roll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Roll.swift; sourceTree = "<group>"; };
 		B028 /* RollStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollStore.swift; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 				B025 /* PillDeck.swift */,
 				B032 /* WaistLevelLayout.swift */,
 				B034 /* MechanismHaptics.swift */,
+				B035 /* WaistLevelScreen.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -344,6 +347,7 @@
 				A025 /* PillDeck.swift in Sources */,
 				A032 /* WaistLevelLayout.swift in Sources */,
 				A034 /* MechanismHaptics.swift in Sources */,
+				A035 /* WaistLevelScreen.swift in Sources */,
 				A026 /* FilmStock.swift in Sources */,
 				A027 /* Roll.swift in Sources */,
 				A028 /* RollStore.swift in Sources */,
