@@ -19,6 +19,8 @@ struct StyleMaterials {
     let needle: Color
     let release: AnyShapeStyle
     let releaseSide: Color
+    /// Knob engraving where ink would vanish on a light cap.
+    var engraving: Color? = nil
     /// Signal's colour-coded encoders; nil elsewhere.
     var focusColor: (face: Color, edge: Color)? = nil
     var shutterColor: (face: Color, edge: Color)? = nil

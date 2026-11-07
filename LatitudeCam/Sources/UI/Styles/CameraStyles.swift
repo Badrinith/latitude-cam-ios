@@ -88,7 +88,8 @@ enum CameraStyles {
                 body: radial(0x2C2318, 0x110D09), knurl: Color(hex: 0xD4B47A), cap: radial(0xFBF5E6, 0xD8CAA9),
                 ink: Color(hex: 0xF1E8D4), muted: Color(hex: 0xA18C66), accent: Color(hex: 0xD23C2A),
                 meterFace: radial(0xFBF4E2, 0xE1D3B2), meterTick: Color(hex: 0x1D1A14), needle: Color(hex: 0xC3301F),
-                release: radial(0xF0D9A6, 0xA98551), releaseSide: Color(hex: 0x4C391C)),
+                release: radial(0xF0D9A6, 0xA98551), releaseSide: Color(hex: 0x4C391C),
+                engraving: Color(hex: 0x1C1A16)),
             focus: .knob, shutter: .knob, aperture: .wheel, wind: .crank, meter: .needle,
             tall: PanelArrangement(areas: [
             [.meter, .meter, .meter, .roll],
