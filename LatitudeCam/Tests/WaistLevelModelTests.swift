@@ -102,6 +102,26 @@ final class WaistLevelModelTests: XCTestCase {
         XCTAssertTrue(current().autoFocus)
     }
 
+    /// No wind follows the last frame or a rewind, so those let the lock go.
+    func testLockLetsGoAtRollEndAndRewind() {
+        let readout = ExposureReadout()
+        readout.ingest(exposureDuration: 1.0 / 125, lensPosition: 0.4)
+        let settled = expectation(description: "readout published")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settled.fulfill() }
+        wait(for: [settled], timeout: 2)
+        let m = model(readout: readout)
+        func locked() -> Bool { !m.renderSettings(base: RenderSettings()).autoFocus }
+
+        for _ in 0..<(m.roll.length - 1) { fire(m); m.turnCrank(byDegrees: 360) }
+        fire(m)
+        XCTAssertTrue(m.roll.isFinished)
+        XCTAssertFalse(locked())
+
+        m.pressDown()   // dead release on a finished roll still half-presses
+        m.turnRewind(byDegrees: 720)
+        XCTAssertFalse(locked())
+    }
+
     func testRealCapabilitySnapsAnUnlandableShutter() {
         let m = model()
         m.turnShutter(by: 1)

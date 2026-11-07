@@ -210,6 +210,7 @@ final class WaistLevelModel: ObservableObject {
         rewindAngle = 0
         crankAngle = 0
         rolls.rewind()
+        unlock()
         emit(.rewindDone)
         loadNeutralIfEmpty()   // same shortcut as above, until the Shelf (roadmap phase 2)
         resolve()
@@ -249,6 +250,7 @@ final class WaistLevelModel: ObservableObject {
         }
         emit(.shutterFire)
         rolls.update { $0.fire() }
+        if roll.isFinished { unlock() }   // no wind follows the last frame
     }
 
     /// Lift outside, or the touch was taken away: no frame, no lock.
