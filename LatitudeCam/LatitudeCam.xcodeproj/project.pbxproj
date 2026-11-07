@@ -36,6 +36,7 @@
 		A027 /* Roll.swift in Sources */ = {isa = PBXBuildFile; fileRef = B027 /* Roll.swift */; };
 		A028 /* RollStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B028 /* RollStore.swift */; };
 		A029 /* ExposureResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B029 /* ExposureResolver.swift */; };
+		A030 /* DeviceApertureCapability.swift in Sources */ = {isa = PBXBuildFile; fileRef = B030 /* DeviceApertureCapability.swift */; };
 		A100 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100 /* Assets.xcassets */; };
 		A200 /* FilmProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200 /* FilmProfileTests.swift */; };
 		A201 /* ExposureControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B201 /* ExposureControlTests.swift */; };
@@ -52,6 +53,7 @@
 		A212 /* RollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B212 /* RollTests.swift */; };
 		A213 /* RollStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B213 /* RollStoreTests.swift */; };
 		A214 /* ExposureResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B214 /* ExposureResolverTests.swift */; };
+		A215 /* DeviceApertureCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B215 /* DeviceApertureCapabilityTests.swift */; };
 		A900 /* LevelSwipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B900 /* LevelSwipeTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -77,6 +79,7 @@
 		B027 /* Roll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Roll.swift; sourceTree = "<group>"; };
 		B028 /* RollStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollStore.swift; sourceTree = "<group>"; };
 		B029 /* ExposureResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolver.swift; sourceTree = "<group>"; };
+		B030 /* DeviceApertureCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapability.swift; sourceTree = "<group>"; };
 		B005 /* PhotoExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoExporter.swift; sourceTree = "<group>"; };
 		B006 /* PreviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewEngine.swift; sourceTree = "<group>"; };
 		B007 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGallery.swift; sourceTree = "<group>"; };
@@ -111,6 +114,7 @@
 		B212 /* RollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollTests.swift; sourceTree = "<group>"; };
 		B213 /* RollStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollStoreTests.swift; sourceTree = "<group>"; };
 		B214 /* ExposureResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolverTests.swift; sourceTree = "<group>"; };
+		B215 /* DeviceApertureCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapabilityTests.swift; sourceTree = "<group>"; };
 		B900 /* LevelSwipeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSwipeTests.swift; sourceTree = "<group>"; };
 		C001 /* LatitudeCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LatitudeCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C002 /* LatitudeCamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatitudeCamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -151,6 +155,7 @@
 				B027 /* Roll.swift */,
 				B028 /* RollStore.swift */,
 				B029 /* ExposureResolver.swift */,
+				B030 /* DeviceApertureCapability.swift */,
 				B005 /* PhotoExporter.swift */,
 				B006 /* PreviewEngine.swift */,
 				B007 /* PhotoGallery.swift */,
@@ -198,6 +203,7 @@
 				B212 /* RollTests.swift */,
 				B213 /* RollStoreTests.swift */,
 				B214 /* ExposureResolverTests.swift */,
+				B215 /* DeviceApertureCapabilityTests.swift */,
 				B900 /* LevelSwipeTests.swift */,
 			);
 			path = Tests;
@@ -316,6 +322,7 @@
 				A027 /* Roll.swift in Sources */,
 				A028 /* RollStore.swift in Sources */,
 				A029 /* ExposureResolver.swift in Sources */,
+				A030 /* DeviceApertureCapability.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -338,6 +345,7 @@
 				A212 /* RollTests.swift in Sources */,
 				A213 /* RollStoreTests.swift in Sources */,
 				A214 /* ExposureResolverTests.swift in Sources */,
+				A215 /* DeviceApertureCapabilityTests.swift in Sources */,
 				A900 /* LevelSwipeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
