@@ -16,3 +16,5 @@ written against the code as it actually is, not as predicted.
 | 6 | *to write* | Camera Control press and slide, deleting the old UI and dead code, the Settings cleanup, and a `HANDOVER.md` rewrite. | 5 (removed), 6.8, 6.9 |
 
 Phases 3–5 can be built in any order once phase 2 lands. Phase 6 comes last.
+
+**Inserted 7 Nov 2026:** Camera styles, with all ten control designs selectable in Settings and Thumb Arc as the default. Spec `2026-11-07-camera-styles-design.md`, plan `2026-11-07-camera-styles.md`. This takes in phase 2's iPhone camera screen and phase 3's Duo layouts for the Waist Level screen.
