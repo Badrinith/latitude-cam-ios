@@ -12,11 +12,13 @@ import CoreGraphics
 enum WaistLevelLayout {
     static let minPanelWidth: CGFloat = 240
 
-    /// `creaseX` defaults to the middle of the screen; `occlusions` are the
-    /// under-display camera and similar, in the same coordinate space.
-    static func open(size: CGSize, creaseX: CGFloat? = nil, occlusions: [CGRect] = [])
+    /// `division` is the hinge's reserved region; only a vertical fold (taller
+    /// than wide) is a crease, anything else falls back to the middle of the
+    /// screen. `occlusions` are the under-display camera and similar, in the
+    /// same coordinate space.
+    static func open(size: CGSize, division: CGRect? = nil, occlusions: [CGRect] = [])
         -> (frame: CGRect, panel: CGRect, panelContentTop: CGFloat) {
-        let crease = creaseX ?? size.width / 2
+        let crease = division.flatMap { $0.height > $0.width ? $0.maxX : nil } ?? size.width / 2
         // The frame may cross the crease; it shrinks before the panel does.
         let side = max(0, min(size.height, size.width - minPanelWidth))
         let frame = CGRect(x: 0, y: (size.height - side) / 2, width: side, height: side)

@@ -42,9 +42,9 @@ struct WaistLevelScreen: View {
 
     private func layout(_ geo: GeometryProxy) -> (frame: CGRect, panel: CGRect, panelContentTop: CGFloat) {
         if #available(iOS 27.1, *) {
-            let crease = geo.reservedRegions(kind: .division).first?.frame.maxX
+            let division = geo.reservedRegions(kind: .division).first?.frame
             let occlusions = geo.reservedRegions(kind: .occlusion).map(\.frame)
-            return WaistLevelLayout.open(size: geo.size, creaseX: crease, occlusions: occlusions)
+            return WaistLevelLayout.open(size: geo.size, division: division, occlusions: occlusions)
         }
         return WaistLevelLayout.open(size: geo.size)
     }

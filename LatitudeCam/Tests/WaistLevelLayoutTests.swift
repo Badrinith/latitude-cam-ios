@@ -40,4 +40,21 @@ final class WaistLevelLayoutTests: XCTestCase {
                                              occlusions: [CGRect(x: 100, y: 0, width: 40, height: 40)])
                         .panelContentTop, 0)
     }
+
+    /// A top/bottom fold is not a crease: the panel keeps its width on screen.
+    func testHorizontalDivisionIsNotACrease() {
+        let size = CGSize(width: 669, height: 951)
+        let l = WaistLevelLayout.open(size: size, division: CGRect(x: 0, y: 470, width: 669, height: 12))
+        XCTAssertGreaterThanOrEqual(l.panel.width, 240)
+        XCTAssertGreaterThanOrEqual(l.panel.minX, 0)
+        XCTAssertLessThanOrEqual(l.panel.maxX, 669)
+        XCTAssertLessThanOrEqual(l.frame.maxX, l.panel.minX)
+    }
+
+    func testVerticalDivisionIsTheCrease() {
+        let l = WaistLevelLayout.open(size: CGSize(width: 1000, height: 626),
+                                      division: CGRect(x: 700, y: 0, width: 10, height: 626))
+        XCTAssertEqual(l.panel.minX, 710)   // past the frame (626), so the crease decides
+        XCTAssertEqual(l.panel.width, 290)
+    }
 }
