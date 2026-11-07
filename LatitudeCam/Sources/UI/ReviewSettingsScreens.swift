@@ -213,6 +213,8 @@ struct SettingsScreen: View {
     @AppStorage(Pref.galleryLayout) private var galleryLayout = "Organizer"
     @AppStorage(Pref.viewfinderControls) private var viewfinderControls = "Top Plate"
     @AppStorage(Pref.mirrorToPhotos) private var mirrorToPhotos = true
+    @AppStorage(Pref.cameraStyle) private var cameraStyle = CameraStyleID.thumbArc.rawValue
+    @State private var showStylePicker = false
 
     /// Read from the bundle rather than typed here. The literal that used to sit
     /// in this row had drifted several builds behind the binary, which defeats
@@ -311,8 +313,12 @@ struct SettingsScreen: View {
                     SettingsGroup(header: "Viewfinder") {
                         OptionRow(title: "Controls",
                                   options: Pref.viewfinderControlOptions,
-                                  selection: $viewfinderControls,
-                                  isLast: true)
+                                  selection: $viewfinderControls)
+                        Button { Haptics.tap(); showStylePicker = true } label: {
+                            SettingsRow(title: "Camera style",
+                                        detail: CameraStyle.named(cameraStyle).name, isLast: true)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     SettingsGroup(header: "Library") {
@@ -340,6 +346,7 @@ struct SettingsScreen: View {
             // comes back.
         }
         .onChange(of: peakingColor) { _, _ in app.syncCamera() }
+        .fullScreenCover(isPresented: $showStylePicker) { CameraStylePicker() }
     }
 }
 

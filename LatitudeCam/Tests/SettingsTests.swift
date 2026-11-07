@@ -169,3 +169,30 @@ final class AspectCropTests: XCTestCase {
         XCTAssertEqual(out.cgImage?.height, 50)
     }
 }
+
+final class CameraStylePickerTests: XCTestCase {
+    func testCameraStyleDefaultsToThumbArc() {
+        let d = UserDefaults(suiteName: "SettingsTests.style")!; d.removePersistentDomain(forName: "SettingsTests.style")
+        XCTAssertEqual(CameraStyle.named(d.string(forKey: Pref.cameraStyle) ?? "").id, .thumbArc)
+    }
+
+    @MainActor func testPreviewModelDoesNotTouchRealRoll() {
+        let preview = UserDefaults(suiteName: CameraStylePicker.previewSuite)!
+        preview.removePersistentDomain(forName: CameraStylePicker.previewSuite)
+        let real = UserDefaults(suiteName: "SettingsTests.real")!
+        real.removePersistentDomain(forName: "SettingsTests.real")
+        let realStore = RollStore(defaults: real)
+        let standardBefore = UserDefaults.standard.data(forKey: Pref.currentRoll)
+
+        let model = CameraStylePicker.makePreviewModel()
+        let previewBefore = preview.data(forKey: Pref.currentRoll)
+        model.pressDown()
+        model.release { true }
+
+        XCTAssertNotEqual(preview.data(forKey: Pref.currentRoll), previewBefore, "the preview suite should take the shot")
+        XCTAssertNil(realStore.current)
+        XCTAssertNil(real.data(forKey: Pref.currentRoll))
+        XCTAssertEqual(UserDefaults.standard.data(forKey: Pref.currentRoll), standardBefore)
+        preview.removePersistentDomain(forName: CameraStylePicker.previewSuite)
+    }
+}
