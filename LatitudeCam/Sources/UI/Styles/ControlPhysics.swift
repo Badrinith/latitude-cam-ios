@@ -20,4 +20,7 @@ enum ControlPhysics {
     static func nearest(_ position: Double, in allowed: [Int]) -> Int? {
         allowed.min { abs(Double($0) - position) < abs(Double($1) - position) }
     }
+
+    /// A lever or strip thrown this far has turned the crank this many degrees; a full throw is one wind.
+    static func leverDegrees(throwFraction: Double) -> Double { min(max(throwFraction, 0), 1) * 360 }
 }

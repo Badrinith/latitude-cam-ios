@@ -78,7 +78,7 @@ private struct WaistLevelDeck: View {
     var body: some View {
         let panel = layout.panel
         ZStack(alignment: .topLeading) {
-            GroundGlass(frames: app.cameraManager.frames, mirrored: mirrored, loupe: model.loupe)
+            GroundGlass(frames: app.cameraManager.frames, mirrored: mirrored, loupe: model.loupe, events: model.events)
                 .frame(width: layout.glass.width, height: layout.glass.height)
                 .offset(x: layout.glass.minX, y: layout.glass.minY)
 
@@ -113,12 +113,16 @@ private struct GroundGlass: View {
     let frames: FrameBuffer
     let mirrored: Bool
     let loupe: Bool
+    let events: PassthroughSubject<MechanismEvent, Never>
+    var desaturate = false   // Safelight
+    @State private var fires = 0
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
                 CameraPreview(frames: frames)
                     .scaleEffect(x: mirrored ? -1 : 1)   // the view only; saved photos never pass through it
+                    .saturation(desaturate ? 0.2 : 1)
                 Path { p in
                     for i in 1...2 {
                         let x = geo.size.width * CGFloat(i) / 3, y = geo.size.height * CGFloat(i) / 3
@@ -138,12 +142,22 @@ private struct GroundGlass: View {
                         .clipShape(Circle())
                         .overlay(Circle().strokeBorder(Tone.primary.opacity(0.6), lineWidth: 1.5))
                         .shadow(color: .black.opacity(0.6), radius: 10)
+                        .saturation(desaturate ? 0.2 : 1)
+                }
+                // The mirror flips up on every fire: black over 0.3 s, held through the middle.
+                Color.black.keyframeAnimator(initialValue: 0.0, trigger: fires) { c, v in c.opacity(v) } keyframes: { _ in
+                    KeyframeTrack {
+                        LinearKeyframe(1, duration: 0.045)
+                        LinearKeyframe(1, duration: 0.12)
+                        LinearKeyframe(0, duration: 0.135)
+                    }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
             .allowsHitTesting(false)
         }
+        .onReceive(events.filter { $0 == .shutterFire }) { _ in fires += 1 }
     }
 }
 

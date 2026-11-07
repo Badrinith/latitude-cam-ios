@@ -67,6 +67,7 @@
 		A038 /* CameraStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B038 /* CameraStyles.swift */; };
 		A039 /* ControlPhysics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B039 /* ControlPhysics.swift */; };
 		A040 /* ValueControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B040 /* ValueControls.swift */; };
+		A041 /* MechanismControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B041 /* MechanismControls.swift */; };
 		A217 /* WaistLevelLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B217 /* WaistLevelLayoutTests.swift */; };
 		A218 /* WaistLevelModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B218 /* WaistLevelModelTests.swift */; };
 		A219 /* MechanismHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B219 /* MechanismHapticsTests.swift */; };
@@ -144,6 +145,7 @@
 		B038 /* CameraStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyles.swift; sourceTree = "<group>"; };
 		B039 /* ControlPhysics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPhysics.swift; sourceTree = "<group>"; };
 		B040 /* ValueControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValueControls.swift; sourceTree = "<group>"; };
+		B041 /* MechanismControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismControls.swift; sourceTree = "<group>"; };
 		B217 /* WaistLevelLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayoutTests.swift; sourceTree = "<group>"; };
 		B218 /* WaistLevelModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelModelTests.swift; sourceTree = "<group>"; };
 		B219 /* MechanismHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHapticsTests.swift; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 				B038 /* CameraStyles.swift */,
 				B039 /* ControlPhysics.swift */,
 				B040 /* ValueControls.swift */,
+				B041 /* MechanismControls.swift */,
 			);
 			path = Styles;
 			sourceTree = "<group>";
@@ -380,6 +383,7 @@
 				A038 /* CameraStyles.swift in Sources */,
 				A039 /* ControlPhysics.swift in Sources */,
 				A040 /* ValueControls.swift in Sources */,
+				A041 /* MechanismControls.swift in Sources */,
 				A034 /* MechanismHaptics.swift in Sources */,
 				A035 /* WaistLevelScreen.swift in Sources */,
 				A026 /* FilmStock.swift in Sources */,

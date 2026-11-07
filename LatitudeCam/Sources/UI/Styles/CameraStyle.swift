@@ -25,6 +25,8 @@ struct StyleMaterials {
     var focusColor: (face: Color, edge: Color)? = nil
     var shutterColor: (face: Color, edge: Color)? = nil
     var apertureColor: (face: Color, edge: Color)? = nil
+    /// Crank base, loupe and release ring where they aren't the knob cap (Lever & Slide's chrome).
+    var plate: AnyShapeStyle? = nil
 }
 
 struct CameraStyle: Identifiable {

@@ -22,4 +22,9 @@ final class ControlPhysicsTests: XCTestCase {
         XCTAssertEqual(ControlPhysics.steps(from: 4, to: 1, allowed: shrunk), -1)
         XCTAssertEqual(ControlPhysics.steps(from: 3, to: 3, allowed: shrunk), 0)
     }
+
+    func testLeverDegreesClampsThrow() {
+        XCTAssertEqual(ControlPhysics.leverDegrees(throwFraction: 1.4), 360)
+        XCTAssertEqual(ControlPhysics.leverDegrees(throwFraction: 0.25), 90)
+    }
 }

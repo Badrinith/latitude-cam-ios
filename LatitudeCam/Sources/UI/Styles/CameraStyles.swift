@@ -131,7 +131,7 @@ enum CameraStyles {
                 body: linear(0xC3C8CD, 0x9AA0A6), knurl: Color(hex: 0x3A3A3A), cap: flat(0x1B1B1B),
                 ink: Color(hex: 0x16181A), muted: Color(hex: 0x3C4045), accent: Color(hex: 0xD7261E),
                 meterFace: flat(0x151617), meterTick: Color(hex: 0xD6D8DA), needle: Color(hex: 0xD7261E),
-                release: radial(0xFF6B5E, 0xB5160F), releaseSide: Color(hex: 0x5D0904)),
+                release: radial(0xFF6B5E, 0xB5160F), releaseSide: Color(hex: 0x5D0904), plate: radial(0xD7DBDF, 0x8F959B)),
             focus: .slide, shutter: .slide, aperture: .slide, wind: .lever, meter: .needle,
             tall: PanelArrangement(areas: [
             [.meter, .meter, .roll, .roll],
