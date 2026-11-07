@@ -13,9 +13,10 @@ import CoreMedia
 
 private struct FakeCapability: ApertureCapability {
     let isVariable: Bool
+    var longestSeconds = Double.infinity
     var recommendedStops: [Float] { isVariable ? [1.48, 2.8, 4.0] : [] }
     func supports(aperture: Float?, duration: CMTime?, iso: Float) -> Bool {
-        isVariable || aperture == nil
+        (isVariable || aperture == nil) && (duration.map { $0.seconds <= longestSeconds } ?? true)
     }
 }
 
@@ -33,27 +34,81 @@ final class WaistLevelModelTests: XCTestCase {
         bag = []
     }
 
-    private func model(_ roll: Roll? = nil, variable: Bool = false) -> WaistLevelModel {
+    private func model(_ roll: Roll? = nil, variable: Bool = false,
+                       readout: ExposureReadout? = nil) -> WaistLevelModel {
         let store = RollStore(defaults: defaults)
         if let roll { store.load(roll) }
-        let m = WaistLevelModel(rolls: store)
+        let m = WaistLevelModel(rolls: store, readout: readout)
         m.capability = FakeCapability(isVariable: variable)
         m.events.sink { [unowned self] in self.events.append($0) }.store(in: &bag)
         return m
     }
 
-    private func fire(_ m: WaistLevelModel) -> Bool {
+    private func fire(_ m: WaistLevelModel, captured: Bool = true) {
         m.pressDown()
-        return m.release(inside: true)
+        m.release { captured }
     }
 
     func testReleaseIsDeadUntilWound() {
         let m = model()
-        XCTAssertTrue(fire(m))
+        fire(m)
+        XCTAssertEqual(m.roll.shot, 1)
         events = []
-        XCTAssertFalse(fire(m))
+        fire(m)
         XCTAssertEqual(events, [.halfPress, .shutterLocked])
         XCTAssertEqual(m.roll.shot, 1)
+    }
+
+    func testFailedCaptureLeavesTheRollAlone() {
+        let m = model()
+        fire(m, captured: false)
+        XCTAssertEqual(events, [.halfPress, .shutterLocked])
+        XCTAssertEqual(m.roll.shot, 0)
+        XCTAssertTrue(m.roll.cocked)
+    }
+
+    func testCancelDoesNotFire() {
+        let m = model()
+        m.pressDown()
+        m.cancelRelease()
+        XCTAssertFalse(m.halfPressed)
+        XCTAssertEqual(m.roll.shot, 0)
+        XCTAssertEqual(events, [.halfPress])
+    }
+
+    /// AE on A and AF hold from the half-press through the fire, and let go
+    /// when the next frame is wound on.
+    func testLockHoldsUntilTheWind() {
+        let readout = ExposureReadout()
+        readout.ingest(exposureDuration: 1.0 / 125, lensPosition: 0.4)
+        let settled = expectation(description: "readout published")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settled.fulfill() }
+        wait(for: [settled], timeout: 2)
+        let m = model(readout: readout)
+        func current() -> RenderSettings { m.renderSettings(base: RenderSettings()) }
+
+        XCTAssertNil(current().exposureRequest?.duration)
+        m.pressDown()
+        XCTAssertEqual(current().exposureRequest?.duration?.seconds ?? 0, 1.0 / 125, accuracy: 1e-6)
+        XCTAssertFalse(current().autoFocus)
+        XCTAssertEqual(current().lensPosition, 0.4, accuracy: 1e-6)
+        XCTAssertEqual(m.shutterDenominator, 125)
+        m.release { true }
+        XCTAssertEqual(current().exposureRequest?.duration?.seconds ?? 0, 1.0 / 125, accuracy: 1e-6)
+        XCTAssertFalse(current().autoFocus)
+        m.turnCrank(byDegrees: 360)
+        XCTAssertTrue(m.roll.cocked)
+        XCTAssertNil(current().exposureRequest?.duration)
+        XCTAssertTrue(current().autoFocus)
+    }
+
+    func testRealCapabilitySnapsAnUnlandableShutter() {
+        let m = model()
+        m.turnShutter(by: 1)
+        XCTAssertEqual(m.shutter, .speed(denominator: 1))
+        m.capability = FakeCapability(isVariable: false, longestSeconds: 1.0 / 30)
+        XCTAssertEqual(m.shutter, .speed(denominator: 30))
+        XCTAssertEqual(m.shutterDenominator, 30)
     }
 
     func testCrankWindsOnlyAfterAFullClockwiseTurn() {
@@ -112,7 +167,18 @@ final class WaistLevelModelTests: XCTestCase {
     func testRenderSettingsCarryTheRoll() {
         let ledger = FilmPreset.all.first { $0.id == "ledger" }!
         let m = model(Roll(stock: ledger, push: 0))
-        let s = m.renderSettings(base: RenderSettings())
+        var base = RenderSettings()
+        base.ev = 1
+        base.focusPeaking = true
+        base.metering = "SPOT"
+        base.pointOfInterest = CGPoint(x: 0.1, y: 0.9)
+        base.zoomFactor = 2
+        let s = m.renderSettings(base: base)
+        XCTAssertEqual(s.ev, 0)
+        XCTAssertFalse(s.focusPeaking)
+        XCTAssertEqual(s.metering, "MATRIX")
+        XCTAssertEqual(s.pointOfInterest, CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual(s.zoomFactor, 1)
         XCTAssertEqual(s.iso, 500)
         XCTAssertEqual(s.kelvin, 3200)
         XCTAssertTrue(s.lockDaylightWhiteBalance)
@@ -158,5 +224,21 @@ final class WaistLevelModelTests: XCTestCase {
         XCTAssertEqual(m.rolls.history.first?.id, first)
         XCTAssertNotEqual(m.roll.id, first)
         XCTAssertEqual(m.roll.stockID, "neutral")
+    }
+
+    func testRewindJitterNeverAddsUp() {
+        let m = model()
+        let first = m.roll.id
+        for _ in 0..<10 {
+            m.turnRewind(byDegrees: 60)
+            m.turnRewind(byDegrees: -60)
+            m.endRewind()
+        }
+        for _ in 0..<13 {   // 780° in all, but never 720° in one gesture
+            m.turnRewind(byDegrees: 60)
+            m.endRewind()
+        }
+        XCTAssertFalse(events.contains(.rewindDone))
+        XCTAssertEqual(m.roll.id, first)
     }
 }

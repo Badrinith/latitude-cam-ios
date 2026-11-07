@@ -59,6 +59,12 @@ final class WaistLevelModel: ObservableObject {
             if ExposureResolver.wheel(for: capability) != ExposureResolver.wheel(for: oldValue) {
                 apertureIndex = Self.defaultApertureIndex(for: capability)
             }
+            // The placeholder took any speed; snap to the nearest one the real format lands.
+            let landable = landableShutterIndices()
+            if !landable.contains(shutterIndex) {
+                shutterIndex = landable.filter { $0 > 0 }
+                    .min { abs($0 - shutterIndex) < abs($1 - shutterIndex) } ?? 0
+            }
             resolve()
         }
     }
@@ -97,14 +103,25 @@ final class WaistLevelModel: ObservableObject {
 
     /// One detent per call, onto the next stop the camera accepts.
     func turnShutter(by step: Int) {
-        let ok = ExposureResolver.landableShutterStops(apertureIndex: apertureIndex, iso: roll.iso,
-                                                       capability: capability)
-        let landable = ShutterStop.ladder.indices.filter { ok.contains(ShutterStop.ladder[$0]) }
+        let landable = landableShutterIndices()
         guard let next = step > 0 ? landable.first(where: { $0 > shutterIndex })
                                   : landable.last(where: { $0 < shutterIndex }) else { return }
         shutterIndex = next
         emit(next == 0 ? .wheelAutoDetent : .wheelDetent)
         resolve()
+    }
+
+    private func landableShutterIndices() -> [Int] {
+        let ok = ExposureResolver.landableShutterStops(apertureIndex: apertureIndex, iso: roll.iso,
+                                                       capability: capability)
+        return ShutterStop.ladder.indices.filter { ok.contains(ShutterStop.ladder[$0]) }
+    }
+
+    /// What a frame is filed under: the wheel's speed, or on A what the meter chose.
+    var shutterDenominator: Int {
+        if case .speed(let d) = shutter { return d }
+        let s = aeLock?.duration?.seconds ?? readout?.exposureDuration ?? 0
+        return s > 0 ? max(1, Int((1 / s).rounded())) : 60   // 60: nothing reported yet
     }
 
     func turnAperture(by step: Int) {
@@ -176,13 +193,16 @@ final class WaistLevelModel: ObservableObject {
         crankAngle = 0
         var wound = false
         rolls.update { wound = $0.wind() }
-        if wound { emit(.crankStop) }
+        guard wound else { return }
+        unlock()   // the last frame's AE/AF lock lasts until the next frame is wound on
+        emit(.crankStop)
     }
 
-    /// Either direction counts: a loose knob, two full turns to take the roll out.
+    /// Two full clockwise turns in one gesture take the roll out; turning back
+    /// takes off what was turned, so jitter never adds up.
     func turnRewind(byDegrees d: Double) {
         let old = rewindAngle
-        rewindAngle += abs(d)
+        rewindAngle = max(0, rewindAngle + d)
         let drags = Int(min(rewindAngle, Self.rewindTurns - 0.001) / Self.rewindDragDegrees)
             - Int(old / Self.rewindDragDegrees)
         for _ in 0..<max(0, drags) { emit(.rewindDrag) }
@@ -194,6 +214,9 @@ final class WaistLevelModel: ObservableObject {
         loadNeutralIfEmpty()   // same shortcut as above, until the Shelf (roadmap phase 2)
         resolve()
     }
+
+    /// End of a rewind gesture: the next one starts from nothing.
+    func endRewind() { rewindAngle = 0 }
 
     // MARK: Release and loupe
 
@@ -214,21 +237,28 @@ final class WaistLevelModel: ObservableObject {
         }
     }
 
-    /// Lift. Inside the button is the full press; returns true when the shutter
-    /// fired and the caller should capture. Outside cancels. Either way unlocks.
-    @discardableResult
-    func release(inside: Bool) -> Bool {
-        guard halfPressed else { return false }
-        defer { halfPressed = false; afLock = nil; aeLock = nil }
-        guard inside else { return false }
-        guard roll.cocked, !roll.isFinished else {
+    /// Lift inside the button: the full press. The frame counts only when
+    /// `capture` says the camera took it; otherwise the release is locked and
+    /// the roll is untouched. A fired frame keeps its AE/AF lock until the wind.
+    func release(capture: () -> Bool) {
+        halfPressed = false
+        guard roll.cocked, !roll.isFinished, capture() else {
+            unlock()
             emit(.shutterLocked)
-            return false
+            return
         }
         emit(.shutterFire)
         rolls.update { $0.fire() }
-        return true
     }
+
+    /// Lift outside, or the touch was taken away: no frame, no lock.
+    func cancelRelease() {
+        guard halfPressed else { return }
+        halfPressed = false
+        unlock()
+    }
+
+    private func unlock() { afLock = nil; aeLock = nil }
 
     func setLoupe(_ on: Bool) {
         guard on != loupe else { return }
@@ -243,6 +273,16 @@ final class WaistLevelModel: ObservableObject {
         s.filmID = roll.stockID
         s.iso = roll.iso
         s.exposureRequest = aeLock ?? request ?? base.exposureRequest
+        // Spec §6.2/6.3/6.9: no compensation, no peaking on the glass, no tap
+        // metering, the main camera at 1×. None of Top Plate's settings carry over.
+        // shortcut: the lens and front camera are still Top Plate's (capture() refuses
+        // RAW on the front camera, which locks the release); force the back main lens on
+        // appear when Waist Level becomes the default deck.
+        s.ev = 0
+        s.focusPeaking = false
+        s.metering = "MATRIX"
+        s.pointOfInterest = CGPoint(x: 0.5, y: 0.5)
+        s.zoomFactor = 1
         s.lockDaylightWhiteBalance = true
         s.cropHeightOverWidth = 1   // spec §6.2: the saved JPEG is square
         s.kelvin = Double(roll.stock.balance.renderKelvin)

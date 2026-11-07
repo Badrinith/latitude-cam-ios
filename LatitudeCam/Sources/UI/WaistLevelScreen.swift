@@ -57,6 +57,7 @@ private struct WaistLevelDeck: View {
     let layout: (frame: CGRect, panel: CGRect, panelContentTop: CGFloat)
     let haptics: MechanismHaptics
     @AppStorage(Pref.mirrorGroundGlass) private var mirrored = true
+    @Environment(\.scenePhase) private var scenePhase
 
     private var simulatedStop: Double? {
         if case .simulated(let stops) = model.wheel { return stops[model.apertureIndex] }
@@ -73,14 +74,22 @@ private struct WaistLevelDeck: View {
 
             ControlPanel(model: model, readout: app.cameraManager.readout,
                          size: CGSize(width: panel.width, height: panel.height - top),
-                         onFire: { app.capture() },
+                         capture: { app.capture() },
                          onSettings: { app.go(.settings) })
                 .frame(width: panel.width, height: panel.height - top)
                 .offset(x: panel.minX, y: top)
         }
         .onReceive(model.events) { haptics.play($0) }
-        // After the change lands, not on willChange: syncCamera reads the new values.
-        .onReceive(model.objectWillChange.receive(on: DispatchQueue.main)) { _ in app.syncCamera() }
+        // Only when what the camera gets changes, not on every crank or loupe tick.
+        // The base is fixed: the model's part of the settings is what can change here.
+        .onChange(of: model.renderSettings(base: RenderSettings())) { app.syncCamera() }
+        // A call, Control Center or the app switcher takes the touch without an end.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase != .active else { return }
+            model.cancelRelease()
+            model.setLoupe(false)
+            model.endRewind()
+        }
         // The simulated aperture is the depth-matte blur, which needs matte delivery on.
         .onChange(of: (simulatedStop ?? 16) < 16, initial: true) { _, on in
             app.cameraManager.setPortrait(on) { _ in }
@@ -134,7 +143,7 @@ private struct ControlPanel: View {
     @ObservedObject var model: WaistLevelModel
     let readout: ExposureReadout
     let size: CGSize
-    let onFire: () -> Void
+    let capture: () -> Bool
     let onSettings: () -> Void
 
     var body: some View {
@@ -177,7 +186,10 @@ private struct ControlPanel: View {
                 HoldButton(title: "LOUPE", diameter: 52 * u) { model.setLoupe($0) }
                 ReleaseButton(diameter: 104 * u, pressed: model.halfPressed,
                               onDown: { model.pressDown() },
-                              onUp: { inside in if model.release(inside: inside) { onFire() } })
+                              onUp: { inside in
+                                  if inside { model.release(capture: capture) } else { model.cancelRelease() }
+                              },
+                              onCancel: { model.cancelRelease() })
                 Color.clear.frame(width: 52 * u, height: 1)   // keeps the release centred
             }
 
@@ -188,7 +200,7 @@ private struct ControlPanel: View {
                 .accessibilityLabel("Settings")
                 Spacer()
                 RotaryKnob(title: "REWIND", angle: model.rewindAngle, diameter: 46 * u, knurl: 16,
-                           engraving: []) {
+                           engraving: [], onEnd: { model.endRewind() }) {
                     model.turnRewind(byDegrees: $0)
                 }
                 Spacer()
@@ -327,8 +339,11 @@ private struct RotaryKnob: View {
     /// (text, angle on the face, red?)
     let engraving: [(String, Double, Bool)]
     var crank = false
+    var onEnd: () -> Void = {}
     let onTurn: (Double) -> Void
-    @State private var last: Double?
+    /// Keyed by the touch's start, so a gesture the system cancelled (no onEnded)
+    /// never hands its last angle to the next one.
+    @State private var last: (start: CGPoint, angle: Double)?
 
     var body: some View {
         VStack(spacing: 4) {
@@ -360,10 +375,14 @@ private struct RotaryKnob: View {
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
                     let a = atan2(g.location.y - diameter / 2, g.location.x - diameter / 2) * 180 / .pi
-                    if let last { onTurn(KnobMath.angleDelta(from: last, to: a)) }
-                    last = a
+                    if let last, last.start == g.startLocation {
+                        onTurn(KnobMath.angleDelta(from: last.angle, to: a))
+                    } else if last != nil {
+                        onEnd()   // the previous gesture was cancelled
+                    }
+                    last = (g.startLocation, a)
                 }
-                .onEnded { _ in last = nil })
+                .onEnded { _ in last = nil; onEnd() })
             .accessibilityLabel(title)
 
             Text(title).font(.mono(9, .semibold)).foregroundStyle(Tone.secondary)
@@ -380,7 +399,7 @@ private struct ThumbWheel: View {
     let u: CGFloat
     let onStep: (Int) -> Void
     @State private var carried: CGFloat = 0
-    @State private var lastY: CGFloat?
+    @State private var lastY: (start: CGPoint, y: CGFloat)?   // keyed like RotaryKnob.last
 
     private static let stepPoints: CGFloat = 18
 
@@ -416,8 +435,9 @@ private struct ThumbWheel: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
-                    if let lastY { carried += lastY - g.location.y }
-                    lastY = g.location.y
+                    if let lastY, lastY.start == g.startLocation { carried += lastY.y - g.location.y }
+                    else { carried = 0 }
+                    lastY = (g.startLocation, g.location.y)
                     while abs(carried) >= Self.stepPoints {
                         let step = carried > 0 ? 1 : -1
                         onStep(step)
@@ -438,6 +458,8 @@ private struct ReleaseButton: View {
     let pressed: Bool
     let onDown: () -> Void
     let onUp: (Bool) -> Void
+    let onCancel: () -> Void
+    @GestureState private var touching = false   // resets on cancel, where onEnded never comes
 
     var body: some View {
         ZStack {
@@ -451,11 +473,14 @@ private struct ReleaseButton: View {
         .frame(width: diameter, height: diameter)
         .contentShape(Circle())
         .gesture(DragGesture(minimumDistance: 0)
+            .updating($touching) { _, t, _ in t = true }
             .onChanged { _ in if !pressed { onDown() } }
             .onEnded { g in
                 let dx = g.location.x - diameter / 2, dy = g.location.y - diameter / 2
                 onUp(dx * dx + dy * dy <= diameter * diameter / 4)
             })
+        // After a normal lift onEnded has already cleared the half-press, so this is a no-op.
+        .onChange(of: touching) { _, t in if !t { onCancel() } }
         .accessibilityLabel("Shutter release")
         .accessibilityAddTraits(.isButton)
     }
@@ -466,7 +491,7 @@ private struct HoldButton: View {
     let title: String
     let diameter: CGFloat
     let onHold: (Bool) -> Void
-    @State private var held = false
+    @GestureState private var held = false   // resets on cancel, so the loupe never sticks
 
     var body: some View {
         VStack(spacing: 4) {
@@ -474,9 +499,8 @@ private struct HoldButton: View {
                 .frame(width: diameter, height: diameter)
                 .scaleEffect(held ? 0.94 : 1)
                 .contentShape(Circle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !held { held = true; onHold(true) } }
-                    .onEnded { _ in held = false; onHold(false) })
+                .gesture(DragGesture(minimumDistance: 0).updating($held) { _, h, _ in h = true })
+                .onChange(of: held) { _, h in onHold(h) }
                 .accessibilityLabel(title)
             Text(title).font(.mono(9, .semibold)).foregroundStyle(Tone.secondary)
         }

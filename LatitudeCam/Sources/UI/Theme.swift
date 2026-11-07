@@ -1017,11 +1017,13 @@ final class AppState: ObservableObject {
             // The roll is a contact sheet and holds a display-sized copy. The
             // master lives in Apple Photos. Keeping 48MP frames in the photos
             // array is what exhausted memory and emptied the roll.
+            // A Waist Level frame is filed as its roll, not as Top Plate's dials.
+            let w = waistLevel
             savedPhotoID = gallery.addPhoto(
                 PhotoGallery.downscaled(full, maxEdge: PhotoGallery.inMemoryEdge),
-                filmID: selectedFilm.id,
-                iso: isoValue,
-                shutterDenominator: shutterValue
+                filmID: w?.roll.stockID ?? selectedFilm.id,
+                iso: w?.roll.iso ?? isoValue,
+                shutterDenominator: w?.shutterDenominator ?? shutterValue
             )
         }
         let frame = full
@@ -1323,6 +1325,8 @@ final class AppState: ObservableObject {
 
         // Adopt whatever the camera restored from the last session so the HUD
         // and the pipeline do not disagree on launch.
+        // shortcut: if the last session ended in Waist Level this adopts its roll's
+        // film/ISO/kelvin into Top Plate; goes away when Top Plate does (roadmap phase 6).
         let restored = cameraManager.currentSettings
         if let film = FilmPreset.all.first(where: { $0.id == restored.filmID }) {
             selectedFilm = film
