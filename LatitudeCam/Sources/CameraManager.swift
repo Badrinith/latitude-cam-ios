@@ -1072,7 +1072,16 @@ public final class CameraManager: NSObject, ObservableObject {
             device.observe(\.lensAperture, options: [.initial, .new]) { d, _ in
                 readout.ingest(lensAperture: d.lensAperture)
             },
+            device.observe(\.exposureDuration, options: [.initial, .new]) { d, _ in
+                readout.ingest(exposureDuration: CMTimeGetSeconds(d.exposureDuration))
+            },
+            device.observe(\.lensPosition, options: [.initial, .new]) { d, _ in
+                readout.ingest(lensPosition: d.lensPosition)
+            },
         ]
+        // Read here, on the camera queue, and handed to main.
+        let capability = DeviceApertureCapability(format: device.activeFormat)
+        DispatchQueue.main.async { readout.adopt(capability) }
     }
 
     private func setStatus(_ new: Status) {

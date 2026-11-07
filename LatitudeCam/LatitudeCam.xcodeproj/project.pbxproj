@@ -32,12 +32,15 @@
 		A023 /* CameraControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B023 /* CameraControls.swift */; };
 		A024 /* StripDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B024 /* StripDeck.swift */; };
 		A025 /* PillDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025 /* PillDeck.swift */; };
+		A032 /* WaistLevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B032 /* WaistLevelLayout.swift */; };
+		A034 /* MechanismHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B034 /* MechanismHaptics.swift */; };
 		A026 /* FilmStock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B026 /* FilmStock.swift */; };
 		A027 /* Roll.swift in Sources */ = {isa = PBXBuildFile; fileRef = B027 /* Roll.swift */; };
 		A028 /* RollStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B028 /* RollStore.swift */; };
 		A029 /* ExposureResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B029 /* ExposureResolver.swift */; };
 		A030 /* DeviceApertureCapability.swift in Sources */ = {isa = PBXBuildFile; fileRef = B030 /* DeviceApertureCapability.swift */; };
 		A031 /* ExposureReadout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B031 /* ExposureReadout.swift */; };
+		A033 /* WaistLevelModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B033 /* WaistLevelModel.swift */; };
 		A100 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100 /* Assets.xcassets */; };
 		A200 /* FilmProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200 /* FilmProfileTests.swift */; };
 		A201 /* ExposureControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B201 /* ExposureControlTests.swift */; };
@@ -56,6 +59,9 @@
 		A214 /* ExposureResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B214 /* ExposureResolverTests.swift */; };
 		A215 /* DeviceApertureCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B215 /* DeviceApertureCapabilityTests.swift */; };
 		A216 /* ExposureCoreWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B216 /* ExposureCoreWiringTests.swift */; };
+		A217 /* WaistLevelLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B217 /* WaistLevelLayoutTests.swift */; };
+		A218 /* WaistLevelModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B218 /* WaistLevelModelTests.swift */; };
+		A219 /* MechanismHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B219 /* MechanismHapticsTests.swift */; };
 		A900 /* LevelSwipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B900 /* LevelSwipeTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -77,12 +83,15 @@
 		B023 /* CameraControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControls.swift; sourceTree = "<group>"; };
 		B024 /* StripDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripDeck.swift; sourceTree = "<group>"; };
 		B025 /* PillDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillDeck.swift; sourceTree = "<group>"; };
+		B032 /* WaistLevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayout.swift; sourceTree = "<group>"; };
+		B034 /* MechanismHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHaptics.swift; sourceTree = "<group>"; };
 		B026 /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
 		B027 /* Roll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Roll.swift; sourceTree = "<group>"; };
 		B028 /* RollStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollStore.swift; sourceTree = "<group>"; };
 		B029 /* ExposureResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolver.swift; sourceTree = "<group>"; };
 		B030 /* DeviceApertureCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapability.swift; sourceTree = "<group>"; };
 		B031 /* ExposureReadout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureReadout.swift; sourceTree = "<group>"; };
+		B033 /* WaistLevelModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelModel.swift; sourceTree = "<group>"; };
 		B005 /* PhotoExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoExporter.swift; sourceTree = "<group>"; };
 		B006 /* PreviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewEngine.swift; sourceTree = "<group>"; };
 		B007 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGallery.swift; sourceTree = "<group>"; };
@@ -119,6 +128,9 @@
 		B214 /* ExposureResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolverTests.swift; sourceTree = "<group>"; };
 		B215 /* DeviceApertureCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapabilityTests.swift; sourceTree = "<group>"; };
 		B216 /* ExposureCoreWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureCoreWiringTests.swift; sourceTree = "<group>"; };
+		B217 /* WaistLevelLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayoutTests.swift; sourceTree = "<group>"; };
+		B218 /* WaistLevelModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelModelTests.swift; sourceTree = "<group>"; };
+		B219 /* MechanismHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHapticsTests.swift; sourceTree = "<group>"; };
 		B900 /* LevelSwipeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSwipeTests.swift; sourceTree = "<group>"; };
 		C001 /* LatitudeCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LatitudeCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C002 /* LatitudeCamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatitudeCamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -142,6 +154,8 @@
 				B022 /* ViewfinderControls.swift */,
 				B024 /* StripDeck.swift */,
 				B025 /* PillDeck.swift */,
+				B032 /* WaistLevelLayout.swift */,
+				B034 /* MechanismHaptics.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -161,6 +175,7 @@
 				B029 /* ExposureResolver.swift */,
 				B030 /* DeviceApertureCapability.swift */,
 				B031 /* ExposureReadout.swift */,
+				B033 /* WaistLevelModel.swift */,
 				B005 /* PhotoExporter.swift */,
 				B006 /* PreviewEngine.swift */,
 				B007 /* PhotoGallery.swift */,
@@ -210,6 +225,9 @@
 				B214 /* ExposureResolverTests.swift */,
 				B215 /* DeviceApertureCapabilityTests.swift */,
 				B216 /* ExposureCoreWiringTests.swift */,
+				B217 /* WaistLevelLayoutTests.swift */,
+				B218 /* WaistLevelModelTests.swift */,
+				B219 /* MechanismHapticsTests.swift */,
 				B900 /* LevelSwipeTests.swift */,
 			);
 			path = Tests;
@@ -324,12 +342,15 @@
 				A023 /* CameraControls.swift in Sources */,
 				A024 /* StripDeck.swift in Sources */,
 				A025 /* PillDeck.swift in Sources */,
+				A032 /* WaistLevelLayout.swift in Sources */,
+				A034 /* MechanismHaptics.swift in Sources */,
 				A026 /* FilmStock.swift in Sources */,
 				A027 /* Roll.swift in Sources */,
 				A028 /* RollStore.swift in Sources */,
 				A029 /* ExposureResolver.swift in Sources */,
 				A030 /* DeviceApertureCapability.swift in Sources */,
 				A031 /* ExposureReadout.swift in Sources */,
+				A033 /* WaistLevelModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -354,6 +375,9 @@
 				A214 /* ExposureResolverTests.swift in Sources */,
 				A215 /* DeviceApertureCapabilityTests.swift in Sources */,
 				A216 /* ExposureCoreWiringTests.swift in Sources */,
+				A217 /* WaistLevelLayoutTests.swift in Sources */,
+				A218 /* WaistLevelModelTests.swift in Sources */,
+				A219 /* MechanismHapticsTests.swift in Sources */,
 				A900 /* LevelSwipeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
