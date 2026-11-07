@@ -326,6 +326,8 @@ final class AppState: ObservableObject {
     let cameraManager = CameraManager()
     /// Set while the Waist Level screen is up; its roll and wheels then own the exposure.
     var waistLevel: WaistLevelModel?
+    /// Kept for the whole launch, so a trip to Settings (a new style) keeps the wheels where they were.
+    private lazy var waistLevelModel = WaistLevelModel(readout: cameraManager.readout)
     let gallery = PhotoGallery()
     /// Encoding and library writes, kept off the main queue so the shutter stays
     /// responsive while a frame is still being filed.
@@ -749,6 +751,20 @@ final class AppState: ObservableObject {
     func completeOnboarding() {
         UserDefaults.standard.set(true, forKey: Pref.onboarded)
         go(.viewfinder)
+    }
+
+    func enterWaistLevel() -> WaistLevelModel {
+        waistLevel = waistLevelModel
+        syncCamera()
+        return waistLevelModel
+    }
+
+    /// A wind or press in progress ends with the screen; the settings stay for the next visit.
+    func leaveWaistLevel() {
+        waistLevel?.interruptGestures()
+        waistLevel = nil
+        cameraManager.setPortrait(portrait) { _ in }
+        syncCamera()
     }
 
     // MARK: - Camera

@@ -55,7 +55,8 @@ enum ArcPlacement {
         let wind = out[.wind]!, shut = out[.shut]!, ap = out[.ap]!
         let a = CGRect(x: 0, y: 0, width: wind.minX - 8, height: min(shut.minY, ap.minY) - 8)
         let b = CGRect(x: 0, y: 0, width: shut.minX - 8, height: ap.minY - 8)
-        let free = a.width * a.height >= b.width * b.height ? a : b
+        let column = CGRect(x: 0, y: 0, width: out[.focus]!.minX - 8, height: ph)   // a wide panel's whole left column
+        let free = [a, b, column].max { $0.width * $0.height < $1.width * $1.height }!
         let mh = min(free.height * 0.62, 90)
         out[.meter] = CGRect(x: 0, y: 0, width: free.width, height: mh)
         out[.roll] = CGRect(x: 0, y: mh + 4, width: free.width, height: max(0, free.height - mh - 4))

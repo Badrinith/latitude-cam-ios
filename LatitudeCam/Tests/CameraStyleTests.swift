@@ -77,29 +77,74 @@ final class CameraStyleTests: XCTestCase {
         XCTAssertEqual(f[.shut]!, CGRect(x: 47, y: 54, width: 81, height: 34))
     }
 
-    func testEveryStyleKeeps44ptOnSE() {
-        for size in [sePanel, CGSize(width: 375, height: 283)] {
-            for s in CameraStyle.all { for (area, r) in s.frames(in: size) where area != .meter && area != .roll {
+    /// The owner's phones and the Duo's three postures, with the insets each reports.
+    private var layouts: [(name: String, layout: ScreenLayout)] {
+        [("17 Pro", WaistLevelLayout.resolve(size: CGSize(width: 402, height: 874), safe: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), division: nil, occlusions: [])),
+         ("17e", WaistLevelLayout.resolve(size: CGSize(width: 390, height: 844), safe: EdgeInsets(top: 47, leading: 0, bottom: 34, trailing: 0), division: nil, occlusions: [])),
+         ("SE", WaistLevelLayout.resolve(size: CGSize(width: 375, height: 667), safe: EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0), division: nil, occlusions: [])),
+         // As the Duo simulator logs it folded: no top inset, the status island on the trailing side.
+         ("Duo folded", WaistLevelLayout.resolve(size: CGSize(width: 466, height: 678), safe: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84), division: nil,
+                                                 occlusions: [CGRect(x: 399.7, y: 29.3, width: 37, height: 37), CGRect(x: 382, y: 0, width: 84, height: 174)])),
+         ("Duo book", WaistLevelLayout.resolve(size: CGSize(width: 890, height: 626), safe: EdgeInsets(), division: CGRect(x: 437, y: 0, width: 16, height: 626), occlusions: [])),
+         ("Duo tabletop", WaistLevelLayout.resolve(size: CGSize(width: 626, height: 890), safe: EdgeInsets(), division: CGRect(x: 0, y: 437, width: 626, height: 16), occlusions: []))]
+    }
+
+    func testEveryStyleKeeps44pt() {
+        for size in layouts.map(\.layout.panel.size) + [CGSize(width: 375, height: 283)] {
+            for s in CameraStyle.all { for (area, r) in StylePanel.layout(style: s, size: size).frames where area != .meter && area != .roll {
                 XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(s.id).\(area) \(size)") } }
         }
     }
 
+    /// The 44 pt rule is about what a finger lands on: each lens ring is a band, not its cell.
+    func testLensRingBandsKeep44pt() {
+        let style = CameraStyle.named("lensRings")
+        for (name, l) in layouts {
+            let g = LensRingGeometry.fit(StylePanel.layout(style: style, size: l.panel.size).frames[.rings]!.size)
+            // SE's panel is too short for three 44 pt rings and a release; 36 pt is the most it holds.
+            XCTAssertGreaterThanOrEqual(g.band, name == "SE" ? 35.98 : 44, name)
+            XCTAssertGreaterThanOrEqual(g.release, 44, name)
+            XCTAssertLessThanOrEqual(g.release, 56, name)
+        }
+    }
+
     func testSettingsGearClearsEveryControl() {
-        let fold = CGRect(x: 441, y: 0, width: 8, height: 626)
-        let layouts = [
-            WaistLevelLayout.resolve(size: CGSize(width: 402, height: 874), safe: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), division: nil, occlusions: []),
-            WaistLevelLayout.resolve(size: CGSize(width: 375, height: 667), safe: EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0), division: nil, occlusions: []),
-            WaistLevelLayout.resolve(size: CGSize(width: 890, height: 626), safe: EdgeInsets(), division: fold, occlusions: []),
-        ]
-        for l in layouts {
+        for (name, l) in layouts {
             for s in CameraStyle.all {
                 let (frames, gear) = StylePanel.layout(style: s, size: l.panel.size)
-                XCTAssertTrue(CGRect(origin: .zero, size: l.panel.size).contains(gear), "\(s.id)")
+                XCTAssertTrue(CGRect(origin: .zero, size: l.panel.size).contains(gear), "\(s.id) \(name)")
                 for (area, f) in frames {
-                    XCTAssertFalse(f.intersects(gear), "\(s.id).\(area) at \(l.panel.size)")
+                    XCTAssertFalse(StylePanel.overlaps(area, f, gear), "\(s.id).\(area) on \(name)")
                     XCTAssertGreaterThan(f.width, 0, "\(s.id).\(area)")
                 }
             }
         }
+    }
+
+    /// The Duo simulator can't unfold, so the open postures are drawn here: TEST_RUNNER_LAT_RENDER_BOOK=1 xcodebuild test …
+    @MainActor func testRenderBookAndTabletop() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LAT_RENDER_BOOK"] == "1", "renders only on request")
+        let out = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../design/screens/styles").standardized
+        let model = CameraStylePicker.makePreviewModel(), readout = ExposureReadout()
+        let postures = [("book", CGSize(width: 890, height: 626), CGRect(x: 437, y: 0, width: 16, height: 626)),
+                        ("table", CGSize(width: 626, height: 890), CGRect(x: 0, y: 437, width: 626, height: 16))]
+        for s in CameraStyle.all { for (name, size, fold) in postures {
+            let l = WaistLevelLayout.resolve(size: size, safe: EdgeInsets(), division: fold, occlusions: [])
+            let page = ZStack(alignment: .topLeading) {
+                Ink.base
+                Color.white.opacity(0.06).frame(width: fold.width, height: fold.height).offset(x: fold.minX, y: fold.minY)
+                Color(white: 0.12).frame(width: l.glass.width, height: l.glass.height).offset(x: l.glass.minX, y: l.glass.minY)
+                if let c = l.caption {
+                    BookCaption(roll: model.roll).frame(width: c.width, height: c.height).offset(x: c.minX, y: c.minY)
+                }
+                StylePanel(style: s, model: model, readout: readout, size: l.panel.size, interactive: false, capture: { false }, onSettings: {})
+                    .frame(width: l.panel.width, height: l.panel.height).offset(x: l.panel.minX, y: l.panel.minY)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .environment(\.colorScheme, .dark)
+            let r = ImageRenderer(content: page)
+            r.scale = 2
+            try XCTUnwrap(r.uiImage?.pngData()).write(to: out.appendingPathComponent("\(s.id)-\(name).png"))
+        } }
     }
 }

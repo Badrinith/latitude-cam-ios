@@ -37,17 +37,10 @@ struct WaistLevelScreen: View {
           .ignoresSafeArea()
         }
         .background(Ink.base.ignoresSafeArea())
-        .onAppear {
-            let m = WaistLevelModel(readout: app.cameraManager.readout)
-            app.waistLevel = m
-            model = m
-            app.syncCamera()
-        }
+        .onAppear { model = app.enterWaistLevel() }
         .onDisappear {
-            app.waistLevel = nil
             model = nil
-            app.cameraManager.setPortrait(app.portrait) { _ in }
-            app.syncCamera()
+            app.leaveWaistLevel()
         }
     }
 
@@ -86,7 +79,7 @@ private struct WaistLevelDeck: View {
                 .overlay(alignment: .bottom) {
                     GlassReadout(readout: app.cameraManager.readout, shutter: model.shutter, wheel: model.wheel,
                                  apertureIndex: model.apertureIndex, focus: model.focus == .auto ? nil : model.focusStop,
-                                 roll: model.roll, color: style.materials.glow ? style.materials.accent : .white.opacity(0.88),
+                                 roll: layout.caption == nil ? model.roll : nil, color: style.materials.glow ? style.materials.accent : .white.opacity(0.88),
                                  chips: style.color ? style.materials : nil)
                 }
                 .frame(width: glass.width, height: glass.height)
@@ -178,7 +171,7 @@ private struct GroundGlass: View {
 }
 
 /// Under the glass on an open Duo: the stock, whether the next frame is ready, and the count.
-private struct BookCaption: View {
+struct BookCaption: View {
     let roll: Roll
 
     var body: some View {
@@ -200,7 +193,7 @@ private struct GlassReadout: View {
     let wheel: ApertureWheel
     let apertureIndex: Int
     let focus: FocusStop?   // nil on AF
-    let roll: Roll
+    let roll: Roll?   // nil when the book caption already shows the count
     let color: Color
     var chips: StyleMaterials? = nil   // Signal: each value on its encoder's colour
 
@@ -211,8 +204,10 @@ private struct GlassReadout: View {
             chip(aperture, chips?.apertureColor?.face)
             Spacer(minLength: 0)
             chip(focus.map { $0 == .infinity ? "∞" : "\($0.label) m" } ?? "AF", chips?.focusColor?.face)
-            Spacer(minLength: 0)
-            chip(String(format: "%02d/%02d", roll.nextFrame, roll.length), nil)
+            if let roll {
+                Spacer(minLength: 0)
+                chip(String(format: "%02d/%02d", roll.nextFrame, roll.length), nil)
+            }
         }
         .font(.mono(10.5, .semibold)).foregroundStyle(color)
         .padding(.horizontal, 9).padding(.vertical, 5)
@@ -248,9 +243,11 @@ private struct GlassReadout: View {
     }
 }
 
-/// The hood's four leaves, unfolding around the glass when the screen appears; under Reduce Motion they fade in.
+/// The hood's four leaves, unfolding around the glass the first time they appear in a launch; under Reduce Motion they fade in.
 private struct HoodLeaves: View {
     let glass: CGRect
+    private static var unfolded = false
+    @State private var unfold = !HoodLeaves.unfolded
 
     var body: some View {
         let s = glass.width, d = (s * 0.07).rounded()
@@ -262,18 +259,19 @@ private struct HoodLeaves: View {
                 case .leading: CGRect(x: -d, y: 0, width: d, height: s)
                 case .trailing: CGRect(x: s, y: 0, width: d, height: s)
                 }
-                Leaf(edge: edge).frame(width: r.width, height: r.height).offset(x: glass.minX + r.minX, y: glass.minY + r.minY)
+                Leaf(edge: edge, open: !unfold).frame(width: r.width, height: r.height).offset(x: glass.minX + r.minX, y: glass.minY + r.minY)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onAppear { Self.unfolded = true }
     }
 }
 
 private struct Leaf: View {
     enum Edge: Int, CaseIterable { case top, bottom, leading, trailing }
     let edge: Edge
-    @State private var open = false
+    @State var open: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

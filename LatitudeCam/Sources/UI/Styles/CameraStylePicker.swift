@@ -11,6 +11,7 @@ import SwiftUI
 struct CameraStylePicker: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Pref.cameraStyle) private var styleID = CameraStyleID.thumbArc.rawValue
+    @AppStorage(Pref.viewfinderControls) private var controls = "Top Plate"
 
     static let previewSuite = "style-preview"
     private static let tile = CGSize(width: 120, height: 160)
@@ -61,6 +62,7 @@ struct CameraStylePicker: View {
         let scale = min(Self.tile.width / Self.panel.width, Self.tile.height / Self.panel.height)
         return Button {
             styleID = style.id.rawValue
+            controls = "Waist Level"   // a style only shows on the Waist Level screen
             Haptics.detent()
             dismiss()
         } label: {

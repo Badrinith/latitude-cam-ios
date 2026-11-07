@@ -399,32 +399,50 @@ struct LensRingsView<Release: View>: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = min(g.size.width, g.size.height) * 0.96
+            let r = LensRingGeometry.fit(g.size)
+            let (d, rel, b) = (r.diameter, r.release, r.band)
+            // Each ring's scale sits in the middle of its band, sized to the band.
+            let ring = { (outer: CGFloat) in (radius: (outer / 2 - b * 0.45) / outer, font: b * 0.36 / outer) }
+            let (f, a, s) = (ring(d), ring(rel + 4 * b), ring(rel + 2 * b))
+            let labels = [s, a, f].enumerated().map { i, x in (at: x.radius * (rel + CGFloat(2 * i + 2) * b), half: x.font * (rel + CGFloat(2 * i + 2) * b) * 0.75) }
             ZStack {
                 FocusKnobView(model: model, materials: materials,
-                              ring: DialRing(step: 22, radius: 0.445, font: 0.046, fill: Color(hex: 0x121212), ink: Color(hex: 0xF2C230)))
+                              ring: DialRing(step: 22, radius: f.radius, font: f.font, fill: Color(hex: 0x121212), ink: Color(hex: 0xF2C230)))
                     .frame(width: d, height: d)
                 ValueControlView(kind: .knob, stops: apertureStops, index: model.apertureIndex, allowed: model.landableApertureIndices,
                                  name: apertureName, materials: materials,
                                  onStep: { model.turnAperture(by: $0) }, onSet: { model.setAperture(index: $0) },
-                                 ring: DialRing(step: 30, radius: 0.43, font: 0.06, fill: Color(hex: 0x1A1A1A), ink: Color(hex: 0xFF9A3C)))
-                    .frame(width: d * 0.74, height: d * 0.74)
+                                 ring: DialRing(step: 30, radius: a.radius, font: a.font, fill: Color(hex: 0x1A1A1A), ink: Color(hex: 0xFF9A3C)))
+                    .frame(width: rel + 4 * b, height: rel + 4 * b)
                 ValueControlView(kind: .knob, stops: shutterStops, index: model.shutterIndex, allowed: model.landableShutterIndices,
                                  name: "SHUTTER", materials: materials,
                                  onStep: { model.turnShutter(by: $0) }, onSet: { model.setShutter(index: $0) },
-                                 ring: DialRing(step: 28, radius: 0.405, font: 0.072, fill: Color(hex: 0x0F0F0F), ink: Color(hex: 0xF3F3F3)))
-                    .frame(width: d * 0.51, height: d * 0.51)
+                                 ring: DialRing(step: 28, radius: s.radius, font: s.font, fill: Color(hex: 0x0F0F0F), ink: Color(hex: 0xF3F3F3)))
+                    .frame(width: rel + 2 * b, height: rel + 2 * b)
                 // One index, broken where it crosses each ring's scale so the set values stay readable.
-                ForEach([(0.15, 0.18), (0.234, 0.286), (0.35, 0.412), (0.478, 0.52)], id: \.0) { a, b in
-                    Capsule().fill(materials.accent).frame(width: 2, height: d * (b - a))
+                let ends = [rel / 2] + labels.flatMap { [$0.at - $0.half, $0.at + $0.half] } + [d / 2 + 2]
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(materials.accent).frame(width: 2, height: max(0, ends[2 * i + 1] - ends[2 * i]))
                         .shadow(color: materials.accent, radius: 2)
-                        .offset(y: -d * (a + b) / 2)
+                        .offset(y: -(ends[2 * i] + ends[2 * i + 1]) / 2)
                 }
                 .allowsHitTesting(false)
-                release.frame(width: d * 0.3, height: d * 0.3)
+                release.frame(width: rel, height: rel)
             }
-            .frame(width: g.size.width, height: g.size.height)
+            .frame(width: d, height: d)
+            .position(r.centre)
         }
+    }
+}
+
+/// Lens Rings' touch bands: three equal rings around the release, each at least 44 pt wide where the cell allows.
+enum LensRingGeometry {
+    /// The rings may hang up to `overhang` below the cell, where the panel clips them, rather than thin a band under 44 pt.
+    static func fit(_ cell: CGSize, overhang: CGFloat = 48) -> (diameter: CGFloat, release: CGFloat, band: CGFloat, centre: CGPoint) {
+        let need: CGFloat = 7 * 44
+        let d = min(cell.width, max(min(cell.width, cell.height), min(need, cell.height + overhang)))
+        let release = min(56, max(44, (d - 6 * 44).rounded(.down)))
+        return (d, release, (d - release) / 6, CGPoint(x: cell.width / 2, y: d > cell.height ? d / 2 : cell.height / 2))
     }
 }
 

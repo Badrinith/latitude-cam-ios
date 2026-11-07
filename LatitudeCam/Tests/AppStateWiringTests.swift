@@ -595,6 +595,27 @@ final class AppStateWiringTests: XCTestCase {
         XCTAssertEqual(second.isoValue, AppState.isoStops.last)
         XCTAssertEqual(second.cameraManager.currentSettings.filmID, "mono")
     }
+
+    // MARK: - Waist Level
+
+    /// A style is changed in Settings, which replaces the screen: the wheels must still be where they were.
+    func testWaistLevelKeepsItsSettingsAcrossAVisitToSettings() {
+        let app = AppState()
+        let m = app.enterWaistLevel()
+        m.setShutter(index: m.landableShutterIndices.last!)
+        m.setAperture(index: m.landableApertureIndices.first { $0 != m.apertureIndex }!)
+        m.setFocus(.m2)
+        let kept = (m.shutterIndex, m.apertureIndex, m.focus)
+        XCTAssertNotEqual(kept.0, 0)
+        app.leaveWaistLevel()
+        XCTAssertNil(app.waistLevel, "leaving must hand the camera back")
+        let again = app.enterWaistLevel()
+        XCTAssertTrue(again === m)
+        XCTAssertEqual(again.shutterIndex, kept.0)
+        XCTAssertEqual(again.apertureIndex, kept.1)
+        XCTAssertEqual(again.focus, kept.2)
+        app.leaveWaistLevel()
+    }
 }
 
 // MARK: - Pro mode

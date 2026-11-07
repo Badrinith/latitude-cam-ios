@@ -103,9 +103,10 @@ enum CameraStyles {
             [.rew, .wind, .rel, .rel]],
             columns: [1, 1, 1, 0.8], rows: [1, 1, 1.3, 1]),
             wide: PanelArrangement(areas: [
-            [.meter, .meter, .shut, .focus, .ap, .rel],
-            [.meter, .meter, .roll, .loupe, .rew, .wind]],
-            columns: [1, 1, 1, 1.2, 0.7, 1], rows: [1, 1]),
+            [.meter, .meter, .roll, .rel],
+            [.meter, .meter, .loupe, .rew],
+            [.shut, .focus, .ap, .wind]],
+            columns: [1, 1, 0.9, 1], rows: [0.8, 0.8, 1.2]),
             rings: false, arc: false, hood: false, color: false),
         CameraStyle(
             id: .signal, name: "Signal", line: "Flat, bold, colour-coded encoders.",
@@ -159,16 +160,17 @@ enum CameraStyles {
                 meterFace: flat(0x0E0E0E), meterTick: Color(hex: 0xF0F0F0), needle: Color(hex: 0xE23A2E),
                 release: radial(0xF5F5F5, 0x9A9A9A), releaseSide: Color(hex: 0x3A3A3A)),
             focus: .knob, shutter: .knob, aperture: .knob, wind: .crank, meter: .needle,
+            // The rings take most of the panel so each band keeps 44 pt; the rest is a strip.
             tall: PanelArrangement(areas: [
-            [.meter, .meter, .roll],
-            [.rings, .rings, .rings],
-            [.rings, .rings, .rings],
-            [.loupe, .rew, .wind]],
-            columns: [1, 1, 1], rows: [0.65, 1.3, 1.3, 0.9]),
+            [.meter, .roll, .loupe, .rew, .wind],
+            [.rings, .rings, .rings, .rings, .rings]],
+            columns: [1.6, 1.2, 1, 1, 1], rows: [1.1, 5]),
             wide: PanelArrangement(areas: [
-            [.rings, .meter, .roll, .wind],
-            [.rings, .loupe, .rew, .wind]],
-            columns: [1.6, 1, 0.7, 1], rows: [1, 1]),
+            [.rings, .meter, .meter],
+            [.rings, .roll, .roll],
+            [.rings, .loupe, .rew],
+            [.rings, .wind, .wind]],
+            columns: [6.4, 1, 1], rows: [1, 1, 1, 1]),
             rings: true, arc: false, hood: false, color: false),
         CameraStyle(
             id: .safelight, name: "Safelight", line: "Darkroom red; light instead of material.",
@@ -187,10 +189,10 @@ enum CameraStyles {
             [.loupe, .rel, .roll]],
             columns: [1, 1.2, 1], rows: [0.5, 1.2, 1, 0.8]),
             wide: PanelArrangement(areas: [
-            [.shut, .focus, .ap, .meter, .meter, .wind],
-            [.shut, .focus, .ap, .roll, .loupe, .rel],
-            [.shut, .focus, .ap, .rew, .loupe, .rel]],
-            columns: [1, 1.2, 1, 0.9, 0.7, 1], rows: [0.7, 1, 0.5]),
+            [.meter, .meter, .meter, .roll],
+            [.shut, .focus, .ap, .rel],
+            [.rew, .loupe, .wind, .rel]],
+            columns: [1, 1.2, 1, 1.1], rows: [0.65, 1.1, 0.9]),
             rings: false, arc: false, hood: false, color: false),
         CameraStyle(
             id: .filmBox, name: "Film Box", line: "Warm card and print, like the end of a film box.",

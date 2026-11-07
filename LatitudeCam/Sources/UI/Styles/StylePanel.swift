@@ -34,6 +34,7 @@ struct StylePanel: View {
                     .allowsHitTesting(false)
             }
         }
+        .clipped()   // nothing draws past the panel, though the lens rings may hang over its bottom edge
         .allowsHitTesting(interactive)
     }
 
@@ -114,12 +115,17 @@ struct StylePanel: View {
         var frames = style.frames(in: size)
         let s: CGFloat = 44
         let spot = { (x: CGFloat, y: CGFloat) in CGRect(x: x, y: y, width: s, height: s) }
-        let hits = { (r: CGRect) in frames.filter { $0.value.intersects(r) }.map(\.key) }
+        let hits = { (r: CGRect) in frames.filter { overlaps($0.key, $0.value, r) }.map(\.key) }
         let spots = stride(from: size.width - s, through: 0, by: -4).map { spot($0, 0) } + [spot(0, size.height - s), spot(0, 0)]
         if let free = spots.first(where: { hits($0).isEmpty }) { return (frames, free) }
-        // Grid styles fill every corner; the meter and counter are read-only, so they give up the room.
-        let gear = spots.first { Set(hits($0)).isSubset(of: [.meter, .roll]) } ?? spots[0]
-        for area in hits(gear) where area == .meter || area == .roll {
+        // Grid styles fill every corner; the meter and counter are read-only, so they give up the room,
+        // from the panel's edge or else from their own top-trailing corner.
+        let inside = [PanelArea.meter, .roll].compactMap { frames[$0] }.filter { $0.width >= s && $0.height >= s }.map { spot($0.maxX - s, $0.minY) }
+        guard let gear = (spots + inside).first(where: { Set(hits($0)).isSubset(of: [.meter, .roll]) }) else {
+            assertionFailure("no room for the settings gear in \(style.id) at \(size)")
+            return (frames, spots[0])
+        }
+        for area in hits(gear) {
             let f = frames[area]!
             let across = gear.midX > f.midX ? CGRect(x: f.minX, y: f.minY, width: gear.minX - f.minX, height: f.height)
                                             : CGRect(x: gear.maxX, y: f.minY, width: f.maxX - gear.maxX, height: f.height)
@@ -128,5 +134,14 @@ struct StylePanel: View {
             frames[area] = across.width * across.height >= along.width * along.height ? across : along
         }
         return (frames, gear)
+    }
+
+    /// Whether `r` touches a control; the lens rings are round, so their cell's corners are free.
+    static func overlaps(_ area: PanelArea, _ frame: CGRect, _ r: CGRect) -> Bool {
+        guard area == .rings else { return frame.intersects(r) }
+        let g = LensRingGeometry.fit(frame.size)
+        let c = CGPoint(x: frame.minX + g.centre.x, y: frame.minY + g.centre.y)
+        let near = CGPoint(x: min(max(c.x, r.minX), r.maxX), y: min(max(c.y, r.minY), r.maxY))
+        return hypot(near.x - c.x, near.y - c.y) < g.diameter / 2
     }
 }
