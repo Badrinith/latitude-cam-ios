@@ -63,6 +63,20 @@ final class RollStoreTests: XCTestCase {
         XCTAssertTrue(store.history.isEmpty)
     }
 
+    // RAW frames record two assets (square JPEG + full-frame DNG), spec §6.9.
+    func testRAWFrameWithTwoAssetsSurvivesANewStore() {
+        let store = RollStore(defaults: defaults)
+        store.load(Roll(stock: harbour)!)
+        store.update {
+            $0.wind()
+            $0.fire()
+            $0.record(assetID: "jpeg")
+            $0.record(assetID: "dng")
+        }
+        XCTAssertEqual(store.current?.shot, 1)
+        XCTAssertEqual(RollStore(defaults: defaults).current, store.current)
+    }
+
     func testCorruptStoredRollLoadsAsNoRoll() {
         defaults.set(Data("garbage".utf8), forKey: Pref.currentRoll)
         XCTAssertNil(RollStore(defaults: defaults).current)

@@ -53,7 +53,6 @@ struct Roll: Codable, Equatable, Identifiable {
         guard Roll.lengths.contains(length),
               Roll.pushes.contains(push),
               0...length ~= shot,
-              assetIDs.count <= shot,
               !(shot >= length && cocked),
               FilmPreset.all.contains(where: { $0.id == stockID })
         else {
