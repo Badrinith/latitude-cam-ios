@@ -10,6 +10,11 @@ private func radial(_ a: UInt32, _ b: UInt32) -> AnyShapeStyle {
     AnyShapeStyle(RadialGradient(colors: [Color(hex: a), Color(hex: b)], center: .init(x: 0.4, y: 0.32), startRadius: 0, endRadius: 80))
 }
 
+/// Safelight's release: a lit red lamp, hard-edged at the prototype's 30% of the corner ray, in a dark surround.
+private let lamp = AnyShapeStyle(EllipticalGradient(stops: [.init(color: Color(hex: 0xFF3B2A), location: 0), .init(color: Color(hex: 0xFF3B2A), location: 0.42),
+                                                            .init(color: Color(hex: 0x3A0703), location: 0.44), .init(color: Color(hex: 0x3A0703), location: 1)],
+                                                    center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
+
 enum CameraStyles {
     static let all: [CameraStyle] = [
         CameraStyle(
@@ -89,7 +94,7 @@ enum CameraStyles {
                 ink: Color(hex: 0xF1E8D4), muted: Color(hex: 0xA18C66), accent: Color(hex: 0xD23C2A),
                 meterFace: radial(0xFBF4E2, 0xE1D3B2), meterTick: Color(hex: 0x1D1A14), needle: Color(hex: 0xC3301F),
                 release: radial(0xF0D9A6, 0xA98551), releaseSide: Color(hex: 0x4C391C),
-                engraving: Color(hex: 0x1C1A16)),
+                engraving: Color(hex: 0x1C1A16), meterBezel: Color(hex: 0xA98551)),
             focus: .knob, shutter: .knob, aperture: .wheel, wind: .crank, meter: .needle,
             tall: PanelArrangement(areas: [
             [.meter, .meter, .meter, .roll],
@@ -111,7 +116,8 @@ enum CameraStyles {
                 release: flat(0x141414), releaseSide: Color(hex: 0x000000),
             focusColor: (Color(hex: 0xFF4F12), Color(hex: 0xC43A08)),
             shutterColor: (Color(hex: 0x2F5BFF), Color(hex: 0x1C3BB8)),
-            apertureColor: (Color(hex: 0x12A150), Color(hex: 0x0B6E36))),
+            apertureColor: (Color(hex: 0x12A150), Color(hex: 0x0B6E36)),
+            crank: (arm: Color(hex: 0x141414), hub: Color(hex: 0xFF4F12), handle: Color(hex: 0x141414), ring: Color(hex: 0xFF4F12))),
             focus: .knob, shutter: .knob, aperture: .knob, wind: .crank, meter: .needle,
             tall: PanelArrangement(areas: [
             [.roll, .meter, .meter],
@@ -170,7 +176,9 @@ enum CameraStyles {
                 body: flat(0x030000), knurl: Color(hex: 0xFF3B2A), cap: flat(0x000000),
                 ink: Color(hex: 0xFF3B2A), muted: Color(hex: 0x7A1C10), accent: Color(hex: 0xFF3B2A),
                 meterFace: flat(0x050000), meterTick: Color(hex: 0xFF3B2A), needle: Color(hex: 0xFF3B2A),
-                release: radial(0xFF3B2A, 0x3A0703), releaseSide: Color(hex: 0x1A0201)),
+                release: lamp, releaseSide: Color(hex: 0x1A0201), engraving: Color(hex: 0xC0301C),
+                crank: (arm: Color(hex: 0xFF3B2A), hub: .black, handle: .black, ring: Color(hex: 0xFF3B2A)),
+                teeth: (36, 0.07, Color(hex: 0xFF3B2A).opacity(0.75)), glow: true),
             focus: .knob, shutter: .knob, aperture: .knob, wind: .crank, meter: .ladder,
             tall: PanelArrangement(areas: [
             [.meter, .meter, .meter],
@@ -190,7 +198,9 @@ enum CameraStyles {
                 body: linear(0xDDC8A2, 0xCDB286), knurl: Color(hex: 0xEFE4CC), cap: radial(0xF6EEDD, 0xF6EEDD),
                 ink: Color(hex: 0x1C140C), muted: Color(hex: 0x6B5232), accent: Color(hex: 0xD9381E),
                 meterFace: flat(0xF6EEDD), meterTick: Color(hex: 0x1C140C), needle: Color(hex: 0xD9381E),
-                release: radial(0xF0553A, 0xC22A12), releaseSide: Color(hex: 0x7A1806)),
+                release: radial(0xF0553A, 0xC22A12), releaseSide: Color(hex: 0x7A1806),
+                crank: (arm: Color(hex: 0x1C140C), hub: Color(hex: 0xD9381E), handle: Color(hex: 0x1C140C), ring: Color(hex: 0xD9381E)),
+                teeth: (12, 0.5, Color(hex: 0xE6D6B6)), capRing: Color(hex: 0x1C140C)),
             focus: .knob, shutter: .tab, aperture: .tab, wind: .strip, meter: .needle,
             tall: PanelArrangement(areas: [
             [.roll, .roll, .meter],

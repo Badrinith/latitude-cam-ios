@@ -84,10 +84,14 @@ private struct WaistLevelDeck: View {
                 .overlay(alignment: .bottom) {
                     GlassReadout(readout: app.cameraManager.readout, shutter: model.shutter, wheel: model.wheel,
                                  apertureIndex: model.apertureIndex, focus: model.focus == .auto ? nil : model.focusStop,
-                                 roll: model.roll, color: .white.opacity(0.88))
+                                 roll: model.roll, color: style.materials.glow ? style.materials.accent : .white.opacity(0.88),
+                                 chips: style.color ? style.materials : nil)
                 }
                 .frame(width: layout.glass.width, height: layout.glass.height)
                 .offset(x: layout.glass.minX, y: layout.glass.minY)
+
+            // Drawn under the panel, so a leaf that would reach into it is hidden by the body.
+            if style.hood { HoodLeaves(glass: layout.glass).id(style.id) }
 
             if let caption = layout.caption {
                 BookCaption(roll: model.roll)
@@ -195,24 +199,33 @@ private struct GlassReadout: View {
     let apertureIndex: Int
     let focus: FocusStop?   // nil on AF
     let roll: Roll
-    let color: Color   // Task 7 recolours it per style
+    let color: Color
+    var chips: StyleMaterials? = nil   // Signal: each value on its encoder's colour
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(speed)
+            chip(speed, chips?.shutterColor?.face)
             Spacer(minLength: 0)
-            Text(aperture)
+            chip(aperture, chips?.apertureColor?.face)
             Spacer(minLength: 0)
-            Text(focus.map { $0 == .infinity ? "∞" : "\($0.label) m" } ?? "AF")
+            chip(focus.map { $0 == .infinity ? "∞" : "\($0.label) m" } ?? "AF", chips?.focusColor?.face)
             Spacer(minLength: 0)
-            Text(String(format: "%02d/%02d", roll.nextFrame, roll.length))
+            chip(String(format: "%02d/%02d", roll.nextFrame, roll.length), nil)
         }
         .font(.mono(10.5, .semibold)).foregroundStyle(color)
-        .shadow(color: .black, radius: 1, y: 1)
         .padding(.horizontal, 9).padding(.vertical, 5)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func chip(_ text: String, _ fill: Color?) -> some View {
+        if let fill {
+            Text(text).foregroundStyle(.white)
+                .padding(.horizontal, 6).padding(.vertical, 1).background(fill, in: RoundedRectangle(cornerRadius: 4))
+        } else {
+            Text(text).shadow(color: .black, radius: 1, y: 1)
+        }
     }
 
     /// On A the speed the meter chose; the dial's own speed otherwise.
@@ -230,5 +243,69 @@ private struct GlassReadout: View {
             let s = stops[apertureIndex]
             return "ƒ" + String(format: s < 10 ? "%.1f" : "%.0f", s) + " SIM"
         }
+    }
+}
+
+/// The hood's four leaves, unfolding around the glass when the screen appears; under Reduce Motion they fade in.
+private struct HoodLeaves: View {
+    let glass: CGRect
+
+    var body: some View {
+        let s = glass.width, d = (s * 0.07).rounded()
+        ZStack(alignment: .topLeading) {
+            ForEach(Leaf.Edge.allCases, id: \.self) { edge in
+                let r: CGRect = switch edge {
+                case .top: CGRect(x: 0, y: -d, width: s, height: d)
+                case .bottom: CGRect(x: 0, y: s, width: s, height: d)
+                case .leading: CGRect(x: -d, y: 0, width: d, height: s)
+                case .trailing: CGRect(x: s, y: 0, width: d, height: s)
+                }
+                Leaf(edge: edge).frame(width: r.width, height: r.height).offset(x: glass.minX + r.minX, y: glass.minY + r.minY)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct Leaf: View {
+    enum Edge: Int, CaseIterable { case top, bottom, leading, trailing }
+    let edge: Edge
+    @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // The outer edge catches the light; the hinge at the glass is in shade.
+        let (outer, hinge, axis): (UnitPoint, UnitPoint, (CGFloat, CGFloat, CGFloat)) = switch edge {
+        case .top: (.top, .bottom, (1, 0, 0))
+        case .bottom: (.bottom, .top, (-1, 0, 0))
+        case .leading: (.leading, .trailing, (0, -1, 0))
+        case .trailing: (.trailing, .leading, (0, 1, 0))
+        }
+        Trapezoid(edge: edge)
+            .fill(LinearGradient(colors: [Color(hex: 0x33373D), Color(hex: 0x0F1012)], startPoint: outer, endPoint: hinge))
+            .rotation3DEffect(.degrees(open || reduceMotion ? 0 : 95), axis: axis, anchor: hinge, perspective: 0.5)
+            .opacity(open || !reduceMotion ? 1 : 0)
+            .onAppear {
+                let anim: Animation = reduceMotion ? .easeOut(duration: 0.15)
+                                                   : .timingCurve(0.2, 0.8, 0.2, 1, duration: 1.1).delay(0.15 + 0.07 * Double(edge.rawValue))
+                withAnimation(anim) { open = true }
+            }
+    }
+}
+
+/// A leaf: full width at its outer edge, 4% in at each end where it meets the glass.
+private struct Trapezoid: Shape {
+    let edge: Leaf.Edge
+
+    func path(in r: CGRect) -> Path {
+        let (w, h) = (r.width, r.height)
+        let pts: [CGPoint] = switch edge {
+        case .top: [.init(x: 0, y: 0), .init(x: w, y: 0), .init(x: w * 0.96, y: h), .init(x: w * 0.04, y: h)]
+        case .bottom: [.init(x: w * 0.04, y: 0), .init(x: w * 0.96, y: 0), .init(x: w, y: h), .init(x: 0, y: h)]
+        case .leading: [.init(x: 0, y: 0), .init(x: w, y: h * 0.04), .init(x: w, y: h * 0.96), .init(x: 0, y: h)]
+        case .trailing: [.init(x: 0, y: h * 0.04), .init(x: w, y: 0), .init(x: w, y: h), .init(x: 0, y: h * 0.96)]
+        }
+        return Path { $0.addLines(pts); $0.closeSubpath() }
     }
 }

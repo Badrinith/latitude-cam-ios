@@ -28,6 +28,12 @@ struct StylePanel: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(style.materials.body)
+        .overlay(alignment: .top) {
+            if style.id == .rollei {   // the chrome strip where the body's top plate meets the leatherette
+                VStack(spacing: 0) { Color(hex: 0x9CA1A6).frame(height: 2); Color(hex: 0x2A2A2A).frame(height: 2) }
+                    .allowsHitTesting(false)
+            }
+        }
         .allowsHitTesting(interactive)
     }
 
@@ -70,7 +76,7 @@ struct StylePanel: View {
     private var release: some View {
         ReleaseView(model: model, capture: capture,
                     label: style.id == .signal ? "SHOOT" : style.id == .filmBox ? "PRESS" : nil,
-                    materials: style.materials, bar: style.id == .signal)
+                    materials: style.materials, bar: style.id == .signal, dot: style.id == .rollei ? Color(hex: 0xC3341A) : nil)
     }
 
     /// Short dial engravings, as on a real shutter dial: A, 1, 2 … 1000.

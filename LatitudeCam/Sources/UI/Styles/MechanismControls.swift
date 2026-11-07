@@ -149,6 +149,7 @@ struct ReleaseView: View {
     let label: String?
     let materials: StyleMaterials
     let bar: Bool
+    var dot: Color? = nil   // Rollei's red dot on the chrome cap
 
     @State private var full = false
     @State private var shakes = 0
@@ -205,8 +206,10 @@ struct ReleaseView: View {
     private func disc(_ d: CGFloat) -> some View {
         ZStack {
             Circle().fill(materials.plate ?? materials.cap)
-                .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.1), .black.opacity(0.7)],
-                                                              startPoint: .top, endPoint: .bottom), lineWidth: 2))
+                .overlay(Circle().strokeBorder(materials.glow ? AnyShapeStyle(materials.accent.opacity(0.35))
+                                               : AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.1), .black.opacity(0.7)],
+                                                                              startPoint: .top, endPoint: .bottom)),
+                                               lineWidth: materials.glow ? 1 : 2))
                 .shadow(color: .black.opacity(0.55), radius: 4.5, x: 1, y: 5)
             Circle().strokeBorder(materials.accent, lineWidth: 1.5).padding(d * 0.04).opacity(ready ? 1 : 0.15)
             button(CGSize(width: d * 0.7, height: d * 0.7), travel: d * 0.07)
@@ -221,10 +224,12 @@ struct ReleaseView: View {
             shape.fill(materials.releaseSide).offset(y: travel)
                 .shadow(color: .black.opacity(0.5), radius: 5 * (1 - sink), y: travel * 1.5 * (1 - sink))
             shape.fill(materials.release)
-                .overlay(shape.stroke(.white.opacity(0.3), lineWidth: 1))
+                .overlay(shape.stroke(.white.opacity(materials.glow ? 0 : 0.3), lineWidth: 1))
                 .overlay {
-                    if let label { Text(label).font(.mono(9, .bold)).tracking(1.4).foregroundStyle(.white.opacity(0.85)) }
+                    if let label { Text(label).font(.mono(bar ? 13 : 12, .bold)).tracking(bar ? 3.9 : 1.4).foregroundStyle(.white.opacity(0.88)) }
+                    if let dot { Circle().fill(dot).frame(width: s.width * 0.16, height: s.width * 0.16) }
                 }
+                .modifier(Lamp(lit: materials.glow, pulsing: materials.glow && ready && !reduceMotion))
                 .offset(y: travel * sink)
             if bar { shape.stroke(materials.accent, lineWidth: 1.5).padding(-4).opacity(ready ? 1 : 0.15) }
         }
@@ -242,7 +247,7 @@ struct LoupeButtonView: View {
         GeometryReader { g in
             let d = min(g.size.width, g.size.height) * 0.62
             Circle().fill(materials.plate ?? materials.cap)
-                .overlay(Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1))
+                .overlay(Circle().strokeBorder(materials.glow ? materials.accent.opacity(0.35) : .white.opacity(0.08), lineWidth: 1))
                 .overlay(Image(systemName: "magnifyingglass").font(.system(size: d * 0.4, weight: .medium))
                     .foregroundStyle(materials.engraving ?? materials.ink))
                 .shadow(color: .black.opacity(0.6), radius: 3.5, x: 1, y: 4)
@@ -283,7 +288,8 @@ struct MeterView: View {
             }
             .frame(width: w, height: h)
             .clipShape(RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.07), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(materials.meterBezel ?? .white.opacity(0.07),
+                                                                    lineWidth: materials.meterBezel == nil ? 1 : 5))
             .frame(width: g.size.width, height: g.size.height)
         }
         .onAppear { target = readout.meterStops }
@@ -303,8 +309,9 @@ struct MeterView: View {
                     Rectangle().fill(half == 0 ? materials.accent : materials.meterTick)
                         .frame(width: half == 0 ? 2 : 1, height: h * (half == 0 ? 0.16 : major ? 0.12 : 0.06))
                         .opacity(major ? 1 : 0.6)
-                    if major && half != 0 {
-                        Text((k > 0 ? "+" : "−") + "\(Int(abs(k)))").font(.mono(max(7, h * 0.11), .semibold)).fixedSize()
+                    // Only −2, 0 and +2 are printed: seven numbers crowd any meter the panel can give.
+                    if half % 4 == 0 && h >= 34 {
+                        Text(half == 0 ? "0" : (k > 0 ? "+" : "−") + "\(Int(abs(k)))").font(.mono(max(7, h * 0.11), .semibold)).fixedSize()
                             .foregroundStyle(materials.meterTick)
                     }
                 }
@@ -319,12 +326,19 @@ struct MeterView: View {
                 .position(x: pivot.x, y: pivot.y - h * 0.4)
                 // Mass 1, stiffness 90, damping 9: the prototype's needle, retargeted without losing its swing.
                 .animation(reduceMotion ? .easeOut(duration: 0.15) : .interpolatingSpring(mass: 1, stiffness: 90, damping: 9), value: target)
-            Circle().fill(Color(hex: 0x222222)).frame(width: h * 0.12, height: h * 0.12).position(pivot)
+            Circle().fill(materials.meterBezel ?? Color(hex: 0x222222)).frame(width: h * 0.12, height: h * 0.12).position(pivot)
         }
         .frame(width: w, height: h)
-        .overlay(alignment: .topLeading) {
-            Text("EXPOSURE").font(.mono(7, .semibold)).tracking(1.4).foregroundStyle(materials.meterTick).opacity(0.7)
-                .padding(.leading, 8).padding(.top, 6)
+        // Bottom-left, under the scale's arc, so a short meter can't run the title into the ticks.
+        .overlay(alignment: .bottomLeading) {
+            ViewThatFits(in: .horizontal) {
+                Text("EXPOSURE")
+                Text("EV")
+            }
+            .font(.mono(materials.meterBezel == nil ? 7 : 9, .semibold)).tracking(1.4)
+            .foregroundStyle(materials.meterTick).opacity(0.7)
+            .frame(maxWidth: max(0, w / 2 - h * 0.14 - 10), alignment: .leading)
+                .padding(.leading, materials.meterBezel == nil ? 8 : 11).padding(.bottom, materials.meterBezel == nil ? 5 : 8)
         }
     }
 
@@ -356,9 +370,12 @@ struct FrameCounterView: View {
     var body: some View {
         GeometryReader { g in
             let number = String(format: "%02d", roll.nextFrame)
-            let small = min(8, g.size.height * 0.12)
-            VStack(spacing: 2) {
-                Text(number).font(.mono(min(g.size.height * 0.46, g.size.width * 0.3), .semibold))
+            // A long, low band reads side by side, so the number keeps its size.
+            let across = g.size.width >= g.size.height * 3
+            let small = across ? min(8.5, g.size.height * 0.2) : min(8, g.size.height * 0.12)
+            let layout = across ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
+            layout {
+                Text(number).font(.mono(across ? min(g.size.height * 0.62, g.size.width * 0.18) : min(g.size.height * 0.46, g.size.width * 0.3), .semibold))
                     .foregroundStyle(stamp ? materials.accent : materials.ink)
                     .padding(.horizontal, stamp ? 8 : 0).padding(.vertical, stamp ? 2 : 0)
                     .overlay { if stamp { RoundedRectangle(cornerRadius: 6).strokeBorder(materials.accent, lineWidth: 2) } }
@@ -373,10 +390,12 @@ struct FrameCounterView: View {
                         }
                     }
                     .rotationEffect(.degrees(stamp ? -3 : 0))
-                Text("\(roll.stock.name.uppercased()) \(roll.iso) · \(roll.length)").font(.mono(small, .medium)).tracking(1.4).lineLimit(1).minimumScaleFactor(0.5)
-                    .foregroundStyle(materials.muted).padding(.top, 1)
-                Text(roll.isFinished ? "REWIND" : cocked ? "READY" : "WIND ON").font(.mono(small, .medium)).tracking(1.4)
-                    .foregroundStyle(materials.accent)
+                VStack(alignment: across ? .leading : .center, spacing: 2) {
+                    Text("\(roll.stock.name.uppercased()) \(roll.iso) · \(roll.length)").font(.mono(small, .medium)).tracking(1.4).lineLimit(1).minimumScaleFactor(0.5)
+                        .foregroundStyle(materials.muted).padding(.top, 1)
+                    Text(roll.isFinished ? "REWIND" : cocked ? "READY" : "WIND ON").font(.mono(small, .medium)).tracking(1.4)
+                        .foregroundStyle(materials.accent)
+                }
             }
             .frame(width: g.size.width, height: g.size.height)
         }
@@ -387,6 +406,22 @@ struct FrameCounterView: View {
 // MARK: - Shared
 
 private enum Turn { case moved, held, refused }
+
+/// Safelight's release glows, and breathes over 1.8 s while it's ready.
+private struct Lamp: ViewModifier {
+    let lit: Bool
+    let pulsing: Bool
+    private let red = Color(red: 1, green: 0.16, blue: 0.08)
+
+    func body(content: Content) -> some View {
+        if pulsing {
+            content.phaseAnimator([false, true]) { c, up in c.shadow(color: red.opacity(up ? 0.9 : 0.5), radius: up ? 15 : 9) }
+                animation: { _ in .easeInOut(duration: 0.9) }
+        } else {
+            content.shadow(color: lit ? red.opacity(0.5) : .clear, radius: 9)
+        }
+    }
+}
 
 private enum Chrome {
     static let bar = LinearGradient(colors: [Color(hex: 0xE4E7EA), Color(hex: 0x7A7E83)], startPoint: .top, endPoint: .bottom)
@@ -445,30 +480,36 @@ private struct CrankView: View {
 
     private func face(_ d: CGFloat) -> some View {
         let ring = d * 0.88 * 0.5   // the base's radius
+        let c = materials.crank, glow = materials.glow
+        let armWidth = d * (glow ? 0.03 : 0.13)   // Safelight's arm is a lit line
         return ZStack {
             Circle().fill(materials.plate ?? materials.cap)
                 .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.1), .black.opacity(0.7)],
-                                                              startPoint: .top, endPoint: .bottom), lineWidth: 2))
-                .shadow(color: .black.opacity(0.55), radius: 4, x: 1, y: 4)
+                                                              startPoint: .top, endPoint: .bottom), lineWidth: 2).opacity(glow ? 0 : 1))
+                .overlay { if glow { Circle().strokeBorder(materials.accent.opacity(0.35), lineWidth: 1) } }
+                .shadow(color: .black.opacity(glow ? 0 : 0.55), radius: 4, x: 1, y: 4)
                 .padding(d * 0.06)
             Circle().stroke(.white.opacity(0.06), lineWidth: ring * 0.1).frame(width: ring * 1.82, height: ring * 1.82)
             Circle().trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(materials.accent, lineWidth: ring * 0.1)
+                .stroke(c?.ring ?? materials.accent, lineWidth: ring * 0.1)
                 .rotationEffect(.degrees(-90))
                 .frame(width: ring * 1.82, height: ring * 1.82)
             ZStack(alignment: .top) {
-                Capsule().fill(Chrome.arm).frame(width: d * 0.13, height: d * 0.4)
-                    .shadow(color: .black.opacity(0.55), radius: 3, x: 1, y: 3)
-                Circle().fill(AngularGradient(colors: [Color(hex: 0x202020), Color(hex: 0x444444), Color(hex: 0x202020)], center: .center))
-                    .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 2))
-                    .shadow(color: .black.opacity(0.6), radius: 2.5, y: 3)
+                Capsule().fill(c.map { AnyShapeStyle($0.arm) } ?? AnyShapeStyle(Chrome.arm))
+                    .frame(width: armWidth, height: d * 0.4)
+                    .shadow(color: glow ? materials.accent : .black.opacity(0.55), radius: glow ? 4 : 3, x: glow ? 0 : 1, y: glow ? 0 : 3)
+                Circle().fill(c.map { AnyShapeStyle($0.handle) }
+                              ?? AnyShapeStyle(AngularGradient(colors: [Color(hex: 0x202020), Color(hex: 0x444444), Color(hex: 0x202020)], center: .center)))
+                    .overlay(Circle().strokeBorder(glow ? materials.accent : .white.opacity(0.12), lineWidth: glow ? 1.5 : 2))
+                    .shadow(color: .black.opacity(glow ? 0 : 0.6), radius: 2.5, y: 3)
                     .frame(width: d * 0.2, height: d * 0.2)
                     .offset(y: -d * 0.04)
             }
             .offset(y: -(d * 0.2 - d * 0.065))
             .frame(width: d, height: d)
             .rotationEffect(.degrees(arm + refused * 0.12))
-            Circle().fill(Chrome.hub).frame(width: d * 0.18, height: d * 0.18)
+            Circle().fill(c.map { AnyShapeStyle($0.hub) } ?? AnyShapeStyle(Chrome.hub)).frame(width: d * 0.18, height: d * 0.18)
+                .overlay { if glow { Circle().strokeBorder(materials.accent.opacity(0.35), lineWidth: 1) } }
             Text(name).font(.mono(max(6, d * 0.06), .semibold)).tracking(d * 0.011).foregroundStyle(materials.muted)
                 .fixedSize().offset(y: d * 0.53)
         }

@@ -27,6 +27,16 @@ struct StyleMaterials {
     var apertureColor: (face: Color, edge: Color)? = nil
     /// Crank base, loupe and release ring where they aren't the knob cap (Lever & Slide's chrome).
     var plate: AnyShapeStyle? = nil
+    /// Crank arm, hub, handle and wind ring where the chrome crank doesn't fit the style.
+    var crank: (arm: Color, hub: Color, handle: Color, ring: Color)? = nil
+    /// Knob knurl: tooth count, the tooth's share of its pitch, and its colour over `knurl`.
+    var teeth: (count: Int, duty: Double, color: Color) = (72, 0.5, .black.opacity(0.45))
+    /// A printed ring on the knob cap (Film Box's paper disc).
+    var capRing: Color? = nil
+    /// The needle meter's bezel and pivot (Instrument's brass).
+    var meterBezel: Color? = nil
+    /// Light instead of material (Safelight): outline knobs, glowing arm and release, no sheen.
+    var glow = false
 }
 
 struct CameraStyle: Identifiable {

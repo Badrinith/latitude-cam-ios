@@ -209,8 +209,16 @@ struct ValueControlView: View {
             Spacer(minLength: 0)
             VStack(spacing: 4) {
                 Text(label).font(.mono(min(17, w * 0.13), .semibold)).foregroundStyle(materials.ink)
-                Text(name).font(.mono(6.5, .semibold)).tracking(1.3).foregroundStyle(materials.muted)
+                // A narrow window gets the short name rather than a word broken across lines.
+                ViewThatFits {
+                    Text(name.replacingOccurrences(of: " ", with: "\n"))
+                    Text(name.replacingOccurrences(of: "APERTURE", with: "ƒ").replacingOccurrences(of: "SHUTTER", with: "SPEED"))
+                    // The glass strip still says SIM; VoiceOver still names it.
+                    if name.hasPrefix("APERTURE") { Text("ƒ") } else { Color.clear.frame(width: 0, height: 0) }
+                }
+                .font(.mono(6.5, .semibold)).tracking(0.8).multilineTextAlignment(.center).foregroundStyle(materials.muted)
             }
+            .padding(.horizontal, 2)
             .frame(width: w * 0.5, height: min(h * 0.36, w * 0.46))
             .background(Color(hex: 0x0B0B0B), in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.8), lineWidth: 2))
@@ -222,8 +230,9 @@ struct ValueControlView: View {
 
     private func drum(_ size: CGSize) -> some View {
         let w = min(size.width * 0.84, size.height * 0.58), h = size.height * 0.92, ih = h * 0.24
-        let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.38),
-                                          .init(color: .black, location: 0.62), .init(color: .clear, location: 1)],
+        // Clear under the name at the top, so a rolling number never shows through it.
+        let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.13), .init(color: .black, location: 0.38),
+                                          .init(color: .black, location: 0.62), .init(color: .clear, location: 0.87), .init(color: .clear, location: 1)],
                                   startPoint: .top, endPoint: .bottom)
         return RoundedRectangle(cornerRadius: 12).fill(materials.cap)
             .overlay {
@@ -247,7 +256,8 @@ struct ValueControlView: View {
                                             .init(color: .clear, location: 0.7), .init(color: .white.opacity(0.06), location: 1)],
                                     startPoint: .leading, endPoint: .trailing))
             .overlay(alignment: .top) {
-                Text(name).font(.mono(7, .semibold)).tracking(1.4).foregroundStyle(materials.muted).padding(.top, 5)
+                Text(name).font(.mono(7, .semibold)).tracking(1.4).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(materials.muted)
+                    .padding(.top, 5).padding(.horizontal, 5)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.08), lineWidth: 1))
@@ -264,8 +274,16 @@ struct ValueControlView: View {
         let span = Double(max(1, shown.count - 1))
         let along = { (p: Double) in CGFloat(0.08 + p / span * 0.84) * (vertical ? h : w) }   // from the bottom, or the left
         let thumb = along(min(max(position, -0.08), span + 0.08))
+        let tab = kind == .tab   // Film Box: a red pull tab in an ink slot
+        // Every other stop is printed where neighbours would touch; the rest keep their notch.
+        let font: CGFloat = vertical ? 9.5 : min(9, max(7, (vertical ? h : w) * 0.84 / span * 0.42))
+        let pitch = (vertical ? h : w) * 0.84 / span
+        let widest = CGFloat(shown.map { stops[$0].count }.max() ?? 1) * font * 0.62
+        let thin = vertical ? pitch < font * 1.1 : pitch < widest + 3
+        let on = shown.firstIndex(of: index)
+        let printed = { (i: Int) in !thin || i == on || (i % 2 == 0 && on.map { abs($0 - i) != 1 } ?? true) }
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x0B0B0B))
+            RoundedRectangle(cornerRadius: 9).fill(tab ? materials.ink : Color(hex: 0x0B0B0B))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.black.opacity(0.9), lineWidth: 1.5))
                 .shadow(color: .white.opacity(0.25), radius: 0, y: 1)
                 .frame(width: vertical ? w * 0.12 : w * 0.9, height: vertical ? h * 0.9 : h * 0.16)
@@ -276,16 +294,17 @@ struct ValueControlView: View {
                     Rectangle().fill(materials.muted)
                         .frame(width: vertical ? w * 0.1 : 1, height: vertical ? 1 : h * 0.28)
                         .position(x: vertical ? w * 0.49 : p, y: vertical ? h - p : h * 0.64)
-                    Text(stops[shown[i]]).font(.mono(vertical ? 9.5 : 9, .semibold)).fixedSize()
+                    Text(stops[shown[i]]).font(.mono(font, .semibold)).fixedSize()
                         .foregroundStyle(shown[i] == index ? materials.accent : materials.ink)
+                        .opacity(printed(i) ? 1 : 0)
                         .frame(width: vertical ? w * 0.44 : nil, alignment: .leading)
                         .position(x: vertical ? w * 0.78 : p, y: vertical ? h - p : h * 0.78 + 7)
                 }
                 .opacity(live.contains(i) ? 1 : 0.3)
             }
-            RoundedRectangle(cornerRadius: 5).fill(materials.cap)
+            RoundedRectangle(cornerRadius: 5).fill(tab ? AnyShapeStyle(materials.accent) : materials.cap)
                 .overlay {
-                    Rectangle().fill(materials.accent)
+                    Rectangle().fill(tab ? .white : materials.accent)
                         .frame(width: vertical ? nil : 2, height: vertical ? 2 : nil)
                         .padding(vertical ? .horizontal : .vertical, (vertical ? w * 0.4 : h * 0.44) * 0.15)
                 }
@@ -428,22 +447,31 @@ private struct DialFace: View {
     let ring: DialRing?
     let color: (face: Color, edge: Color)?
 
+    /// Labels read on the coloured faces of Signal's encoders only in white.
+    private var ink: Color { color == nil ? ring?.ink ?? m.engraving ?? m.ink : .white.opacity(0.78) }
+
     var body: some View {
         let f = fixed ? d * 0.52 : d
-        let capInset = f * (fixed ? 0.08 : 0.11)
+        let capInset = f * (fixed ? 0.08 : m.glow ? 0.15 : 0.11)
         ZStack {
-            Circle().fill(color?.edge ?? Color(hex: 0x1B1B1B))
+            Circle().fill(m.glow ? Color.clear : color?.edge ?? Color(hex: 0x1B1B1B))
                 .overlay(Circle().strokeBorder(.white.opacity(0.07), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 4.5, x: 2, y: 7)
+                .shadow(color: .black.opacity(m.glow ? 0 : 0.6), radius: 4.5, x: 2, y: 7)
             ZStack {
-                Circle().fill(color?.face ?? m.knurl)
-                if color == nil { Knurl().fill(.black.opacity(0.45)) }
+                Circle().fill(m.glow ? Color.clear : color?.face ?? m.knurl)
+                if color == nil {
+                    Knurl(teeth: m.teeth.count, duty: m.teeth.duty).fill(m.teeth.color)
+                        .mask { if m.glow { Circle().strokeBorder(lineWidth: f * 0.075) } else { Circle() } }
+                }
                 if let ring {
                     Circle().fill(ring.fill).padding(f * 0.075)
+                } else if m.glow {
+                    Circle().fill(.black).overlay(Circle().strokeBorder(m.accent.opacity(0.35), lineWidth: 1)).padding(capInset)
                 } else {
                     Circle().fill(color.map { AnyShapeStyle($0.face) } ?? m.cap)
                         .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.12), .black.opacity(0.6)],
                                                                       startPoint: .top, endPoint: .bottom), lineWidth: 2))
+                        .overlay { if let c = m.capRing { Circle().strokeBorder(c, lineWidth: max(1, f * 0.01)).padding(f * 0.135) } }
                         .padding(capInset)
                 }
                 if fixed {
@@ -461,23 +489,41 @@ private struct DialFace: View {
                 Triangle().fill(m.accent).frame(width: d * 0.072, height: d * 0.06)
                     .shadow(color: .black.opacity(0.6), radius: 1, y: 1)
                     .offset(y: -d * 0.53)
-                Text(name).font(.mono(d * 0.056, .semibold)).tracking(d * 0.009).foregroundStyle(m.muted)
+                Text(name).font(.mono(d * 0.056, .semibold)).tracking(d * 0.009).lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: d * (m.glow ? 0.36 : 0.5))   // inside Safelight's inner scale
+                    .foregroundStyle(color == nil ? m.muted : .white.opacity(0.92))
             }
-            Sheen().clipShape(Circle())
+            if !m.glow { Sheen().clipShape(Circle()) }
         }
         .frame(width: d, height: d)
+        .shadow(color: m.glow ? Color(red: 1, green: 0.16, blue: 0.08).opacity(0.45) : .clear, radius: 2.5)
     }
 
     private func engraving(radius: CGFloat) -> some View {
-        ZStack {
+        let font = d * (ring?.font ?? 0.074)
+        let r = m.glow && ring == nil && !fixed ? 0.24 : radius   // Safelight's scale sits inside the lit ring
+        // Every other stop is printed where neighbours would touch; the rest keep a tick.
+        let pitch = d * r * (zip(marks, marks.dropFirst()).map { abs($1.angle - $0.angle) }.min() ?? 360) * .pi / 180
+        let widest = CGFloat(marks.map(\.text.count).max() ?? 1) * font * 0.62
+        let thin = pitch < widest + font * 0.3
+        let printed = { (i: Int) in
+            !thin || marks[i].on || (i % 2 == 0 && !(i > 0 && marks[i - 1].on) && !(i + 1 < marks.count && marks[i + 1].on))
+        }
+        return ZStack {
             ForEach(marks.indices, id: \.self) { i in
                 let mark = marks[i]
-                Text(mark.text).font(.mono(d * (ring?.font ?? 0.074), .semibold)).fixedSize()
-                    .foregroundStyle(mark.on ? (ring == nil ? m.accent : .white) : (ring?.ink ?? m.engraving ?? m.ink))
-                    .shadow(color: mark.on && ring != nil ? .white.opacity(0.6) : .clear, radius: 3)
-                    .opacity(mark.live ? 1 : 0.3)
-                    .offset(y: -d * radius)
-                    .rotationEffect(.degrees(mark.angle))
+                Group {
+                    if printed(i) {
+                        Text(mark.text).font(.mono(font, .semibold)).fixedSize()
+                            .foregroundStyle(mark.on ? (color != nil || ring != nil ? .white : m.accent) : ink)
+                            .shadow(color: mark.on && (ring != nil || m.glow) ? (m.glow ? m.accent : .white.opacity(0.6)) : .clear, radius: 3)
+                    } else {
+                        Capsule().fill(ink).frame(width: max(1, font * 0.16), height: font * 0.55)
+                    }
+                }
+                .opacity(mark.live ? 1 : 0.3)
+                .offset(y: -d * r)
+                .rotationEffect(.degrees(mark.angle))
             }
         }
     }
@@ -499,13 +545,16 @@ private struct Sheen: View {
 }
 
 private struct Knurl: Shape {
+    let teeth: Int
+    let duty: Double
+
     func path(in rect: CGRect) -> Path {
-        let c = CGPoint(x: rect.midX, y: rect.midY), r = min(rect.width, rect.height) / 2, teeth = 72
+        let c = CGPoint(x: rect.midX, y: rect.midY), r = min(rect.width, rect.height) / 2
         var p = Path()
         for i in 0..<teeth {
             let a = Double(i) / Double(teeth) * 2 * .pi
             p.move(to: c)
-            p.addArc(center: c, radius: r, startAngle: .radians(a), endAngle: .radians(a + .pi / Double(teeth)), clockwise: false)
+            p.addArc(center: c, radius: r, startAngle: .radians(a), endAngle: .radians(a + 2 * .pi * duty / Double(teeth)), clockwise: false)
             p.closeSubpath()
         }
         return p
