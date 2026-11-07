@@ -64,6 +64,7 @@ struct ValueControlView: View {
             // A cancelled drag never reaches onEnded; deferred so a real end's onEnded always runs first.
             if !touching { DispatchQueue.main.async { finish(cancelled: true) } }
         }
+        .onDisappear { coast?.cancel() }   // a coast must not keep turning the model after the control is gone
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name.capitalized)
         .accessibilityValue(label)
@@ -123,13 +124,13 @@ struct ValueControlView: View {
         coast = Task { @MainActor in
             var last = g.reported
             for (k, stop) in path.enumerated() {
+                if Task.isCancelled { return }
                 send(from: last, to: stop)
                 last = stop
                 if let p = shown.firstIndex(of: stop) { drag = Double(p) }
                 try? await Task.sleep(for: .milliseconds(20 + 160 * (k + 1) / path.count))   // slowing, like the settle spring
-                if Task.isCancelled { return }
             }
-            drag = nil
+            if !Task.isCancelled { drag = nil }
         }
     }
 
