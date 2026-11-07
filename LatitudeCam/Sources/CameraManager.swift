@@ -167,10 +167,6 @@ public final class CameraManager: NSObject, ObservableObject {
     /// KVO on the active device feeding `readout`. Replaced whenever the device
     /// changes; dropping the old tokens invalidates them. Touched only on cameraQueue.
     private var readoutObservations: [NSKeyValueObservation] = []
-    /// True once this manager locked WB to daylight, so turning the option off
-    /// hands the sensor back to auto instead of leaving it stuck. cameraQueue only.
-    private var lockedDaylightWhiteBalance = false
-
     private var lastFrameTime: CFTimeInterval = 0
     private let minFrameInterval: CFTimeInterval = 1.0 / 30.0
 
@@ -1023,8 +1019,8 @@ public final class CameraManager: NSObject, ObservableObject {
     }
 
     /// Daylight white balance on the sensor, when asked for. With the option off
-    /// the device's WB mode is left alone — unless this manager locked it, in
-    /// which case it goes back to continuous auto, which is where it started.
+    /// the active camera is returned to continuous auto (a no-op when it is
+    /// already there), so a lock never survives a flip on the other camera.
     private func applyDeviceWhiteBalance(_ s: RenderSettings) {
         guard let device = videoDevice else { return }
 
@@ -1038,16 +1034,14 @@ public final class CameraManager: NSObject, ObservableObject {
                 let gains = Self.clampedGains(device.deviceWhiteBalanceGains(for: daylight),
                                               max: device.maxWhiteBalanceGain)
                 device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
-                lockedDaylightWhiteBalance = true
             } catch {
                 // Refused: the sensor keeps whatever white balance it had.
             }
             return
         }
 
-        guard lockedDaylightWhiteBalance else { return }
-        lockedDaylightWhiteBalance = false
-        guard device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) else { return }
+        guard device.whiteBalanceMode != .continuousAutoWhiteBalance,
+              device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) else { return }
         do {
             try device.lockForConfiguration()
             defer { device.unlockForConfiguration() }

@@ -8,6 +8,7 @@
 
 import XCTest
 import AVFoundation
+import Combine
 @testable import LatitudeCam
 
 final class ExposureCoreWiringTests: XCTestCase {
@@ -33,10 +34,19 @@ final class ExposureCoreWiringTests: XCTestCase {
         XCTAssertEqual(g.blueGain, 4)
     }
 
-    func testReadoutIsNotCameraManagersOwnPublisher() {
-        let manager = CameraManager()
-        let readout: ExposureReadout = manager.readout
-        XCTAssertFalse((readout as AnyObject) === (manager.frames as AnyObject))
-        XCTAssertFalse((readout as AnyObject) === (manager as AnyObject))
+    func testReadoutCoalescesABurstIntoAtMostTwoPublishes() {
+        let readout = ExposureReadout()
+        var publishes = 0
+        let sink = readout.$meterStops.dropFirst().sink { _ in publishes += 1 }
+        defer { sink.cancel() }
+
+        for i in 0..<100 { readout.ingest(targetOffset: Float(i) / 100) }
+
+        let settled = expectation(description: "throttle window elapsed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settled.fulfill() }
+        wait(for: [settled], timeout: 2)
+
+        XCTAssertEqual(readout.meterStops, MatchMeter.needle(targetOffset: 0.99))
+        XCTAssertLessThanOrEqual(publishes, 2)
     }
 }
