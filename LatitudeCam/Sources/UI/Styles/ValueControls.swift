@@ -212,9 +212,7 @@ struct ValueControlView: View {
                 // A narrow window gets the short name rather than a word broken across lines.
                 ViewThatFits {
                     Text(name.replacingOccurrences(of: " ", with: "\n"))
-                    Text(name.replacingOccurrences(of: "APERTURE", with: "ƒ").replacingOccurrences(of: "SHUTTER", with: "SPEED"))
-                    // The glass strip still says SIM; VoiceOver still names it.
-                    if name.hasPrefix("APERTURE") { Text("ƒ") } else { Color.clear.frame(width: 0, height: 0) }
+                    ForEach(Array(ControlPhysics.names(name).dropFirst().enumerated()), id: \.offset) { Text($0.element) }
                 }
                 .font(.mono(6.5, .semibold)).tracking(0.8).multilineTextAlignment(.center).foregroundStyle(materials.muted)
             }
@@ -272,22 +270,22 @@ struct ValueControlView: View {
         let w = vertical ? min(size.width * 0.8, size.height * 0.52) : size.width * 0.94
         let h = vertical ? size.height * 0.92 : min(size.height * 0.84, size.width * 0.4)
         let span = Double(max(1, shown.count - 1))
-        let along = { (p: Double) in CGFloat(0.08 + p / span * 0.84) * (vertical ? h : w) }   // from the bottom, or the left
+        let travel = vertical ? 0.78 : 0.84   // a vertical thumb stops short of the name printed above its slot
+        let along = { (p: Double) in CGFloat(0.08 + p / span * travel) * (vertical ? h : w) }   // from the bottom, or the left
         let thumb = along(min(max(position, -0.08), span + 0.08))
         let tab = kind == .tab   // Film Box: a red pull tab in an ink slot
-        // Every other stop is printed where neighbours would touch; the rest keep their notch.
-        let font: CGFloat = vertical ? 9.5 : min(9, max(7, (vertical ? h : w) * 0.84 / span * 0.42))
-        let pitch = (vertical ? h : w) * 0.84 / span
-        let widest = CGFloat(shown.map { stops[$0].count }.max() ?? 1) * font * 0.62
-        let thin = vertical ? pitch < font * 1.1 : pitch < widest + 3
-        let on = shown.firstIndex(of: index)
-        let printed = { (i: Int) in !thin || i == on || (i % 2 == 0 && on.map { abs($0 - i) != 1 } ?? true) }
+        let pitch = (vertical ? h : w) * travel / span
+        let font: CGFloat = vertical ? 9.5 : min(9, max(7, pitch * 0.42))
+        // Stacked labels need only their line height; side by side they need their width.
+        let printed = ControlPhysics.printedLabels(count: shown.count, on: shown.firstIndex(of: index), pitch: pitch,
+                                                   widest: vertical ? font * 0.4 : Double(shown.map { stops[$0].count }.max() ?? 1) * font * 0.62,
+                                                   font: font)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 9).fill(tab ? materials.ink : Color(hex: 0x0B0B0B))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.black.opacity(0.9), lineWidth: 1.5))
                 .shadow(color: .white.opacity(0.25), radius: 0, y: 1)
-                .frame(width: vertical ? w * 0.12 : w * 0.9, height: vertical ? h * 0.9 : h * 0.16)
-                .position(x: vertical ? w * 0.28 : w / 2, y: vertical ? h / 2 : h * 0.32)
+                .frame(width: vertical ? w * 0.12 : w * 0.9, height: vertical ? h * 0.85 : h * 0.16)
+                .position(x: vertical ? w * 0.28 : w / 2, y: vertical ? h * 0.525 : h * 0.32)
             ForEach(shown.indices, id: \.self) { i in
                 let p = along(Double(i))
                 Group {
@@ -296,7 +294,7 @@ struct ValueControlView: View {
                         .position(x: vertical ? w * 0.49 : p, y: vertical ? h - p : h * 0.64)
                     Text(stops[shown[i]]).font(.mono(font, .semibold)).fixedSize()
                         .foregroundStyle(shown[i] == index ? materials.accent : materials.ink)
-                        .opacity(printed(i) ? 1 : 0)
+                        .opacity(printed[i] ? 1 : 0)
                         .frame(width: vertical ? w * 0.44 : nil, alignment: .leading)
                         .position(x: vertical ? w * 0.78 : p, y: vertical ? h - p : h * 0.78 + 7)
                 }
@@ -318,9 +316,9 @@ struct ValueControlView: View {
         }
         .frame(width: w, height: h)
         .contentShape(Rectangle())
-        .gesture(linearDrag(unit: (vertical ? h : w) * 0.84 / span, vertical: vertical) { s in
+        .gesture(linearDrag(unit: pitch, vertical: vertical) { s in
             let f = Double(vertical ? (h - s.y) / h : s.x / w)
-            let target = min(max(((f - 0.08) / 0.84 * span).rounded(), 0), span)
+            let target = min(max(((f - 0.08) / travel * span).rounded(), 0), span)
             return abs(target - current) > 0.6 ? target : nil   // a tap off the thumb jumps there
         })
     }
@@ -416,10 +414,13 @@ struct LensRingsView<Release: View>: View {
                                  onStep: { model.turnShutter(by: $0) }, onSet: { model.setShutter(index: $0) },
                                  ring: DialRing(step: 28, radius: 0.405, font: 0.072, fill: Color(hex: 0x0F0F0F), ink: Color(hex: 0xF3F3F3)))
                     .frame(width: d * 0.51, height: d * 0.51)
-                Capsule().fill(materials.accent).frame(width: 2, height: d * 0.37)
-                    .shadow(color: materials.accent, radius: 2)
-                    .offset(y: -d * 0.335)
-                    .allowsHitTesting(false)
+                // One index, broken where it crosses each ring's scale so the set values stay readable.
+                ForEach([(0.15, 0.18), (0.234, 0.286), (0.35, 0.412), (0.478, 0.52)], id: \.0) { a, b in
+                    Capsule().fill(materials.accent).frame(width: 2, height: d * (b - a))
+                        .shadow(color: materials.accent, radius: 2)
+                        .offset(y: -d * (a + b) / 2)
+                }
+                .allowsHitTesting(false)
                 release.frame(width: d * 0.3, height: d * 0.3)
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -489,9 +490,13 @@ private struct DialFace: View {
                 Triangle().fill(m.accent).frame(width: d * 0.072, height: d * 0.06)
                     .shadow(color: .black.opacity(0.6), radius: 1, y: 1)
                     .offset(y: -d * 0.53)
-                Text(name).font(.mono(d * 0.056, .semibold)).tracking(d * 0.009).lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(maxWidth: d * (m.glow ? 0.36 : 0.5))   // inside Safelight's inner scale
-                    .foregroundStyle(color == nil ? m.muted : .white.opacity(0.92))
+                // A small face gets a short name rather than one shrunk past reading.
+                ViewThatFits(in: .horizontal) {
+                    ForEach(Array(ControlPhysics.names(name).enumerated()), id: \.offset) { Text($0.element) }
+                }
+                .font(.mono(max(6, d * 0.056), .semibold)).tracking(min(1.2, d * 0.009)).lineLimit(1)
+                .frame(maxWidth: d * (m.glow ? 0.3 : 0.5))   // inside Safelight's inner scale
+                .foregroundStyle(color == nil ? m.muted : .white.opacity(0.92))
             }
             if !m.glow { Sheen().clipShape(Circle()) }
         }
@@ -501,19 +506,15 @@ private struct DialFace: View {
 
     private func engraving(radius: CGFloat) -> some View {
         let font = d * (ring?.font ?? 0.074)
-        let r = m.glow && ring == nil && !fixed ? 0.24 : radius   // Safelight's scale sits inside the lit ring
-        // Every other stop is printed where neighbours would touch; the rest keep a tick.
+        let r = m.glow && ring == nil && !fixed ? 0.27 : radius   // Safelight's scale sits inside the lit ring
         let pitch = d * r * (zip(marks, marks.dropFirst()).map { abs($1.angle - $0.angle) }.min() ?? 360) * .pi / 180
-        let widest = CGFloat(marks.map(\.text.count).max() ?? 1) * font * 0.62
-        let thin = pitch < widest + font * 0.3
-        let printed = { (i: Int) in
-            !thin || marks[i].on || (i % 2 == 0 && !(i > 0 && marks[i - 1].on) && !(i + 1 < marks.count && marks[i + 1].on))
-        }
+        let printed = ControlPhysics.printedLabels(count: marks.count, on: marks.firstIndex(where: \.on), pitch: pitch,
+                                                   widest: Double(marks.map(\.text.count).max() ?? 1) * font * 0.62, font: font)
         return ZStack {
             ForEach(marks.indices, id: \.self) { i in
                 let mark = marks[i]
                 Group {
-                    if printed(i) {
+                    if printed[i] {
                         Text(mark.text).font(.mono(font, .semibold)).fixedSize()
                             .foregroundStyle(mark.on ? (color != nil || ring != nil ? .white : m.accent) : ink)
                             .shadow(color: mark.on && (ring != nil || m.glow) ? (m.glow ? m.accent : .white.opacity(0.6)) : .clear, radius: 3)

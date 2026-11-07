@@ -28,4 +28,22 @@ enum ControlPhysics {
     static func leverWind(throwFraction: Double, crankAngle: Double) -> Double {
         max(0, leverDegrees(throwFraction: throwFraction) - crankAngle)
     }
+
+    /// Which stops of a scale print their label: every one, else every 2nd or 3rd… so printed neighbours keep a gap
+    /// of 0.8 font; the current stop always prints and its unprinted neighbours make way for it. Pitch and widest in points.
+    static func printedLabels(count: Int, on: Int?, pitch: Double, widest: Double, font: Double) -> [Bool] {
+        let every = (1...max(1, count)).first { pitch * Double($0) >= widest + font * 0.8 } ?? max(1, count)
+        return (0..<count).map { i in
+            if i == on { return true }
+            if let on, abs(i - on) < every { return false }
+            return i % every == 0
+        }
+    }
+
+    /// Short names for small faces and windows: the full name, then a short one, then the shortest.
+    static func names(_ name: String) -> [String] {
+        let short = name.replacingOccurrences(of: "APERTURE", with: "ƒ").replacingOccurrences(of: "SHUTTER", with: "SPEED")
+        let shortest = name.hasPrefix("APERTURE") ? "ƒ" : name == "SHUTTER" ? "SEC" : short
+        return [name, short, shortest]
+    }
 }

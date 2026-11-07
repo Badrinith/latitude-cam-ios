@@ -78,6 +78,8 @@ private struct WaistLevelDeck: View {
     var body: some View {
         let panel = layout.panel
         let style = CameraStyle.named(styleID)
+        // The hood's leaves need room around the glass: it gives up a leaf's depth on every side.
+        let glass = style.hood ? layout.glass.insetBy(dx: layout.glass.width * 0.07 / 1.14, dy: layout.glass.width * 0.07 / 1.14) : layout.glass
         ZStack(alignment: .topLeading) {
             GroundGlass(frames: app.cameraManager.frames, mirrored: mirrored, loupe: model.loupe, events: model.events,
                         desaturate: style.id == .safelight)
@@ -87,11 +89,11 @@ private struct WaistLevelDeck: View {
                                  roll: model.roll, color: style.materials.glow ? style.materials.accent : .white.opacity(0.88),
                                  chips: style.color ? style.materials : nil)
                 }
-                .frame(width: layout.glass.width, height: layout.glass.height)
-                .offset(x: layout.glass.minX, y: layout.glass.minY)
+                .frame(width: glass.width, height: glass.height)
+                .offset(x: glass.minX, y: glass.minY)
 
             // Drawn under the panel, so a leaf that would reach into it is hidden by the body.
-            if style.hood { HoodLeaves(glass: layout.glass).id(style.id) }
+            if style.hood { HoodLeaves(glass: glass).id(style.id) }
 
             if let caption = layout.caption {
                 BookCaption(roll: model.roll)

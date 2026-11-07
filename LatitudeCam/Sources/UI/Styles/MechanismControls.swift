@@ -166,7 +166,7 @@ struct ReleaseView: View {
                 if bar { button(face, travel: face.height / 14) } else { disc(d) }
             }
             .frame(width: face.width, height: face.height)
-            .contentShape(bar ? AnyShape(RoundedRectangle(cornerRadius: face.height * 0.3)) : AnyShape(Circle()))
+            .contentShape(bar ? AnyShape(RoundedRectangle(cornerRadius: Self.barRadius(face))) : AnyShape(Circle()))
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($touching) { _, s, _ in s = true }
                 .onChanged { _ in model.pressDown() }   // the model ignores repeats
@@ -198,6 +198,9 @@ struct ReleaseView: View {
         .accessibilityAction(named: "Fire") { model.release(capture: capture) }
     }
 
+    /// A bar, not a pill, however tall its cell (the prototype's 11 pt key in a 16 pt tray).
+    private static func barRadius(_ s: CGSize) -> CGFloat { min(14, min(s.width, s.height) * 0.3) }
+
     private func flashFull() {
         full = true
         Task { try? await Task.sleep(for: .milliseconds(140)); full = false }
@@ -218,7 +221,7 @@ struct ReleaseView: View {
 
     /// The cap over its side: half-press sinks it halfway, the full press bottoms it out.
     private func button(_ s: CGSize, travel: CGFloat) -> some View {
-        let shape = bar ? AnyShape(RoundedRectangle(cornerRadius: s.height * 0.3)) : AnyShape(Circle())
+        let shape = bar ? AnyShape(RoundedRectangle(cornerRadius: Self.barRadius(s))) : AnyShape(Circle())
         let sink = full ? 1.0 : model.halfPressed ? 0.5 : 0
         return ZStack {
             shape.fill(materials.releaseSide).offset(y: travel)
@@ -245,7 +248,7 @@ struct LoupeButtonView: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = min(g.size.width, g.size.height) * 0.62
+            let d = max(44, min(g.size.width, g.size.height) * 0.62)   // a touch target, even in a tight cell
             Circle().fill(materials.plate ?? materials.cap)
                 .overlay(Circle().strokeBorder(materials.glow ? materials.accent.opacity(0.35) : .white.opacity(0.08), lineWidth: 1))
                 .overlay(Image(systemName: "magnifyingglass").font(.system(size: d * 0.4, weight: .medium))
@@ -309,9 +312,9 @@ struct MeterView: View {
                     Rectangle().fill(half == 0 ? materials.accent : materials.meterTick)
                         .frame(width: half == 0 ? 2 : 1, height: h * (half == 0 ? 0.16 : major ? 0.12 : 0.06))
                         .opacity(major ? 1 : 0.6)
-                    // Only −2, 0 and +2 are printed: seven numbers crowd any meter the panel can give.
-                    if half % 4 == 0 && h >= 34 {
-                        Text(half == 0 ? "0" : (k > 0 ? "+" : "−") + "\(Int(abs(k)))").font(.mono(max(7, h * 0.11), .semibold)).fixedSize()
+                    // Only −2 and +2 are printed (zero is the accent tick the needle rests on): seven numbers crowd any meter.
+                    if half % 4 == 0 && half != 0 && h >= 34 {
+                        Text((k > 0 ? "+" : "−") + "\(Int(abs(k)))").font(.mono(max(7, h * 0.11), .semibold)).fixedSize()
                             .foregroundStyle(materials.meterTick)
                     }
                 }
@@ -371,11 +374,11 @@ struct FrameCounterView: View {
         GeometryReader { g in
             let number = String(format: "%02d", roll.nextFrame)
             // A long, low band reads side by side, so the number keeps its size.
-            let across = g.size.width >= g.size.height * 3
-            let small = across ? min(8.5, g.size.height * 0.2) : min(8, g.size.height * 0.12)
+            let across = g.size.width >= g.size.height * 2
+            let small: CGFloat = 9   // shortened rather than shrunk when the cell is tight
             let layout = across ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
             layout {
-                Text(number).font(.mono(across ? min(g.size.height * 0.62, g.size.width * 0.18) : min(g.size.height * 0.46, g.size.width * 0.3), .semibold))
+                Text(number).font(.mono(across ? min(g.size.height * 0.62, g.size.width * 0.18) : max(12, min(g.size.height * 0.46, g.size.height - 30, g.size.width * 0.3)), .semibold))
                     .foregroundStyle(stamp ? materials.accent : materials.ink)
                     .padding(.horizontal, stamp ? 8 : 0).padding(.vertical, stamp ? 2 : 0)
                     .overlay { if stamp { RoundedRectangle(cornerRadius: 6).strokeBorder(materials.accent, lineWidth: 2) } }
@@ -391,9 +394,13 @@ struct FrameCounterView: View {
                     }
                     .rotationEffect(.degrees(stamp ? -3 : 0))
                 VStack(alignment: across ? .leading : .center, spacing: 2) {
-                    Text("\(roll.stock.name.uppercased()) \(roll.iso) · \(roll.length)").font(.mono(small, .medium)).tracking(1.4).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(materials.muted).padding(.top, 1)
-                    Text(roll.isFinished ? "REWIND" : cocked ? "READY" : "WIND ON").font(.mono(small, .medium)).tracking(1.4)
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(roll.stock.name.uppercased()) \(roll.iso) · \(roll.length)")
+                        Text("\(roll.stock.name.uppercased()) \(roll.iso)")
+                        Text("ISO \(roll.iso)")
+                    }
+                    .font(.mono(small, .medium)).tracking(1).foregroundStyle(materials.muted).padding(.top, 1)
+                    Text(roll.isFinished ? "REWIND" : cocked ? "READY" : "WIND ON").font(.mono(small, .semibold)).tracking(1.4)
                         .foregroundStyle(materials.accent)
                 }
             }
@@ -447,7 +454,7 @@ private struct CrankView: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = small ? min(g.size.width, g.size.height) * 0.7 : min(g.size.width * 0.88, g.size.height * 0.86)
+            let d = max(44, small ? min(g.size.width, g.size.height) * 0.7 : min(g.size.width * 0.88, g.size.height * 0.86))
             face(d)
                 .frame(width: d, height: d)
                 .contentShape(Circle())

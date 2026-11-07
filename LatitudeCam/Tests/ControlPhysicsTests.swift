@@ -62,4 +62,15 @@ final class ControlPhysicsTests: XCTestCase {
         XCTAssertTrue(m.roll.cocked)
         XCTAssertEqual(m.roll.shot, frame)
     }
+
+    func testScaleLabelsThinUntilNeighboursClear() {
+        let all = ControlPhysics.printedLabels(count: 5, on: 0, pitch: 30, widest: 10, font: 8)
+        XCTAssertEqual(all, [true, true, true, true, true])
+        let half = ControlPhysics.printedLabels(count: 5, on: 0, pitch: 10, widest: 10, font: 8)
+        XCTAssertEqual(half, [true, false, true, false, true])
+        let third = ControlPhysics.printedLabels(count: 7, on: 0, pitch: 6, widest: 10, font: 8)
+        XCTAssertEqual(third, [true, false, false, true, false, false, true])
+        let onOdd = ControlPhysics.printedLabels(count: 5, on: 1, pitch: 10, widest: 10, font: 8)
+        XCTAssertEqual(onOdd, [false, true, false, false, true], "the current stop prints; its neighbours make way")
+    }
 }
