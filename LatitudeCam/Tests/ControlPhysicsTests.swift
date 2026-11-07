@@ -27,4 +27,39 @@ final class ControlPhysicsTests: XCTestCase {
         XCTAssertEqual(ControlPhysics.leverDegrees(throwFraction: 1.4), 360)
         XCTAssertEqual(ControlPhysics.leverDegrees(throwFraction: 0.25), 90)
     }
+
+    /// Replays a throw the way the lever does, returning the crank angle it leaves.
+    private func throwLever(_ samples: [Double], from crank: Double = 0) -> Double {
+        var crank = crank
+        for t in samples { crank += ControlPhysics.leverWind(throwFraction: t, crankAngle: crank) }
+        return crank
+    }
+
+    func testLeverBackAndForthNeverWindsTwice() {
+        XCTAssertEqual(throwLever([0.5, 0.3, 0.5, 0.2, 0.5]), 180)
+        XCTAssertEqual(ControlPhysics.leverWind(throwFraction: 0.2, crankAngle: 180), 0)
+    }
+
+    func testFullThrowReachesExactlyOneTurn() {
+        for _ in 0..<1000 {
+            let path = (0..<Int.random(in: 1...12)).map { _ in Double.random(in: 0...1) }.sorted() + [1]
+            XCTAssertGreaterThanOrEqual(throwLever(path), 360, "\(path)")
+        }
+        XCTAssertGreaterThanOrEqual(throwLever([0.1, 0.2, 0.3, 0.7, 1]), 360)
+    }
+
+    @MainActor func testLeftoverCrankIsAbandonedSoTheThrowIsFull() {
+        let defaults = UserDefaults(suiteName: "ControlPhysicsTests")!
+        defaults.removePersistentDomain(forName: "ControlPhysicsTests")
+        let m = WaistLevelModel(rolls: RollStore(defaults: defaults))
+        m.pressDown(); m.release { true }   // uncocked
+        m.turnCrank(byDegrees: 180)         // a crank style left half a turn
+        let frame = m.roll.shot
+        m.abandonWind()                     // what the lever does at grab
+        for t in [0.25, 0.5, 0.75, 0.99] { m.turnCrank(byDegrees: ControlPhysics.leverWind(throwFraction: t, crankAngle: m.crankAngle)) }
+        XCTAssertFalse(m.roll.cocked, "a partial throw must not wind")
+        m.turnCrank(byDegrees: ControlPhysics.leverWind(throwFraction: 1, crankAngle: m.crankAngle))
+        XCTAssertTrue(m.roll.cocked)
+        XCTAssertEqual(m.roll.shot, frame)
+    }
 }

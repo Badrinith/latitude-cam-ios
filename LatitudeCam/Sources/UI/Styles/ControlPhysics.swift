@@ -23,4 +23,9 @@ enum ControlPhysics {
 
     /// A lever or strip thrown this far has turned the crank this many degrees; a full throw is one wind.
     static func leverDegrees(throwFraction: Double) -> Double { min(max(throwFraction, 0), 1) * 360 }
+
+    /// Degrees to send so the crank matches the throw; never negative, so going back and forward again can't wind twice.
+    static func leverWind(throwFraction: Double, crankAngle: Double) -> Double {
+        max(0, leverDegrees(throwFraction: throwFraction) - crankAngle)
+    }
 }

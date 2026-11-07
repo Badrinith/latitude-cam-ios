@@ -9,7 +9,7 @@ struct WindControlView: View {
     @ObservedObject var model: WaistLevelModel
     let materials: StyleMaterials
 
-    @State private var grab: (start: CGPoint, wasLocked: Bool, high: Double)?
+    @State private var grab: (start: CGPoint, wasLocked: Bool)?
     @State private var thrown = 0.0   // the lever's or strip's throw, 0…1
     @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,6 +35,7 @@ struct WindControlView: View {
         .onChange(of: touching) {
             if !touching { DispatchQueue.main.async { finish() } }   // a cancelled throw is an early release
         }
+        .onDisappear { finish() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Wind")
         .accessibilityValue(model.roll.isFinished ? "Roll finished" : model.roll.cocked ? "Wound" : "Not wound")
@@ -46,15 +47,14 @@ struct WindControlView: View {
         DragGesture(minimumDistance: 0)
             .updating($touching) { _, s, _ in s = true }
             .onChanged { v in
-                if grab?.start != v.startLocation { grab = (v.startLocation, locked, 0) }
+                if grab?.start != v.startLocation {
+                    model.abandonWind()   // a half turn left by a crank style must not shorten this throw
+                    grab = (v.startLocation, locked)
+                }
                 let t = min(max(Double(along(v.translation) / length), 0), 1)
                 thrown = grab!.wasLocked ? min(t, 0.05) : t   // a wound lever only gives a little
-                // Only throw past the furthest point so far winds: going back and forward again must not wind twice.
-                guard t > grab!.high else { return }
-                // At full throw, top up to exactly one turn: summed float deltas can stop a hair short of it.
-                model.turnCrank(byDegrees: t == 1 ? WaistLevelModel.crankTurn - model.crankAngle
-                                : ControlPhysics.leverDegrees(throwFraction: t) - ControlPhysics.leverDegrees(throwFraction: grab!.high))
-                grab!.high = t
+                let wind = ControlPhysics.leverWind(throwFraction: t, crankAngle: model.crankAngle)
+                if wind > 0 { model.turnCrank(byDegrees: wind) }
             }
             .onEnded { _ in finish() }
     }
@@ -424,7 +424,7 @@ private struct CrankView: View {
                             let delta = KnobMath.angleDelta(from: grab.angle, to: a)
                             switch onTurn(delta) {
                             case .moved: arm += delta
-                            case .refused: refused += delta
+                            case .refused: refused = min(max(refused + delta, -7 / 0.12), 7 / 0.12)   // so turning back gives at once
                             case .held: break
                             }
                         }
@@ -467,7 +467,7 @@ private struct CrankView: View {
             }
             .offset(y: -(d * 0.2 - d * 0.065))
             .frame(width: d, height: d)
-            .rotationEffect(.degrees(arm + min(max(refused * 0.12, -7), 7)))
+            .rotationEffect(.degrees(arm + refused * 0.12))
             Circle().fill(Chrome.hub).frame(width: d * 0.18, height: d * 0.18)
             Text(name).font(.mono(max(6, d * 0.06), .semibold)).tracking(d * 0.011).foregroundStyle(materials.muted)
                 .fixedSize().offset(y: d * 0.53)
