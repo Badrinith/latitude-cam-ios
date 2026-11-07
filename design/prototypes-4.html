@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude Prototypes</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--base:#0D0D0D;--raised:#161616;--ink:#F2EFE8;--dim:rgba(242,239,232,.6);--faint:rgba(242,239,232,.3);--hair:rgba(255,255,255,.12);
+--amber:#D98A52;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--serif:"Instrument Serif",Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#090909;color:var(--ink);font:15px/1.5 -apple-system,system-ui,sans-serif;padding:44px 16px 100px;-webkit-user-select:none;user-select:none}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:400 52px/1 var(--serif)}
+.lede{color:var(--dim);max-width:760px;margin:12px 0 10px}
+.shared{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:26px 0 40px}
+.shared div{background:var(--raised);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--dim)}
+.shared b{display:block;color:var(--amber);font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+section{background:var(--raised);border:1px solid var(--hair);border-radius:22px;padding:26px;margin-bottom:26px}
+.head{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:22px}
+.head .t{flex:1 1 380px}
+.num{font:600 11px var(--mono);color:var(--amber);letter-spacing:.14em}
+h2{font:400 36px/1.1 var(--serif);margin:2px 0 8px}
+.thesis{font-size:15px}
+.notes{flex:1 1 320px;font-size:13px;color:var(--dim);display:grid;grid-template-columns:78px 1fr;gap:5px 10px;align-content:start}
+.notes dt{font:600 9px/2 var(--mono);letter-spacing:.1em;color:var(--faint);text-transform:uppercase}
+.try{font:600 10px var(--mono);letter-spacing:.08em;color:var(--amber);margin-top:10px}
+.devices{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-end}
+.dev{display:flex;flex-direction:column;align-items:center;gap:8px}
+.cap{font:600 9px var(--mono);letter-spacing:.14em;color:var(--faint);text-transform:uppercase}
+.phone{width:222px;height:462px;border:6px solid #262626;border-radius:36px;background:#000;position:relative;overflow:hidden}
+.phone::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:62px;height:18px;border-radius:10px;background:#000;z-index:30}
+.duo{width:432px;height:310px;border:6px solid #262626;border-radius:22px;background:#000;position:relative;overflow:hidden}
+.crease{position:absolute;top:0;bottom:0;left:50%;width:1px;background:linear-gradient(transparent,rgba(255,255,255,.07),transparent);z-index:25;pointer-events:none}
+.fold{width:432px;height:330px;perspective:900px;position:relative}
+.fold .top{position:absolute;left:0;right:0;top:0;height:160px;border:6px solid #262626;border-bottom:none;border-radius:22px 22px 0 0;background:#000;overflow:hidden;transform-origin:bottom center;transform:rotateX(38deg)}
+.fold .bot{position:absolute;left:0;right:0;bottom:0;height:170px;border:6px solid #262626;border-top:1px solid #333;border-radius:0 0 22px 22px;background:#0c0c0c;overflow:hidden}
+.screen{position:absolute;inset:0;display:flex}
+.view{position:relative;overflow:hidden;background:#000}
+.scene{position:absolute;inset:-6px;background:
+ radial-gradient(120% 60% at 30% 108%,#2c3b2a 0 40%,transparent 41%),
+ radial-gradient(90% 50% at 85% 100%,#384631 0 45%,transparent 46%),
+ radial-gradient(14% 22% at 42% 70%,#1c1a16 0 60%,transparent 62%),
+ radial-gradient(35% 18% at 70% 28%,rgba(255,214,160,.55),transparent 70%),
+ linear-gradient(180deg,#6d8796 0%,#b59d84 52%,#c98e62 64%,#4a4434 65%,#2a2a22 100%);transition:filter .12s}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.on{animation:fl .35s ease-out}
+@keyframes fl{0%{opacity:.9}100%{opacity:0}}
+.rd{font:600 10px var(--mono);color:var(--ink);white-space:nowrap}
+.lbl{font:600 7px var(--mono);letter-spacing:.14em;color:var(--faint);text-transform:uppercase}
+.counter{background:#0a0a0a;border:1px solid #3a3a3a;border-radius:5px;padding:1px 7px;font:600 15px var(--mono);color:var(--amber);min-width:34px;text-align:center}
+.filmwin{background:#0a0a0a;border:1px solid #3a3a3a;border-radius:5px;padding:3px 7px;font:600 8px var(--mono);letter-spacing:.1em;color:var(--dim)}
+.shut{width:58px;height:58px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;cursor:pointer;position:relative;z-index:5;flex:none}
+.shut::after{content:"";width:76%;height:76%;border-radius:50%;background:var(--ink);transition:transform .08s}
+.shut:active::after{transform:scale(.88)}
+.shut.locked::after{background:#555}
+.shut.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.ringwrap{position:relative;display:grid;place-items:center;flex:none}
+.ring{position:absolute;inset:0;cursor:grab;touch-action:none;border-radius:50%}
+.ring svg{width:100%;height:100%}
+.chips{display:flex;gap:4px;justify-content:center}
+.chip{font:600 8px var(--mono);letter-spacing:.08em;padding:4px 7px;border-radius:5px;background:#1e1e1e;color:var(--dim);cursor:pointer}
+.chip.on{background:var(--amber);color:#111}
+.lever{position:relative;width:78px;height:26px;border-radius:13px;background:#1a1a1a;border:1px solid #333;touch-action:none;cursor:grab;flex:none}
+.lever .k{position:absolute;top:2px;left:2px;width:34px;height:20px;border-radius:10px;background:linear-gradient(#cfcac0,#8d887f);display:grid;place-items:center;font:700 9px var(--mono);color:#222}
+.lever.need{border-color:var(--amber);box-shadow:0 0 0 2px rgba(217,138,82,.25)}
+.band{position:relative;height:34px;overflow:hidden;background:repeating-linear-gradient(90deg,#1b1b1b 0 3px,#151515 3px 6px);border-top:1px solid #2a2a2a;border-bottom:1px solid #000;touch-action:none;cursor:ew-resize}
+.band .strip{position:absolute;top:0;height:100%;display:flex;align-items:center;transition:transform .12s}
+.band .strip span{width:40px;text-align:center;font:600 10px var(--mono);color:var(--dim);flex:none}
+.band .strip span.cur{color:var(--ink)}
+.band .idx{position:absolute;top:0;left:50%;width:2px;height:6px;background:var(--amber);transform:translateX(-1px)}
+.band .name{position:absolute;left:6px;top:2px;font:600 6px var(--mono);letter-spacing:.14em;color:var(--faint)}
+.dof{position:relative;height:16px;background:#101010}
+.dof .br{position:absolute;top:3px;height:10px;border:1px solid var(--amber);border-top:none;transition:all .12s}
+.wheel{width:30px;height:120px;border-radius:9px;background:#151515;border:1px solid #333;position:relative;overflow:hidden;touch-action:none;cursor:ns-resize;flex:none}
+.wheel .ridges{position:absolute;inset:0;background:repeating-linear-gradient(180deg,#3a3a3a 0 2px,#1a1a1a 2px 7px);transition:background-position .1s}
+.wheel::after{content:"";position:absolute;inset:0;background:linear-gradient(#000 0,transparent 30%,transparent 70%,#000 100%)}
+.needle{position:absolute;width:16px}
+.needle .sc{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;font:700 9px var(--mono);color:rgba(255,255,255,.75)}
+.needle .n{position:absolute;left:1px;right:1px;height:2px;background:#ff5b3a;transition:top .15s;box-shadow:0 0 6px #ff5b3a}
+.needle .o{position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px;border-radius:50%;border:1.5px solid rgba(255,255,255,.75)}
+.needle .o.lit{background:#7CFF8A;border-color:#7CFF8A;box-shadow:0 0 8px #7CFF8A}
+.knob{position:relative;border-radius:50%;touch-action:none;cursor:grab;flex:none}
+.knob svg{width:100%;height:100%}
+.loupe{position:absolute;width:90px;height:90px;border-radius:50%;border:2px solid var(--ink);overflow:hidden;display:none;pointer-events:none;z-index:8}
+.loupe.on{display:block}
+.btn{font:600 8px var(--mono);letter-spacing:.1em;padding:5px 8px;border-radius:6px;background:#1e1e1e;color:var(--dim);cursor:pointer;border:1px solid #333}
+.btn.on{color:#111;background:var(--ink)}
+.hint{position:absolute;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:var(--amber);font:600 9px var(--mono);padding:4px 8px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;white-space:nowrap}
+.hint.on{opacity:1}
+.verdict{background:var(--raised);border:1px solid var(--amber);border-radius:22px;padding:24px 26px}
+.verdict h2{font-size:30px}
+.verdict p{color:var(--dim);max-width:900px;margin-top:6px}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--hair)}
+th{font:600 9px var(--mono);letter-spacing:.1em;color:var(--faint);text-transform:uppercase}
+td{color:var(--dim)}td:first-child{color:var(--ink)}
+@media (max-width:520px){.duo,.fold{transform:scale(.78);transform-origin:left top;margin-bottom:-70px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Four ways to hold the roll</h1>
+<p class="lede">Each prototype builds on Roll + One Ring and works in your hands. Turn the controls, fire the shutter, advance the film. Every concept is shown on an iPhone, an iPhone Duo open, and a Duo half-folded. Sound is on: click once anywhere to enable it.</p>
+
+<div class="shared">
+  <div><b>Shared by all four</b>You load a roll: one stock and a frame count. ISO comes from the film, as it does on a real camera: Harbour 400 means ISO 400. Push and pull is set when you load the roll, not with a dial.</div>
+  <div><b>From Halide</b>Focus, lens and aspect ratio are always visible, plus a real exposure meter. Never bury the meter.</div>
+  <div><b>From Filmborn</b>A short, curated shelf of stocks and frame lines. Each look is made with care, not one of a hundred filters.</div>
+  <div><b>From Darkr</b>A finished roll goes to the darkroom. You see it as a developed contact sheet, not a stream of photos.</div>
+  <div><b>Not from (Not Boring)</b>No 3D body around a small picture, no A/M switch, no dial-from-anywhere focus ring, no colourways. Every control here is drawn flat and sits beside a full-size picture.</div>
+</div>
+
+<div id="concepts"></div>
+
+<div class="verdict">
+  <div class="num">HOW THEY COMPARE</div>
+  <h2>Pick one, or mix parts</h2>
+  <p>These four are different control systems, not different skins. They can be combined: the advance lever from A works with any of them, and the half-folded Duo layout from D could be the Duo mode for the other three.</p>
+  <table>
+    <tr><th>Prototype</th><th>Feels like</th><th>One-handed</th><th>Duo half-fold</th><th>Build risk</th></tr>
+    <tr><td>A · Advance</td><td>35mm rangefinder, thumb on the lever</td><td>Yes</td><td>Good</td><td>Low</td></tr>
+    <tr><td>B · Barrel</td><td>Turning rings on a manual lens</td><td>Mostly</td><td>Good</td><td>Low</td></tr>
+    <tr><td>C · Match Needle</td><td>1970s SLR, meter needle in the finder</td><td>Yes</td><td>Fair</td><td>Medium</td></tr>
+    <tr><td>D · Waist Level</td><td>Twin-lens reflex, looking down at the ground glass</td><td>No, two hands</td><td>Best: designed for it</td><td>Medium</td></tr>
+  </table>
+</div>
+</div>
+
+<script>
+const L = {
+  ss:["1/15","1/30","1/60","1/125","1/250","1/500","1/1000"],
+  ap:["1.8","2.8","4","5.6","8","11","16"],
+  fo:["0.5m","0.7m","1m","1.5m","3m","6m","∞"],
+};
+const FILM = {
+  harbour:{name:"HARBOUR 400",f:"saturate(.78) hue-rotate(-10deg)"},
+  amber:{name:"AMBER 200",f:"sepia(.35) saturate(1.2) contrast(1.05)"},
+  porcelain:{name:"PORCELAIN 160",f:"saturate(.9) contrast(.92) brightness(1.04) sepia(.12)"},
+  mono:{name:"MONO 400",f:"grayscale(1) contrast(1.18)"},
+};
+const S = {};
+
+let AC=null;
+function ac(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){} } return AC }
+function tick(vol=.18,len=.012,freq=2400){
+  const a=ac(); if(!a) return;
+  const b=a.createBuffer(1,Math.floor(a.sampleRate*len),a.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+  const s=a.createBufferSource(); s.buffer=b;
+  const f=a.createBiquadFilter(); f.type="bandpass"; f.frequency.value=freq*(0.92+Math.random()*0.16);
+  const g=a.createGain(); g.gain.value=vol; s.connect(f).connect(g).connect(a.destination); s.start();
+}
+function shutterSound(){ tick(.5,.03,1500); setTimeout(()=>tick(.35,.04,900),70) }
+
+function view(c,{w="100%",h="100%",extra="",cls=""}={}){
+  return `<div class="view ${cls}" data-c="${c}" style="width:${w};height:${h};flex:none"><div class="scene"></div>${extra}<div class="flash"></div></div>`;
+}
+function ringSVG(size){
+  let t="";
+  for(let i=0;i<48;i++){const a=i*7.5*Math.PI/180,r1=size/2-3,r2=size/2-(i%4==0?13:8);
+    t+=`<line x1="${size/2+r1*Math.sin(a)}" y1="${size/2-r1*Math.cos(a)}" x2="${size/2+r2*Math.sin(a)}" y2="${size/2-r2*Math.cos(a)}" stroke="rgba(242,239,232,${i%4==0?.65:.3})" stroke-width="${i%4==0?1.6:1}"/>`}
+  return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size/2}" cy="${size/2}" r="${size/2-9}" fill="none" stroke="#1d1d1d" stroke-width="18"/><g class="rot">${t}</g>
+  <path d="M${size/2-5} 0 L${size/2+5} 0 L${size/2} 8 Z" fill="#D98A52"/></svg>`;
+}
+function ring(c,size,inner){ return `<div class="ringwrap" style="width:${size}px;height:${size}px"><div class="ring" data-c="${c}" data-ring>${ringSVG(size)}</div>${inner}</div>` }
+function shut(c,size=58){ return `<div class="shut" data-c="${c}" data-shut style="width:${size}px;height:${size}px"></div>` }
+function lever(c){ return `<div class="lever" data-c="${c}" data-lever><div class="k">⟶</div></div>` }
+function counter(c){ return `<div class="counter" data-c="${c}" data-read="frame">14</div>` }
+function filmwin(c){ return `<div class="filmwin" data-c="${c}" data-read="film"></div>` }
+function band(c,p,name){ return `<div class="band" data-c="${c}" data-band="${p}"><div class="strip">${L[p].map(v=>`<span>${v}</span>`).join("")}</div><div class="idx"></div><div class="name">${name}</div></div>` }
+function dof(c){ return `<div class="dof" data-c="${c}" data-dof><div class="br"></div></div>` }
+function wheel(c,p){ return `<div class="wheel" data-c="${c}" data-wheel="${p}"><div class="ridges"></div></div>` }
+function needle(c,style){ return `<div class="needle" data-c="${c}" data-needle style="${style}"><div class="sc"><span>+</span><span>&nbsp;</span><span>−</span></div><div class="o"></div><div class="n"></div></div>` }
+function knob(c,kind,size,label){
+  const s=size; let marks="";
+  for(let i=0;i<12;i++){const a=i*30*Math.PI/180;marks+=`<circle cx="${s/2+(s/2-6)*Math.sin(a)}" cy="${s/2-(s/2-6)*Math.cos(a)}" r="1.4" fill="rgba(242,239,232,.45)"/>`}
+  const handle = kind==="crank" ? `<line x1="${s/2}" y1="${s/2}" x2="${s/2}" y2="9" stroke="#cfcac0" stroke-width="5" stroke-linecap="round"/><circle cx="${s/2}" cy="9" r="6" fill="#cfcac0"/>` : `<line x1="${s/2}" y1="${s/2-6}" x2="${s/2}" y2="7" stroke="#D98A52" stroke-width="2.5" stroke-linecap="round"/>`;
+  return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px"><div class="knob" data-c="${c}" data-knob="${kind}" style="width:${s}px;height:${s}px">
+   <svg viewBox="0 0 ${s} ${s}"><circle cx="${s/2}" cy="${s/2}" r="${s/2-1}" fill="#181818" stroke="#333"/>
+   ${kind==="crank"?`<circle class="prog" cx="${s/2}" cy="${s/2}" r="${s/2-3}" fill="none" stroke="#D98A52" stroke-width="3" stroke-dasharray="0 999" transform="rotate(-90 ${s/2} ${s/2})"/>`:""}
+   ${marks}<g class="rot">${handle}<circle cx="${s/2}" cy="${s/2}" r="${kind==="crank"?7:s/2-14}" fill="#222" stroke="#444"/></g></svg></div>
+   <div class="lbl">${label}</div></div>`;
+}
+function readout(c){ return `<span class="rd" data-c="${c}" data-read="ss"></span> <span class="rd" style="color:var(--faint)">·</span> <span class="rd" data-c="${c}" data-read="apf"></span> <span class="rd" style="color:var(--faint)">·</span> <span class="rd" data-c="${c}" data-read="meter"></span>` }
+function chips(c){ return `<div class="chips">${[["ss","SHUTTER"],["ap","ƒ"],["fo","FOCUS"]].map(([k,n])=>`<span class="chip" data-c="${c}" data-target="${k}">${n}</span>`).join("")}</div>` }
+function hint(c,txt,pos){ return `<div class="hint" data-c="${c}" data-hint style="${pos}">${txt}</div>` }
+const pos=(css,inner)=>`<div style="position:absolute;${css}">${inner}</div>`;
+const amberRead=c=>pos("bottom:0;left:0;right:0;height:22px;background:#000;display:flex;align-items:center;justify-content:center;gap:10px",`<span class="rd" style="color:#ffb35c" data-c="${c}" data-read="ss"></span><span class="rd" style="color:#ffb35c" data-c="${c}" data-read="apf"></span>`);
+const grid9=`<div style="position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 33%,rgba(255,255,255,.14) 33.3%,transparent 33.6%,transparent 66.4%,rgba(255,255,255,.14) 66.6%,transparent 67%),linear-gradient(transparent 33%,rgba(255,255,255,.14) 33.3%,transparent 33.6%,transparent 66.4%,rgba(255,255,255,.14) 66.6%,transparent 67%)"></div>`;
+
+const C = [
+{ id:"A", film:"harbour", manualAdvance:true, title:"Advance",
+  thesis:"One ring around the shutter, and a film-advance lever under your thumb. Each frame is two movements: stroke the lever, then press. The shutter stays locked until you advance.",
+  notes:[["Ring","Tap SHUTTER, ƒ or FOCUS, then turn the ring. Each stop is a click and a tick."],["Ritual","The lever is the film. Frame 15 doesn't exist until you wind it on."],["Halide","The meter reading is always in the top strip."],["Duo","Open: picture on the left, the deck on the right half, past the crease. Half-folded: picture on top, deck on the bottom."]],
+  try:"TRY: press the shutter → it's locked → drag the lever right → press again",
+  phone:c=>`<div class="screen" style="flex-direction:column">
+     ${view(c,{h:"300px",extra:pos("top:30px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center",filmwin(c)+counter(c))+pos("bottom:8px;left:0;right:0;text-align:center",readout(c))+hint(c,"WIND ON FIRST","top:46%")})}
+     <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">${chips(c)}${ring(c,118,shut(c))}${lever(c)}</div></div>`,
+  open:c=>`<div class="screen">${view(c,{w:"58%",extra:pos("top:10px;left:10px",filmwin(c))+pos("bottom:8px;left:10px",readout(c))+hint(c,"WIND ON FIRST","top:46%")})}
+     <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px">
+     <div style="align-self:flex-end;margin-right:14px">${counter(c)}</div>${chips(c)}${ring(c,136,shut(c,62))}${lever(c)}</div></div>`,
+  foldTop:c=>`<div class="screen">${view(c,{extra:pos("top:8px;left:10px;right:10px;display:flex;justify-content:space-between",filmwin(c)+counter(c))+pos("bottom:6px;left:0;right:0;text-align:center",readout(c))})}</div>`,
+  foldBot:c=>`<div class="screen" style="align-items:center;justify-content:space-around;padding:0 16px">
+     ${chips(c)}${ring(c,136,shut(c,58))}${lever(c)}${hint(c,"WIND ON FIRST","top:8px")}</div>`
+},
+{ id:"B", film:"amber", manualAdvance:false, title:"Barrel",
+  thesis:"The controls are a manual lens, unrolled. Shutter, aperture and focus bands slide sideways under a fixed index mark. A depth-of-field scale sits between aperture and focus, so you can see what will be sharp.",
+  notes:[["Bands","Drag a band sideways. It snaps to each stop. All three are always visible, with no mode to pick."],["DOF scale","Stop down and the bracket widens. Focus by distance, the way zone-focus shooters do."],["Filmborn","Frame lines in the finder, for rangefinder-style composing."],["Duo","Open: the barrel fills the right half and the bands get wider, so you get more precision. Half-folded: the barrel runs along the bottom half."]],
+  try:"TRY: drag the APERTURE band to 11 and watch the DOF bracket widen and the picture sharpen",
+  phone:c=>`<div class="screen" style="flex-direction:column">
+     ${view(c,{h:"280px",extra:`<div style="position:absolute;inset:34px 22px 30px;border:1px solid rgba(255,240,200,.7)"></div>`+pos("top:30px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center",filmwin(c)+counter(c))+pos("bottom:8px;left:0;right:0;text-align:center",readout(c))})}
+     <div style="margin-top:10px">${band(c,"ss","SHUTTER")}${band(c,"ap","APERTURE")}${dof(c)}${band(c,"fo","FOCUS")}</div>
+     <div style="flex:1;display:grid;place-items:center">${shut(c,54)}</div></div>`,
+  open:c=>`<div class="screen">${view(c,{w:"50%",extra:`<div style="position:absolute;inset:20px;border:1px solid rgba(255,240,200,.7)"></div>`+pos("bottom:6px;left:0;right:0;text-align:center",readout(c))})}
+     <div style="flex:1;display:flex;flex-direction:column;justify-content:center">
+     <div style="display:flex;justify-content:space-between;padding:0 10px 10px">${filmwin(c)}${counter(c)}</div>
+     ${band(c,"ss","SHUTTER")}${band(c,"ap","APERTURE")}${dof(c)}${band(c,"fo","FOCUS")}
+     <div style="display:grid;place-items:center;padding-top:14px">${shut(c,58)}</div></div></div>`,
+  foldTop:c=>`<div class="screen">${view(c,{extra:`<div style="position:absolute;inset:14px 60px;border:1px solid rgba(255,240,200,.7)"></div>`+pos("top:8px;left:10px;right:10px;display:flex;justify-content:space-between",filmwin(c)+counter(c))+pos("bottom:4px;left:0;right:0;text-align:center",readout(c))})}</div>`,
+  foldBot:c=>`<div class="screen" style="align-items:center;gap:12px;padding:0 12px">
+     <div style="flex:1">${band(c,"ss","SHUTTER")}${band(c,"ap","APERTURE")}${dof(c)}${band(c,"fo","FOCUS")}</div>${shut(c,58)}</div>`
+},
+{ id:"C", film:"porcelain", manualAdvance:false, title:"Match Needle",
+  thesis:"A 1970s SLR finder. A red meter needle sits at the edge of the picture. You turn two thumbwheels until it settles on the circle, and the circle lights up. Exposure becomes a small game you win by eye.",
+  notes:[["Wheels","Right thumb sets the shutter, left thumb the aperture. Drag up or down. They're edge-on wheels, not dials you look at."],["Needle","Shows how far off you are in stops. Centred means the circle lights green, with a soft double tick."],["Halide","Shutter-priority: tap the needle and it sets the aperture for you."],["Duo","The wheels sit at the two outer edges, where your hands already are. Half-folded, they sit at the ends of the bottom half."]],
+  try:"TRY: drag the right wheel until the needle centres and the circle lights, or tap the needle",
+  phone:c=>`<div class="screen" style="flex-direction:column">
+     ${view(c,{h:"330px",extra:pos("top:30px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center",filmwin(c)+counter(c))+needle(c,"right:8px;top:90px;height:150px")+amberRead(c)})}
+     <div style="flex:1;display:flex;align-items:center;justify-content:space-between;padding:0 14px">
+       <div style="display:flex;flex-direction:column;align-items:center;gap:3px">${wheel(c,"ap")}<div class="lbl">ƒ</div></div>${shut(c,62)}
+       <div style="display:flex;flex-direction:column;align-items:center;gap:3px">${wheel(c,"ss")}<div class="lbl">SHUTTER</div></div></div></div>`,
+  open:c=>`<div class="screen" style="align-items:center">
+     <div style="width:56px;display:flex;flex-direction:column;align-items:center;gap:4px">${wheel(c,"ap")}<div class="lbl">ƒ</div></div>
+     ${view(c,{w:"290px",h:"100%",extra:pos("top:10px;left:10px;right:10px;display:flex;justify-content:space-between",filmwin(c)+counter(c))+needle(c,"right:10px;top:60px;height:160px")+amberRead(c)})}
+     <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px">${wheel(c,"ss")}<div class="lbl">SHUTTER</div>${shut(c,44)}</div></div>`,
+  foldTop:c=>`<div class="screen">${view(c,{extra:pos("top:8px;left:10px;right:10px;display:flex;justify-content:space-between",filmwin(c)+counter(c))+needle(c,"right:12px;top:30px;height:100px")})}</div>`,
+  foldBot:c=>`<div class="screen" style="align-items:center;justify-content:space-between;padding:0 22px">
+     <div style="display:flex;flex-direction:column;align-items:center;gap:3px">${wheel(c,"ap")}<div class="lbl">ƒ</div></div>
+     <div style="display:flex;flex-direction:column;align-items:center;gap:10px"><div>${readout(c)}</div>${shut(c,62)}</div>
+     <div style="display:flex;flex-direction:column;align-items:center;gap:3px">${wheel(c,"ss")}<div class="lbl">SHUTTER</div></div></div>`
+},
+{ id:"D", film:"mono", manualAdvance:true, title:"Waist Level",
+  thesis:"A twin-lens reflex. A square frame, a ground glass that mirrors left and right, a focus knob on the side and a crank to wind on. It's at its best on a half-folded Duo held at your waist, looking down.",
+  notes:[["Crank","One full turn winds the next frame. The ring fills as you go, and it clicks at the stop."],["Focus","Turn the side knob. Hold LOUPE for a 2.5× magnifier, like flipping up the finder's loupe."],["Square","6×6 is the native format. The Duo's inner screen is nearly square, so the frame fills it."],["Normal iPhone","Same controls. Tilt the phone flat and it flips into ground-glass mode."]],
+  try:"TRY: turn the focus knob until it's sharp, hold LOUPE, fire, then crank a full turn clockwise",
+  phone:c=>`<div class="screen" style="flex-direction:column;align-items:center">
+     <div style="margin-top:34px;display:flex;justify-content:space-between;width:190px;align-items:center">${filmwin(c)}${counter(c)}</div>
+     <div style="margin-top:8px">${view(c,{w:"190px",h:"190px",cls:"mirror",extra:grid9+`<div class="loupe" data-c="${c}"><div class="scene"></div></div>`+hint(c,"CRANK TO WIND ON","top:46%")})}</div>
+     <div style="margin-top:6px">${readout(c)}</div>
+     <div style="flex:1;display:flex;align-items:center;justify-content:space-around;width:100%">${knob(c,"focus",62,"FOCUS")}${shut(c,54)}${knob(c,"crank",62,"WIND")}</div>
+     <div style="margin-bottom:16px"><span class="btn" data-c="${c}" data-loupe>HOLD · LOUPE</span></div></div>`,
+  open:c=>`<div class="screen" style="align-items:center;padding:0 14px;gap:14px">
+     ${view(c,{w:"270px",h:"270px",cls:"mirror",extra:grid9+`<div class="loupe" data-c="${c}"><div class="scene"></div></div>`+hint(c,"CRANK TO WIND ON","top:46%")})}
+     <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px">
+      <div style="display:flex;gap:6px">${filmwin(c)}${counter(c)}</div>${knob(c,"focus",60,"FOCUS")}
+      <div style="display:flex;gap:10px;align-items:center">${shut(c,46)}${knob(c,"crank",54,"WIND")}</div><span class="btn" data-c="${c}" data-loupe>LOUPE</span></div></div>`,
+  foldTop:c=>`<div class="screen" style="justify-content:center;align-items:center;gap:12px">${view(c,{w:"140px",h:"140px",cls:"mirror",extra:grid9+`<div class="loupe" data-c="${c}"><div class="scene"></div></div>`})}<div style="display:flex;flex-direction:column;gap:6px">${filmwin(c)}${counter(c)}<div>${readout(c)}</div></div></div>`,
+  foldBot:c=>`<div class="screen" style="align-items:center;justify-content:space-around;padding:0 14px">
+     ${knob(c,"focus",78,"FOCUS")}<div style="display:flex;flex-direction:column;align-items:center;gap:10px">${shut(c,60)}<span class="btn" data-c="${c}" data-loupe>LOUPE</span></div>${knob(c,"crank",78,"WIND")}${hint(c,"CRANK TO WIND ON","top:8px")}</div>`
+}];
+
+const root=document.getElementById("concepts");
+C.forEach(k=>{
+  S[k.id]={ss:3,ap:2,fo:k.id==="D"?2:4,frame:14,cocked:true,target:"ss",crank:0,manual:k.manualAdvance,film:k.film};
+  const sec=document.createElement("section");
+  sec.innerHTML=`<div class="head"><div class="t"><div class="num">PROTOTYPE ${k.id} · ${FILM[k.film].name}</div><h2>${k.title}</h2><p class="thesis">${k.thesis}</p><div class="try">${k.try}</div></div>
+   <dl class="notes">${k.notes.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></div>
+   <div class="devices">
+    <div class="dev"><div class="phone">${k.phone(k.id)}</div><div class="cap">iPhone</div></div>
+    <div class="dev"><div class="duo">${k.open(k.id)}<div class="crease"></div></div><div class="cap">iPhone Duo · open</div></div>
+    <div class="dev"><div class="fold"><div class="top">${k.foldTop(k.id)}</div><div class="bot">${k.foldBot(k.id)}</div></div><div class="cap">iPhone Duo · half-folded</div></div>
+   </div>`;
+  root.appendChild(sec);
+});
+
+const $$=(sel,c)=>document.querySelectorAll(c?`${sel}[data-c="${c}"]`:sel);
+function offset(s){ return (s.ss-3)+(s.ap-2) }
+function update(c){
+  const s=S[c], off=offset(s), film=FILM[s.film];
+  const blur=Math.max(0,Math.abs(s.fo-4)*0.9/(1+s.ap*0.55));
+  const bright=Math.pow(2,-off*0.55);
+  $$(".view",c).forEach(v=>{const mir=v.classList.contains("mirror");const sc=v.querySelector(":scope > .scene");
+    sc.style.filter=`${film.f} brightness(${bright.toFixed(2)}) blur(${blur.toFixed(2)}px)`; if(mir) sc.style.transform="scaleX(-1)"});
+  $$(".loupe",c).forEach(l=>{const sc=l.querySelector(".scene");sc.style.filter=`${film.f} brightness(${bright.toFixed(2)}) blur(${(blur*2.5).toFixed(2)}px)`;sc.style.transform="scale(2.5) scaleX(-1)"});
+  $$('[data-read="ss"]',c).forEach(e=>e.textContent=L.ss[s.ss]);
+  $$('[data-read="apf"]',c).forEach(e=>e.textContent="ƒ"+L.ap[s.ap]);
+  $$('[data-read="frame"]',c).forEach(e=>e.textContent=String(s.frame).padStart(2,"0"));
+  $$('[data-read="film"]',c).forEach(e=>e.textContent=film.name+" · 36");
+  $$('[data-read="meter"]',c).forEach(e=>{e.textContent= off===0?"● METERED":(off>0?`−${off} EV`:`+${-off} EV`); e.style.color= off===0?"#7CFF8A":"var(--amber)"});
+  $$("[data-target]",c).forEach(e=>e.classList.toggle("on",e.dataset.target===s.target));
+  $$("[data-ring]",c).forEach(r=>{const g=r.querySelector(".rot");g.style.transformOrigin="50% 50%";g.style.transformBox="view-box";g.style.transition="transform .1s";g.style.transform=`rotate(${-s[s.target]*30}deg)`});
+  $$("[data-band]",c).forEach(b=>{const p=b.dataset.band,w=b.clientWidth||200;const st=b.querySelector(".strip");st.style.transform=`translateX(${w/2-20-s[p]*40}px)`;st.querySelectorAll("span").forEach((sp,i)=>sp.classList.toggle("cur",i===s[p]))});
+  $$("[data-dof]",c).forEach(d=>{const w=d.clientWidth||200,half=8+s.ap*9;const br=d.querySelector(".br");br.style.left=(w/2-half)+"px";br.style.width=(half*2)+"px"});
+  $$("[data-wheel]",c).forEach(wh=>{wh.querySelector(".ridges").style.backgroundPosition=`0 ${s[wh.dataset.wheel]*5}px`});
+  $$("[data-needle]",c).forEach(n=>{const h=n.clientHeight||120;const cl=Math.max(-3,Math.min(3,off));n.querySelector(".n").style.top=(h/2-1-cl*(h/2-8)/3)+"px";n.querySelector(".o").classList.toggle("lit",off===0)});
+  $$('[data-knob="focus"]',c).forEach(k=>{const r=k.querySelector(".rot");r.style.transformOrigin="50% 50%";r.style.transformBox="view-box";r.style.transform=`rotate(${(s.fo-3)*40}deg)`});
+  $$('[data-knob="crank"]',c).forEach(k=>{const r=k.querySelector(".rot");r.style.transformOrigin="50% 50%";r.style.transformBox="view-box";r.style.transform=`rotate(${s.crank}deg)`;const p=k.querySelector(".prog"),R=parseFloat(p.getAttribute("r"));p.setAttribute("stroke-dasharray",`${(s.crank/360)*2*Math.PI*R} 999`)});
+  $$("[data-shut]",c).forEach(e=>e.classList.toggle("locked",s.manual&&!s.cocked));
+  $$("[data-lever]",c).forEach(e=>e.classList.toggle("need",s.manual&&!s.cocked));
+}
+function step(c,p,d){ const s=S[c],n=Math.max(0,Math.min(L[p].length-1,s[p]+d)); if(n!==s[p]){s[p]=n;tick();if(offset(s)===0&&(p==="ss"||p==="ap"))setTimeout(()=>tick(.25,.01,3200),60);update(c)} }
+function flashHint(c,on){ $$("[data-hint]",c).forEach(h=>h.classList.toggle("on",on)) }
+function drag(el,onMove,onUp){
+  el.addEventListener("pointerdown",e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}ac();
+    const st={x:e.clientX,y:e.clientY,r:el.getBoundingClientRect()};
+    const mv=ev=>onMove(ev,st), up=ev=>{el.removeEventListener("pointermove",mv);el.removeEventListener("pointerup",up);el.removeEventListener("pointercancel",up);onUp&&onUp(ev,st)};
+    el.addEventListener("pointermove",mv);el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);});
+}
+const ang=(ev,r)=>Math.atan2(ev.clientX-(r.left+r.width/2),-(ev.clientY-(r.top+r.height/2)))*180/Math.PI;
+function rotor(el,stepDeg,onStep){let last=null,acc=0;drag(el,(ev,st)=>{const a=ang(ev,st.r);if(last===null){last=a;return}let d=a-last;if(d>180)d-=360;if(d<-180)d+=360;last=a;acc+=d;
+  while(acc>=stepDeg){acc-=stepDeg;onStep(1)}while(acc<=-stepDeg){acc+=stepDeg;onStep(-1)}},()=>{last=null;acc=0})}
+
+$$("[data-target]").forEach(e=>e.addEventListener("click",()=>{S[e.dataset.c].target=e.dataset.target;tick(.12);update(e.dataset.c)}));
+$$("[data-ring]").forEach(r=>rotor(r,30,d=>step(r.dataset.c,S[r.dataset.c].target,-d)));
+$$("[data-band]").forEach(b=>{let lx=null;drag(b,(ev)=>{if(lx===null){lx=ev.clientX;return}const d=ev.clientX-lx;if(Math.abs(d)>=40){step(b.dataset.c,b.dataset.band,d>0?-1:1);lx=ev.clientX}},()=>lx=null)});
+$$("[data-wheel]").forEach(w=>{let ly=null;drag(w,(ev)=>{if(ly===null){ly=ev.clientY;return}const d=ev.clientY-ly;if(Math.abs(d)>=16){step(w.dataset.c,w.dataset.wheel,d<0?1:-1);ly=ev.clientY}},()=>ly=null)});
+$$("[data-needle]").forEach(n=>{n.style.cursor="pointer";n.addEventListener("click",()=>{const s=S[n.dataset.c];s.ap=Math.max(0,Math.min(6,2-(s.ss-3)));tick();setTimeout(()=>tick(.25,.01,3200),60);update(n.dataset.c)})});
+$$('[data-knob="focus"]').forEach(k=>rotor(k,40,d=>step(k.dataset.c,"fo",d)));
+$$('[data-knob="crank"]').forEach(k=>{let last=null,tk=0;drag(k,(ev,st)=>{const c=k.dataset.c,s=S[c];if(s.cocked)return;const a=ang(ev,st.r);if(last===null){last=a;return}let d=a-last;if(d>180)d-=360;if(d<-180)d+=360;last=a;
+  if(d>0){s.crank=Math.min(360,s.crank+d);tk+=d;if(tk>24){tk=0;tick(.08,.008,1800)}if(s.crank>=360){s.cocked=true;s.crank=0;s.frame=Math.min(36,s.frame+1);tick(.4,.02,1200);flashHint(c,false)}update(c)}},()=>{last=null})});
+$$("[data-lever]").forEach(l=>{const k=l.querySelector(".k");drag(l,(ev,st)=>{const c=l.dataset.c,s=S[c];if(s.cocked)return;const x=Math.max(0,Math.min(l.clientWidth-38,ev.clientX-st.x));k.style.transition="none";k.style.left=(2+x)+"px";
+  if(x>=l.clientWidth-40){s.cocked=true;s.frame=Math.min(36,s.frame+1);tick(.4,.02,1200);flashHint(c,false);update(c)}},()=>{k.style.transition="left .18s";k.style.left="2px"})});
+$$("[data-loupe]").forEach(b=>{const c=b.dataset.c;const on=v=>{b.classList.toggle("on",v);$$(".loupe",c).forEach(l=>{const p=l.parentElement;l.style.left=(p.clientWidth/2-45)+"px";l.style.top=(p.clientHeight/2-45)+"px";l.classList.toggle("on",v)})};
+  b.addEventListener("pointerdown",e=>{e.preventDefault();on(true)});["pointerup","pointerleave","pointercancel"].forEach(t=>b.addEventListener(t,()=>on(false)))});
+$$("[data-shut]").forEach(b=>b.addEventListener("click",()=>{const c=b.dataset.c,s=S[c];ac();
+  if(s.manual&&!s.cocked){b.classList.remove("shake");void b.offsetWidth;b.classList.add("shake");tick(.15,.01,600);flashHint(c,true);setTimeout(()=>flashHint(c,false),1400);return}
+  shutterSound();$$(".view",c).forEach(v=>{const f=v.querySelector(":scope > .flash");f.classList.remove("on");void f.offsetWidth;f.classList.add("on")});
+  if(s.manual){s.cocked=false}else{s.frame=Math.min(36,s.frame+1)}update(c)}));
+
+C.forEach(k=>update(k.id));
+window.addEventListener("resize",()=>C.forEach(k=>update(k.id)));
+</script>
+</body>
+</html>

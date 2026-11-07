@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude Rethink</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --base:#0D0D0D; --raised:#161616; --card:#1C1C1E;
+  --ink:#F2EFE8; --dim:rgba(242,239,232,.55); --faint:rgba(242,239,232,.28); --hair:rgba(255,255,255,.12);
+  --amber:#D98A52; --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --serif:"Instrument Serif",Georgia,serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0A0A0A;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;padding:48px 16px 96px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font:400 56px/1 var(--serif);letter-spacing:-.01em}
+.lede{color:var(--dim);max-width:720px;margin-top:14px;font-size:16px}
+.audit{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:36px 0 56px}
+.audit div{background:var(--raised);border:1px solid var(--hair);border-radius:14px;padding:16px 18px}
+.audit b{display:block;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--amber);margin-bottom:6px}
+.audit p{color:var(--dim);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(540px,1fr));gap:20px}
+@media (max-width:620px){.grid{grid-template-columns:1fr}.card{flex-direction:column;align-items:center}}
+.card{display:flex;gap:22px;background:var(--raised);border:1px solid var(--hair);border-radius:20px;padding:22px}
+.txt{flex:1;min-width:0}
+.num{font:600 11px var(--mono);color:var(--amber);letter-spacing:.14em}
+.txt h2{font:400 32px/1.1 var(--serif);margin:4px 0 8px}
+.thesis{font-size:15px;margin-bottom:12px}
+dl{display:grid;grid-template-columns:62px 1fr;gap:6px 10px;font-size:13px}
+dt{font:600 10px/1.9 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+dd{color:var(--dim)}
+
+/* phone */
+.phone{flex:none;width:228px;height:470px;border-radius:34px;background:#000;border:6px solid #222;position:relative;overflow:hidden;box-shadow:0 0 0 1px #333}
+.phone::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:68px;height:20px;border-radius:12px;background:#000;z-index:20}
+.abs{position:absolute}
+.scene{position:absolute;inset:0;background:
+  radial-gradient(120% 60% at 30% 108%,#2c3b2a 0 40%,transparent 41%),
+  radial-gradient(90% 50% at 85% 100%,#384631 0 45%,transparent 46%),
+  radial-gradient(35% 18% at 70% 28%,rgba(255,214,160,.55),transparent 70%),
+  linear-gradient(180deg,#6d8796 0%,#b59d84 52%,#c98e62 64%,#4a4434 65%,#2a2a22 100%)}
+.scene.warm{filter:sepia(.35) saturate(1.2) contrast(1.05)}
+.scene.cool{filter:saturate(.75) hue-rotate(-12deg) brightness(.95)}
+.scene.bw{filter:grayscale(1) contrast(1.15)}
+.m{font-family:var(--mono)}
+.shutter{width:62px;height:62px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center}
+.shutter::after{content:"";width:48px;height:48px;border-radius:50%;background:var(--ink)}
+.thumb{width:36px;height:36px;border-radius:8px;overflow:hidden;position:relative;border:1px solid var(--hair)}
+.chip{font:600 9px var(--mono);letter-spacing:.08em;padding:4px 7px;border-radius:6px;background:rgba(0,0,0,.45);color:var(--ink)}
+
+.verdict{margin-top:56px;background:var(--raised);border:1px solid var(--amber);border-radius:20px;padding:26px 28px}
+.verdict h2{font:400 34px/1.1 var(--serif);margin-bottom:10px}
+.verdict p{color:var(--dim);max-width:820px;margin-bottom:10px}
+.verdict strong{color:var(--ink);font-weight:600}
+table{border-collapse:collapse;width:100%;margin-top:18px;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--hair)}
+th{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+td{color:var(--dim)} td:first-child{color:var(--ink)}
+.dots{letter-spacing:2px;color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Latitude, from the ground up</h1>
+<p class="lede">Ten directions for a full redesign, written after reading the current app: 17k lines of Swift, the handover notes, and the 25 design explorations in <code>design/</code>. Each one answers a different question about what this camera is for. None of them is a new dial.</p>
+
+<div class="audit">
+  <div><b>What works</b><p>The engine is strong: GPU film pipeline, full-resolution RAW+JPEG, Photos as the only copy, in-place editing, haptics, the hardware Camera Control. All of it carries over to any design below.</p></div>
+  <div><b>Control sprawl</b><p>The viewfinder ships six control styles (Film Label, Bellows, Crown, Top Plate, Strip, Pill) behind a setting. That is a design decision left unmade. ViewfinderScreen + Controls is ~4,850 lines.</p></div>
+  <div><b>Skeuomorphism tax</b><p>Knurled metal dials took most of the bug budget: bands, numerals rotating off their marks, barrels showing stale values. The metaphor costs more than it pays at 44pt.</p></div>
+  <div><b>Faked landscape</b><p>Portrait-locked with controls migrating to the ground edge produced three of the hardest bugs. A redesign should choose controls that do not need to move.</p></div>
+  <div><b>No point of view</b><p>11 stocks, 5 manual controls, 5 gallery layouts, PRO toggle. It is a capable camera without a reason to pick it over the stock Camera app.</p></div>
+</div>
+
+<div class="grid">
+
+<!-- 01 ROLL -->
+<div class="card">
+  <div class="phone">
+    <div class="scene cool"></div>
+    <div class="abs m" style="top:40px;left:14px;font-size:10px;letter-spacing:.12em;color:var(--dim)">HARBOUR · PRINT</div>
+    <div class="abs" style="top:34px;right:14px;width:46px;height:30px;border-radius:6px;background:#111;border:1px solid #444;display:grid;place-items:center;font:600 18px var(--mono);color:var(--amber)">14</div>
+    <div class="abs m" style="top:68px;right:14px;font-size:8px;color:var(--faint)">OF 36</div>
+    <div class="abs" style="left:0;right:0;bottom:0;height:120px;background:linear-gradient(transparent,rgba(0,0,0,.85))"></div>
+    <div class="abs" style="bottom:34px;left:50%;transform:translateX(-50%)"><div class="shutter"></div></div>
+    <div class="abs thumb" style="bottom:47px;left:22px"><div class="scene cool"></div></div>
+    <div class="abs m" style="bottom:52px;right:18px;font-size:9px;color:var(--dim);text-align:right">ADVANCE<br>⟶</div>
+  </div>
+  <div class="txt">
+    <div class="num">01</div><h2>Roll</h2>
+    <p class="thesis">You load a roll: one stock, 12, 24 or 36 frames. You can't change it until you finish the roll or rewind it.</p>
+    <dl><dt>Film</dt><dd>Chosen once at load time. The viewfinder never shows a film picker.</dd>
+    <dt>Manual</dt><dd>Hidden by default. Exposure is the stock's job.</dd>
+    <dt>Gallery</dt><dd>Rolls, not photos. Each roll is a contact sheet with a name and a date.</dd>
+    <dt>Drops</dt><dd>The film selector and the PRO deck on the viewfinder.</dd>
+    <dt>Risk</dt><dd>The limit has to feel like a ritual, not a restriction.</dd></dl>
+  </div>
+</div>
+
+<!-- 02 ONE RING -->
+<div class="card">
+  <div class="phone">
+    <div class="scene"></div>
+    <div class="abs m" style="top:40px;left:0;right:0;text-align:center;font-size:11px;color:var(--ink)">1/250 · ƒ1.8 · <span style="color:var(--amber)">ISO 400</span> · +0.0</div>
+    <div class="abs" style="left:0;right:0;bottom:0;height:190px;background:linear-gradient(transparent,rgba(0,0,0,.9) 40%)"></div>
+    <svg class="abs" style="bottom:-40px;left:50%;transform:translateX(-50%)" width="220" height="220" viewBox="0 0 220 220">
+      <circle cx="110" cy="110" r="92" fill="none" stroke="rgba(242,239,232,.15)" stroke-width="22"/>
+      <g stroke="rgba(242,239,232,.6)" stroke-width="1.5">
+        <line x1="110" y1="12" x2="110" y2="24" stroke="#D98A52" stroke-width="2.5"/>
+        <line x1="76" y1="18" x2="80" y2="29"/><line x1="144" y1="18" x2="140" y2="29"/>
+        <line x1="45" y1="34" x2="52" y2="43"/><line x1="175" y1="34" x2="168" y2="43"/>
+        <line x1="24" y1="60" x2="34" y2="66"/><line x1="196" y1="60" x2="186" y2="66"/>
+      </g>
+      <g font-family="JetBrains Mono" font-size="8" fill="rgba(242,239,232,.6)" text-anchor="middle">
+        <text x="68" y="44">200</text><text x="110" y="40" fill="#D98A52">400</text><text x="152" y="44">800</text>
+      </g>
+    </svg>
+    <div class="abs" style="bottom:40px;left:50%;transform:translateX(-50%)"><div class="shutter"></div></div>
+    <div class="abs m" style="bottom:128px;left:0;right:0;display:flex;justify-content:center;gap:6px;font-size:9px">
+      <span class="chip">SS</span><span class="chip">ƒ</span><span class="chip" style="background:var(--amber);color:#000">ISO</span><span class="chip">WB</span><span class="chip">EV</span><span class="chip">FILM</span>
+    </div>
+  </div>
+  <div class="txt">
+    <div class="num">02</div><h2>One Ring</h2>
+    <p class="thesis">One ring around the shutter, and nothing else. Pick a label above it to choose what the ring turns.</p>
+    <dl><dt>Film</dt><dd>FILM is just another thing the ring turns. No second selector.</dd>
+    <dt>Manual</dt><dd>The same gesture for all five controls, all within thumb reach.</dd>
+    <dt>Gallery</dt><dd>Unchanged. This concept is about operating the camera.</dd>
+    <dt>Drops</dt><dd>All six control styles, the PRO toggle, and moving controls in landscape (a ring doesn't need to move).</dd>
+    <dt>Risk</dt><dd>Two steps (pick, then turn) where a dedicated dial takes one.</dd></dl>
+  </div>
+</div>
+
+<!-- 03 LEDGER -->
+<div class="card">
+  <div class="phone">
+    <div class="abs" style="top:0;left:0;right:0;height:300px;overflow:hidden"><div class="scene"></div>
+      <div class="abs" style="inset:12px;border:1px solid rgba(255,255,255,.25)"></div>
+      <div class="abs m" style="bottom:8px;left:10px;font-size:8px;color:#fff;opacity:.8">● 4:3 · RAW+J · 48MP</div></div>
+    <div class="abs" style="top:300px;left:0;right:0;bottom:0;background:#0b0b0b">
+      <div style="height:30px;border-bottom:1px solid var(--hair);position:relative;overflow:hidden">
+        <div class="m" style="position:absolute;top:8px;left:-10px;white-space:nowrap;font-size:9px;color:var(--faint);letter-spacing:4px">1/60 1/125 <span style="color:var(--amber)">1/250</span> 1/500 1/1000</div></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr)">
+        <div class="m" style="padding:7px 9px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);background:rgba(217,138,82,.12)"><div style="font-size:7px;color:var(--amber)">SHUTTER</div><div style="font-size:13px">1/250</div></div>
+        <div class="m" style="padding:7px 9px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair)"><div style="font-size:7px;color:var(--faint)">ISO</div><div style="font-size:13px">400</div></div>
+        <div class="m" style="padding:7px 9px;border-bottom:1px solid var(--hair)"><div style="font-size:7px;color:var(--faint)">IRIS</div><div style="font-size:13px">ƒ1.8</div></div>
+        <div class="m" style="padding:7px 9px;border-right:1px solid var(--hair)"><div style="font-size:7px;color:var(--faint)">WB</div><div style="font-size:13px">5600K</div></div>
+        <div class="m" style="padding:7px 9px;border-right:1px solid var(--hair)"><div style="font-size:7px;color:var(--faint)">EV</div><div style="font-size:13px">+0.3</div></div>
+        <div class="m" style="padding:7px 9px"><div style="font-size:7px;color:var(--faint)">STOCK</div><div style="font-size:13px">AMBER</div></div>
+      </div>
+      <div class="abs" style="bottom:22px;left:50%;transform:translateX(-50%)"><div class="shutter" style="width:52px;height:52px"></div></div>
+    </div>
+  </div>
+  <div class="txt">
+    <div class="num">03</div><h2>Ledger</h2>
+    <p class="thesis">A cinema-monitor layout: the picture on top, a table of readings below it. Tap a cell and its scale slides out.</p>
+    <dl><dt>Film</dt><dd>One cell in the table, cycled by swiping.</dd>
+    <dt>Manual</dt><dd>Always visible as text. A cell turns amber when it's out of auto.</dd>
+    <dt>Gallery</dt><dd>A list with metadata columns, sortable by stock or ISO.</dd>
+    <dt>Drops</dt><dd>Every drawn dial. It's all type, so it's easy to test and lay out.</dd>
+    <dt>Risk</dt><dd>Reads like a tool for professionals. Less romantic.</dd></dl>
+  </div>
+</div>
+
+<!-- 04 NO CHROME -->
+<div class="card">
+  <div class="phone">
+    <div class="scene warm"></div>
+    <div class="abs m" style="top:40px;left:14px;font-size:8px;color:rgba(255,255,255,.7)">AMBER</div>
+    <div class="abs m" style="top:40px;right:14px;font-size:8px;color:rgba(255,255,255,.7)">A</div>
+    <div class="abs" style="top:46%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.55);backdrop-filter:blur(8px);padding:10px 16px;border-radius:14px;text-align:center">
+      <div class="m" style="font-size:8px;color:var(--faint)">EXPOSURE</div><div class="m" style="font-size:22px">+0.7</div></div>
+    <div class="abs" style="right:8px;top:30%;bottom:30%;width:3px;border-radius:2px;background:rgba(255,255,255,.2)"><div style="position:absolute;top:30%;height:14%;width:3px;border-radius:2px;background:var(--amber)"></div></div>
+    <div class="abs m" style="left:12px;top:48%;font-size:16px;color:rgba(255,255,255,.35)">‹</div>
+    <div class="abs m" style="right:20px;top:48%;font-size:16px;color:rgba(255,255,255,.35)">›</div>
+    <div class="abs" style="bottom:36px;left:50%;transform:translateX(-50%);width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.75)"></div>
+  </div>
+  <div class="txt">
+    <div class="num">04</div><h2>No Chrome</h2>
+    <p class="thesis">The whole screen is the picture, and gestures do all the work. Readouts only appear while you're changing something.</p>
+    <dl><dt>Film</dt><dd>Swipe left or right to change stock, like flipping through slides.</dd>
+    <dt>Manual</dt><dd>Drag up or down: left half sets EV, right half sets ISO. Long-press locks focus and exposure.</dd>
+    <dt>Gallery</dt><dd>Pull down from the top edge to see the roll above the viewfinder.</dd>
+    <dt>Drops</dt><dd>Nearly every view on the viewfinder. Smallest codebase of the ten.</dd>
+    <dt>Risk</dt><dd>Gestures nobody can see have to be learned. Needs a good first-run teach.</dd></dl>
+  </div>
+</div>
+
+<!-- 05 RANGEFINDER -->
+<div class="card">
+  <div class="phone" style="background:#121212">
+    <div class="abs" style="top:34px;left:12px;right:12px;height:220px;border-radius:6px;overflow:hidden"><div class="scene"></div>
+      <div class="abs" style="inset:22px 26px;border:1.5px solid rgba(255,240,200,.85)"></div>
+      <div class="abs" style="inset:44px 52px;border:1px solid rgba(255,240,200,.45)"></div>
+      <div class="abs m" style="bottom:6px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:8px;color:#ffe9c0"><span>250</span><span>● ▸</span><span>2.8</span></div></div>
+    <svg class="abs" style="top:276px;left:14px" width="88" height="88" viewBox="0 0 88 88"><circle cx="44" cy="44" r="40" fill="none" stroke="#F2EFE8" stroke-opacity=".5"/><circle cx="44" cy="44" r="28" fill="none" stroke="#F2EFE8" stroke-opacity=".2"/><line x1="44" y1="4" x2="44" y2="14" stroke="#D98A52" stroke-width="2"/><text x="44" y="48" font-family="JetBrains Mono" font-size="11" fill="#F2EFE8" text-anchor="middle">250</text><text x="44" y="62" font-family="JetBrains Mono" font-size="6" fill="#888" text-anchor="middle">SHUTTER</text></svg>
+    <svg class="abs" style="top:276px;right:14px" width="88" height="88" viewBox="0 0 88 88"><circle cx="44" cy="44" r="40" fill="none" stroke="#F2EFE8" stroke-opacity=".5"/><circle cx="44" cy="44" r="28" fill="none" stroke="#F2EFE8" stroke-opacity=".2"/><line x1="44" y1="4" x2="44" y2="14" stroke="#D98A52" stroke-width="2"/><text x="44" y="48" font-family="JetBrains Mono" font-size="11" fill="#F2EFE8" text-anchor="middle">400</text><text x="44" y="62" font-family="JetBrains Mono" font-size="6" fill="#888" text-anchor="middle">ISO</text></svg>
+    <div class="abs" style="top:298px;left:50%;transform:translateX(-50%)"><div class="shutter" style="width:44px;height:44px;border-width:2px"></div></div>
+    <div class="abs m" style="bottom:22px;left:0;right:0;text-align:center;font-size:9px;letter-spacing:.2em;color:var(--dim)">LATITUDE · MERIDIAN</div>
+  </div>
+  <div class="txt">
+    <div class="num">05</div><h2>Rangefinder</h2>
+    <p class="thesis">The picture is a window with frame lines, and the lower half is the top of a camera body, drawn flat like a technical diagram.</p>
+    <dl><dt>Film</dt><dd>Named on the body, like the film reminder slot on an old camera's back. Tap it to swap.</dd>
+    <dt>Manual</dt><dd>Two big flat dials. Drawn as lines, not metal, so nothing has to line up with knurling.</dd>
+    <dt>Gallery</dt><dd>Prints on a plain mat, one at a time.</dd>
+    <dt>Drops</dt><dd>Full-bleed preview. Keeps the camera-object feel but not the metal rendering.</dd>
+    <dt>Risk</dt><dd>A smaller viewfinder. The closest of the ten to what you have now.</dd></dl>
+  </div>
+</div>
+
+<!-- 06 SHELF -->
+<div class="card">
+  <div class="phone" style="background:var(--base)">
+    <div class="abs" style="top:42px;left:16px;font:400 24px var(--serif)">Your shelf</div>
+    <div class="abs m" style="top:74px;left:16px;font-size:8px;letter-spacing:.14em;color:var(--faint)">REVERSAL</div>
+    <div class="abs" style="top:90px;left:16px;display:flex;gap:10px">
+      <div style="width:52px;height:74px;border-radius:8px;background:#A33F2C"></div><div style="width:52px;height:74px;border-radius:8px;background:#8C8570"></div><div style="width:52px;height:74px;border-radius:8px;background:#B08D74;outline:2px solid var(--amber);outline-offset:2px"></div></div>
+    <div class="abs m" style="top:178px;left:16px;font-size:8px;letter-spacing:.14em;color:var(--faint)">PRINT</div>
+    <div class="abs" style="top:194px;left:16px;display:flex;gap:10px">
+      <div style="width:52px;height:74px;border-radius:8px;background:#8A7A63"></div><div style="width:52px;height:74px;border-radius:8px;background:#4E7A88"></div><div style="width:52px;height:74px;border-radius:8px;background:#7A766C"></div></div>
+    <div class="abs m" style="top:282px;left:16px;font-size:8px;letter-spacing:.14em;color:var(--faint)">MONOCHROME</div>
+    <div class="abs" style="top:298px;left:16px;display:flex;gap:10px">
+      <div style="width:52px;height:74px;border-radius:8px;background:#2B2B2B;border:1px solid #444"></div><div style="width:52px;height:74px;border-radius:8px;background:#8E918B"></div></div>
+    <div class="abs" style="bottom:20px;left:16px;right:16px;height:44px;border-radius:22px;background:var(--ink);color:#000;display:grid;place-items:center;font-weight:600;font-size:13px">Shoot Porcelain</div>
+  </div>
+  <div class="txt">
+    <div class="num">06</div><h2>Shelf</h2>
+    <p class="thesis">The app opens on your film, not the camera. You pick a stock the way you'd pick a box off a shelf, then go out and shoot.</p>
+    <dl><dt>Film</dt><dd>The home screen. Each stock has a page with sample frames and what it suits.</dd>
+    <dt>Manual</dt><dd>Lives in the viewfinder as in 02 or 03. This concept is about the way in.</dd>
+    <dt>Gallery</dt><dd>Grouped by stock, so you can see your Harbour photos together.</dd>
+    <dt>Drops</dt><dd>Film selection as a viewfinder control.</dd>
+    <dt>Risk</dt><dd>One tap between launch and shooting. Needs a quick-launch path into the last stock you used.</dd></dl>
+  </div>
+</div>
+
+<!-- 07 CONTACT SHEET -->
+<div class="card">
+  <div class="phone" style="background:#0b0b0b">
+    <div class="abs m" style="top:40px;left:12px;font-size:8px;letter-spacing:.12em;color:var(--faint)">ROLL 07 · 13 FRAMES</div>
+    <div class="abs" style="top:58px;left:8px;right:8px;display:grid;grid-template-columns:repeat(3,1fr);gap:3px">
+      <div style="aspect-ratio:1;position:relative;overflow:hidden"><div class="scene warm"></div></div>
+      <div style="aspect-ratio:1;position:relative;overflow:hidden"><div class="scene bw"></div></div>
+      <div style="aspect-ratio:1;position:relative;overflow:hidden"><div class="scene cool"></div></div>
+      <div style="aspect-ratio:1;position:relative;overflow:hidden"><div class="scene"></div></div>
+      <div style="aspect-ratio:1;position:relative;overflow:hidden"><div class="scene warm"></div></div>
+      <div style="aspect-ratio:1;position:relative;overflow:hidden"><div class="scene bw"></div></div>
+    </div>
+    <div class="abs" style="top:198px;left:8px;right:8px;height:190px;overflow:hidden;outline:2px solid var(--amber)"><div class="scene"></div>
+      <div class="abs m" style="top:6px;left:8px;font-size:8px;color:#fff">● LIVE · 14</div></div>
+    <div class="abs" style="bottom:16px;left:50%;transform:translateX(-50%)"><div class="shutter" style="width:48px;height:48px"></div></div>
+  </div>
+  <div class="txt">
+    <div class="num">07</div><h2>Contact Sheet</h2>
+    <p class="thesis">The camera and the gallery are one screen. The viewfinder is the next empty frame on your contact sheet.</p>
+    <dl><dt>Film</dt><dd>Each frame shows its stock. A new stock starts a new row.</dd>
+    <dt>Manual</dt><dd>Pull the live frame up to fill the screen and the controls appear.</dd>
+    <dt>Gallery</dt><dd>Is the camera. Scroll up to see earlier frames.</dd>
+    <dt>Drops</dt><dd>Separate Library screen, its five layouts, and the navigation between screens.</dd>
+    <dt>Risk</dt><dd>Smaller viewfinder in the default state. Best for people who shoot in sequences.</dd></dl>
+  </div>
+</div>
+
+<!-- 08 DEVELOP LATER -->
+<div class="card">
+  <div class="phone" style="background:#0b0b0b">
+    <div class="abs" style="top:34px;left:0;right:0;height:270px;overflow:hidden"><div class="scene warm"></div></div>
+    <div class="abs m" style="top:312px;left:12px;font-size:8px;letter-spacing:.12em;color:var(--faint)">DEVELOP IN</div>
+    <div class="abs" style="top:330px;left:12px;right:-40px;display:flex;gap:6px">
+      <div style="text-align:center"><div style="width:52px;height:52px;position:relative;overflow:hidden;border-radius:4px"><div class="scene"></div></div><div class="m" style="font-size:7px;margin-top:4px;color:var(--faint)">NEUTRAL</div></div>
+      <div style="text-align:center"><div style="width:52px;height:52px;position:relative;overflow:hidden;border-radius:4px;outline:2px solid var(--amber)"><div class="scene warm"></div></div><div class="m" style="font-size:7px;margin-top:4px;color:var(--amber)">AMBER</div></div>
+      <div style="text-align:center"><div style="width:52px;height:52px;position:relative;overflow:hidden;border-radius:4px"><div class="scene cool"></div></div><div class="m" style="font-size:7px;margin-top:4px;color:var(--faint)">HARBOUR</div></div>
+      <div style="text-align:center"><div style="width:52px;height:52px;position:relative;overflow:hidden;border-radius:4px"><div class="scene bw"></div></div><div class="m" style="font-size:7px;margin-top:4px;color:var(--faint)">MONO</div></div>
+    </div>
+    <div class="abs" style="bottom:18px;left:12px;right:12px;display:flex;gap:8px">
+      <div style="flex:1;height:38px;border-radius:19px;border:1px solid var(--hair);display:grid;place-items:center;font-size:12px;color:var(--dim)">Push +1</div>
+      <div style="flex:1;height:38px;border-radius:19px;background:var(--ink);color:#000;display:grid;place-items:center;font-size:12px;font-weight:600">Develop</div></div>
+  </div>
+  <div class="txt">
+    <div class="num">08</div><h2>Develop Later</h2>
+    <p class="thesis">Shooting is quick and fully automatic. Every frame is saved as RAW, and the film look is chosen afterwards, in a darkroom.</p>
+    <dl><dt>Film</dt><dd>Applied after capture to the DNG, and can be changed any number of times. The Photos adjustment-data editing you already built makes this possible.</dd>
+    <dt>Manual</dt><dd>Only EV while shooting. Push and pull happen in development.</dd>
+    <dt>Gallery</dt><dd>Two piles: undeveloped and developed.</dd>
+    <dt>Drops</dt><dd>Nearly all viewfinder controls, and the live film preview.</dd>
+    <dt>Risk</dt><dd>You lose seeing the look while you shoot, which is Latitude's main appeal today.</dd></dl>
+  </div>
+</div>
+
+<!-- 09 METER -->
+<div class="card">
+  <div class="phone">
+    <div class="scene"></div>
+    <div class="abs" style="top:34px;left:12px;right:12px;height:72px;border-radius:12px;background:rgba(10,10,10,.75);backdrop-filter:blur(10px)">
+      <svg width="100%" height="72" viewBox="0 0 192 72"><path d="M26 62 A70 70 0 0 1 166 62" fill="none" stroke="rgba(242,239,232,.3)"/>
+        <g font-family="JetBrains Mono" font-size="7" fill="rgba(242,239,232,.5)" text-anchor="middle"><text x="30" y="52">-2</text><text x="58" y="26">-1</text><text x="96" y="16">0</text><text x="134" y="26">+1</text><text x="162" y="52">+2</text></g>
+        <line x1="96" y1="64" x2="118" y2="20" stroke="#D98A52" stroke-width="2"/><circle cx="96" cy="64" r="3" fill="#D98A52"/></svg></div>
+    <div class="abs" style="left:0;right:0;bottom:0;height:150px;background:linear-gradient(transparent,rgba(0,0,0,.92) 35%)"></div>
+    <div class="abs" style="bottom:108px;left:12px;right:12px;display:flex;align-items:flex-end;gap:2px;height:28px">
+      <div style="flex:1;height:20%;background:#555"></div><div style="flex:1;height:45%;background:#555"></div><div style="flex:1;height:80%;background:#666"></div><div style="flex:1;height:100%;background:#777"></div><div style="flex:1;height:70%;background:#888;outline:1px solid var(--amber)"></div><div style="flex:1;height:55%;background:#999"></div><div style="flex:1;height:40%;background:#aaa"></div><div style="flex:1;height:30%;background:#bbb"></div><div style="flex:1;height:14%;background:#ccc"></div><div style="flex:1;height:6%;background:#ddd"></div></div>
+    <div class="abs m" style="bottom:94px;left:12px;right:12px;display:flex;justify-content:space-between;font-size:7px;color:var(--faint)"><span>I</span><span>II</span><span>III</span><span>IV</span><span style="color:var(--amber)">V</span><span>VI</span><span>VII</span><span>VIII</span><span>IX</span><span>X</span></div>
+    <div class="abs" style="bottom:22px;left:50%;transform:translateX(-50%)"><div class="shutter" style="width:54px;height:54px"></div></div>
+  </div>
+  <div class="txt">
+    <div class="num">09</div><h2>Meter</h2>
+    <p class="thesis">The app is built around exposure. A needle meter sits on top and Ansel Adams's zone scale sits on the bottom. You tap the zone where your subject should fall.</p>
+    <dl><dt>Film</dt><dd>Each stock's latitude is drawn on the zone scale, so you can see where it will clip.</dd>
+    <dt>Manual</dt><dd>You set exposure by deciding what should be grey, not by turning numbers.</dd>
+    <dt>Gallery</dt><dd>Each frame records its metering, so you can learn from it.</dd>
+    <dt>Drops</dt><dd>The five-dial idea. The ISO/shutter maths stays underneath.</dd>
+    <dt>Risk</dt><dd>Niche. Wonderful for learners, opaque to casual users. The name "Latitude" fits it well.</dd></dl>
+  </div>
+</div>
+
+<!-- 10 EDITORIAL -->
+<div class="card">
+  <div class="phone" style="background:#EDE9E0">
+    <div class="abs" style="top:40px;left:14px;font:italic 400 12px var(--serif);color:#555">Meridian, general</div>
+    <div class="abs" style="top:62px;left:14px;right:14px;height:230px;overflow:hidden"><div class="scene"></div></div>
+    <div class="abs" style="top:302px;left:14px;font:400 46px/1 var(--serif);color:#141414">1/250</div>
+    <div class="abs" style="top:352px;left:14px;font:400 26px/1 var(--serif);color:#141414">ƒ1.8 <span style="color:#B06A3A">ISO 400</span></div>
+    <div class="abs" style="top:384px;left:14px;right:14px;height:1px;background:#141414"></div>
+    <div class="abs" style="bottom:20px;right:16px;width:50px;height:50px;border-radius:50%;background:#141414"></div>
+    <div class="abs m" style="bottom:36px;left:14px;font-size:8px;letter-spacing:.14em;color:#777">ROLL 14/36</div>
+  </div>
+  <div class="txt">
+    <div class="num">10</div><h2>Editorial</h2>
+    <p class="thesis">The interface is set like a magazine page: light paper, large serif numerals, no icons. You change a value by dragging the number itself.</p>
+    <dl><dt>Film</dt><dd>Named in italics above the frame, like a caption. Tap it to change.</dd>
+    <dt>Manual</dt><dd>Drag a numeral sideways to scrub it, with a detent haptic on each stop.</dd>
+    <dt>Gallery</dt><dd>A printed spread with captions taken from the metadata.</dd>
+    <dt>Drops</dt><dd>The dark tool look. Every competitor is a black camera.</dd>
+    <dt>Risk</dt><dd>A light UI in dim light. Needs an automatic switch to dark.</dd></dl>
+  </div>
+</div>
+
+</div>
+
+<div class="verdict">
+  <div class="num">RECOMMENDATION</div>
+  <h2>01 Roll + 02 One Ring, with 06 Shelf as the way in</h2>
+  <p><strong>Roll gives Latitude a reason to exist</strong> beside the built-in Camera app: a commitment you can't undo is the part of film people miss, and no other phone camera makes you live with your stock. <strong>One Ring settles the controls</strong>: one gesture, always the same place, and it matches the hardware Camera Control slide one-to-one. Both remove the moving landscape controls and the six control styles. <strong>Shelf</strong> is the screen where you load a roll.</p>
+  <p>The capture engine, film pipeline, Photos integration and haptics carry over unchanged. What gets rewritten is the UI layer, mostly <code>ViewfinderScreen</code>, <code>ViewfinderControls</code>, <code>Barrel</code>, <code>PillDeck</code> and <code>StripDeck</code>.</p>
+  <table>
+    <tr><th>Concept</th><th>Distinctive</th><th>Build cost</th><th>Removes from today</th></tr>
+    <tr><td>01 Roll</td><td class="dots">●●●●●</td><td>Medium</td><td>Film picker on the viewfinder</td></tr>
+    <tr><td>02 One Ring</td><td class="dots">●●●○○</td><td>Low</td><td>6 control styles, PRO, moving landscape controls</td></tr>
+    <tr><td>03 Ledger</td><td class="dots">●●○○○</td><td>Low</td><td>All drawn dials</td></tr>
+    <tr><td>04 No Chrome</td><td class="dots">●●●○○</td><td>Low</td><td>Almost every viewfinder view</td></tr>
+    <tr><td>05 Rangefinder</td><td class="dots">●●●○○</td><td>Medium</td><td>Metal rendering</td></tr>
+    <tr><td>06 Shelf</td><td class="dots">●●●●○</td><td>Low</td><td>Film selection on the viewfinder</td></tr>
+    <tr><td>07 Contact Sheet</td><td class="dots">●●●●○</td><td>High</td><td>Library screen, 5 layouts</td></tr>
+    <tr><td>08 Develop Later</td><td class="dots">●●●○○</td><td>High</td><td>Live look, most controls</td></tr>
+    <tr><td>09 Meter</td><td class="dots">●●●●○</td><td>Medium</td><td>Five-dial model</td></tr>
+    <tr><td>10 Editorial</td><td class="dots">●●●●●</td><td>Medium</td><td>Dark tool look</td></tr>
+  </table>
+</div>
+</div>
+</body>
+</html>
