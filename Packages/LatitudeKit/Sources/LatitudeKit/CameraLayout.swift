@@ -122,11 +122,11 @@ public struct CameraLayout: Sendable, Equatable {
         if wide {
             area = CGRect(x: 0, y: 0, width: w, height: h)
         } else if small {
-            area = CGRect(x: 0, y: 20, width: w, height: h - 20)
+            area = CGRect(x: safeRect.minX, y: 20, width: safeRect.width, height: h - 20)
         } else {
-            // Clear of the dial on a phone: start at 104, or higher if the full-width frame would reach the dial.
-            let dialTop = centre.y - R, top = max(0, min(104, dialTop - w / aspect))
-            area = CGRect(x: 0, y: top, width: w, height: dialTop - top)
+            // Clear of the dial on a phone: start at 104, or higher if a safe-width frame would reach the dial.
+            let dialTop = centre.y - R, top = max(0, min(104, dialTop - safeRect.width / aspect))
+            area = CGRect(x: safeRect.minX, y: top, width: safeRect.width, height: dialTop - top)
         }
         for c in cutouts where area.intersects(c) {
             let sides = [
@@ -139,9 +139,11 @@ public struct CameraLayout: Sendable, Equatable {
         }
         var frame = fit(area)
         if !wide {
-            // Upright: centred under the dial (the safe area's centre) as far as the area allows, and clear of the status pill.
-            // Moving down may slide the picture's bottom under the dial's glass; it is never shrunk for it.
+            // Upright the area is the safe width, so the picture shares the dial's centre line unless a cut-out pushes it aside.
             frame.origin.x = max(area.minX, min(area.maxX - frame.width, safeRect.midX - frame.width / 2))
+        }
+        if !wide && !small {
+            // Clear of the status pill. Moving down may slide the picture's bottom under the dial's glass; it is never shrunk for it.
             frame.origin.y = max(0, min(h - frame.height, max(frame.minY, status.maxY + 2)))
         }
 

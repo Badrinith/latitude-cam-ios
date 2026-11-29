@@ -29,7 +29,8 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertGreaterThan(L.frame.width * L.frame.height, s.size.width * s.size.height * 0.4, "\(tag): frame too small", file: file, line: line)
         for c in s.cutouts { XCTAssertFalse(L.frame.intersects(c), "\(tag): frame under a cut-out", file: file, line: line) }
         if L.dial == .half { XCTAssertGreaterThanOrEqual(L.dialCentre.x - L.dialRadius, s.safe.left - 0.5, "\(tag): dial leaves the safe area on the left", file: file, line: line); XCTAssertLessThanOrEqual(L.dialCentre.x + L.dialRadius, s.size.width - s.safe.right + 0.5, "\(tag): dial leaves the safe area on the right", file: file, line: line) }
-        if !wide { XCTAssertFalse(L.frame.intersects(L.status), "\(tag): status sits on the picture", file: file, line: line) }
+        if !wide && s.size.height >= 700 { XCTAssertFalse(L.frame.intersects(L.status), "\(tag): status sits on the picture", file: file, line: line) }
+        if !wide { XCTAssertEqual(L.frame.midX, L.dialCentre.x, accuracy: 0.5, "\(tag): picture and dial are not on one centre line", file: file, line: line) }
         // the controls
         XCTAssertEqual(L.keys.count, 5, file: file, line: line)
         XCTAssertEqual(L.dial, wide ? .quarter : .half, file: file, line: line)
