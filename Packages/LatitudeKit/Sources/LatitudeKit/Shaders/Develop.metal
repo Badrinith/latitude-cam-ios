@@ -44,24 +44,31 @@ kernel void develop(texture2d<float, access::read> source [[texture(0)]],
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
     float4 px = source.read(gid);
 
-    // 1. Exposure.
+    // Stages in the order of spec section 8. Stage 1 (RAW to linear camera colour) is the decoder's work.
+    // Stages 2 and 3 go here, before exposure: the camera profile to the working space, then white balance as a
+    // chromatic adaptation. Until then the RAW decoder applies the camera's own profile and as-shot white balance.
+
+    // Stage 4a. Exposure.
     float3 rgb = px.rgb * p.exposure;
 
-    // 2. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
+    // Stage 4b. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
+    // (Halation in linear light and the separate print stage of section 9 belong here too, when they come.)
     rgb = max(rgb * p.gains.rgb, 0.0);
     rgb = 0.18 * pow(rgb / 0.18, p.contrast);
+
+    // Stage 5 goes here, after film and before the display transform: light and colour tools, mixer and grade.
 
     // Cap at the largest finite half so a blown (infinite) pixel goes white, not NaN.
     rgb = min(rgb, 65504.0);
 
-    // 3. SDR display transform: an extended Reinhard shoulder, rescaled so mid grey stays mid grey.
+    // Stage 6. SDR display transform: an extended Reinhard shoulder, rescaled so mid grey stays mid grey.
     float w2 = p.white * p.white;
     float3 d = rgb * (1.0 + rgb / w2) / (1.0 + rgb);
     d *= 0.18 / (0.18 * (1.0 + 0.18 / w2) / 1.18);
     d = clamp(d, 0.0, 1.0);
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
-    // 4. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
+    // Stage 7. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
     //    strongest in the mid tones.
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     float luma = dot(encoded, float3(0.2290, 0.6917, 0.0793));   // Display P3 luminance weights
