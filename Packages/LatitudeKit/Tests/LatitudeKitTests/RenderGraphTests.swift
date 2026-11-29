@@ -128,4 +128,33 @@ final class RenderGraphTests: XCTestCase {
         let portrait = gpu.read(try g.render(try flat(0.18, 64, 96), recipe: grainy(), seed: seed))
         for y in 0..<64 { for x in 0..<64 { XCTAssertEqual(landscape[(y * 96 + x) * 4], portrait[(y * 64 + x) * 4], accuracy: 0.001) } }
     }
+
+    // MARK: film maths with a stock that is not neutral (final fix item 10)
+
+    func testAFilmStockMovesEachChannelTheWayItsSettingsSay() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18)
+        let warm = FilmStock(id: "test-warm", name: "Test warm", contrast: 1.3, shoulder: FilmStock.neutral200.shoulder, gains: SIMD3(1.1, 1.0, 0.9))
+        func rgb(_ strength: Double) throws -> [Float] {
+            var r = noGrain(); r.film.strength = strength
+            return Array(gpu.read(try g.render(img, recipe: r, stock: warm))[0..<3])
+        }
+        let neutral = Array(gpu.read(try g.render(img, recipe: noGrain()))[0..<3])
+        XCTAssertEqual(try rgb(0), neutral)                       // strength 0 is no film at all
+        // Mid grey is the curve's pivot: red is lifted by its gain and then by the contrast, green stays, blue drops.
+        let full = try rgb(1), half = try rgb(0.5)
+        XCTAssertGreaterThan(full[0], neutral[0] + 0.02)
+        XCTAssertEqual(full[1], neutral[1], accuracy: 0.004)
+        XCTAssertLessThan(full[2], neutral[2] - 0.02)
+        XCTAssertGreaterThan(half[0], neutral[0] + 0.005); XCTAssertLessThan(half[0], full[0] - 0.005)
+        XCTAssertLessThan(half[2], neutral[2] - 0.005); XCTAssertGreaterThan(half[2], full[2] + 0.005)
+    }
+    func testContrastSpreadsTonesAroundMidGrey() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        let hard = FilmStock(id: "test-hard", name: "Test hard", contrast: 1.3, shoulder: FilmStock.neutral200.shoulder, gains: SIMD3(1, 1, 1))
+        for (linear, brighter) in [(0.09, false), (0.36, true)] {
+            let plain = gpu.read(try g.render(try flat(Float(linear)), recipe: noGrain()))[1]
+            let film = gpu.read(try g.render(try flat(Float(linear)), recipe: noGrain(), stock: hard))[1]
+            XCTAssertEqual(film > plain + 0.01, brighter, "\(linear)"); XCTAssertEqual(film < plain - 0.01, !brighter, "\(linear)")
+        }
+    }
 }

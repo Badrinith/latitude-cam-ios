@@ -41,7 +41,13 @@ public struct RenderGraph: Sendable {
     /// `seed` picks the grain field: give every render of one photograph the same seed.
     public func render(_ image: LinearImage, recipe: Recipe, display: Display = .sdr,
                        frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
-        let film = recipe.film, stock = FilmStock.stock(id: film.stockID)
+        try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), display: display, frame: frame, grain: grain, seed: seed)
+    }
+
+    /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
+    func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, display: Display = .sdr,
+                frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
+        let film = recipe.film
         let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
         let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
         let frame = frame ?? CGRect(origin: .zero, size: image.fullSize)
