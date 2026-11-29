@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude 2: interface</title>
+<style>
+/* Ground is an 18% grey card (sRGB 118). No accent colour: the only hues on screen
+   are the photograph and the stop colours, which each mean a brightness zone. */
+:root{--g:#767676;--g-lo:#606060;--g-hi:#8e8e8e;--k:#0b0b0b;--w:#f5f5f5;
+  --din:"DIN Condensed","DIN Alternate","Arial Narrow",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--g);color:var(--k);font:15px/1.5 -apple-system,"Helvetica Neue",sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 16px 90px}
+h1{font:700 clamp(64px,13vw,150px)/.84 var(--din);margin:0;letter-spacing:-.01em;text-transform:uppercase}
+h1 span{color:var(--w)}
+h2{font:700 44px/.9 var(--din);text-transform:uppercase;margin:0 0 8px}
+.lede{max-width:640px;margin:18px 0 0;font-size:17px}
+.sm{font:600 11px/1.35 var(--mono);letter-spacing:.04em;text-transform:uppercase}
+.sec{display:grid;grid-template-columns:320px 1fr;gap:34px;padding:34px 0;border-top:2px solid var(--k);align-items:start}
+.sec.wide{grid-template-columns:1fr}
+@media(max-width:760px){.sec{grid-template-columns:1fr}.phone{margin:0 auto}}
+.note p{margin:0 0 10px;max-width:560px}
+.note dl{display:grid;grid-template-columns:120px 1fr;gap:5px 12px;margin:14px 0 0;font-size:14px;max-width:600px}
+.note dt{font:600 11px/1.6 var(--mono);text-transform:uppercase}
+.note dd{margin:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{border-top:1px solid var(--k);padding:6px 8px 6px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);text-transform:uppercase}
+.scroll{overflow-x:auto}
+/* phone */
+.phone{width:304px;height:644px;border:2px solid var(--k);border-radius:30px;overflow:hidden;position:relative;background:var(--g);flex:none}
+.duo{width:100%;max-width:820px;aspect-ratio:951/669;border:2px solid var(--k);border-radius:22px;overflow:hidden;position:relative;background:var(--g);display:grid;grid-template-columns:1fr 14px 1fr}
+.fold{background:linear-gradient(90deg,var(--g),var(--g-lo) 45%,var(--g-lo) 55%,var(--g))}
+canvas{display:block}
+.abs{position:absolute}
+.big{font:700 104px/.8 var(--din)}
+.cells{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--k)}
+.cell{padding:6px 8px 5px;border-right:1px solid var(--k);border-bottom:1px solid var(--k);cursor:pointer;user-select:none;min-height:44px}
+.cell:nth-child(3n){border-right:0}
+.cell b{display:block;font:700 22px/1 var(--din)}
+.cell.on{background:var(--k);color:var(--w)}
+.rel{position:absolute;left:0;right:0;bottom:0;height:58px;background:var(--k);color:var(--w);border:0;font:700 26px/58px var(--din);letter-spacing:.14em;text-align:center;cursor:pointer}
+.rel:active{background:#333}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.line{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--k);padding:6px 0;min-height:30px}
+.line b{font:700 20px/1 var(--din)}
+.sw{aspect-ratio:1;position:relative;overflow:hidden}
+.sw i{position:absolute;inset:0;clip-path:polygon(100% 0,100% 100%,0 100%)}
+input[type=range]{width:100%;accent-color:#0b0b0b;margin:2px 0}
+.layer{white-space:nowrap;height:46px;margin:-8px 0 0 0;transform:skewY(-9deg);border:2px solid var(--k);display:flex;justify-content:space-between;align-items:center;padding:0 10px;position:relative}
+.key{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:5px;border:1px solid var(--k)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="sm">Latitude 2 · interface design · 29 Nov 2026 · every picture and graph on this page is drawn from one generated scene, not from a photograph</p>
+<h1>Latitude<br>is a <span>ruler</span></h1>
+<p class="lede">Exposure latitude is the span of brightness a sensor or a film can hold, counted in stops. So the app has one ruler of stops down its right edge, in the camera, the editor and the export. The scene's real tones are plotted on it. The sensor's reach and the film's reach are marked on it. If part of the scene falls off the end, it is lost, and you can see how much.</p>
+
+<div class="sec wide" style="padding-bottom:10px">
+<div class="scroll"><table>
+<tr><th>Decision</th><th>What it is</th><th>Why it belongs to this app</th></tr>
+<tr><td>Ground</td><td>The 18% grey of a grey card. No black, no accent colour.</td><td>A coloured or black surround changes how the eye reads the photo's colour. Grading rooms are neutral grey for this reason.</td></tr>
+<tr><td>Colour</td><td><span class="key" style="background:#5b2a86"></span>crushed <span class="key" style="background:#2d5fa8"></span>deep shadow <span class="key" style="background:#3f8f4a"></span>mid grey <span class="key" style="background:#e58fa3"></span>one stop over <span class="key" style="background:#e9d54a"></span>near the limit <span class="key" style="background:#d6362b"></span>lost</td><td>These are a false-colour meter's colours. They are the only hues in the interface and each one is a brightness zone.</td></tr>
+<tr><td>Type</td><td>DIN Condensed for figures, at poster size. A small mono for labels.</td><td>DIN is the lettering of gauges and lens barrels. One reading is large enough to see at arm's length.</td></tr>
+<tr><td>Release</td><td>A black bar across the bottom.</td><td>The right thumb is busy on the ruler, so the release takes either thumb. On the Duo it sits under the picture.</td></tr>
+</table></div>
+</div>
+
+<!-- CAMERA -->
+<div class="sec">
+<div class="phone" id="cam">
+  <canvas class="abs" id="camPic" style="left:0;top:0"></canvas>
+  <canvas class="abs" id="camRule" style="right:0;top:0;cursor:ns-resize;touch-action:none"></canvas>
+  <div class="abs" style="left:10px;top:336px;width:214px">
+    <div class="big" id="camEV">0.0</div>
+    <div class="sm" id="camWord" style="margin-top:4px">on the meter</div>
+    <div class="sm" id="camLost" style="margin-top:2px">nothing lost</div>
+  </div>
+  <div class="abs cells" style="left:0;width:232px;top:458px">
+    <div class="cell on"><span class="sm">Shutter</span><b id="camT">1/250</b></div>
+    <div class="cell"><span class="sm">ISO</span><b>64</b></div>
+    <div class="cell"><span class="sm">Aperture</span><b>ƒ1.78</b></div>
+    <div class="cell"><span class="sm">Focus</span><b>2.4 m</b></div>
+    <div class="cell"><span class="sm">White</span><b>5180 K</b></div>
+    <div class="cell" id="camMode"><span class="sm">View</span><b id="camModeV">LOOK</b></div>
+  </div>
+  <button class="rel" style="right:72px">EXPOSE</button>
+</div>
+<div class="note">
+  <h2>Camera</h2>
+  <p><b>Drag the ruler up or down.</b> The scene slides along the stops, the picture changes and the shutter speed follows. Tap VIEW to switch between the film look, the meter's false colour, and stripes on what is lost.</p>
+  <p>The question this screen answers is "will the file hold this scene?" The bars on the ruler are the scene. The black bracket is what the sensor records. The white bracket is where the chosen film keeps detail. Anything above the black bracket is drawn red and counted.</p>
+  <dl>
+    <dt>Apple data used</dt><dd>Live frames for the bars. The format's real ISO and shutter limits. Manual, shutter-priority and aperture-priority exposure, including the variable aperture where the phone has one.</dd>
+    <dt>Honest part</dt><dd>When the phone refuses a setting, as your Duo refuses a locked ISO, the ISO cell says AUTO and the ruler still shows the true result.</dd>
+    <dt>Not real yet</dt><dd>The sensor and film brackets are drawn at placeholder positions. The real ones come from measuring each phone.</dd>
+  </dl>
+</div>
+</div>
+
+<!-- THE NEGATIVE -->
+<div class="sec">
+<div class="phone" style="padding:14px 14px 0">
+  <div class="sm">Frame 07 · roll 14</div>
+  <div class="big" style="font-size:76px;margin:16px 0 6px">5 LAYERS</div>
+  <div class="sm">saved with every exposure</div>
+  <div style="margin:44px 8px 0">
+    <div class="layer" style="background:var(--w)"><span class="sm">Recipe · the look, as text</span><b class="sm">2 KB</b></div>
+    <div class="layer" style="background:var(--g-hi)"><span class="sm">HDR gain map</span><b class="sm">0.4 MB</b></div>
+    <div class="layer" style="background:var(--g)"><span class="sm">Depth</span><b class="sm">0.3 MB</b></div>
+    <div class="layer" style="background:var(--g-lo);color:var(--w)"><span class="sm">ProRAW 48 MP · merged</span><b class="sm">75 MB</b></div>
+    <div class="layer" style="background:var(--k);color:var(--w)"><span class="sm">Sensor RAW · 12 MP</span><b class="sm">14 MB</b></div>
+  </div>
+  <div style="margin-top:34px">
+    <div class="line"><span class="sm">Bracket</span><b>3 RAW · ±2 STOPS</b></div>
+    <div class="line"><span class="sm">Develop from</span><b>SENSOR RAW</b></div>
+    <div class="line"><span class="sm">Detail from</span><b>PRORAW 48</b></div>
+    <div class="line" style="border-bottom:1px solid var(--k)"><span class="sm">Storage this roll</span><b>1.1 GB</b></div>
+  </div>
+  <div class="sm abs" style="left:14px;right:14px;bottom:12px">File sizes are rough guides, not measurements.</div>
+</div>
+<div class="note">
+  <h2>The negative</h2>
+  <p>You asked for everything Apple hands to an app. This screen is that list, drawn as the stack of layers inside one saved frame. Each layer can be switched off to save space, and the screen shows which layer the look is developed from.</p>
+  <p>The bottom layer is the sensor's own data with nothing done to it. The 48-megapixel layer is Apple's ProRAW, which Apple has already merged from several frames. The app keeps both and says which is which.</p>
+  <dl>
+    <dt>Apple data used</dt><dd>Sensor RAW, ProRAW at 48 MP, bracketed RAW bursts, depth, the HDR gain map, and 10-bit HEIF for the developed copy.</dd>
+    <dt>Limit</dt><dd>Apple gives other apps the untouched sensor data at about 12 MP only. A true 48 MP untouched file is not available to anyone outside Apple.</dd>
+    <dt>Cost</dt><dd>A full stack is large. The roll's storage is always on screen for that reason.</dd>
+  </dl>
+</div>
+</div>
+
+<!-- LOUPE -->
+<div class="sec">
+<div class="phone">
+  <canvas class="abs" id="mos" style="left:0;top:0"></canvas>
+  <div class="abs" style="left:12px;right:12px;top:352px">
+    <div class="row"><div class="big" style="font-size:88px">800%</div><div class="sm" style="text-align:right">Sensor RAW<br>before any<br>processing</div></div>
+    <div class="line" style="margin-top:10px"><span class="sm">Under the cross</span><b id="mosV">G 2140 / 16383</b></div>
+    <div class="line"><span class="sm">Stops from mid grey</span><b id="mosS">+0.9</b></div>
+    <div class="line" style="border-bottom:1px solid var(--k)"><span class="sm">Show</span><b>RAW · DEVELOPED</b></div>
+  </div>
+  <button class="rel">BACK TO PICTURE</button>
+</div>
+<div class="note">
+  <h2>The loupe</h2>
+  <p>Zoom past 100% and the picture turns into what the sensor recorded: one red, green or blue reading per site, with its number. This is the edge of the bright window from the scene above.</p>
+  <p>It answers "is the detail really there, or was it invented?" A sharpened, denoised photo can't answer that. The raw readings can.</p>
+  <dl>
+    <dt>Apple data used</dt><dd>The sensor RAW file's own values, read directly.</dd>
+    <dt>Who has this</dt><dd>No camera or editing app in the studies shows the raw sensor readings.</dd>
+    <dt>Risk</dt><dd>It is for the curious. It must stay one gesture away and never in the way.</dd>
+  </dl>
+</div>
+</div>
+
+<!-- DEVELOP -->
+<div class="sec">
+<div class="phone">
+  <canvas class="abs" id="devPic" style="left:0;top:0"></canvas>
+  <canvas class="abs" id="loom" style="left:0;top:200px"></canvas>
+  <div class="abs" style="left:12px;right:12px;top:446px">
+    <div class="row"><div class="big" style="font-size:44px;white-space:nowrap">NEUTRAL 200</div><div class="sm">film ▾</div></div>
+    <div class="sm" style="margin-top:6px">Contrast</div><input type="range" id="devC" min="0.6" max="1.8" step="0.02" value="1">
+    <div class="sm">Highlights kept</div><input type="range" id="devH" min="0" max="1" step="0.02" value="0.5">
+  </div>
+  <button class="rel" id="devHDR">SCREEN: HDR</button>
+</div>
+<div class="note">
+  <h2>Develop</h2>
+  <p><b>Move the two sliders, and tap the bar to switch between an HDR screen and a standard one.</b> The left ruler is the scene in stops, as the negative holds it. The right ruler is the screen. Each thread ties one brightness in the scene to where it lands on the screen.</p>
+  <p>Where threads bunch together, tones are being squeezed. Where they spread, contrast is being added. White threads land in the extra brightness only an HDR screen has. On a standard screen they pile up at the top, and that pile is the detail a standard export loses.</p>
+  <dl>
+    <dt>Apple data used</dt><dd>16-bit linear data from the RAW file, the HDR screen's real headroom, and HDR export with a gain map.</dd>
+    <dt>Same code</dt><dd>The picture here, in the viewfinder and in the saved file is drawn by one renderer. That is idea 1 from the study.</dd>
+    <dt>Risk</dt><dd>The threads are a new thing to learn. A plain curve stays available one tap away.</dd>
+  </dl>
+</div>
+</div>
+
+<!-- COLOUR -->
+<div class="sec">
+<div class="phone" style="padding:14px">
+  <div class="sm">Colour · iPhone main camera · daylight</div>
+  <div id="chart" style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:10px 0 0"></div>
+  <div class="row" style="margin-top:14px"><div class="big" style="font-size:96px">1.4</div><div class="sm" style="text-align:right">average<br>colour error<br>(ΔE)</div></div>
+  <div class="line" style="margin-top:8px"><span class="sm">Worst patch</span><b>RED · 3.9</b></div>
+  <div class="line"><span class="sm">Selected</span><b>ORANGE · 2.2</b></div>
+  <div class="sm" style="margin-top:6px">Hue</div><input type="range" value="50">
+  <div class="sm">Colourfulness</div><input type="range" value="62">
+  <div class="sm abs" style="left:14px;right:14px;bottom:12px">Error figures are placeholders until a real chart is shot.</div>
+</div>
+<div class="note">
+  <h2>Colour</h2>
+  <p>The colour tool is a standard 24-patch colour chart. Each square is cut corner to corner: the top half is the true colour, the bottom half is what this phone and this look produce. Where you can see the cut, the colour is off.</p>
+  <p>Tap a square to pick that colour family and adjust it. So the same screen is the accuracy report and the colour mixer, and an edit visibly moves a patch toward or away from the truth.</p>
+  <dl>
+    <dt>Apple data used</dt><dd>The RAW file's colour matrices, replaced by a profile measured per phone model and lens.</dd>
+    <dt>Who has this</dt><dd>No iOS app in the studies publishes a measured colour error.</dd>
+    <dt>Risk</dt><dd>It needs a real chart, controlled light and each phone model to measure. Until then the figures can't be shown.</dd>
+  </dl>
+</div>
+</div>
+
+<!-- ROLL -->
+<div class="sec">
+<div class="phone" style="padding:14px 14px 0">
+  <div class="row"><div class="big" style="font-size:96px">14</div><div class="sm" style="text-align:right">roll<br>Neutral 200<br>12 frames</div></div>
+  <div id="sheet" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px 6px;margin-top:6px"></div>
+  <div class="line" style="margin-top:12px"><span class="sm">Lost highlights</span><b>FRAMES 03 · 09</b></div>
+  <div class="line" style="border-bottom:1px solid var(--k)"><span class="sm">Develop roll as</span><b>NEUTRAL 200 ▸</b></div>
+</div>
+<div class="note">
+  <h2>The roll</h2>
+  <p>The library is a contact sheet. Beside each frame is a small copy of the ruler showing where that frame's tones sit. A red tip means highlights were lost. You can spot the badly exposed frames without opening one.</p>
+  <p>A whole roll can be developed again with another film in one step, because every frame kept its negative.</p>
+  <dl>
+    <dt>Apple data used</dt><dd>The Photos library, so every frame is also in Apple Photos, with the negative attached.</dd>
+    <dt>Limit</dt><dd>Apple Photos keeps one edit record per photo, and other apps can't read Latitude's. Re-developing works inside Latitude only.</dd>
+  </dl>
+</div>
+</div>
+
+<!-- DUO -->
+<div class="sec wide">
+<div class="note"><h2>Unfolded on the Duo</h2><p>The picture takes the left half. The ruler grows to the full height of the right half, where your right thumb already is, with the reading and the settings beside it. Dragging the phone camera's ruler above moves this one too.</p></div>
+<div class="duo" id="duo">
+  <div style="position:relative"><canvas class="abs" id="duoPic" style="left:0;top:0"></canvas></div>
+  <div class="fold"></div>
+  <div style="position:relative">
+    <canvas class="abs" id="duoRule" style="right:0;top:0;cursor:ns-resize;touch-action:none"></canvas>
+    <div class="abs" style="left:14px;top:12px;width:52%"><div class="big" id="duoEV" style="font-size:clamp(60px,11vw,120px)">0.0</div><div class="sm" id="duoWord" style="margin-top:6px">on the meter</div></div>
+    <div class="abs" style="left:14px;bottom:70px;width:52%">
+      <div class="line"><span class="sm">Shutter</span><b id="duoT">1/250</b></div>
+      <div class="line"><span class="sm">ISO</span><b>AUTO 64</b></div>
+      <div class="line"><span class="sm">Focus</span><b>2.4 M</b></div>
+      <div class="line" style="border-bottom:1px solid var(--k)"><span class="sm">White</span><b>5180 K</b></div>
+    </div>
+    <button class="rel" style="left:14px;right:auto;width:52%;bottom:10px;height:48px;line-height:48px">EXPOSE</button>
+  </div>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>What Apple gives an app, and where it shows</h2>
+<div class="scroll"><table>
+<tr><th>From Apple</th><th>Where it appears</th><th>Limit</th></tr>
+<tr><td>Untouched sensor RAW</td><td>The negative's bottom layer, the loupe, the source for developing</td><td>About 12 MP. The 48 MP untouched data is not offered to other apps.</td></tr>
+<tr><td>ProRAW at 48 MP</td><td>The detail layer</td><td>Already merged and processed by Apple.</td></tr>
+<tr><td>Bracketed RAW bursts</td><td>The bracket line on the negative screen</td><td>Slower to shoot. Not for moving subjects.</td></tr>
+<tr><td>Manual shutter, ISO, focus, white balance</td><td>The camera's settings cells</td><td>Some cameras refuse some combinations. The cell says so.</td></tr>
+<tr><td>Variable aperture</td><td>The aperture cell</td><td>Only on phones that have one.</td></tr>
+<tr><td>Depth and subject mattes</td><td>The depth layer, later for masks in the editor</td><td>Not on every lens.</td></tr>
+<tr><td>HDR gain map and 10-bit HEIF</td><td>Develop's right ruler and the export</td><td>Other apps often drop the HDR part when they re-save.</td></tr>
+<tr><td>HDR screen brightness</td><td>The white threads in Develop</td><td>Headroom changes with screen brightness and battery.</td></tr>
+<tr><td>Camera Control button</td><td>Slides the ruler, half-press locks</td><td>Not designed on this page yet.</td></tr>
+<tr><td>Fast capture with no shutter lag</td><td>The release bar</td><td>Not available together with every RAW option.</td></tr>
+</table></div>
+<p class="sm" style="margin-top:16px">Not on this page yet: export and proofing, masks, onboarding, settings, a dark-room version of the grey for night use, and the video side.</p>
+</div>
+</div>
+
+</div>
+<script>
+const DPR=Math.min(2,window.devicePixelRatio||1), CLIP=3.3, TOP=6, BOT=-8;
+let ev=0, mode=0, con=1, keep=.5, hdr=true;
+const MODES=['LOOK','FALSE','LOST'];
+function hash(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
+// One scene for the whole page: a dim room with a bright window. Returns [stops from mid grey, coolness].
+function scene(u,v){
+  let s=-3.4+1.1*v, c=0;
+  const dx=Math.max(.5-u,0,u-.9), dy=Math.max(.1-v,0,v-.5), d=Math.hypot(dx,dy);
+  s+=2.6*Math.exp(-d/.16); c=Math.exp(-d/.2)*.6;
+  if(d===0){ s=3.2+1.6*(1-(v-.1)/.4); c=1;
+    if(Math.abs(u-.7)<.012||Math.abs(v-.3)<.009){s=-1.5;c=.3} }
+  if(v>.72){const m=.62+(v-.72)*.9; if(Math.abs(u-m)<.16){s+=2.2;c=Math.max(c,.5)}}
+  const e=((u-.27)/.13)**2+((v-.66)/.2)**2; if(e<1) s=-5+.6*(1-e);
+  s+=3.5*Math.exp(-Math.hypot(u-.16,v-.3)/.05);
+  s+=(hash(Math.floor(u*400),Math.floor(v*400))-.5)*.3;
+  return [s,c];
+}
+function fc(t){ // false-colour zones
+  if(t>=CLIP) return [214,54,43];
+  if(t>2.3) return [233,213,74];
+  if(t>1) return [229,143,163];
+  if(t>.45){const g=150+40*(t-.45);return [g,g,g]}
+  if(t>-.45) return [63,143,74];
+  if(t>-3){const g=150+35*t;return [g,g,g]}
+  if(t>-5) return [45,95,168];
+  return [91,42,134];
+}
+function tone(x){ // display value 0..1+ (above 1 is HDR headroom)
+  const y=Math.pow(x/.18,con)*.18, sh=1.6+2.4*keep;
+  return y*(1+y/(sh*sh))/(1+y)*1.9;
+}
+function px(t,c){
+  if(mode===1) return fc(t);
+  const lost=t>CLIP, lin=.18*Math.pow(2,Math.min(t,CLIP));
+  let r=tone(lin*(1.25-.45*c)), g=tone(lin*(1-.02*c)), b=tone(lin*(.62+.6*c));
+  if(lost){r=g=b=Math.max(r,g,b)}
+  const cap=hdr?1.35:1, k=x=>255*Math.pow(Math.min(x,cap)/cap,1/2.2);
+  return [k(r),k(g),k(b)];
+}
+function size(cv,w,h){cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);const x=cv.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);return x}
+function picture(cv,w,h,o={}){
+  const e=o.ev??ev, x=size(cv,w,h), n=o.res||2, W=Math.ceil(w/n), H=Math.ceil(h/n), im=x.createImageData(W,H);
+  const u0=o.u0||0,u1=o.u1||1,v0=o.v0||0,v1=o.v1||1;
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    const [s,c]=scene(u0+(u1-u0)*i/W,v0+(v1-v0)*j/H), t=s+e; let p=px(t,c);
+    if(mode===2&&t>CLIP&&((i+j)%6<3)) p=[11,11,11];
+    const q=(j*W+i)*4; im.data[q]=p[0];im.data[q+1]=p[1];im.data[q+2]=p[2];im.data[q+3]=255;
+  }
+  const t=document.createElement('canvas');t.width=W;t.height=H;t.getContext('2d').putImageData(im,0,0);
+  x.imageSmoothingEnabled=true;x.drawImage(t,0,0,w,h);
+}
+function hist(e,o={}){ // quarter-stop bins from BOT to TOP
+  const b=new Float32Array((TOP-BOT)*4);let lost=0,n=0;
+  const u0=o.u0||0,u1=o.u1||1,v0=o.v0||0,v1=o.v1||1;
+  for(let j=0;j<70;j++)for(let i=0;i<52;i++){const t=scene(u0+(u1-u0)*i/52,v0+(v1-v0)*j/70)[0]+e;n++;if(t>CLIP)lost++;
+    const k=Math.floor((Math.min(TOP-.01,Math.max(BOT,t))-BOT)*4);b[k]++}
+  return {b,lost:lost/n};
+}
+function ruler(cv,w,h,o={}){
+  const x=size(cv,w,h), e=o.ev??ev, {b}=hist(e), mx=Math.max(...b), ax=w-26, y=s=>h*(TOP-s)/(TOP-BOT), fs=Math.max(11,Math.min(15,w/5.5));
+  x.fillStyle='#606060';x.fillRect(0,0,w,h);
+  // lost zone above the sensor's limit
+  x.save();x.beginPath();x.rect(0,0,ax,y(CLIP));x.clip();x.strokeStyle='#0b0b0b';x.lineWidth=1;
+  for(let k=-h;k<w;k+=7){x.beginPath();x.moveTo(k,y(CLIP));x.lineTo(k+y(CLIP),0);x.stroke()} x.restore();
+  // the scene
+  const bh=h/(TOP-BOT)/4;
+  b.forEach((v,k)=>{if(!v)return;const s=BOT+k/4, c=fc(s+.12), L=Math.sqrt(v/mx)*(ax-10);
+    x.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;x.fillRect(ax-L,y(s+.25)+.5,L,bh-1)});
+  // ticks
+  x.fillStyle='#0b0b0b';x.fillRect(ax,0,2,h);x.font=`700 ${fs}px "DIN Condensed","Arial Narrow",sans-serif`;x.textBaseline='middle';
+  for(let s=BOT+1;s<TOP;s++){x.fillRect(ax,y(s)-.5,s===0?12:7,s===0?3:1);x.fillStyle=s===0?'#f5f5f5':'#0b0b0b';
+    x.fillText(s>0?'+'+s:''+s,ax+(s===0?13:9),y(s)+1);x.fillStyle='#0b0b0b'}
+  // sensor reach (black) and film reach (white)
+  x.fillRect(4,y(CLIP)-1.5,ax-4,3);x.fillRect(2,y(CLIP),4,y(-7.4)-y(CLIP));x.fillRect(2,y(-7.4)-1.5,14,3);
+  x.fillStyle='#f5f5f5';x.fillRect(9,y(2.9),3,y(-4.6)-y(2.9));x.fillRect(9,y(2.9),9,2);x.fillRect(9,y(-4.6)-2,9,2);
+  x.font='600 8px ui-monospace,Menlo,monospace';x.fillStyle='#f5f5f5';
+  x.save();x.translate(22,y(-5.9));x.rotate(-Math.PI/2);x.fillText('FILM',0,0);x.restore();
+  x.fillStyle='#606060';x.fillRect(0,4,ax-1,12);x.fillStyle='#0b0b0b';x.fillText('LOST',5,10);
+}
+const STEPS=[8000,6400,5000,4000,3200,2500,2000,1600,1250,1000,800,640,500,400,320,250,200,160,125,100,80,60,50,40,30,25,20,15];
+const T=e=>{const d=250/Math.pow(2,e);return '1/'+STEPS.reduce((a,b)=>Math.abs(Math.log(b/d))<Math.abs(Math.log(a/d))?b:a)};
+const $=i=>document.getElementById(i);
+function words(e,lost){return [ (e>0?'+':e<0?'−':'')+Math.abs(e).toFixed(1), Math.abs(e)<.05?'on the meter':(e>0?'stops over the meter':'stops under the meter'),
+  lost<.001?'nothing lost':(lost*100).toFixed(1)+'% of the frame lost' ]}
+function drawCam(){
+  picture($('camPic'),232,310);ruler($('camRule'),72,644);
+  const [a,b,c]=words(ev,hist(ev).lost);$('camEV').textContent=a;$('camWord').textContent=b;$('camLost').textContent=c;$('camT').textContent=T(ev);$('camModeV').textContent=MODES[mode];
+  const d=$('duo').getBoundingClientRect(), half=(d.width-14-4)/2, hh=d.height-4;
+  picture($('duoPic'),half,hh,{u0:0,u1:1,v0:.06,v1:.9});ruler($('duoRule'),Math.max(70,half*.3),hh);
+  $('duoEV').textContent=a;$('duoWord').innerHTML=b+'<br>'+c;$('duoT').textContent=T(ev);
+}
+function drag(cv,h){let y0=null,e0=0;
+  cv.addEventListener('pointerdown',p=>{y0=p.clientY;e0=ev;cv.setPointerCapture(p.pointerId)});
+  cv.addEventListener('pointermove',p=>{if(y0===null)return;ev=Math.max(-3,Math.min(3,Math.round((e0-(p.clientY-y0)/(h()/(TOP-BOT)))*10)/10));drawCam()});
+  cv.addEventListener('pointerup',()=>y0=null);cv.addEventListener('pointercancel',()=>y0=null)}
+drag($('camRule'),()=>644);drag($('duoRule'),()=>$('duo').getBoundingClientRect().height);
+$('camMode').onclick=()=>{mode=(mode+1)%3;drawCam()};
+
+// Loupe: the window's left edge as sensor sites
+function drawMos(){const w=300,h=340,x=size($('mos'),w,h),n=15,cs=w/n,rows=Math.ceil(h/cs);
+  for(let j=0;j<rows;j++)for(let i=0;i<n;i++){const [s,c]=scene(.455+i*.006,.26+j*.006), lin=Math.min(1,.18*Math.pow(2,s-.6)*2.2+hash(i,j)*.02),
+    ch=(j%2?(i%2?2:1):(i%2?1:0)), m=[1.25-.45*c,1,.62+.6*c][ch], v=Math.min(1,lin*m), g=Math.pow(v,.5)*255;
+    x.fillStyle=ch===0?`rgb(${g},${g*.12},${g*.1})`:ch===1?`rgb(${g*.12},${g},${g*.16})`:`rgb(${g*.1},${g*.16},${g})`;x.fillRect(i*cs,j*cs,cs-1,cs-1);
+    if(i===7&&j===9){x.strokeStyle='#f5f5f5';x.lineWidth=2;x.strokeRect(i*cs-1,j*cs-1,cs+1,cs+1);
+      $('mosV').textContent='RGB'[ch]+' '+Math.round(v*16383)+' / 16383';$('mosS').textContent=(s-.6>=0?'+':'−')+Math.abs(s-.6).toFixed(1)}
+    if((i+j*3)%7===0){x.fillStyle=v>.35?'#0b0b0b':'#f5f5f5';x.font='600 6.5px ui-monospace,Menlo,monospace';x.fillText(Math.round(v*16383),i*cs+2,j*cs+cs/2+2)}}
+}
+// Develop: threads from scene stops (left) to the screen (right)
+function drawDev(){const m=mode;mode=0;picture($('devPic'),300,200,{ev:0,v0:.06,v1:.74});mode=m;
+  const w=300,h=236,x=size($('loom'),w,h),L=40,R=w-46,y=s=>10+(h-20)*(TOP-s)/(TOP-BOT),sdrTop=hdr?74:12,yo=d=>d<=1?h-10-(h-10-sdrTop)*Math.pow(d,1/2.2):Math.max(12,sdrTop-(sdrTop-12)*Math.log2(d)/Math.log2(2.6));
+  x.fillStyle='#606060';x.fillRect(0,0,w,h);
+  for(let s=BOT+.5;s<TOP;s+=.25){const d=tone(.18*Math.pow(2,Math.min(s,CLIP))), over=d>1;
+    x.strokeStyle=s>CLIP?'#d6362b':over?'#f5f5f5':'#0b0b0b';x.globalAlpha=Number.isInteger(s)?1:.45;x.lineWidth=Number.isInteger(s)?1.3:.8;
+    x.beginPath();x.moveTo(L,y(s));x.bezierCurveTo(L+90,y(s),R-90,yo(hdr?d:Math.min(d,1)),R,yo(hdr?d:Math.min(d,1)));x.stroke()}
+  x.globalAlpha=1;x.fillStyle='#0b0b0b';x.fillRect(L-2,6,2,h-12);x.fillRect(R,sdrTop,2,h-10-sdrTop);x.font='700 12px "DIN Condensed","Arial Narrow",sans-serif';x.textBaseline='middle';
+  for(let s=-6;s<=4;s+=2){x.textAlign='right';x.fillText(s>0?'+'+s:s,L-6,y(s)+1)}
+  x.textAlign='left';x.fillText('BLACK',R+6,h-10);x.fillText('WHITE',R+6,sdrTop);
+  if(hdr){x.fillStyle='#f5f5f5';x.fillRect(R,12,2,sdrTop-12);x.fillText('HDR',R+6,20);x.fillText('+1.4',R+6,34)}
+  x.font='600 8px ui-monospace,Menlo,monospace';x.fillStyle='#0b0b0b';x.fillText('SCENE',4,8);
+}
+$('devC').oninput=e=>{con=+e.target.value;drawDev()};$('devH').oninput=e=>{keep=+e.target.value;drawDev()};
+$('devHDR').onclick=e=>{hdr=!hdr;e.target.textContent='SCREEN: '+(hdr?'HDR':'STANDARD');drawDev();drawCam()};
+// Colour chart: true colour above the cut, rendered below
+const CC=['735244','c29682','627a9d','576c43','8580b1','67bdaa','d67e2c','505ba6','c15a63','5e3c6c','9dbc40','e0a32e','383d96','469449','af363c','e7c71f','bb5695','0885a1','f3f3f2','c8c8c8','a0a0a0','7a7a79','555555','343434'];
+$('chart').innerHTML=CC.map((c,i)=>{const n=parseInt(c,16),o=[(n>>16)&255,(n>>8)&255,n&255],d=[[10,-4,-9],[-6,5,4],[14,-10,-12]][i%3].map(v=>v*(i===14?2.2:i>17?.15:.7)),
+  r=o.map((v,k)=>Math.max(0,Math.min(255,v+d[k])));return `<div class="sw" style="background:#${c};${i===6?'outline:3px solid #0b0b0b;outline-offset:1px':''}"><i style="background:rgb(${r})"></i></div>`}).join('');
+// Contact sheet: twelve crops and exposures of the scene, each with its own small ruler
+const FR=[[0,.5,0,.6,.4],[.3,1,0,.7,-.6],[.4,1,0,.6,1.7],[0,.6,.4,1,.9],[.1,.9,.1,.9,0],[.45,.95,.05,.55,-1.4],[0,.45,.2,.8,1.2],[.2,.8,.5,1,.3],[.5,1,.1,.7,2.3],[0,1,0,1,-.4],[.1,.5,.45,.9,1.6],[.35,.95,.3,1,-.2]];
+function drawSheet(){const el=$('sheet');el.innerHTML='';const m=mode;mode=0;
+  FR.forEach((f,i)=>{const d=document.createElement('div');d.style.cssText='display:grid;grid-template-columns:1fr 9px;gap:2px';
+    const p=document.createElement('canvas'),r=document.createElement('canvas');d.append(p,r);el.append(d);
+    const o={u0:f[0],u1:f[1],v0:f[2],v1:f[3],ev:f[4],res:1};picture(p,74,84,o);
+    const x=size(r,9,84),{b}=hist(f[4],o),mx=Math.max(...b);x.fillStyle='#606060';x.fillRect(0,0,9,84);
+    b.forEach((v,k)=>{if(v/mx<.04)return;const s=BOT+k/4,c=fc(s+.12);x.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;x.fillRect(0,84*(TOP-s-.25)/(TOP-BOT),9,84/(TOP-BOT)/4+.6)});
+    const t=document.createElement('div');t.className='sm';t.style.cssText='grid-column:1/3;margin-top:-1px';t.textContent=String(i+1).padStart(2,'0');d.append(t)});
+  mode=m}
+function all(){drawCam();drawMos();drawDev();drawSheet()}
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(all);else all();
+addEventListener('resize',drawCam);
+</script>
+</body>
+</html>

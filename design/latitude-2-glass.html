@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude 2: Liquid Glass</title>
+<style>
+:root{--g:#767676;--g-lo:#606060;--k:#0b0b0b;--w:#f5f5f5;
+  --din:"DIN Condensed","DIN Alternate","Arial Narrow",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--g);color:var(--k);font:15px/1.5 -apple-system,"Helvetica Neue",sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 16px 90px}
+h1{font:700 clamp(56px,11vw,128px)/.84 var(--din);margin:0;text-transform:uppercase}
+h1 span{color:var(--w)}
+h2{font:700 44px/.9 var(--din);text-transform:uppercase;margin:0 0 8px}
+.lede{max-width:660px;margin:18px 0 0;font-size:17px}
+.sm{font:600 11px/1.35 var(--mono);letter-spacing:.04em;text-transform:uppercase}
+.sec{display:grid;grid-template-columns:auto 1fr;gap:34px;padding:34px 0;border-top:2px solid var(--k);align-items:start}
+.sec.wide{grid-template-columns:1fr}
+@media(max-width:760px){.sec{grid-template-columns:1fr}.sec>.dev{margin:0 auto}}
+.note p{margin:0 0 10px;max-width:580px}
+.note ul{margin:0 0 10px;padding-left:18px;max-width:580px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{border-top:1px solid var(--k);padding:6px 10px 6px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);text-transform:uppercase}
+.scroll{overflow-x:auto}
+.shelf{display:flex;gap:22px;align-items:flex-end;overflow-x:auto;padding-bottom:8px}
+.shelf figure{margin:0;flex:none}
+.shelf figcaption{margin-top:8px}
+canvas{display:block}
+.abs{position:absolute}
+/* device */
+.dev{position:relative;overflow:hidden;background:#222;border:2px solid var(--k);flex:none;color:#fff;user-select:none}
+.fold{background:linear-gradient(90deg,transparent,rgba(0,0,0,.28) 50%,transparent)}
+/* Liquid Glass stand-in: the real app uses the system material, which also bends the picture behind it */
+.glass{background:rgba(22,22,22,.34);-webkit-backdrop-filter:blur(18px) saturate(1.7) brightness(1.06);backdrop-filter:blur(18px) saturate(1.7) brightness(1.06);
+  border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(0,0,0,.2),0 6px 22px rgba(0,0,0,.3)}
+.lens{background:rgba(255,255,255,.88);color:var(--k);border:1px solid #fff;box-shadow:inset 0 -2px 6px rgba(0,0,0,.12),0 6px 22px rgba(0,0,0,.3)}
+.read{text-shadow:0 1px 10px rgba(0,0,0,.55)}
+.cells{display:grid;overflow:hidden}
+.cell{min-width:0;overflow:hidden;white-space:nowrap;cursor:pointer;display:flex;flex-direction:column;justify-content:center;border-right:1px solid rgba(255,255,255,.22);border-bottom:1px solid rgba(255,255,255,.22)}
+.cell b{font-family:var(--din);font-weight:700;line-height:1}
+.cell span{font-family:var(--mono);font-weight:600;text-transform:uppercase;opacity:.85}
+.relb{display:flex;align-items:center;justify-content:center;font-family:var(--din);font-weight:700;letter-spacing:.14em;cursor:pointer}
+.relb:active{background:#fff}
+.key{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:5px;border:1px solid var(--k)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="sm">Latitude 2 · Liquid Glass version · 29 Nov 2026 · the picture is a generated scene, not a photograph</p>
+<h1>Glass over<br>the <span>picture</span></h1>
+<p class="lede">The picture now fills the screen. Every control floats over it in Apple's Liquid Glass: the stop ruler on the right, the settings and the release at the bottom. The ruler from the last version stays, because it is still the one thing no other camera has. The grey-card ground stays too, but only in Develop and Colour, where you judge colour and glass over the photo would get in the way.</p>
+
+<!-- MAIN -->
+<div class="sec">
+<div class="dev" id="main"></div>
+<div class="note">
+  <h2>Camera with pro controls</h2>
+  <p><b>Try it.</b></p>
+  <ul>
+    <li>Drag the glass ruler up or down to change the exposure.</li>
+    <li>Tap SHUTTER, ISO, APERTURE, FOCUS or WHITE. The glass strip above the settings becomes that control's scale. Drag the strip sideways to set it.</li>
+    <li>Tap VIEW for the film look, the meter's false colour, or stripes on what is lost.</li>
+  </ul>
+  <p>Shutter, ISO and aperture all move the scene along the ruler, because each one changes the exposure. The big figure is how far you are from the meter's reading, and the line under it counts how much of the frame is lost.</p>
+  <p>The bright control is the one in use. Everything else is clear glass, so the picture shows through and no colour is added by the interface. The only colours are the ruler's zones:</p>
+  <p><span class="key" style="background:#5b2a86"></span>crushed <span class="key" style="background:#2d5fa8"></span>deep shadow <span class="key" style="background:#3f8f4a"></span>mid grey <span class="key" style="background:#e58fa3"></span>one stop over <span class="key" style="background:#e9d54a"></span>near the limit <span class="key" style="background:#d6362b"></span>lost</p>
+</div>
+</div>
+
+<!-- SIZES -->
+<div class="sec wide">
+<div class="note"><h2>Every iPhone</h2><p>The same screen at four sizes, drawn to scale. They all follow the main camera above, so change a setting there and these change too. Nothing is removed on a small phone. The settings drop to one row and the big figure shrinks.</p></div>
+<div class="shelf">
+  <figure><div class="dev" id="se"></div><figcaption class="sm">Small · 375 × 667<br>SE size</figcaption></figure>
+  <figure><div class="dev" id="reg"></div><figcaption class="sm">Standard · 402 × 874</figcaption></figure>
+  <figure><div class="dev" id="max"></div><figcaption class="sm">Large · 440 × 956</figcaption></figure>
+  <figure><div class="dev" id="duoF"></div><figcaption class="sm">Duo folded · about 457 × 951<br>from your Duo's log</figcaption></figure>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note"><h2>Duo, unfolded</h2><p>The picture takes the left half with nothing on it. The right half is the grey ground with the controls, and the ruler runs its full height under your right thumb. Glass sits on grey here, so it stays neutral.</p></div>
+<div class="dev" id="duoO"></div>
+<p class="sm">Duo unfolded · 951 × 669, from your Duo's log</p>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>Pro controls</h2>
+<div class="scroll"><table>
+<tr><th>Control</th><th>How you set it</th><th>When the phone refuses</th></tr>
+<tr><td>Shutter</td><td>Drag the ruler, or tap SHUTTER and drag the strip. Third-stop steps.</td><td>The cell shows the nearest speed the camera accepts.</td></tr>
+<tr><td>ISO</td><td>Tap ISO and drag the strip.</td><td>Some cameras can't hold a fixed ISO, as your Duo's main camera can't. The cell then reads AUTO and shows the ISO the camera chose.</td></tr>
+<tr><td>Aperture</td><td>Tap APERTURE and drag the strip.</td><td>On a phone with a fixed lens the cell shows the lens's one value and can't be selected.</td></tr>
+<tr><td>Focus</td><td>Tap FOCUS and drag the strip from near to far. The last stop is autofocus.</td><td>None found so far.</td></tr>
+<tr><td>White balance</td><td>Tap WHITE and drag the strip in Kelvin, or hold on a grey card.</td><td>The cell shows the nearest value the camera accepts.</td></tr>
+<tr><td>Modes</td><td>Manual, shutter-priority and aperture-priority come from which cells you have set and which you leave on auto.</td><td>An unsupported combination is shown on the cell that had to give way.</td></tr>
+<tr><td>Camera Control button</td><td>Slides the ruler. A light press locks exposure and focus.</td><td>Phones without the button use the on-screen ruler only.</td></tr>
+</table></div>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>What each iPhone gets</h2>
+<div class="scroll"><table>
+<tr><th>Phone</th><th>Layout</th><th>Kept</th><th>Not available on that hardware</th></tr>
+<tr><td>Small and older iPhones</td><td>One row of settings</td><td>The ruler, every manual control, sensor RAW, the negative, Develop</td><td>The 48 MP layer, the Camera Control button</td></tr>
+<tr><td>Standard iPhones</td><td>Two rows of settings</td><td>All of the above</td><td>ProRAW, on models where Apple keeps it for Pro phones</td></tr>
+<tr><td>Pro iPhones</td><td>Two rows, more room for the strip</td><td>All of the above, plus ProRAW at 48 MP and the extra lenses</td><td>Variable aperture, except on models that have it</td></tr>
+<tr><td>Duo</td><td>Folded: as a large phone. Unfolded: picture left, controls right.</td><td>Everything its cameras offer</td><td>A fixed ISO on the main camera</td></tr>
+</table></div>
+<p>A layer a phone can't record is shown greyed out on the negative screen, with the reason. It is never silently missing.</p>
+<p class="sm">To confirm before building: which exact models have ProRAW, 48 MP and the Camera Control button, and that Liquid Glass (iOS 26 and later) covers iPhone 11 onwards. I have not checked these against Apple's current lists.</p>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>Where glass goes, and where it doesn't</h2>
+<div class="scroll"><table>
+<tr><th>Screen</th><th>Glass</th><th>Why</th></tr>
+<tr><td>Camera</td><td>All controls, over a full-screen picture</td><td>You are framing. The picture should be as large as the screen.</td></tr>
+<tr><td>The negative, the roll</td><td>Bars and sheets in glass over the contact sheet</td><td>Browsing, not judging colour.</td></tr>
+<tr><td>Develop, Colour</td><td>Controls in glass, but sitting on grey. The picture keeps a grey margin.</td><td>Glass tints itself from what is behind it. Next to a photo you are colour-correcting, that would mislead the eye.</td></tr>
+<tr><td>Loupe</td><td>One glass bar</td><td>The sensor readings must not be covered.</td></tr>
+</table></div>
+<p>The app would use Apple's own glass material, so it follows the system settings. With Reduce Transparency on, the glass becomes solid grey plates. With Increase Contrast on, it gains a hard edge. This page imitates the material with a blur, so the real thing will bend and brighten the picture more than you see here.</p>
+<p class="sm">Not on this page yet: the other five screens redrawn in glass, export, masks, onboarding and settings.</p>
+</div>
+</div>
+
+</div>
+<script>
+const DPR=Math.min(2,window.devicePixelRatio||1), CLIP=3.3, TOP=6, BOT=-8;
+const P={S:0,I:0,A:0,F:3,W:0}; let sel='S', mode=0;
+const MODES=['LOOK','FALSE','LOST'], clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), ev=()=>P.S+P.I+P.A;
+function hash(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
+// One generated scene: a dim room with a bright window. Returns [stops from mid grey, coolness].
+function scene(u,v){
+  let s=-3.4+1.1*v, c=0;
+  const dx=Math.max(.5-u,0,u-.9), dy=Math.max(.1-v,0,v-.5), d=Math.hypot(dx,dy);
+  s+=2.6*Math.exp(-d/.16); c=Math.exp(-d/.2)*.6;
+  if(d===0){ s=3.2+1.6*(1-(v-.1)/.4); c=1; if(Math.abs(u-.7)<.012||Math.abs(v-.3)<.009){s=-1.5;c=.3} }
+  if(v>.72){const m=.62+(v-.72)*.9; if(Math.abs(u-m)<.16){s+=2.2;c=Math.max(c,.5)}}
+  const e=((u-.27)/.13)**2+((v-.66)/.2)**2; if(e<1) s=-5+.6*(1-e);
+  s+=3.5*Math.exp(-Math.hypot(u-.16,v-.3)/.05);
+  s+=(hash(Math.floor(u*400),Math.floor(v*400))-.5)*.3;
+  return [s,c];
+}
+function fc(t){
+  if(t>=CLIP) return [214,54,43]; if(t>2.3) return [233,213,74]; if(t>1) return [229,143,163];
+  if(t>.45){const g=150+40*(t-.45);return [g,g,g]} if(t>-.45) return [63,143,74];
+  if(t>-3){const g=150+35*t;return [g,g,g]} if(t>-5) return [45,95,168]; return [91,42,134];
+}
+const tone=x=>x*(1+x/9)/(1+x)*1.9;
+function px(t,c){
+  if(mode===1) return fc(t);
+  const lin=.18*Math.pow(2,Math.min(t,CLIP)); let r=tone(lin*(1.25-.45*c)), g=tone(lin*(1-.02*c)), b=tone(lin*(.62+.6*c));
+  if(t>CLIP){r=g=b=Math.max(r,g,b)} const k=x=>255*Math.pow(Math.min(x,1.35)/1.35,1/2.2); return [k(r),k(g),k(b)];
+}
+function size(cv,w,h){cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);const x=cv.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);return x}
+function crop(w,h){const a=w/h; if(a<.75){const sp=a/.75,u0=clamp(.56-sp/2,0,1-sp);return [u0,u0+sp,0,1]} const sp=.75/a,v0=(1-sp)/2;return [0,1,v0,v0+sp]}
+function picture(cv,w,h){
+  const e=ev(), x=size(cv,w,h), W=Math.ceil(w/2), H=Math.ceil(h/2), im=x.createImageData(W,H), [u0,u1,v0,v1]=crop(w,h);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const [s,c]=scene(u0+(u1-u0)*i/W,v0+(v1-v0)*j/H), t=s+e; let p=px(t,c);
+    if(mode===2&&t>CLIP&&((i+j)%6<3)) p=[11,11,11]; const q=(j*W+i)*4; im.data[q]=p[0];im.data[q+1]=p[1];im.data[q+2]=p[2];im.data[q+3]=255}
+  const t=document.createElement('canvas');t.width=W;t.height=H;t.getContext('2d').putImageData(im,0,0);x.drawImage(t,0,0,w,h);
+}
+function hist(w,h){const e=ev(), b=new Float32Array((TOP-BOT)*4), [u0,u1,v0,v1]=crop(w,h);let lost=0,n=0;
+  for(let j=0;j<70;j++)for(let i=0;i<52;i++){const t=scene(u0+(u1-u0)*i/52,v0+(v1-v0)*j/70)[0]+e;n++;if(t>CLIP)lost++;b[Math.floor((clamp(t,BOT,TOP-.01)-BOT)*4)]++}
+  return {b,lost:lost/n}}
+// The stop ruler, drawn clear so the glass behind it shows
+function ruler(cv,w,h,b,k){
+  const x=size(cv,w,h), mx=Math.max(...b), ax=w-Math.max(15,22*k), pad=10*k, y=s=>pad+(h-2*pad)*(TOP-s)/(TOP-BOT), fs=Math.max(7,13*k), bh=(h-2*pad)/(TOP-BOT)/4;
+  x.save();x.beginPath();x.rect(0,0,ax,y(CLIP));x.clip();x.strokeStyle='rgba(255,255,255,.5)';x.lineWidth=1;
+  for(let q=-h;q<w;q+=6){x.beginPath();x.moveTo(q,y(CLIP));x.lineTo(q+y(CLIP),0);x.stroke()} x.restore();
+  b.forEach((v,i)=>{if(!v)return;const s=BOT+i/4,c=fc(s+.12),L=Math.sqrt(v/mx)*(ax-8*k);x.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;x.fillRect(ax-L,y(s+.25)+.5,L,Math.max(1,bh-1))});
+  x.fillStyle='#fff';x.fillRect(ax,pad,1.5,h-2*pad);x.font=`700 ${fs}px "DIN Condensed","Arial Narrow",sans-serif`;x.textBaseline='middle';
+  for(let s=BOT+1;s<TOP;s++){x.fillRect(ax,y(s)-.5,s===0?8*k:4*k,s===0?2.5:1);if(s%2===0||k>.6)x.fillText(s>0?'+'+s:''+s,ax+(s===0?9:6)*k,y(s)+1)}
+  x.fillRect(3*k,y(CLIP)-1,ax-3*k,2);x.fillRect(3*k,y(CLIP),2,y(-7.4)-y(CLIP));x.fillRect(3*k,y(-7.4)-1,9*k,2);   // sensor reach
+  x.setLineDash([3,3]);x.strokeStyle='#fff';x.lineWidth=1.5;x.beginPath();x.moveTo(9*k,y(2.9));x.lineTo(9*k,y(-4.6));x.stroke();x.setLineDash([]); // film reach
+}
+const STEPS=[8000,6400,5000,4000,3200,2500,2000,1600,1250,1000,800,640,500,400,320,250,200,160,125,100,80,60,50,40,30,25,20,15,13,10,8,6,5,4];
+const near=(L,d)=>L.reduce((a,b)=>Math.abs(Math.log(b/d))<Math.abs(Math.log(a/d))?b:a);
+const ISOS=[32,40,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400];
+const FOC=['0.2 m','0.5 m','1 m','2.4 m','5 m','∞','AF'];
+const DEF={ // lo, hi, step, format
+  S:[-4,6,1/3,v=>'1/'+near(STEPS,250/Math.pow(2,v)),'Shutter'],
+  I:[-1,6.6,1/3,v=>''+near(ISOS,64*Math.pow(2,v)),'ISO'],
+  A:[-5,0,1/3,v=>'ƒ'+(1.78*Math.pow(2,-v/2)).toFixed(1),'Aperture'],
+  F:[0,6,1,v=>FOC[Math.round(v)],'Focus'],
+  W:[-6,8,.5,v=>(5200+400*v)+' K','White']};
+const snap=(k,v)=>{const d=DEF[k];return clamp(Math.round(v/d[2])*d[2],d[0],d[1])};
+function scrub(cv,w,h,k){const x=size(cv,w,h), d=DEF[sel], v=P[sel], sp=(sel==='F'?64:sel==='W'?30:46)*k, n=sel==='F'||sel==='W'?1:3;
+  x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font=`700 ${Math.max(7,14*k)}px "DIN Condensed","Arial Narrow",sans-serif`;
+  for(let i=Math.round((d[0]-v)/d[2]);i<=Math.round((d[1]-v)/d[2]);i++){const px=w/2+i*sp/n*(sel==='W'?2:1)*(sel==='F'?1:1), a=Math.round((v+i*d[2])/d[2]), whole=sel==='F'||a%(sel==='W'?2:3)===0;
+    if(px<6||px>w-6)continue; x.globalAlpha=i===0?1:.75;x.fillRect(px-.5,h-(whole?9:5)*k,1,(whole?9:5)*k);
+    if(whole&&i!==0&&Math.abs(px-w/2)>24*k) x.fillText(d[3](v+i*d[2]),px,h*.38)}
+  x.globalAlpha=1;x.fillRect(w/2-1,0,2,h);
+  return sp/n*(sel==='W'?2:1)/d[2];} // px per unit
+const insts=[];
+function build(id,W,H,k){
+  const host=document.getElementById(id), w=W*k, h=H*k, open=W>H, compact=H<700&&!open, pw=open?w/2:w, rw=(open?96:compact?50:60)*k, r=14*k;
+  host.style.cssText+=`width:${w}px;height:${h}px;border-radius:${(open?30:46)*k}px`;
+  const cols=compact?6:3, ch=(compact?46:52)*k, relH=(open?52:56)*k, cl=open?w/2+12*k:8*k;
+  host.innerHTML=`<canvas class="abs pic" style="left:0;top:0"></canvas>
+   ${open?`<div class="abs" style="left:${w/2}px;top:0;width:${w/2}px;height:${h}px;background:#767676"></div><div class="abs fold" style="left:${w/2-9}px;top:0;width:18px;height:${h}px"></div>`:''}
+   <div class="abs glass rule" style="right:${8*k}px;top:${(open?10:56)*k}px;bottom:${open?10*k:26*k+relH+8*k}px;width:${rw}px;border-radius:${r}px;touch-action:none;cursor:ns-resize"><canvas></canvas></div>
+   <div class="abs read" style="left:${open?w/2+16*k:14*k}px;top:${(open?16:60)*k}px;${open?'color:#0b0b0b;text-shadow:none':''}">
+     <div class="evn" style="font:700 ${(compact?64:open?112:92)*k}px/.8 var(--din)"></div>
+     <div class="wd" style="font:600 ${Math.max(6,10*k)}px/1.4 var(--mono);text-transform:uppercase;margin-top:${6*k}px;display:inline-block;padding:${3*k}px ${6*k}px;border-radius:${6*k}px;${open?'':'background:rgba(22,22,22,.5);text-shadow:none;margin-left:'+(-6*k)+'px'}"></div></div>
+   <div class="abs" style="left:${cl}px;right:${rw+16*k}px;bottom:${open?12*k:26*k+relH+8*k}px">
+     <div class="glass sc" style="height:${38*k}px;border-radius:${19*k}px;margin-bottom:${8*k}px;touch-action:none;cursor:ew-resize;overflow:hidden"><canvas></canvas></div>
+     <div class="glass cells" style="grid-template-columns:repeat(${cols},minmax(0,1fr));border-radius:${r}px"></div>
+     ${open?`<div class="lens relb" style="height:${relH}px;border-radius:${relH/2}px;margin-top:${8*k}px;font-size:${24*k}px">EXPOSE</div>`:''}
+   </div>
+   ${open?'':`<div class="abs lens relb" style="left:${8*k}px;right:${8*k}px;bottom:${26*k}px;height:${relH}px;border-radius:${relH/2}px;font-size:${24*k}px">EXPOSE</div>`}`;
+  const q=s=>host.querySelector(s), cells=q('.cells');
+  ['S','I','A','F','W','V'].forEach(key=>{const c=document.createElement('div');c.className='cell';c.dataset.k=key;
+    c.style.cssText=`height:${ch}px;padding:0 ${(compact?4:9)*k}px`;c.innerHTML=`<span style="font-size:${Math.max(5,(compact?7.5:9.5)*k)}px"></span><b style="font-size:${(compact?15:21)*k}px"></b>`;
+    c.onclick=()=>{if(key==='V')mode=(mode+1)%3;else sel=key;draw()};cells.append(c)});
+  const I={host,q,w,h,k,pw,rw,open,compact,ppu:1};insts.push(I);
+  const rule=q('.rule');let y0=null,s0=0;
+  rule.onpointerdown=p=>{y0=p.clientY;s0=P.S;rule.setPointerCapture(p.pointerId)};
+  rule.onpointermove=p=>{if(y0===null)return;P.S=snap('S',s0-(p.clientY-y0)/(rule.clientHeight/(TOP-BOT)));draw()};
+  rule.onpointerup=rule.onpointercancel=()=>y0=null;
+  const sc=q('.sc');let x0=null,v0=0;
+  sc.onpointerdown=p=>{x0=p.clientX;v0=P[sel];sc.setPointerCapture(p.pointerId)};
+  sc.onpointermove=p=>{if(x0===null)return;P[sel]=snap(sel,v0-(p.clientX-x0)/I.ppu);draw()};
+  sc.onpointerup=sc.onpointercancel=()=>x0=null;
+}
+function draw(){
+  P.S=clamp(P.S,-4,6);
+  insts.forEach(I=>{const {q,w,h,k,pw,open,compact}=I;
+    picture(q('.pic'),pw,h);const {b,lost}=hist(pw,h), e=ev();
+    const rl=q('.rule');ruler(rl.firstChild,rl.clientWidth,rl.clientHeight,b,k);
+    q('.evn').textContent=(e>.04?'+':e<-.04?'−':'')+Math.abs(e).toFixed(1);
+    q('.wd').innerHTML=(Math.abs(e)<.05?'on the meter':e>0?'stops over the meter':'stops under the meter')+'<br>'+(lost<.001?'nothing lost':(lost*100).toFixed(1)+'% of the frame lost');
+    const sc=q('.sc');I.ppu=scrub(sc.firstChild,sc.clientWidth,sc.clientHeight,k);
+    q('.cells').childNodes.forEach(c=>{const key=c.dataset.k, on=key===sel;c.className='cell'+(on?' lens':'');
+      c.firstChild.textContent=key==='V'?'View':compact&&key==='A'?'Apert.':DEF[key][4];c.lastChild.textContent=key==='V'?MODES[mode]:DEF[key][3](P[key])})});
+}
+build('main',402,874,.8);const ks=Math.min(.46,(Math.min(1120,innerWidth)-32-66-8)/1674);build('se',375,667,ks);build('reg',402,874,ks);build('max',440,956,ks);build('duoF',457,951,ks);
+build('duoO',951,669,Math.min(.86,(Math.min(1120,innerWidth)-36)/951));
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(draw);
+</script>
+</body>
+</html>
