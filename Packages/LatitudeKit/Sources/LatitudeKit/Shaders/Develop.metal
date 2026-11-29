@@ -12,6 +12,7 @@ struct DevelopParams {
     float grainAmount;     // grain * 0.08, peak to peak in display units
     float grainFrequency;  // grain cells across the frame's long edge
     float longEdge;        // the frame's long edge in full-frame pixels
+    uint seed;             // grain seed: one per photograph, the same for every tile of it
 };
 
 static float srgbEncode(float x) {
@@ -19,20 +20,20 @@ static float srgbEncode(float x) {
     return x <= 0.0031308 ? 12.92 * x : 1.0 + 1.055 * (pow(x, 1.0 / 2.4) - 1.0);
 }
 
-// Integer hash of a lattice point to -0.5...0.5 (grainAmount is peak to peak); a pure function of position,
-// so renders repeat exactly.
-static float lattice(int2 p) {
-    uint h = uint(p.x) * 0x8da6b343u ^ uint(p.y) * 0xd8163841u;
+// Integer hash of a lattice point and the seed to -0.5...0.5 (grainAmount is peak to peak); a pure function of
+// position and seed, so renders repeat exactly and each photograph gets its own grain field.
+static float lattice(int2 p, uint seed) {
+    uint h = uint(p.x) * 0x8da6b343u ^ uint(p.y) * 0xd8163841u ^ seed * 0x9e3779b9u;
     h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
     return float(h) / 4294967295.0 - 0.5;
 }
 
 // Smooth value noise: lattice values blended with a quintic, so a downsampled big render matches a small one.
-static float valueNoise(float2 p) {
+static float valueNoise(float2 p, uint seed) {
     float2 i = floor(p), f = p - i;
     float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     int2 c = int2(i);
-    float a = lattice(c), b = lattice(c + int2(1, 0)), d = lattice(c + int2(0, 1)), e = lattice(c + int2(1, 1));
+    float a = lattice(c, seed), b = lattice(c + int2(1, 0), seed), d = lattice(c + int2(0, 1), seed), e = lattice(c + int2(1, 1), seed);
     return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
 }
 
@@ -65,7 +66,7 @@ kernel void develop(texture2d<float, access::read> source [[texture(0)]],
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     float luma = dot(encoded, float3(0.2290, 0.6917, 0.0793));   // Display P3 luminance weights
     float weight = 1.0 - abs(2.0 * luma - 1.0) * 0.6;
-    encoded += valueNoise(framePos / p.longEdge * p.grainFrequency) * p.grainAmount * weight;
+    encoded += valueNoise(framePos / p.longEdge * p.grainFrequency, p.seed) * p.grainAmount * weight;
 
     target.write(float4(saturate(encoded), px.a), gid);
 }

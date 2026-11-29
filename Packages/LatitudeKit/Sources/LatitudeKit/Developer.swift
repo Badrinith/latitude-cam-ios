@@ -22,7 +22,13 @@ public struct Developer: Sendable {
     public func preview(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, longEdge: Int) async throws -> MTLTexture {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
         let (url, recipe) = try await file(id, recipe, source)
-        return try graph.render(decoder.decode(url, .init(longEdge: longEdge)), recipe: recipe)
+        return try graph.render(decoder.decode(url, .init(longEdge: longEdge)), recipe: recipe, seed: Self.seed(for: id))
+    }
+
+    /// The grain seed for a negative: it depends only on the id (FNV-1a of its bytes), so a photograph keeps its grain
+    /// in every session, build and launch, and two photographs do not share one grain field.
+    static func seed(for id: UUID) -> UInt32 {
+        withUnsafeBytes(of: id.uuid) { $0.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 } }
     }
 
     /// One tile of the full-size picture. `region` is in full-size pixels, origin top-left.
@@ -39,7 +45,7 @@ public struct Developer: Sendable {
         let (url, recipe) = try await file(id, recipe, source)
         let f = try decoder.open(url)
         if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
-        return DevelopSession(image: try decoder.upright(f), recipe: recipe, decoder: decoder, graph: graph)
+        return DevelopSession(image: try decoder.upright(f), recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
     }
 
     /// The upright size of the full picture, in pixels, without decoding it.
@@ -68,11 +74,12 @@ public struct Developer: Sendable {
 struct DevelopSession {
     private let image: CIImage
     private let recipe: Recipe
+    private let seed: UInt32
     private let decoder: RawDecoder
     private let graph: RenderGraph
 
-    fileprivate init(image: CIImage, recipe: Recipe, decoder: RawDecoder, graph: RenderGraph) {
-        self.image = image; self.recipe = recipe; self.decoder = decoder; self.graph = graph
+    fileprivate init(image: CIImage, recipe: Recipe, seed: UInt32, decoder: RawDecoder, graph: RenderGraph) {
+        self.image = image; self.recipe = recipe; self.seed = seed; self.decoder = decoder; self.graph = graph
     }
 
     /// The upright size of the full picture, in pixels.
@@ -81,6 +88,6 @@ struct DevelopSession {
     /// One region at full size, in full-size pixels with the origin top-left.
     func tile(_ region: CGRect) throws -> MTLTexture {
         // The region as `frame` puts the tile's grain where it falls in the whole picture.
-        try graph.render(decoder.decode(image, region: region), recipe: recipe, frame: region)
+        try graph.render(decoder.decode(image, region: region), recipe: recipe, frame: region, seed: seed)
     }
 }

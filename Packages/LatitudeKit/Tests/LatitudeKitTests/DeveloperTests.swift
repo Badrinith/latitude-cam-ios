@@ -60,4 +60,28 @@ final class DeveloperTests: XCTestCase {
         do { _ = try await dev.preview(id, source: .proRAW, longEdge: 128); XCTFail("expected layerMissing") }
         catch { XCTAssertEqual(error as? StoreError, .layerMissing(.proRAW)) }
     }
+
+    // MARK: grain seed from the negative's id (final fix item 8)
+
+    func testTheSeedDependsOnlyOnTheID() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
+        XCTAssertEqual(Developer.seed(for: id), Developer.seed(for: id))
+        XCTAssertEqual(Developer.seed(for: id), 0xED00_0B90)        // FNV-1a, checked by hand; pinned: the same id gives the same grain in every build and launch
+        XCTAssertNotEqual(Developer.seed(for: id), Developer.seed(for: UUID()))
+    }
+    func testTwoNegativesOfTheSameFileGetDifferentGrain() async throws {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        var r = Recipe.neutral; r.film.grain = 1
+        var ids: [UUID] = []
+        for _ in 0..<2 {
+            let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: r, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+            try await store.add(n, files: [.sensorRAW: try fixture("sensor.dng")]); ids.append(n.id)
+        }
+        let dev = try Developer(gpu: gpu, store: store)
+        let a = gpu.read(try await dev.tile(ids[0], region: CGRect(x: 512, y: 512, width: 128, height: 128)))
+        let again = gpu.read(try await dev.tile(ids[0], region: CGRect(x: 512, y: 512, width: 128, height: 128)))
+        let b = gpu.read(try await dev.tile(ids[1], region: CGRect(x: 512, y: 512, width: 128, height: 128)))
+        XCTAssertTrue(a == again, "the same negative gave different grain")   // booleans: a failure must not print the photo's pixels
+        XCTAssertTrue(a != b, "two negatives share one grain field")
+    }
 }

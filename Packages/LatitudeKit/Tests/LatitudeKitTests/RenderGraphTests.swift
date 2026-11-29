@@ -101,4 +101,31 @@ final class RenderGraphTests: XCTestCase {
         var r = noGrain(); r.unknown["dehaze"] = .object(["amount": .number(1)])
         XCTAssertEqual(gpu.read(try g.render(img, recipe: r)), gpu.read(try g.render(img, recipe: noGrain())))
     }
+
+    // MARK: grain seed (final fix item 8)
+
+    private func grainy() -> Recipe { var r = Recipe.neutral; r.film.grain = 1; return r }
+    func testDifferentSeedsGiveDifferentGrain() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18, 64, 64)
+        let a = gpu.read(try g.render(img, recipe: grainy(), seed: 1)), b = gpu.read(try g.render(img, recipe: grainy(), seed: 2))
+        let differing = zip(a, b).filter { abs($0 - $1) > 0.005 }.count
+        XCTAssertGreaterThan(differing, a.count / 4)                 // a different field, not a nudge
+    }
+    func testTheSameSeedGivesTheSameGrain() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18, 64, 64)
+        XCTAssertEqual(gpu.read(try g.render(img, recipe: grainy(), seed: 0xC0FFEE)), gpu.read(try g.render(img, recipe: grainy(), seed: 0xC0FFEE)))
+    }
+    func testWithASeedATileStillGetsTheSameGrainAsTheWhole() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), seed: UInt32 = 0x9E3779B9
+        let whole = gpu.read(try g.render(try flat(0.18, 128, 64), recipe: grainy(), seed: seed))
+        let tile = LinearImage(texture: try flat(0.18, 32, 32).texture, fullSize: CGSize(width: 128, height: 64))
+        let part = gpu.read(try g.render(tile, recipe: grainy(), frame: CGRect(x: 45, y: 19, width: 32, height: 32), seed: seed))
+        for y in 0..<32 { for x in 0..<32 { XCTAssertEqual(part[(y * 32 + x) * 4], whole[((19 + y) * 128 + 45 + x) * 4], accuracy: 0.001) } }
+    }
+    func testWithASeedUprightAndSidewaysStillGetTheSameGrainPerPixel() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), seed: UInt32 = 0x9E3779B9
+        let landscape = gpu.read(try g.render(try flat(0.18, 96, 64), recipe: grainy(), seed: seed))
+        let portrait = gpu.read(try g.render(try flat(0.18, 64, 96), recipe: grainy(), seed: seed))
+        for y in 0..<64 { for x in 0..<64 { XCTAssertEqual(landscape[(y * 96 + x) * 4], portrait[(y * 64 + x) * 4], accuracy: 0.001) } }
+    }
 }

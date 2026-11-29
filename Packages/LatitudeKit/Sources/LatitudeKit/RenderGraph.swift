@@ -18,6 +18,7 @@ private struct DevelopParams {
     var grainAmount: Float
     var grainFrequency: Float
     var longEdge: Float
+    var seed: UInt32
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -37,8 +38,9 @@ public struct RenderGraph: Sendable {
     }
 
     /// `frame` says where this image sits in the full frame, so a tile gets the same grain as the whole.
+    /// `seed` picks the grain field: give every render of one photograph the same seed.
     public func render(_ image: LinearImage, recipe: Recipe, display: Display = .sdr,
-                       frame: CGRect? = nil, grain: Bool = true) throws -> MTLTexture {
+                       frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
         let film = recipe.film, stock = FilmStock.stock(id: film.stockID)
         let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
         let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
@@ -53,7 +55,8 @@ public struct RenderGraph: Sendable {
             white: Float(stock.shoulder * 0.18),
             grainAmount: grain ? Float(grainAmount * 0.08) : 0,
             grainFrequency: Float(48 + 400 * (1 - grainSize)),
-            longEdge: Float(max(image.fullSize.width, image.fullSize.height)))
+            longEdge: Float(max(image.fullSize.width, image.fullSize.height)),
+            seed: seed)
 
         let output = try gpu.texture(width: image.width, height: image.height)
         guard let cb = gpu.queue.makeCommandBuffer(), let encoder = cb.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
