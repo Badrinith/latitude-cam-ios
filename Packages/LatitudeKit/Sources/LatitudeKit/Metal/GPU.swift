@@ -22,12 +22,12 @@ public final class GPU: Sendable {
         self.queue = queue
     }
 
-    /// rgba16Float, private to the GPU, shader read and write, render target.
+    /// rgba16Float, shared storage (free on unified memory, and lets the CPU fill and read it), shader read and write, render target.
     public func texture(width: Int, height: Int) throws -> MTLTexture {
         largestEdge.withLock { $0 = max($0, width, height) }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
         d.usage = [.shaderRead, .shaderWrite, .renderTarget]
-        d.storageMode = .private
+        d.storageMode = .shared
         guard width > 0, height > 0, let t = device.makeTexture(descriptor: d) else { throw GPUError.outOfMemory }
         return t
     }
@@ -36,21 +36,15 @@ public final class GPU: Sendable {
 
     public func resetLargestEdge() { largestEdge.withLock { $0 = 0 } }
 
-    /// RGBA, row-major, top row first. Copies through a shared buffer, so it works for any storage mode.
+    /// RGBA, row-major, top row first. The texture must be CPU-readable, as every `texture(width:height:)` is.
     public func read(_ texture: MTLTexture) -> [Float] {
-        let bytesPerRow = texture.width * 8, count = texture.width * texture.height * 4
-        guard count > 0,
-              let buffer = device.makeBuffer(length: bytesPerRow * texture.height, options: .storageModeShared),
-              let cb = queue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { return [] }
-        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0,
-                  sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                  sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
-                  to: buffer, destinationOffset: 0,
-                  destinationBytesPerRow: bytesPerRow, destinationBytesPerImage: bytesPerRow * texture.height)
-        blit.endEncoding()
-        cb.commit()
-        cb.waitUntilCompleted()
-        let halves = UnsafeBufferPointer(start: buffer.contents().bindMemory(to: Float16.self, capacity: count), count: count)
+        let count = texture.width * texture.height * 4
+        guard count > 0 else { return [] }
+        var halves = [Float16](repeating: 0, count: count)
+        halves.withUnsafeMutableBytes {
+            texture.getBytes($0.baseAddress!, bytesPerRow: texture.width * 8,
+                             from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        }
         return halves.map(Float.init)
     }
 }

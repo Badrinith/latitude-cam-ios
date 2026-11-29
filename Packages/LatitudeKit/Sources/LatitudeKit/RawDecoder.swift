@@ -2,13 +2,14 @@ import CoreImage
 import Foundation
 import Metal
 
-public enum RawError: Error, Equatable { case unreadable }
+public enum RawError: Error, Equatable { case unreadable, outOfBounds }
 
 /// Turns a RAW file into an upright, linear, scene-referred half-float texture with the camera's look switched off.
 public struct RawDecoder: Sendable {
     public struct Options: Sendable {
         public var classicDecoder = false
-        public var longEdge: Int? = nil                 // nil = full size
+        /// The longer side of the decoded image, in pixels. nil, zero or negative means full size.
+        public var longEdge: Int? = nil
         public init(classicDecoder: Bool = false, longEdge: Int? = nil) {
             self.classicDecoder = classicDecoder
             self.longEdge = longEdge
@@ -17,7 +18,7 @@ public struct RawDecoder: Sendable {
 
     private let gpu: GPU
     private let context: CIContext
-    private static let space = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+    private static let space = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!  // a built-in named space, present on every OS we support
 
     public init(gpu: GPU) {
         self.gpu = gpu
@@ -39,20 +40,40 @@ public struct RawDecoder: Sendable {
             : CGSize(width: max(1, (full.width * scale).rounded()), height: CGFloat(longEdge))
         f.scaleFactor = Float(min(1, scale))            // let the decoder do the work at the smaller size
         let image = try upright(f)
-        let fit = image.transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width,
-                                                          y: size.height / image.extent.height))
+        // Clamp first so edge pixels sample real neighbours, not transparent ones, then crop back to the target.
+        let fit = image.clampedToExtent()
+            .transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width, y: size.height / image.extent.height))
+            .cropped(to: CGRect(origin: .zero, size: size))
         return try render(fit, size: size, fullSize: full)
     }
 
     /// One tile of the full-size image, in full-size pixel coordinates with the origin top-left.
+    /// `options.longEdge` is ignored: a tile is always at full size.
+    /// Throws `RawError.outOfBounds` for a region that is empty, not finite, not on whole pixels, or not fully inside the image.
     public func decode(_ url: URL, region: CGRect, _ options: Options = .init()) throws -> LinearImage {
+        let region = try Self.pixelAligned(region)     // checked before opening the file
         let image = try upright(filter(url, options))
         let full = image.extent.size
-        let region = region.integral
-        // Core Image's origin is bottom-left: flip the tile's y before cropping.
-        let ciRect = CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
+        let ciRect = try Self.coreImageRect(of: region, in: full)
         let tile = image.cropped(to: ciRect).transformed(by: CGAffineTransform(translationX: -ciRect.minX, y: -ciRect.minY))
         return try render(tile, size: region.size, fullSize: full)
+    }
+
+    /// The region with float noise removed; throws unless it is finite, non-empty and on whole pixels.
+    static func pixelAligned(_ region: CGRect) throws -> CGRect {
+        // CGRect.infinite and .null are built from huge but finite numbers, so they need their own checks.
+        guard !region.isInfinite, !region.isNull else { throw RawError.outOfBounds }
+        let v = [region.origin.x, region.origin.y, region.size.width, region.size.height]
+        guard v.allSatisfy({ $0.isFinite && abs($0 - $0.rounded()) < 0.001 }) else { throw RawError.outOfBounds }
+        let r = CGRect(x: v[0].rounded(), y: v[1].rounded(), width: v[2].rounded(), height: v[3].rounded())
+        guard r.width > 0, r.height > 0 else { throw RawError.outOfBounds }
+        return r
+    }
+
+    /// A top-left-origin region as a Core Image (bottom-left-origin) rect; throws unless it lies inside `full`.
+    static func coreImageRect(of region: CGRect, in full: CGSize) throws -> CGRect {
+        guard CGRect(origin: .zero, size: full).contains(region) else { throw RawError.outOfBounds }
+        return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
     private func filter(_ url: URL, _ options: Options) throws -> CIRAWFilter {
@@ -66,7 +87,9 @@ public struct RawDecoder: Sendable {
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
         if options.classicDecoder {
-            // Version 9 (OS 27+) is the machine-learning decoder; before 27 every version is classic. The list is sorted oldest first.
+            // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived
+            // (OS 27) with the on-demand model download APIs. On an OS with no version 9 this option changes nothing.
+            // supportedDecoderVersions is sorted oldest first.
             var ml: Set<CIRAWDecoderVersion> = []
             if #available(macOS 27, iOS 27, *) { ml = [.version9, .version9DNG] }
             guard let classic = f.supportedDecoderVersions.last(where: { !ml.contains($0) }) else { throw RawError.unreadable }
@@ -92,6 +115,22 @@ public struct RawDecoder: Sendable {
         } catch {
             throw RawError.unreadable
         }
+        // An all-zero frame is unreadable: Core Image renders missing data as black without an error, and a real exposure has noise above zero.
+        guard Self.hasSignal(texture) else { throw RawError.unreadable }
         return LinearImage(texture: texture, fullSize: fullSize)
+    }
+
+    /// True when any RGB value in up to 32 evenly spaced whole rows is non-zero. Cheap: reads a few rows, not the frame.
+    static func hasSignal(_ texture: MTLTexture) -> Bool {
+        let w = texture.width, rows = min(32, texture.height)
+        var row = [Float16](repeating: 0, count: w * 4)
+        for i in 0..<rows {
+            let y = i * (texture.height - 1) / max(1, rows - 1)
+            row.withUnsafeMutableBytes {
+                texture.getBytes($0.baseAddress!, bytesPerRow: w * 8, from: MTLRegionMake2D(0, y, w, 1), mipmapLevel: 0)
+            }
+            for x in 0..<w where row[x * 4] != 0 || row[x * 4 + 1] != 0 || row[x * 4 + 2] != 0 { return true }
+        }
+        return false
     }
 }

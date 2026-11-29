@@ -55,4 +55,35 @@ final class RawDecoderTests: XCTestCase {
         XCTAssertEqual(px[(3 * 4) * 4 + 2], 1, accuracy: 0.01)   // bottom row blue
         XCTAssertGreaterThanOrEqual(gpu.largestEdgeRequested, 4)  // went through GPU.texture
     }
+    func testTextureWrittenFromTheCPUReadsBackTopRowFirst() throws {
+        let gpu = try GPU.shared(), t = try gpu.texture(width: 3, height: 2)
+        let values: [Float16] = (0..<24).map { Float16(Float($0) * 0.25 - 1) }   // includes negatives, as extended range does
+        values.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, 3, 2), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: 3 * 8) }
+        XCTAssertEqual(gpu.read(t), values.map(Float.init))
+    }
+    func testAllBlackRenderIsUnreadable() throws {
+        let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).render(black, size: CGSize(width: 8, height: 8), fullSize: .zero)) {
+            XCTAssertEqual($0 as? RawError, .unreadable)
+        }
+    }
+    /// Empty, infinite and fractional regions are rejected before the file is opened, so a non-RAW file still gives outOfBounds.
+    func testBadRegionsAreOutOfBoundsNotATrap() throws {
+        let dir = try temporaryDirectory(), u = dir.appendingPathComponent("fake.dng")
+        try Data("this is not a raw file".utf8).write(to: u)
+        let d = RawDecoder(gpu: try .shared())
+        for r in [CGRect.infinite, .zero, CGRect(x: 0, y: 0, width: 0, height: 8), CGRect(x: 0.5, y: 0, width: 8, height: 8), CGRect.null] {
+            XCTAssertThrowsError(try d.decode(u, region: r)) { XCTAssertEqual($0 as? RawError, .outOfBounds, "\(r)") }
+        }
+    }
+    /// The bounds check needs the image size, so it is tested on the helper the decoder calls after opening the file.
+    func testRegionMustLieInsideTheImageAndFlipsToCoreImage() throws {
+        let full = CGSize(width: 100, height: 50)
+        for r in [CGRect(x: 90, y: 0, width: 20, height: 10), CGRect(x: -1, y: 0, width: 10, height: 10), CGRect(x: 0, y: 45, width: 10, height: 10)] {
+            XCTAssertThrowsError(try RawDecoder.coreImageRect(of: r, in: full)) { XCTAssertEqual($0 as? RawError, .outOfBounds, "\(r)") }
+        }
+        XCTAssertEqual(try RawDecoder.coreImageRect(of: CGRect(x: 10, y: 5, width: 20, height: 10), in: full),
+                       CGRect(x: 10, y: 35, width: 20, height: 10))
+        XCTAssertEqual(try RawDecoder.pixelAligned(CGRect(x: 1.0000001, y: 2, width: 3, height: 4)), CGRect(x: 1, y: 2, width: 3, height: 4))
+    }
 }
