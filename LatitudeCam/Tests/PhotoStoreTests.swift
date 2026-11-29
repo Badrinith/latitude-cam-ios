@@ -24,3 +24,19 @@ final class PhotoExporterTests: XCTestCase {
         XCTAssertNotEqual(withJPEG, rawOnly)
     }
 }
+
+final class ReloadGateTests: XCTestCase {
+
+    /// Every library change used to start another full album load on top of the
+    /// one already running.
+    func testAReloadRequestedMidLoadRunsOnceAfterwards() {
+        var gate = ReloadGate()
+        XCTAssertTrue(gate.begin())
+        XCTAssertFalse(gate.begin(), "a second load must not start while one is running")
+        XCTAssertFalse(gate.begin())
+        XCTAssertTrue(gate.finish(), "the change that arrived mid-load still has to be read")
+        XCTAssertTrue(gate.begin())
+        XCTAssertFalse(gate.finish(), "nothing arrived during this load")
+        XCTAssertTrue(gate.begin())
+    }
+}
