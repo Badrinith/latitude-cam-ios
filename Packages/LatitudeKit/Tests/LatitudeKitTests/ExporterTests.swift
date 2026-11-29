@@ -119,6 +119,55 @@ final class ExporterTests: XCTestCase {
         try await ex.export(id, format: .jpeg, to: out)
         XCTAssertEqual(RawDecoder.filesOpened.withLock { $0 } - before, 1)
     }
+
+    // MARK: exported pixels (final fix item 5)
+
+    /// Mean R, G, B of `rect` in a decoded file, as Display P3 display values 0...1.
+    private func means(_ image: CGImage, _ rect: CGRect) throws -> SIMD3<Double> {
+        let crop = try XCTUnwrap(image.cropping(to: rect)), w = crop.width, h = crop.height
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        var px = [Float](repeating: 0, count: w * h * 4)
+        try px.withUnsafeMutableBytes { buf in
+            let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            let ctx = try XCTUnwrap(CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 32, bytesPerRow: w * 16, space: space, bitmapInfo: info))
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return Self.means(px, count: w * h)
+    }
+    private static func means(_ rgba: [Float], count: Int) -> SIMD3<Double> {
+        var sum = SIMD3<Double>()
+        for i in 0..<count { sum += SIMD3(Double(rgba[i * 4]), Double(rgba[i * 4 + 1]), Double(rgba[i * 4 + 2])) }
+        return sum / Double(count)
+    }
+    func testExportedPixelsMatchTheDevelopedPicture() async throws {
+        let (ex, dev, id, gpu) = try await setUp(), dir = try temporaryDirectory()
+        var r = Recipe.neutral; r.film.grain = 0
+        let full = try await dev.fullSize(id), W = Int(full.width), H = Int(full.height), e = Exporter.tileEdge, side = 64
+        XCTAssertGreaterThan(W, e + 400); XCTAssertGreaterThan(H, 2 * e + 400)     // the patches below land in different tiles
+        let patches = [
+            CGRect(x: 96, y: 96, width: side, height: side),                    // first tile
+            CGRect(x: e + 300, y: 600, width: side, height: side),              // second column
+            CGRect(x: W - 100, y: e + 300, width: side, height: side),          // last column, second row
+            CGRect(x: e - 32, y: 2 * e - 32, width: side, height: side),        // across a tile corner: four tiles
+            CGRect(x: 400, y: H - 120, width: side, height: side),              // last row of tiles
+            CGRect(x: W / 2, y: H - 70, width: side, height: side),             // last row, near the bottom edge
+            CGRect(x: W - 70, y: H - 300, width: side, height: side),           // last row, last column
+        ]
+        var reference: [SIMD3<Double>] = []
+        for p in patches { reference.append(Self.means(gpu.read(try await dev.tile(id, recipe: r, region: p)), count: side * side)) }
+        // The test can only catch a red/blue swap if some patch has red and blue well apart.
+        XCTAssertGreaterThan(reference.map { abs($0.x - $0.z) }.max() ?? 0, 0.1)
+
+        for (format, name, tolerance) in [(ExportFormat.heif10, "a.heic", 0.02), (.jpeg, "a.jpg", 0.03)] {
+            let out = dir.appendingPathComponent(name)
+            try await ex.export(id, recipe: r, format: format, to: out)
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithURL(out as CFURL, nil)), 0, nil))
+            for (p, want) in zip(patches, reference) {
+                let got = try means(image, p)
+                for c in 0..<3 { XCTAssertEqual(got[c], want[c], accuracy: tolerance, "\(name) patch \(p) channel \(c)") }
+            }
+        }
+    }
 }
 final class Counter: @unchecked Sendable {   // test-only; guarded by the lock
     private let lock = NSLock(); private(set) var calls = 0, lastDone = 0, lastTotal = 0
