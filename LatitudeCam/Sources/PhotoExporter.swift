@@ -74,20 +74,37 @@ public class PhotoExporter {
             // resource tagged with a UTI instead, it refused the whole change
             // request with changeNotSupported (PHPhotosErrorDomain 3300).
             let dngURL = dng.flatMap(writeTemporaryDNG)
+            let rawProblem = PhotoExporter.rawProblem(requested: dng != nil, written: dngURL != nil, hasJPEG: jpeg != nil)
+            guard jpeg != nil || dngURL != nil else {
+                DispatchQueue.main.async { completion(false, rawProblem) }
+                return
+            }
 
             addPaired(jpeg: jpeg, dngURL: dngURL, filename: filename) { paired, pairError in
                 if paired {
-                    DispatchQueue.main.async { completion(true, nil) }
+                    // Photos copied it (shouldMoveFile is false), so the temp file is ours to remove.
+                    if let dngURL { try? FileManager.default.removeItem(at: dngURL) }
+                    DispatchQueue.main.async { completion(rawProblem == nil, rawProblem) }
                     return
                 }
                 addSeparately(jpeg: jpeg, dngURL: dngURL, filename: filename) { ok, splitError in
                     if !ok, let dngURL { try? FileManager.default.removeItem(at: dngURL) }
                     DispatchQueue.main.async {
-                        completion(ok, ok ? nil : describe(splitError ?? pairError))
+                        completion(ok && rawProblem == nil,
+                                   ok ? rawProblem : describe(splitError ?? pairError))
                     }
                 }
             }
         }
+    }
+
+    /// What to tell the user when a requested DNG never reached disk; nil when
+    /// there is nothing to report. The JPEG is still saved rather than lost with it.
+    static func rawProblem(requested: Bool, written: Bool, hasJPEG: Bool) -> String? {
+        guard requested && !written else { return nil }
+        return hasJPEG
+            ? "RAW could not be written. Only the JPEG was saved."
+            : "RAW could not be written. The frame was not saved."
     }
 
     /// One asset carrying both resources — what Photos itself produces for ProRAW.
