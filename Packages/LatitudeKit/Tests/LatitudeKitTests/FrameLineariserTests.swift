@@ -1,0 +1,47 @@
+import XCTest
+import Metal
+@testable import LatitudeKit
+
+final class FrameLineariserTests: XCTestCase {
+    private func bgra(_ b: UInt8, _ g: UInt8, _ r: UInt8, _ w: Int = 16, _ h: Int = 16) throws -> MTLTexture {
+        let gpu = try GPU.shared(), d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        d.usage = [.shaderRead]; d.storageMode = .shared
+        let t = try XCTUnwrap(gpu.device.makeTexture(descriptor: d))
+        var px = [UInt8](); px.reserveCapacity(w * h * 4); for _ in 0..<(w * h) { px += [b, g, r, 255] }
+        t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: px, bytesPerRow: w * 4)
+        return t
+    }
+    private func lin(_ src: MTLTexture, _ c: FrameColour) throws -> [Float] {
+        let gpu = try GPU.shared(), out = try gpu.texture(width: src.width, height: src.height)
+        let cb = try XCTUnwrap(gpu.queue.makeCommandBuffer())
+        try FrameLineariser(gpu: gpu).encode(src, colour: c, into: out, on: cb)
+        cb.commit(); cb.waitUntilCompleted()
+        return gpu.read(out)
+    }
+    func testBlackIsZeroAndMidGreyIsPointOneEight() throws {
+        XCTAssertEqual(try lin(try bgra(0, 0, 0), .sRGB)[0], 0, accuracy: 0.001)
+        let g = try lin(try bgra(119, 119, 119), .sRGB)
+        XCTAssertEqual(g[0], 0.18, accuracy: 0.01); XCTAssertEqual(g[1], 0.18, accuracy: 0.01); XCTAssertEqual(g[2], 0.18, accuracy: 0.01)
+    }
+    func testItRisesWithTheInput() throws {
+        var last: Float = -1
+        for v in stride(from: 0, through: 255, by: 15) {
+            let x = try lin(try bgra(UInt8(v), UInt8(v), UInt8(v)), .sRGB)[1]
+            XCTAssertGreaterThan(x, last); last = x
+        }
+    }
+    func testSRGBRedLandsInsideP3AndP3RedStaysPure() throws {
+        let s = try lin(try bgra(0, 0, 255), .sRGB)
+        XCTAssertEqual(s[0], 0.82, accuracy: 0.03); XCTAssertEqual(s[1], 0.03, accuracy: 0.02); XCTAssertEqual(s[2], 0.02, accuracy: 0.02)
+        let p = try lin(try bgra(0, 0, 255), .displayP3)
+        XCTAssertGreaterThan(p[0], 0.9); XCTAssertEqual(p[1], 0, accuracy: 0.01); XCTAssertEqual(p[2], 0, accuracy: 0.01)
+    }
+    func testADifferentSizeTargetIsFilled() throws {
+        let gpu = try GPU.shared(), src = try bgra(119, 119, 119, 64, 48), out = try gpu.texture(width: 32, height: 24)
+        let cb = try XCTUnwrap(gpu.queue.makeCommandBuffer())
+        try FrameLineariser(gpu: gpu).encode(src, colour: .sRGB, into: out, on: cb)
+        cb.commit(); cb.waitUntilCompleted()
+        let px = gpu.read(out)
+        XCTAssertEqual(px[0], 0.18, accuracy: 0.01); XCTAssertEqual(px[(23 * 32 + 31) * 4], 0.18, accuracy: 0.01)
+    }
+}
