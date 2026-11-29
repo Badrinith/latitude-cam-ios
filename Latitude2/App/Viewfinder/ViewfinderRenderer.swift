@@ -14,12 +14,12 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var busy = false
         var drawn = 0, dropped = 0
         var milliseconds = 0.0
+        var wallTime = false             // the last time was measured on the CPU, because the GPU reported none
         var reading = MeterReading.empty
-        var metering = false             // a meter read of the linear intermediate is in progress
-        #if DEBUG
-        var lastLog = 0.0
-        #endif
+        var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
+
+    private enum DrawError: Error { case textureCache(CVReturn), noCommandBuffer }
 
     private let gpu: GPU
     private let lineariser: FrameLineariser
@@ -29,7 +29,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let state = Mutex(State())
     private var linear: MTLTexture?        // the frame's size, reused until the size changes; owned by whoever set `busy`
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
-    private let meterDone = NSCondition()  // `reading` waits on it while a meter read is in progress
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "viewfinder")
 
     init(gpu: GPU) throws {
@@ -48,22 +47,20 @@ final class ViewfinderRenderer: @unchecked Sendable {
         set { state.withLock { $0.recipe = newValue } }
     }
 
-    /// The newest meter reading. Updated every fourth frame drawn.
-    /// If a read is in progress (it starts as that frame presents) this waits for it, so it is never one reading behind.
-    var reading: MeterReading {
-        meterDone.lock()
-        defer { meterDone.unlock() }
-        while state.withLock({ $0.metering }) { meterDone.wait() }
-        return state.withLock { $0.reading }
-    }
+    /// The newest finished meter reading. Updated every fourth frame drawn, shortly after that frame presents. Never waits.
+    var reading: MeterReading { state.withLock { $0.reading } }
+
+    /// True while a frame is being drawn or metered; a caller may skip work for a frame that would be dropped.
+    var isBusy: Bool { state.withLock { $0.busy } }
 
     var framesDrawn: Int { state.withLock { $0.drawn } }
     var framesDropped: Int { state.withLock { $0.dropped } }
-    /// GPU time of the last finished frame.
+    /// GPU time of the last finished frame (wall time from commit if the GPU reports none, as the simulator may).
     var lastFrameMilliseconds: Double { state.withLock { $0.milliseconds } }
 
-    /// Draws `frame` into `target` (the drawable's texture, or any texture in a test) and calls `present` once the GPU has finished.
-    /// Returns false, having done nothing, if the last frame is still being drawn.
+    /// Draws `frame` into `target` (the drawable's texture, or any texture in a test) and calls `present` once the GPU has
+    /// finished successfully; if the GPU work fails, `present` is not called and the error is logged.
+    /// Returns false, having done nothing, if the last frame is still being drawn (or the work could not be set up).
     /// `target` must have the frame's aspect ratio: the render graph stretches to fill it.
     @discardableResult func draw(_ frame: CameraFrame, into target: MTLTexture, present: @escaping @Sendable () -> Void) -> Bool {
         let width = CVPixelBufferGetWidth(frame.buffer), height = CVPixelBufferGetHeight(frame.buffer)
@@ -76,57 +73,80 @@ final class ViewfinderRenderer: @unchecked Sendable {
         }
         guard let claim else { return false }
 
-        if let l = linear, l.width != width || l.height != height { linear = nil }
-        if linear == nil { linear = try? gpu.texture(width: width, height: height) }
-        var cvTexture: CVMetalTexture?
-        guard let linear,
-              CVMetalTextureCacheCreateTextureFromImage(nil, cache, frame.buffer, nil, .bgra8Unorm, width, height, 0, &cvTexture) == kCVReturnSuccess,
-              let cvTexture, let source = CVMetalTextureGetTexture(cvTexture),
-              let commandBuffer = gpu.queue.makeCommandBuffer(),
-              (try? lineariser.encode(source, colour: frame.colour, into: linear, on: commandBuffer)) != nil,
-              (try? graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: commandBuffer)) != nil
-        else {
+        #if DEBUG
+        let frameAspect = Double(width) / Double(height), targetAspect = Double(target.width) / Double(target.height)
+        if abs(targetAspect / frameAspect - 1) > 0.01, due(\.lastAspect) {
+            log.fault("viewfinder stretched: frame \(width, privacy: .public)x\(height, privacy: .public) into \(target.width, privacy: .public)x\(target.height, privacy: .public)")
+        }
+        #endif
+
+        let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
+        do {
+            if let l = linear, l.width != width || l.height != height { linear = nil }
+            let linear = try linear ?? gpu.texture(width: width, height: height)
+            self.linear = linear
+            var cvTexture: CVMetalTexture?
+            let made = CVMetalTextureCacheCreateTextureFromImage(nil, cache, frame.buffer, nil, .bgra8Unorm, width, height, 0, &cvTexture)
+            guard made == kCVReturnSuccess, let cvTexture, let source = CVMetalTextureGetTexture(cvTexture) else { throw DrawError.textureCache(made) }
+            guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
+            try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
+            try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb)
+            commandBuffer = cb
+            held = (cvTexture, linear)
+        } catch {
             state.withLock { $0.busy = false; $0.drawn -= 1; $0.dropped += 1 }   // could not draw: count it as dropped
+            logError("viewfinder could not draw a frame: \(error)")
             return false
         }
+
         let committed = CACurrentMediaTime()
         // The handler holds the frame (its pool buffer) and the cache's texture until the GPU is done; both go when it returns.
-        nonisolated(unsafe) let held = (frame, cvTexture, linear)   // not Sendable; used only by the one handler below
+        nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
         commandBuffer.addCompletedHandler { [self] cb in
-            let gpuTime = cb.gpuEndTime - cb.gpuStartTime
-            let ms = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000   // the simulator may report no GPU times
-            let metered = claim.metered && cb.status == .completed
-            meterDone.lock()
-            state.withLock { $0.milliseconds = ms; $0.metering = metered }
-            meterDone.unlock()
-            present()
+            withExtendedLifetime(inFlight) {}
             CVMetalTextureCacheFlush(cache, 0)
-            logOncePerSecond()
-            guard metered else { state.withLock { $0.busy = false }; return }
-            nonisolated(unsafe) let linear = held.2         // `busy` stays set, so the next frame cannot write it before the read
+            guard cb.status == .completed else {
+                state.withLock { $0.busy = false }
+                logError("viewfinder GPU work failed: \(cb.error.map { "\($0)" } ?? "status \(cb.status.rawValue)")")
+                return
+            }
+            let gpuTime = cb.gpuEndTime - cb.gpuStartTime
+            state.withLock {
+                $0.wallTime = gpuTime <= 0
+                $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
+            }
+            present()
+            logStats()
+            guard claim.metered else { state.withLock { $0.busy = false }; return }
+            nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
             meterQueue.async { [self] in
                 let reading = meter.read(linear)
-                meterDone.lock()
-                state.withLock { $0.reading = reading; $0.metering = false; $0.busy = false }
-                meterDone.broadcast()
-                meterDone.unlock()
+                state.withLock { $0.reading = reading; $0.busy = false }
             }
         }
         commandBuffer.commit()
         return true
     }
 
-    private func logOncePerSecond() {
-        #if DEBUG
+    /// True at most once a second for each kind of line.
+    private func due(_ last: WritableKeyPath<State, Double>) -> Bool {
         let now = CACurrentMediaTime()
-        let line: (Int, Int, Double)? = state.withLock { s in
-            guard now - s.lastLog >= 1 else { return nil }
-            s.lastLog = now
-            return (s.drawn, s.dropped, s.milliseconds)
+        return state.withLock { s in
+            guard now - s[keyPath: last] >= 1 else { return false }
+            s[keyPath: last] = now
+            return true
         }
-        if let (drawn, dropped, ms) = line {
-            log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) gpu \(ms, format: .fixed(precision: 2), privacy: .public) ms")
-        }
+    }
+
+    private func logError(_ message: String) {
+        if due(\.lastError) { log.error("\(message, privacy: .public)") }
+    }
+
+    private func logStats() {
+        #if DEBUG
+        guard due(\.lastStats) else { return }
+        let (drawn, dropped, ms, wall) = state.withLock { ($0.drawn, $0.dropped, $0.milliseconds, $0.wallTime) }
+        log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) \(wall ? "wall" : "gpu", privacy: .public) \(ms, format: .fixed(precision: 2), privacy: .public) ms")
         #endif
     }
 }

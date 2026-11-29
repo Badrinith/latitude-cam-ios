@@ -1,5 +1,6 @@
 import LatitudeKit
 import MetalKit
+import os
 import SwiftUI
 
 /// The Metal view. Sized by its parent to the layout's frame; it never crops or stretches because that frame has the picture's shape.
@@ -12,44 +13,55 @@ struct ViewfinderView: UIViewRepresentable {
         self.source = source
     }
 
-    /// Which view last took each source's frames, so a view going away clears `onFrame` only if it is still its own.
-    @MainActor private static var owners: [ObjectIdentifier: ObjectIdentifier] = [:]
+    /// The token of the view that last took each live source's frames, so a view going away clears `onFrame` only if it is
+    /// still its own. Keyed by the source's identity, which is exact while the coordinator's weak reference to it is alive.
+    @MainActor private static var owners: [ObjectIdentifier: UUID] = [:]
+    private static let log = Logger(subsystem: "com.latitude.cam.two", category: "viewfinder")
 
     @MainActor final class Coordinator {
         weak var source: FrameSource?
+        let token = UUID()
         init(source: FrameSource) { self.source = source }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(source: source) }
 
     func makeUIView(context: Context) -> MTKView {
-        let view = MTKView(frame: .zero, device: try? GPU.shared().device)
+        let view = MTKView(frame: .zero)
+        view.backgroundColor = .black
+        guard let gpu = try? GPU.shared() else {
+            Self.log.error("viewfinder has no Metal device; it will stay black")
+            return view
+        }
+        view.device = gpu.device
         view.framebufferOnly = false                  // the render graph writes the drawable from a compute kernel
         view.colorPixelFormat = .bgra8Unorm
         view.isPaused = true                          // drawn only when a frame arrives
         view.enableSetNeedsDisplay = false
         view.isOpaque = true
-        view.backgroundColor = .black
         // MTKView's currentDrawable is main-thread only; frames arrive on the camera's queue, where the layer's nextDrawable() is safe.
-        let layer = view.layer as! CAMetalLayer
+        guard let layer = view.layer as? CAMetalLayer else {
+            Self.log.error("viewfinder's layer is not a CAMetalLayer; it will stay black")
+            return view
+        }
         // Develop.metal writes Display P3 primaries with the sRGB transfer curve: that is the displayP3 colour space.
         layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
 
         nonisolated(unsafe) let drawingLayer = layer  // CAMetalLayer is not Sendable; only nextDrawable() is called off the main thread
         let renderer = renderer
         source.onFrame = { frame in
-            guard let drawable = drawingLayer.nextDrawable() else { return }
+            guard !renderer.isBusy, let drawable = drawingLayer.nextDrawable() else { return }   // skip before taking a drawable
             nonisolated(unsafe) let presenting = drawable   // presented once, from the GPU completion handler
             renderer.draw(frame, into: drawable.texture) { presenting.present() }
         }
-        Self.owners[ObjectIdentifier(source)] = ObjectIdentifier(context.coordinator)
+        Self.owners[ObjectIdentifier(source)] = context.coordinator.token
         return view
     }
 
-    func updateUIView(_ view: MTKView, context: Context) {}
+    func updateUIView(_ view: MTKView, context: Context) {}   // a changed source or renderer is ignored; the view keeps its first ones
 
     static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
-        guard let source = coordinator.source, owners[ObjectIdentifier(source)] == ObjectIdentifier(coordinator) else { return }
+        guard let source = coordinator.source, owners[ObjectIdentifier(source)] == coordinator.token else { return }
         owners[ObjectIdentifier(source)] = nil
         source.onFrame = nil
     }

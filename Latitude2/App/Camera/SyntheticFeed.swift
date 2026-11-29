@@ -1,6 +1,7 @@
 import CoreVideo
 import Foundation
 import LatitudeKit
+import os
 import Synchronization
 
 /// A moving test picture for the simulator and for tests: a dim room with a bright window that slowly brightens and dims.
@@ -57,6 +58,7 @@ private final class Painter: @unchecked Sendable {
     private let started = Date()
     private var pool: CVPixelBufferPool?
     private var poolSize = (0, 0)
+    private var failed = false          // the first failure is logged, later ones are not
 
     init(width: Int, height: Int) {
         self.width = width
@@ -75,8 +77,11 @@ private final class Painter: @unchecked Sendable {
         let room: UInt32 = 0xFF2E_2E2E, light = 0xFF00_0000 | UInt32(window) * 0x01_0101
         let (x0, x1, y0, y1) = (w * 3 / 10, w * 7 / 10, h / 6, h / 2)
 
-        CVPixelBufferLockBaseAddress(buffer, [])
-        let base = CVPixelBufferGetBaseAddress(buffer)!, stride = CVPixelBufferGetBytesPerRow(buffer)
+        let locked = CVPixelBufferLockBaseAddress(buffer, [])
+        guard locked == kCVReturnSuccess else { return fail("lock", locked) }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return fail("base address", kCVReturnError) }
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
         for y in 0..<h {
             let row = base + y * stride
             var pattern = room
@@ -86,7 +91,6 @@ private final class Painter: @unchecked Sendable {
                 memset_pattern4(row + x0 * 4, &pattern, (x1 - x0) * 4)
             }
         }
-        CVPixelBufferUnlockBaseAddress(buffer, [])
         onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: w, height: h)))
     }
 
@@ -99,12 +103,20 @@ private final class Painter: @unchecked Sendable {
                 kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
             ]
             pool = nil
-            CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
+            let made = CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
+            guard made == kCVReturnSuccess else { fail("pool", made); return nil }
             poolSize = (w, h)
         }
         guard let pool else { return nil }
         var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        let made = CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        guard made == kCVReturnSuccess else { fail("buffer", made); return nil }
         return buffer
+    }
+
+    private func fail(_ step: String, _ code: CVReturn) {
+        guard !failed else { return }
+        failed = true
+        Logger(subsystem: "com.latitude.cam.two", category: "synthetic").error("synthetic feed \(step, privacy: .public) failed: \(code, privacy: .public)")
     }
 }
