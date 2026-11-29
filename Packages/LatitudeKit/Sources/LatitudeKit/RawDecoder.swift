@@ -8,10 +8,11 @@ public enum RawError: Error, Equatable { case unreadable, outOfBounds }
 /// Turns a RAW file into an upright, linear, scene-referred half-float texture with the camera's look switched off.
 public struct RawDecoder: Sendable {
     public struct Options: Sendable {
-        public var classicDecoder = false
+        var classicDecoder = false
         /// The longer side of the decoded image, in pixels. nil, zero or negative means full size.
         public var longEdge: Int? = nil
-        public init(classicDecoder: Bool = false, longEdge: Int? = nil) {
+        public init(longEdge: Int? = nil) { self.longEdge = longEdge }
+        init(classicDecoder: Bool, longEdge: Int? = nil) {
             self.classicDecoder = classicDecoder
             self.longEdge = longEdge
         }

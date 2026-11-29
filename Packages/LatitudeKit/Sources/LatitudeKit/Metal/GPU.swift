@@ -32,9 +32,10 @@ public final class GPU: Sendable {
         return t
     }
 
-    public var largestEdgeRequested: Int { largestEdge.withLock { $0 } }
+    /// Test hook: the largest texture edge asked for since the last reset.
+    var largestEdgeRequested: Int { largestEdge.withLock { $0 } }
 
-    public func resetLargestEdge() { largestEdge.withLock { $0 = 0 } }
+    func resetLargestEdge() { largestEdge.withLock { $0 = 0 } }
 
     /// RGBA, row-major, top row first. The texture must be CPU-readable, as every `texture(width:height:)` is.
     public func read(_ texture: MTLTexture) -> [Float] {
