@@ -22,3 +22,6 @@ DerivedData/
 
 # graphify: generated knowledge graph (regenerate with `graphify .`)
 graphify-out/
+
+# RAW test files shot on the owner's Duo: too large for git.
+Packages/LatitudeKit/Tests/Fixtures/
