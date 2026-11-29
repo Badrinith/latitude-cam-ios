@@ -1,0 +1,78 @@
+import XCTest
+import Metal
+import CoreGraphics
+@testable import LatitudeKit
+
+final class RenderGraphTests: XCTestCase {
+    private func flat(_ v: Float, _ w: Int = 32, _ h: Int = 32) throws -> LinearImage {   // helper: a uniform linear image
+        let gpu = try GPU.shared(), t = try gpu.texture(width: w, height: h)
+        var px = [Float16](repeating: 0, count: w * h * 4)
+        for i in 0..<(w * h) { px[i*4] = Float16(v); px[i*4+1] = Float16(v); px[i*4+2] = Float16(v); px[i*4+3] = 1 }
+        px.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 8) }
+        return LinearImage(texture: t, fullSize: CGSize(width: w, height: h))
+    }
+    private func srgb(_ linear: Double) -> Float { Float(linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055) }
+    private func noGrain() -> Recipe { var r = Recipe.neutral; r.film.grain = 0; return r }
+
+    func testMidGreyStaysMidGrey() throws {
+        let gpu = try GPU.shared(), out = try RenderGraph(gpu: gpu).render(try flat(0.18), recipe: noGrain())
+        XCTAssertEqual(gpu.read(out)[0], srgb(0.18), accuracy: 0.004)
+    }
+    func testOneStopUpEqualsDoubleTheLight() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        var up = noGrain(); up.exposure = 1
+        let a = gpu.read(try g.render(try flat(0.09), recipe: up))[0]
+        let b = gpu.read(try g.render(try flat(0.18), recipe: noGrain()))[0]
+        XCTAssertEqual(a, b, accuracy: 0.002)
+    }
+    func testHighlightsRollOffAndNeverExceedOne() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        let v4 = gpu.read(try g.render(try flat(0.18 * 16), recipe: noGrain()))[0]    // four stops over
+        let v6 = gpu.read(try g.render(try flat(0.18 * 64), recipe: noGrain()))[0]    // six stops over
+        XCTAssertLessThan(v4, v6 + 0.0001); XCTAssertLessThanOrEqual(v6, 1); XCTAssertGreaterThan(v4, 0.9)
+    }
+    func testNeutralFilmAddsNoColour() throws {
+        let gpu = try GPU.shared(), px = gpu.read(try RenderGraph(gpu: gpu).render(try flat(0.3), recipe: noGrain()))
+        XCTAssertEqual(px[0], px[1], accuracy: 0.001); XCTAssertEqual(px[1], px[2], accuracy: 0.001)
+    }
+    func testSameInputGivesSameOutput() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18, 64, 64)
+        XCTAssertEqual(gpu.read(try g.render(img, recipe: .neutral)), gpu.read(try g.render(img, recipe: .neutral)))
+    }
+    func testGrainIsThereAndCentredOnTheTone() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18, 128, 128)
+        var r = Recipe.neutral; r.film.grain = 1
+        let px = gpu.read(try g.render(img, recipe: r)), red = stride(from: 0, to: px.count, by: 4).map { px[$0] }
+        let mean = red.reduce(0, +) / Float(red.count)
+        XCTAssertEqual(mean, srgb(0.18), accuracy: 0.01)
+        XCTAssertGreaterThan((red.max() ?? 0) - (red.min() ?? 0), 0.03)
+    }
+    func testGrainKeepsItsSizeAgainstTheFrame() throws {
+        // The same picture at two resolutions: grain must cover the same fraction of the frame, so the big one
+        // averaged down 4x must match the small one.
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        var r = Recipe.neutral; r.film.grain = 1; r.film.grainSize = 1
+        let small = gpu.read(try g.render(try flat(0.18, 64, 64), recipe: r))
+        let big = gpu.read(try g.render(try flat(0.18, 256, 256), recipe: r))
+        var worst: Float = 0
+        for y in 0..<64 { for x in 0..<64 {
+            var sum: Float = 0
+            for dy in 0..<4 { for dx in 0..<4 { sum += big[((y*4+dy) * 256 + x*4+dx) * 4] } }
+            worst = max(worst, abs(sum / 16 - small[(y * 64 + x) * 4]))
+        } }
+        XCTAssertLessThan(worst, 0.02)
+    }
+    func testATileGetsTheSameGrainAsTheWhole() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        var r = Recipe.neutral; r.film.grain = 1
+        let whole = gpu.read(try g.render(try flat(0.18, 128, 128), recipe: r))
+        let tile = LinearImage(texture: try flat(0.18, 32, 32).texture, fullSize: CGSize(width: 128, height: 128))
+        let part = gpu.read(try g.render(tile, recipe: r, frame: CGRect(x: 64, y: 32, width: 32, height: 32)))
+        for y in 0..<32 { for x in 0..<32 { XCTAssertEqual(part[(y * 32 + x) * 4], whole[((32 + y) * 128 + 64 + x) * 4], accuracy: 0.001) } }
+    }
+    func testUnknownToolIsIgnored() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18)
+        var r = noGrain(); r.unknown["dehaze"] = .object(["amount": .number(1)])
+        XCTAssertEqual(gpu.read(try g.render(img, recipe: r)), gpu.read(try g.render(img, recipe: noGrain())))
+    }
+}

@@ -1,0 +1,66 @@
+#include <metal_stdlib>
+using namespace metal;
+
+// Must match DevelopParams in RenderGraph.swift.
+struct DevelopParams {
+    float4 gains;          // film colour balance, already mixed by strength
+    float2 origin;         // this image's top-left in full-frame pixels
+    float2 step;           // full-frame pixels per image pixel
+    float exposure;        // linear gain
+    float contrast;        // already mixed by strength
+    float white;           // shoulder white point, scene linear
+    float grainAmount;     // grain * 0.08, peak to peak in display units
+    float grainFrequency;  // grain cells across the frame's width
+    float fullWidth;       // the frame's width in full-frame pixels
+};
+
+static float srgbEncode(float x) {
+    return x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1.0 / 2.4) - 0.055;
+}
+
+// Integer hash of a lattice point to -0.5...0.5 (grainAmount is peak to peak); a pure function of position,
+// so renders repeat exactly.
+static float lattice(int2 p) {
+    uint h = uint(p.x) * 0x8da6b343u ^ uint(p.y) * 0xd8163841u;
+    h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+    return float(h) / 4294967295.0 - 0.5;
+}
+
+// Smooth value noise: lattice values blended with a quintic, so a downsampled big render matches a small one.
+static float valueNoise(float2 p) {
+    float2 i = floor(p), f = p - i;
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    int2 c = int2(i);
+    float a = lattice(c), b = lattice(c + int2(1, 0)), d = lattice(c + int2(0, 1)), e = lattice(c + int2(1, 1));
+    return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+}
+
+kernel void develop(texture2d<float, access::read> source [[texture(0)]],
+                    texture2d<float, access::write> target [[texture(1)]],
+                    constant DevelopParams& p [[buffer(0)]],
+                    uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
+    float4 px = source.read(gid);
+
+    // 1. Exposure.
+    float3 rgb = px.rgb * p.exposure;
+
+    // 2. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
+    rgb = max(rgb * p.gains.rgb, 0.0);
+    rgb = 0.18 * pow(rgb / 0.18, p.contrast);
+
+    // 3. SDR display transform: an extended Reinhard shoulder, rescaled so mid grey stays mid grey.
+    float w2 = p.white * p.white;
+    float3 d = rgb * (1.0 + rgb / w2) / (1.0 + rgb);
+    d *= 0.18 / (0.18 * (1.0 + 0.18 / w2) / 1.18);
+    d = clamp(d, 0.0, 1.0);
+    float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
+
+    // 4. Grain, sized against the full frame (square cells), strongest in the mid tones.
+    float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
+    float luma = dot(encoded, float3(0.2290, 0.6917, 0.0793));   // Display P3 luminance weights
+    float weight = 1.0 - abs(2.0 * luma - 1.0) * 0.6;
+    encoded += valueNoise(framePos / p.fullWidth * p.grainFrequency) * p.grainAmount * weight;
+
+    target.write(float4(saturate(encoded), px.a), gid);
+}

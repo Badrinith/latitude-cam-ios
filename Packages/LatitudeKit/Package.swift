@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [.library(name: "LatitudeKit", targets: ["LatitudeKit"])],
     targets: [
-        .target(name: "LatitudeKit", resources: [.process("Shaders")]),
+        .target(name: "LatitudeKit", resources: [.copy("Shaders")]),
         .testTarget(name: "LatitudeKitTests", dependencies: ["LatitudeKit"]),
     ],
     swiftLanguageModes: [.v6]
