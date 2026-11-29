@@ -1,0 +1,55 @@
+name: Latitude2
+options:
+  bundleIdPrefix: com.latitude.cam
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_TEAM: CF52J3SDFC
+    TARGETED_DEVICE_FAMILY: "1"
+packages:
+  LatitudeKit:
+    path: ../Packages/LatitudeKit
+targets:
+  Latitude2:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: ../LatitudeCam/Sources/ExposureResolver.swift
+      - path: ../LatitudeCam/Sources/DeviceApertureCapability.swift
+    dependencies:
+      - package: LatitudeKit
+        product: LatitudeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.latitude.cam.two
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_NSCameraUsageDescription: "Latitude uses the camera to take photographs."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  Latitude2Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Latitude2
+      - package: LatitudeKit
+        product: LatitudeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.latitude.cam.two.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Latitude2:
+    build:
+      targets:
+        Latitude2: all
+        Latitude2Tests: [test]
+    test:
+      targets: [Latitude2Tests]
