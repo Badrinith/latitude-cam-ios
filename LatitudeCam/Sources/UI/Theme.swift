@@ -791,7 +791,10 @@ final class AppState: ObservableObject {
         s.zoomFactor = zoom
         s.portrait = portrait
         s.aperture = apertureValue
-        if let w = waistLevel { s = w.renderSettings(base: s) }
+        if let w = waistLevel {
+            let wide = cameraManager.lenses.first { $0.id == "wide" }?.zoom
+            s = w.renderSettings(base: s, wideZoom: wide.map(Double.init) ?? 1)
+        }
         cameraManager.apply(s)
         // Every path that changes a setting comes through here, so this is the
         // one place the hardware HUD has to be told the dial moved without it.

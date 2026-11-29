@@ -381,7 +381,10 @@ final class WaistLevelModel: ObservableObject {
 
     // MARK: Render
 
-    func renderSettings(base: RenderSettings) -> RenderSettings {
+    /// `wideZoom` is the camera's reported factor for its wide lens. On a virtual
+    /// device 1.0 is the ultra-wide, so the literal is only right before the
+    /// camera has published its lenses.
+    func renderSettings(base: RenderSettings, wideZoom: Double = 1) -> RenderSettings {
         var s = base
         s.filmID = roll.stockID
         s.iso = roll.iso
@@ -395,7 +398,7 @@ final class WaistLevelModel: ObservableObject {
         s.focusPeaking = false
         s.metering = "MATRIX"
         s.pointOfInterest = CGPoint(x: 0.5, y: 0.5)
-        s.zoomFactor = 1
+        s.zoomFactor = wideZoom
         s.lockDaylightWhiteBalance = true
         s.cropHeightOverWidth = 1   // spec §6.2: the saved JPEG is square
         s.kelvin = Double(roll.stock.balance.renderKelvin)

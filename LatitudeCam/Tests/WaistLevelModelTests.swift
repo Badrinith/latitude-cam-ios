@@ -192,13 +192,16 @@ final class WaistLevelModelTests: XCTestCase {
         base.focusPeaking = true
         base.metering = "SPOT"
         base.pointOfInterest = CGPoint(x: 0.1, y: 0.9)
-        base.zoomFactor = 2
-        let s = m.renderSettings(base: base)
+        base.zoomFactor = 3
+        // On a virtual device zoom 1.0 is the ultra-wide; the main camera sits
+        // wherever the camera reports its wide lens.
+        let s = m.renderSettings(base: base, wideZoom: 2)
         XCTAssertEqual(s.ev, 0)
         XCTAssertFalse(s.focusPeaking)
         XCTAssertEqual(s.metering, "MATRIX")
         XCTAssertEqual(s.pointOfInterest, CGPoint(x: 0.5, y: 0.5))
-        XCTAssertEqual(s.zoomFactor, 1)
+        XCTAssertEqual(s.zoomFactor, 2)
+        XCTAssertEqual(m.renderSettings(base: base).zoomFactor, 1, "no lens list yet")
         XCTAssertEqual(s.iso, 500)
         XCTAssertEqual(s.kelvin, 3200)
         XCTAssertTrue(s.lockDaylightWhiteBalance)
