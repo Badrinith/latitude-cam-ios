@@ -104,5 +104,48 @@ final class CameraLayoutTests: XCTestCase {
         for size in [CGSize.zero, CGSize(width: 10, height: 10), CGSize(width: 5000, height: 20)] {
             _ = CameraLayout.resolve(size: size, safe: Insets())
         }
+        // Nonsense cut-outs: zero-size, negative-size, NaN origin, one covering the whole screen.
+        let nonsense = [CGRect.zero, CGRect(x: 300, y: 40, width: -80, height: -30), CGRect(x: CGFloat.nan, y: 0, width: 50, height: 50),
+                        CGRect(x: 0, y: 0, width: 951, height: 669)]
+        for size in [CGSize(width: 402, height: 874), CGSize(width: 951, height: 669)] {
+            for c in nonsense { for h in [Hand.right, .left] {
+                let L = CameraLayout.resolve(size: size, safe: Insets(top: 20, bottom: 34), cutouts: [c], hand: h)
+                var rects = L.keys + [L.frame, L.lens, L.meter, L.reading, L.status]
+                if let sw = L.swap { rects.append(sw) }
+                for r in rects { XCTAssertTrue([r.minX, r.minY, r.width, r.height].allSatisfy(\.isFinite), "\(size) \(c) \(h): \(r)") }
+                XCTAssertTrue(L.dialCentre.x.isFinite && L.dialCentre.y.isFinite && L.dialRadius.isFinite)
+            } }
+        }
+    }
+    func testClearingACutOutRechecksEveryCutOut() {
+        // Two cut-outs side by side, in both orders: moving clear of one must not leave an item under the other.
+        let a = CGRect(x: 700, y: 0, width: 120, height: 60), b = CGRect(x: 807, y: 0, width: 144, height: 82)
+        // A strip across the top (sliding inward would leave the screen) and, listed first, a cut-out right where "below it" lands.
+        let strip = CGRect(x: 100, y: 0, width: 851, height: 82), under = CGRect(x: 700, y: 100, width: 100, height: 20)
+        for cutouts in [[a, b], [b, a], [under, strip], [strip, under]] {
+            let s = Screen(name: "two cut-outs \(cutouts.map(\.minX))", size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84),
+                           fold: nil, cutouts: cutouts, homeBar: true)
+            for h in [Hand.right, .left] { check(s, h) }
+        }
+    }
+    func testStatusReadingMeterAndSwapStayWhereTheyWere() {
+        func layout(_ name: String, _ hand: Hand) -> CameraLayout {
+            let s = screens.first { $0.name == name }!
+            return CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: hand)
+        }
+        for h in [Hand.right, .left] {
+            let p = layout("402x874", h)
+            XCTAssertEqual(p.status, CGRect(x: 141, y: 62, width: 120, height: 44)); XCTAssertEqual(p.reading, CGRect(x: 14, y: 116, width: 120, height: 64))
+            XCTAssertEqual(p.meter, CGRect(x: 10, y: 206, width: 30, height: 240)); XCTAssertNil(p.swap)
+            let f = layout("Duo folded, real 461x678", h)
+            XCTAssertEqual(f.status, CGRect(x: 128.5, y: 24, width: 120, height: 44)); XCTAssertEqual(f.reading, CGRect(x: 14, y: 76, width: 120, height: 64))
+            XCTAssertEqual(f.meter, CGRect(x: 10, y: 150, width: 30, height: 150)); XCTAssertNil(f.swap)
+        }
+        let r = layout("Duo unfolded 951x669 wide cut-out", .right)
+        XCTAssertEqual(r.status, CGRect(x: 14, y: 12, width: 120, height: 44)); XCTAssertEqual(r.reading, CGRect(x: 14, y: 70, width: 120, height: 64))
+        XCTAssertEqual(r.meter, CGRect(x: 10, y: 190, width: 30, height: 409)); XCTAssertEqual(r.swap, CGRect(x: 755, y: 12, width: 44, height: 44))
+        let l = layout("Duo unfolded 951x669 wide cut-out", .left)
+        XCTAssertEqual(l.status, CGRect(x: 679, y: 12, width: 120, height: 44)); XCTAssertEqual(l.reading, CGRect(x: 679, y: 70, width: 120, height: 64))
+        XCTAssertEqual(l.meter, CGRect(x: 827, y: 190, width: 30, height: 409)); XCTAssertEqual(l.swap, CGRect(x: 12, y: 12, width: 44, height: 44))
     }
 }

@@ -109,16 +109,19 @@ public struct CameraLayout: Sendable, Equatable {
             dialLeft ? w - safe.right - inset - width : safe.left + inset
         }
         // Each starts from the table. One that would sit under a cut-out slides inward past the cut-out's inner edge plus 8 pt,
-        // or if that collides, drops below it plus 8 pt; the items under it in its column follow it down.
+        // or if that collides, drops below it plus 8 pt; the items under it in its column follow it down. A move can land
+        // under another cut-out, so it repeats (bounded) until the item is under none; with no valid spot it takes the lowest.
         var placed = keyRects + [lens(R)]
         func clear(_ table: CGRect) -> CGRect {
+            func valid(_ q: CGRect) -> Bool {
+                safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !placed.contains { q.intersects($0) }
+            }
             var r = table
-            for c in cutouts where r.intersects(c) {
+            for _ in 0...cutouts.count {
+                guard let c = cutouts.first(where: { r.intersects($0) }) else { break }
                 let across = r.offsetBy(dx: c.midX > w / 2 ? c.minX - 8 - r.maxX : c.maxX + 8 - r.minX, dy: 0)
-                let below = r.offsetBy(dx: 0, dy: c.maxY + 8 - r.minY)
-                r = [across, below].first { q in
-                    safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !placed.contains { q.intersects($0) }
-                } ?? below
+                let below = r.offsetBy(dx: 0, dy: c.maxY + 8 - r.minY)   // the lowest: r overlaps c, so r.minY < c.maxY
+                r = [across, below].first(where: valid) ?? below
             }
             placed.append(r)
             return r
