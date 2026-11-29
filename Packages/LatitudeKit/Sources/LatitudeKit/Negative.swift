@@ -22,4 +22,6 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public enum StoreError: Error, Equatable { case unknownNegative(UUID), layerMissing(Layer), cannotWrite }
+public enum StoreError: Error, Equatable { case unknownNegative(UUID), layerMissing(Layer), cannotWrite
+    case alreadyExists(UUID), mismatchedLayers, lastLayer, damagedRecord(UUID)
+}

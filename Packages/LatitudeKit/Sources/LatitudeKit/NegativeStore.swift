@@ -7,7 +7,8 @@ public actor NegativeStore {
 
     public init(root: URL) throws {
         self.root = root
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        do { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+        catch { throw StoreError.cannotWrite }
     }
 
     private func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
@@ -18,34 +19,52 @@ public actor NegativeStore {
         return folder(id).appendingPathComponent("\(layer.rawValue).\(ext)")
     }
 
-    private func write(_ n: Negative) throws {
-        do {
-            try fm.createDirectory(at: folder(n.id), withIntermediateDirectories: true)
-            try JSONEncoder().encode(n).write(to: recordURL(n.id), options: .atomic)
-        } catch { throw StoreError.cannotWrite }
+    private func encode(_ n: Negative, to dir: URL) throws {
+        try JSONEncoder().encode(n).write(to: dir.appendingPathComponent("record.json"), options: .atomic)
     }
 
+    private func write(_ n: Negative) throws {
+        do { try encode(n, to: folder(n.id)) } catch { throw StoreError.cannotWrite }
+    }
+
+    /// All-or-nothing: build the negative in a staging folder (ignored by listings), then rename it into place.
     public func add(_ negative: Negative, files: [Layer: URL]) throws {
+        guard Set(files.keys) == negative.layers else { throw StoreError.mismatchedLayers }
+        guard !fm.fileExists(atPath: folder(negative.id).path) else { throw StoreError.alreadyExists(negative.id) }
+        let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         do {
-            try fm.createDirectory(at: folder(negative.id), withIntermediateDirectories: true)
+            try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             for (layer, source) in files {
-                let dest = fileURL(layer, negative.id)
-                if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-                try fm.copyItem(at: source, to: dest)
+                try fm.copyItem(at: source, to: staging.appendingPathComponent(fileURL(layer, negative.id).lastPathComponent))
             }
-        } catch { throw StoreError.cannotWrite }
-        try write(negative)
+            try encode(negative, to: staging)
+            try fm.moveItem(at: staging, to: folder(negative.id))
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw StoreError.cannotWrite
+        }
     }
 
     public func negative(_ id: UUID) throws -> Negative {
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: folder(id).path, isDirectory: &isDir), isDir.boolValue else { throw StoreError.unknownNegative(id) }
         guard let data = try? Data(contentsOf: recordURL(id)),
-              let n = try? JSONDecoder().decode(Negative.self, from: data) else { throw StoreError.unknownNegative(id) }
+              let n = try? JSONDecoder().decode(Negative.self, from: data), n.id == id else { throw StoreError.damagedRecord(id) }
         return n
     }
 
-    private func all() -> [Negative] {
+    private func folderIDs() -> [UUID] {
         let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        return dirs.compactMap { UUID(uuidString: $0.lastPathComponent) }.compactMap { try? negative($0) }
+        return dirs.compactMap { UUID(uuidString: $0.lastPathComponent) }
+    }
+
+    /// Ids whose folder exists but whose record cannot be read. Their files are never touched except by `delete(_:)`.
+    public func damagedNegatives() -> [UUID] {
+        folderIDs().filter { (try? negative($0)) == nil }
+    }
+
+    private func all() -> [Negative] {
+        folderIDs().compactMap { try? negative($0) }
     }
 
     public func negatives(inRoll rollID: UUID) -> [Negative] {
@@ -71,17 +90,21 @@ public actor NegativeStore {
         var n = try negative(id); n.photosAssetID = assetID; try write(n)
     }
 
+    /// Works on damaged negatives too. Renames first so an interruption cannot leave a half-deleted negative.
     public func delete(_ id: UUID) throws {
-        _ = try negative(id)
-        do { try fm.removeItem(at: folder(id)) } catch { throw StoreError.cannotWrite }
+        guard fm.fileExists(atPath: folder(id).path) else { throw StoreError.unknownNegative(id) }
+        let trash = root.appendingPathComponent(".trash-\(UUID().uuidString)", isDirectory: true)
+        do { try fm.moveItem(at: folder(id), to: trash) } catch { throw StoreError.cannotWrite }
+        try? fm.removeItem(at: trash)
     }
 
+    /// Record first, then the file: a leftover file is harmless, a wrong record is not.
     public func delete(layer: Layer, of id: UUID) throws {
         var n = try negative(id)
-        let u = fileURL(layer, id)
-        if fm.fileExists(atPath: u.path) { do { try fm.removeItem(at: u) } catch { throw StoreError.cannotWrite } }
+        if n.layers == [layer] { throw StoreError.lastLayer }
         n.layers.remove(layer)
         try write(n)
+        try? fm.removeItem(at: fileURL(layer, id))
     }
 
     public func bytes(inRoll rollID: UUID) -> Int64 {
@@ -93,12 +116,13 @@ public actor NegativeStore {
         }
     }
 
+    /// A failed write is skipped (its asset id stays, so the next run retries it); every id actually cleared is returned.
     public func reconcile(assetsStillInPhotos: Set<String>) throws -> [UUID] {
-        var lost: [UUID] = []
+        var cleared: [UUID] = []
         for n in all() {
             guard let a = n.photosAssetID, !assetsStillInPhotos.contains(a) else { continue }
-            try setPhotosAssetID(nil, for: n.id); lost.append(n.id)
+            if (try? setPhotosAssetID(nil, for: n.id)) != nil { cleared.append(n.id) }
         }
-        return lost
+        return cleared
     }
 }
