@@ -7,6 +7,8 @@ let package = Package(
     products: [.library(name: "LatitudeKit", targets: ["LatitudeKit"])],
     targets: [
         .target(name: "LatitudeKit", resources: [.copy("Shaders")]),
+        // A command-line tool for the Mac; not a product, so nothing that depends on the library (the iOS app) links it.
+        .executableTarget(name: "latitude-develop", dependencies: ["LatitudeKit"]),
         .testTarget(name: "LatitudeKitTests", dependencies: ["LatitudeKit"]),
     ],
     swiftLanguageModes: [.v6]
