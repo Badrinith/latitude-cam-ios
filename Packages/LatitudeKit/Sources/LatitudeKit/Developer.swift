@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import Metal
 
@@ -25,10 +26,20 @@ public struct Developer: Sendable {
     }
 
     /// One tile of the full-size picture. `region` is in full-size pixels, origin top-left.
+    /// For many tiles of one picture, `session` opens the file once instead.
     public func tile(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, region: CGRect) async throws -> MTLTexture {
+        _ = try RawDecoder.pixelAligned(region)        // a bad region fails before the store or the file is touched
+        return try await session(id, recipe: recipe, source: source).tile(region)
+    }
+
+    /// Opens a negative once for many tiles: the layer's file and the recipe (the given one, else the saved one) are resolved
+    /// here, once, and the RAW file is opened once. With `checkWholeFrame` it first renders the whole frame small and throws
+    /// `RawError.unreadable` for a blank one: only a whole frame can tell a corrupt file from an honestly black tile.
+    func session(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, checkWholeFrame: Bool = false) async throws -> DevelopSession {
         let (url, recipe) = try await file(id, recipe, source)
-        // The region as `frame` puts the tile's grain where it falls in the whole picture.
-        return try graph.render(decoder.decode(url, region: region), recipe: recipe, frame: region)
+        let f = try decoder.open(url)
+        if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
+        return DevelopSession(image: try decoder.upright(f), recipe: recipe, decoder: decoder, graph: graph)
     }
 
     /// The upright size of the full picture, in pixels, without decoding it.
@@ -48,5 +59,28 @@ public struct Developer: Sendable {
         let url = try await store.url(for: layer(source), of: id)     // throws layerMissing, also for a layer never saved
         if let recipe { return (url, recipe) }
         return (url, try await store.negative(id).recipe)
+    }
+}
+
+/// One negative opened for many renders, by `Developer.session`: every region uses the same file and recipe.
+/// It holds the file's upright CIImage, which is a recipe for pixels, not pixels, so no full-size picture stays in memory.
+/// Not Sendable, since CIImage is not: it lives and dies inside the one task that opened it.
+struct DevelopSession {
+    private let image: CIImage
+    private let recipe: Recipe
+    private let decoder: RawDecoder
+    private let graph: RenderGraph
+
+    fileprivate init(image: CIImage, recipe: Recipe, decoder: RawDecoder, graph: RenderGraph) {
+        self.image = image; self.recipe = recipe; self.decoder = decoder; self.graph = graph
+    }
+
+    /// The upright size of the full picture, in pixels.
+    var fullSize: CGSize { image.extent.size }
+
+    /// One region at full size, in full-size pixels with the origin top-left.
+    func tile(_ region: CGRect) throws -> MTLTexture {
+        // The region as `frame` puts the tile's grain where it falls in the whole picture.
+        try graph.render(decoder.decode(image, region: region), recipe: recipe, frame: region)
     }
 }

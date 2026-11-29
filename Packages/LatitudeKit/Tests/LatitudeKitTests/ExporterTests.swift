@@ -2,15 +2,20 @@ import XCTest
 import ImageIO
 import CoreGraphics
 import Metal
+import Synchronization
 @testable import LatitudeKit
 
 final class ExporterTests: XCTestCase {
     private func setUp(_ name: String = "sensor.dng", _ layer: Layer = .sensorRAW) async throws -> (Exporter, Developer, UUID, GPU) {
+        let (ex, dev, id, gpu, _) = try await setUpWithStore(name, layer)
+        return (ex, dev, id, gpu)
+    }
+    private func setUpWithStore(_ name: String = "sensor.dng", _ layer: Layer = .sensorRAW) async throws -> (Exporter, Developer, UUID, GPU, NegativeStore) {
         let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
         let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [layer], processed: false, photosAssetID: nil)
         try await store.add(n, files: [layer: try fixture(name)])
         let dev = try Developer(gpu: gpu, store: store)
-        return (Exporter(developer: dev, gpu: gpu), dev, n.id, gpu)
+        return (Exporter(developer: dev, gpu: gpu), dev, n.id, gpu, store)
     }
     func testExportIsFullSizeP3AndTenBit() async throws {
         let (ex, dev, id, _) = try await setUp(), out = try temporaryDirectory().appendingPathComponent("a.heic")
@@ -88,6 +93,31 @@ final class ExporterTests: XCTestCase {
         task.cancel()
         do { _ = try await task.value; XCTFail("a cancelled export finished") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
         XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+    }
+
+    // MARK: one session per export (final fix items 1 and 2)
+
+    func testSavingANewRecipeDuringAnExportDoesNotChangeTheFile() async throws {
+        let (ex, _, id, _, store) = try await setUpWithStore(), dir = try temporaryDirectory()
+        let during = dir.appendingPathComponent("during.jpg"), plain = dir.appendingPathComponent("plain.jpg")
+        let bright = { var r = Recipe.neutral; r.exposure = 2; return r }()
+        try await ex.export(id, format: .jpeg, to: during) { done, _ in
+            guard done == 1 else { return }
+            // Test only: hold this export until the save has landed, so every later tile is made after it.
+            let saved = DispatchSemaphore(value: 0)
+            Task.detached { try? await store.setRecipe(bright, for: id); saved.signal() }
+            saved.wait()
+        }
+        let saved = try await store.negative(id).recipe
+        XCTAssertEqual(saved, bright)                            // the save did land during the export
+        try await ex.export(id, recipe: .neutral, format: .jpeg, to: plain)
+        XCTAssertEqual(try Data(contentsOf: during), try Data(contentsOf: plain))
+    }
+    func testTheRawFileIsOpenedOncePerExport() async throws {
+        let (ex, _, id, _) = try await setUp(), out = try temporaryDirectory().appendingPathComponent("a.jpg")
+        let before = RawDecoder.filesOpened.withLock { $0 }
+        try await ex.export(id, format: .jpeg, to: out)
+        XCTAssertEqual(RawDecoder.filesOpened.withLock { $0 } - before, 1)
     }
 }
 final class Counter: @unchecked Sendable {   // test-only; guarded by the lock

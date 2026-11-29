@@ -24,24 +24,30 @@ public struct Exporter: Sendable {
     @discardableResult
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, format: ExportFormat = .heif10,
                        to url: URL, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
-        let full = try await developer.fullSize(id, source: source)
-        // Only whole-frame decodes check for a blank frame, so a corrupt file fails here instead of exporting black.
-        _ = try await developer.preview(id, recipe: recipe, source: source, longEdge: 256)
-
-        let width = Int(full.width), height = Int(full.height), edge = Self.tileEdge
-        let (bytesPerRow, rowOverflow) = width.multipliedReportingOverflow(by: 6)     // RGB, 16 bits a channel
-        let (byteCount, sizeOverflow) = bytesPerRow.multipliedReportingOverflow(by: height)
-        guard !rowOverflow, !sizeOverflow else { throw ExportError.noScratchSpace }
-        let raster = try MappedRaster(byteCount: byteCount)
-        let columns = (width + edge - 1) / edge, rows = (height + edge - 1) / edge
-        for ty in 0..<rows { for tx in 0..<columns {
-            try Task.checkCancellation()
-            let x = tx * edge, y = ty * edge, w = min(edge, width - x), h = min(edge, height - y)
-            // One tile at a time: this texture is released at the end of the iteration, before the next is made.
-            let texture = try await developer.tile(id, recipe: recipe, source: source, region: CGRect(x: x, y: y, width: w, height: h))
-            Self.copy(gpu.read(texture), width: w, height: h, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
-            onTile?(ty * columns + tx + 1, rows * columns)
-        } }
+        let full: CGSize, raster: MappedRaster, bytesPerRow: Int
+        do {
+            // One session for the whole export: the file is opened and the recipe read once, so a recipe saved
+            // meanwhile cannot reach later tiles. It is released when this block ends, before the file is written.
+            // Only whole-frame decodes check for a blank frame, so a corrupt file fails here instead of exporting black.
+            let session = try await developer.session(id, recipe: recipe, source: source, checkWholeFrame: true)
+            full = session.fullSize
+            let width = Int(full.width), height = Int(full.height), edge = Self.tileEdge
+            let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 6)     // RGB, 16 bits a channel
+            let (byteCount, sizeOverflow) = rowBytes.multipliedReportingOverflow(by: height)
+            guard !rowOverflow, !sizeOverflow else { throw ExportError.noScratchSpace }
+            bytesPerRow = rowBytes
+            raster = try MappedRaster(byteCount: byteCount)
+            let columns = (width + edge - 1) / edge, rows = (height + edge - 1) / edge
+            for ty in 0..<rows { for tx in 0..<columns {
+                try Task.checkCancellation()
+                let x = tx * edge, y = ty * edge, w = min(edge, width - x), h = min(edge, height - y)
+                // One tile at a time: this texture is released at the end of the iteration, before the next is made.
+                let texture = try session.tile(CGRect(x: x, y: y, width: w, height: h))
+                Self.copy(gpu.read(texture), width: w, height: h, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
+                onTile?(ty * columns + tx + 1, rows * columns)
+            } }
+        }
+        let width = Int(full.width), height = Int(full.height)
 
         guard let space = CGColorSpace(name: CGColorSpace.displayP3), let provider = raster.provider(),
               let image = CGImage(width: width, height: height, bitsPerComponent: 16, bitsPerPixel: 48, bytesPerRow: bytesPerRow,
