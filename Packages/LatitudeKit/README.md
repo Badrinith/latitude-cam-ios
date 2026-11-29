@@ -27,5 +27,6 @@ Never commit them.
 
 The output format follows the file name: `.heic` or `.heif` gives 10-bit HEIF, `.jpg` or `.jpeg` gives JPEG.
 `--exposure` takes -3 to 3 stops. `--grain` takes 0 to 1. `--proraw` develops the input as the ProRAW layer.
-The tool prints the pixel size and the seconds taken. On any error it prints one line to standard error
+The tool prints the pixel size and the seconds taken. Take timings from a release build,
+`swift run -c release --package-path Packages/LatitudeKit latitude-develop ...`: a debug build is about ten times slower. On any error it prints one line to standard error
 and exits with 1.
