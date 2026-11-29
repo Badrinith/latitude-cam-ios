@@ -29,21 +29,17 @@ public struct Exporter: Sendable {
         _ = try await developer.preview(id, recipe: recipe, source: source, longEdge: 256)
 
         let width = Int(full.width), height = Int(full.height), edge = Self.tileEdge
-        let bytesPerRow = width * 6                     // RGB, 16 bits a channel
-        let raster = try MappedRaster(byteCount: bytesPerRow * height)
+        let (bytesPerRow, rowOverflow) = width.multipliedReportingOverflow(by: 6)     // RGB, 16 bits a channel
+        let (byteCount, sizeOverflow) = bytesPerRow.multipliedReportingOverflow(by: height)
+        guard !rowOverflow, !sizeOverflow else { throw ExportError.noScratchSpace }
+        let raster = try MappedRaster(byteCount: byteCount)
         let columns = (width + edge - 1) / edge, rows = (height + edge - 1) / edge
         for ty in 0..<rows { for tx in 0..<columns {
+            try Task.checkCancellation()
             let x = tx * edge, y = ty * edge, w = min(edge, width - x), h = min(edge, height - y)
             // One tile at a time: this texture is released at the end of the iteration, before the next is made.
             let texture = try await developer.tile(id, recipe: recipe, source: source, region: CGRect(x: x, y: y, width: w, height: h))
-            let pixels = gpu.read(texture)
-            for row in 0..<h {
-                let out = (raster.bytes + (y + row) * bytesPerRow + x * 6).assumingMemoryBound(to: UInt16.self)
-                for col in 0..<w { for c in 0..<3 {
-                    let v = min(max(pixels[(row * w + col) * 4 + c], 0), 1)
-                    out[col * 3 + c] = UInt16(v * 65535 + 0.5).littleEndian
-                } }
-            }
+            Self.copy(gpu.read(texture), width: w, height: h, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
             onTile?(ty * columns + tx + 1, rows * columns)
         } }
 
@@ -55,15 +51,35 @@ public struct Exporter: Sendable {
 
         let type: UTType = format == .heif10 ? .heic : .jpeg
         let options: [CFString: Any] = format == .heif10 ? [kCGImagePropertyDepth: 10] : [kCGImageDestinationLossyCompressionQuality: 0.95]
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { throw ExportError.couldNotWrite }
+        // Write beside the destination, then swap it in, so a failed write never touches a file already at `url`.
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".export-\(UUID().uuidString).\(url.pathExtension)")
+        defer { try? FileManager.default.removeItem(at: temporary) }     // gone already after a successful move
+        guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, type.identifier as CFString, 1, nil) else { throw ExportError.couldNotWrite }
         CGImageDestinationAddImage(destination, image, options as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw ExportError.couldNotWrite }
+        do {
+            if FileManager.default.fileExists(atPath: url.path) { _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary) }
+            else { try FileManager.default.moveItem(at: temporary, to: url) }
+        } catch { throw ExportError.couldNotWrite }
         return full
+    }
+
+    /// One tile's float RGBA rows into the 16-bit RGB raster at `origin`.
+    static func copy(_ pixels: [Float], width: Int, height: Int, into origin: UnsafeMutableRawPointer, bytesPerRow: Int) {
+        for row in 0..<height {
+            let out = (origin + row * bytesPerRow).assumingMemoryBound(to: UInt16.self)
+            for i in 0..<(width * 3) { out[i] = sample16(pixels[(row * width + i / 3) * 4 + i % 3]).littleEndian }
+        }
+    }
+
+    /// A display value as a 16-bit sample: clamped to 0...1, NaN as 0 (UInt16(NaN) would trap).
+    static func sample16(_ v: Float) -> UInt16 {
+        v.isNaN ? 0 : UInt16(min(max(v, 0), 1) * 65535 + 0.5)
     }
 }
 
 /// The output raster, in a memory-mapped scratch file rather than ordinary memory: 48 MP at 16 bits a channel is about 290 MB.
-private final class MappedRaster: @unchecked Sendable {   // used only inside one export call; bytes are written before the provider reads them
+final class MappedRaster: @unchecked Sendable {   // used only inside one export call; bytes are written before the provider reads them
     let bytes: UnsafeMutableRawPointer
     private let byteCount: Int
     private var handedOff = false
@@ -73,6 +89,14 @@ private final class MappedRaster: @unchecked Sendable {   // used only inside on
         let fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0o600)
         guard fd >= 0 else { throw ExportError.noScratchSpace }
         defer { close(fd); unlink(path) }               // the mapping keeps the space alive; the name goes now, success or failure
+        // ftruncate alone leaves the file sparse, and a full disk would then SIGBUS a write into the mapping: reserve first.
+        // APFS refuses contiguous space even for small files (ENOSPC), so fall back to any blocks.
+        var space = fstore_t(fst_flags: UInt32(F_ALLOCATECONTIG | F_ALLOCATEALL), fst_posmode: F_PEOFPOSMODE,
+                             fst_offset: 0, fst_length: off_t(byteCount), fst_bytesalloc: 0)
+        if fcntl(fd, F_PREALLOCATE, &space) == -1 {
+            space.fst_flags = UInt32(F_ALLOCATEALL)
+            guard fcntl(fd, F_PREALLOCATE, &space) != -1 else { throw ExportError.noScratchSpace }
+        }
         guard ftruncate(fd, off_t(byteCount)) == 0,
               let p = mmap(nil, byteCount, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0), p != MAP_FAILED
         else { throw ExportError.noScratchSpace }

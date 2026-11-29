@@ -49,6 +49,46 @@ final class ExporterTests: XCTestCase {
         XCTAssertGreaterThan(size.width * size.height, 40_000_000)
         XCTAssertLessThanOrEqual(gpu.largestEdgeRequested, Exporter.tileEdge)   // no working texture was ever bigger than one tile
     }
+    func testBadPixelsBecomeInRangeSamples() {
+        let cases: [(Float, UInt16)] = [(.nan, 0), (.infinity, 65535), (-.infinity, 0), (-0.5, 0), (0, 0), (0.5, 32768), (1, 65535), (1.5, 65535)]
+        for (v, want) in cases { XCTAssertEqual(Exporter.sample16(v), want, "\(v)") }
+    }
+    func testScratchSpaceThatCannotBeReservedThrows() {
+        XCTAssertThrowsError(try MappedRaster(byteCount: 100_000_000_000_000)) { XCTAssertEqual($0 as? ExportError, .noScratchSpace) }
+    }
+    func testExportReplacesAnExistingFile() async throws {
+        let (ex, _, id, _) = try await setUp(), dir = try temporaryDirectory(), out = dir.appendingPathComponent("a.jpg")
+        try Data("old".utf8).write(to: out)
+        try await ex.export(id, format: .jpeg, to: out)
+        XCTAssertNotNil(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithURL(out as CFURL, nil)), 0, nil))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["a.jpg"])   // no temporary left
+    }
+    func testFailedWriteLeavesTheExistingFileAlone() async throws {
+        let (ex, _, id, _) = try await setUp(), dir = try temporaryDirectory(), out = dir.appendingPathComponent("a.jpg")
+        try Data("old".utf8).write(to: out)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        do { try await ex.export(id, format: .jpeg, to: out); XCTFail("wrote into a read-only folder") }
+        catch { XCTAssertEqual(error as? ExportError, .couldNotWrite) }
+        XCTAssertEqual(try Data(contentsOf: out), Data("old".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["a.jpg"])
+    }
+    func testExportToAMissingFolderThrows() async throws {
+        let (ex, _, id, _) = try await setUp(), dir = try temporaryDirectory()
+        let out = dir.appendingPathComponent("missing").appendingPathComponent("a.jpg"), sibling = dir.appendingPathComponent("b.jpg")
+        try Data("old".utf8).write(to: sibling)
+        do { try await ex.export(id, format: .jpeg, to: out); XCTFail("wrote into a missing folder") }
+        catch { XCTAssertEqual(error as? ExportError, .couldNotWrite) }
+        XCTAssertEqual(try Data(contentsOf: sibling), Data("old".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["b.jpg"])
+    }
+    func testCancelledExportThrowsAndWritesNothing() async throws {
+        let (ex, _, id, _) = try await setUp(), out = try temporaryDirectory().appendingPathComponent("a.jpg")
+        let task = Task { try await ex.export(id, format: .jpeg, to: out) }
+        task.cancel()
+        do { _ = try await task.value; XCTFail("a cancelled export finished") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+    }
 }
 final class Counter: @unchecked Sendable {   // test-only; guarded by the lock
     private let lock = NSLock(); private(set) var calls = 0, lastDone = 0, lastTotal = 0
