@@ -1134,18 +1134,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// One-off mirror for a frame taken while the setting was off.
-    func mirrorCaptureToPhotos() {
-        guard let image = capturedImage else { return }
-        PhotoExporter.saveToPhotos(image) { [weak self] ok, problem in
-            Task { @MainActor in
-                guard let self else { return }
-                self.lastSaveMessage = ok ? "Saved to Apple Photos" : (problem ?? "Could not save")
-                self.clearMessageSoon()
-            }
-        }
-    }
-
     /// Undoes the automatic save when the user rejects the frame in Review.
     func deleteCapture() {
         if let id = savedPhotoID { gallery.deletePhoto(id) }

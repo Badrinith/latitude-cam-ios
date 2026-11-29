@@ -133,7 +133,7 @@ struct ExportSheet: View {
     @EnvironmentObject var app: AppState
     @State private var shareOpen = false
 
-    private let options = ["Save to Apple Photos", "Show in Library", "Share…"]
+    private let options = ["Show in Library", "Share…"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -178,9 +178,6 @@ struct ExportSheet: View {
     private func select(_ option: String) {
         Haptics.tap()
         switch option {
-        case "Save to Apple Photos":
-            app.exportSheetOpen = false
-            app.mirrorCaptureToPhotos()
         case "Show in Library":
             app.exportSheetOpen = false
             app.keepCapture()
