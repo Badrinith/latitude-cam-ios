@@ -128,7 +128,12 @@ public actor NegativeStore {
         }
     }
 
+    /// Clears the Photos link of every negative whose asset id is not in `assetsStillInPhotos`.
     /// A failed write is skipped (its asset id stays, so the next run retries it); every id actually cleared is returned.
+    ///
+    /// The set must be complete: every asset of this app that is still in the library. An id left out is taken as deleted
+    /// and its link is cleared for good; nothing brings it back. Under limited Photos access the app sees only some assets,
+    /// so a caller that cannot list them all must not call this.
     public func reconcile(assetsStillInPhotos: Set<String>) throws -> [UUID] {
         var cleared: [UUID] = []
         for n in all() {
