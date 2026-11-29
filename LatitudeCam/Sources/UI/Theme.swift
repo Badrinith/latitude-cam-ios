@@ -207,7 +207,6 @@ enum Pref {
     static let histogramStyle = "settings.histogramStyle"
     static let haptics = "settings.haptics"
     static let hapticStrength = "settings.hapticStrength"
-    static let mirrorToPhotos = "settings.mirrorToPhotos"
     static let captureFormat = "settings.captureFormat"
     static let rawCaptureSource = "settings.rawCaptureSource"
     static let rawProgressDesign = "settings.rawProgressDesign"
@@ -792,7 +791,10 @@ final class AppState: ObservableObject {
         s.zoomFactor = zoom
         s.portrait = portrait
         s.aperture = apertureValue
-        if let w = waistLevel { s = w.renderSettings(base: s) }
+        if let w = waistLevel {
+            let wide = cameraManager.lenses.first { $0.id == "wide" }?.zoom
+            s = w.renderSettings(base: s, wideZoom: wide.map(Double.init) ?? 1)
+        }
         cameraManager.apply(s)
         // Every path that changes a setting comes through here, so this is the
         // one place the hardware HUD has to be told the dial moved without it.
@@ -1049,17 +1051,10 @@ final class AppState: ObservableObject {
         // frame was taken, and the thumbnail updating says where it went — a
         // caption naming the file format was reporting plumbing, not news.
         // Failures still speak up, below.
-        let mirrorEnabled = UserDefaults.standard.object(forKey: Pref.mirrorToPhotos) as? Bool ?? true
-
         let filename = savedPhotoID.map(PhotoGallery.filename(for:))
 
         exportQueue.async { [weak self] in
             guard let self else { return }
-            guard mirrorEnabled else {
-                self.finishRAWProgress()
-                return
-            }
-
             // A full-resolution encode is far too slow for the main queue; running
             // it there froze the whole viewfinder for the duration.
             //
@@ -1114,7 +1109,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Writes to the roll, mirrors to Apple Photos when enabled, and saves RAW backup.
+    /// Writes to the roll, saves to Apple Photos, and saves RAW backup.
     private func keep(_ image: UIImage) {
         savedPhotoID = gallery.addPhoto(
             image,
@@ -1126,9 +1121,6 @@ final class AppState: ObservableObject {
         // Save high-quality RAW (HEIF) backup
         PhotoExporter.saveAsRAW(image) { _, _ in }
 
-        let mirrorEnabled = UserDefaults.standard.object(forKey: Pref.mirrorToPhotos) as? Bool ?? true
-        guard mirrorEnabled else { return }
-
         PhotoExporter.saveToPhotos(image) { [weak self] ok, problem in
             Task { @MainActor in
                 guard let self else { return }
@@ -1137,18 +1129,6 @@ final class AppState: ObservableObject {
                 } else {
                     self.lastSaveMessage = problem ?? "Could not save to Photos"
                 }
-                self.clearMessageSoon()
-            }
-        }
-    }
-
-    /// One-off mirror for a frame taken while the setting was off.
-    func mirrorCaptureToPhotos() {
-        guard let image = capturedImage else { return }
-        PhotoExporter.saveToPhotos(image) { [weak self] ok, problem in
-            Task { @MainActor in
-                guard let self else { return }
-                self.lastSaveMessage = ok ? "Saved to Apple Photos" : (problem ?? "Could not save")
                 self.clearMessageSoon()
             }
         }
@@ -1386,11 +1366,6 @@ final class AppState: ObservableObject {
         // A persisted manual exposure must not outlive the controls that set it.
         if !proMode { returnToAuto() }
         syncCamera()
-
-        // Initialize defaults for settings that should be on by default
-        if UserDefaults.standard.object(forKey: Pref.mirrorToPhotos) == nil {
-            UserDefaults.standard.set(true, forKey: Pref.mirrorToPhotos)
-        }
 
         #if DEBUG
         // Lets `simctl launch` open straight onto a screen for visual checks:

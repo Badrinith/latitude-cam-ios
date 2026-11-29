@@ -40,6 +40,8 @@ public final class PhotoGallery: NSObject, ObservableObject {
 
     private let fileManager = FileManager.default
     private let ioQueue = DispatchQueue(label: "com.latitude.gallery", qos: .utility)
+    /// Touched on ioQueue only.
+    private var gate = ReloadGate()
 
     public override init() {
         super.init()
@@ -213,12 +215,16 @@ public final class PhotoGallery: NSObject, ObservableObject {
     /// and once where they cannot see it. Photos is now the only copy, and this
     /// fetches our own album back.
     private func loadPhotos() {
+        guard gate.begin() else { return }
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         // .notDetermined is not a failure — permission is normally granted later,
         // on first capture, and the library-change observer re-runs this once it
         // is. Nothing to do yet, but nothing wrong either.
-        guard status == .authorized || status == .limited else { return }
-        guard let album = PhotoExporter.album() else { return }
+        guard status == .authorized || status == .limited,
+              let album = PhotoExporter.album() else {
+            _ = gate.finish()
+            return
+        }
 
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
@@ -262,8 +268,7 @@ public final class PhotoGallery: NSObject, ObservableObject {
                 for: asset,
                 targetSize: CGSize(width: Self.gridEdge, height: Self.gridEdge),
                 contentMode: .aspectFit, options: request
-            ) { [weak self] image, info in
-                guard let self else { return }
+            ) { image, info in
                 defer {
                     // isDegraded marks the fast opportunistic pass; only leave the
                     // group once the final image has arrived, or a genuinely
@@ -281,13 +286,29 @@ public final class PhotoGallery: NSObject, ObservableObject {
                 results[id] = photo
                 resultLock.unlock()
 
-                // Published as each photo resolves rather than after the whole
-                // album — the grid fills in progressively instead of staying
-                // blank until the slowest asset (an iCloud original, typically)
-                // finishes downloading.
-                self.publish(Array(results.values))
             }
         }
+
+        // Published once, when the album has resolved. Publishing per thumbnail
+        // rebuilt and re-sorted the whole roll on the main queue for every frame.
+        var finished = false   // main queue only
+        let finish = { [weak self] in
+            guard let self, !finished else { return }
+            finished = true
+            resultLock.lock()
+            let batch = Array(results.values)
+            resultLock.unlock()
+            self.publish(batch)
+            self.ioQueue.async { [weak self] in
+                guard let self else { return }
+                if self.gate.finish() { self.loadPhotos() }
+            }
+        }
+        group.notify(queue: .main, execute: finish)
+        // shortcut: a request that never delivers its final pass would hold the
+        // gate shut for the session, so publish what has arrived after 10 s; a
+        // thumbnail later than that waits for the next reload.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: finish)
     }
 
     /// Merges a batch of freshly loaded photos into what is already showing. A
@@ -393,8 +414,8 @@ public final class PhotoGallery: NSObject, ObservableObject {
 // MARK: - Library change observation
 
 extension PhotoGallery: PHPhotoLibraryChangeObserver {
-    /// Fires on a background thread for any library change; loadPhotos() does
-    /// its own hop to ioQueue and to main, so this only needs to kick it off.
+    /// Fires on a background thread for any library change. reload() hops to
+    /// ioQueue, where a load already running absorbs this one.
     public func photoLibraryDidChange(_ changeInstance: PHChange) {
         reload()
     }
@@ -559,5 +580,28 @@ extension PhotoGallery {
 
     private func report(_ result: EditResult, to completion: @escaping (EditResult) -> Void) {
         DispatchQueue.main.async { completion(result) }
+    }
+}
+
+// MARK: - Reload gate
+
+/// One album load at a time. A request that arrives while one is running is
+/// remembered and run once afterwards, so the change that prompted it is read.
+struct ReloadGate {
+    private var loading = false
+    private var pending = false
+
+    /// True when the caller should start loading now.
+    mutating func begin() -> Bool {
+        if loading { pending = true; return false }
+        loading = true
+        return true
+    }
+
+    /// True when a request arrived during the load and it should run again.
+    mutating func finish() -> Bool {
+        defer { pending = false }
+        loading = false
+        return pending
     }
 }

@@ -133,7 +133,7 @@ struct ExportSheet: View {
     @EnvironmentObject var app: AppState
     @State private var shareOpen = false
 
-    private let options = ["Save to Apple Photos", "Show in Library", "Share…"]
+    private let options = ["Show in Library", "Share…"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -178,9 +178,6 @@ struct ExportSheet: View {
     private func select(_ option: String) {
         Haptics.tap()
         switch option {
-        case "Save to Apple Photos":
-            app.exportSheetOpen = false
-            app.mirrorCaptureToPhotos()
         case "Show in Library":
             app.exportSheetOpen = false
             app.keepCapture()
@@ -212,7 +209,6 @@ struct SettingsScreen: View {
     @AppStorage(Pref.hapticStrength) private var hapticStrength = "Strong"
     @AppStorage(Pref.galleryLayout) private var galleryLayout = "Organizer"
     @AppStorage(Pref.viewfinderControls) private var viewfinderControls = "Top Plate"
-    @AppStorage(Pref.mirrorToPhotos) private var mirrorToPhotos = true
     @AppStorage(Pref.cameraStyle) private var cameraStyle = CameraStyleID.thumbArc.rawValue
     @State private var showStylePicker = false
 
@@ -267,9 +263,8 @@ struct SettingsScreen: View {
                                 .padding(.vertical, 10)
                         }
                         OptionRow(title: "Capture Resolution",
-                                  options: Pref.captureResolutionOptions, selection: $captureResolution)
-                        ToggleSettingsRow(title: "Save to Apple Photos", isOn: $mirrorToPhotos,
-                                          isLast: true)
+                                  options: Pref.captureResolutionOptions, selection: $captureResolution,
+                                  isLast: true)
                     }
 
                     SettingsGroup(header: "Manual Controls") {
