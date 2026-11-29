@@ -48,7 +48,7 @@ private final class Sampler: Sendable {
     let deliver = Mutex<(@MainActor @Sendable (CGImage) -> Void)?>(nil)
     let deliverShape = Mutex<(@MainActor @Sendable (Bool) -> Void)?>(nil)
     private let last = Mutex(Date.distantPast)
-    private let wide = Mutex<Bool?>(nil)       // the shape last delivered
+    private let wide = Mutex<Bool?>(nil)       // the shape last seen
     private let queue = DispatchQueue(label: "Latitude2.ambient", qos: .utility)
     private let context: CIContext
 

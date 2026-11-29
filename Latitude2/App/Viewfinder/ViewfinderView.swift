@@ -35,6 +35,7 @@ struct ViewfinderView: UIViewRepresentable {
             guard !bounds.isEmpty else { return }   // a zero drawable size is refused
             (layer as? CAMetalLayer)?.drawableSize = CGSize(width: bounds.width * contentScaleFactor, height: bounds.height * contentScaleFactor)
         }
+        override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }   // a new screen can change the scale, not the bounds
     }
 
     func makeUIView(context: Context) -> MTKView {
