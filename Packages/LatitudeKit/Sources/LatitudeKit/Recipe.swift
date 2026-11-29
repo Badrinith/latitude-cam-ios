@@ -77,7 +77,7 @@ public struct FilmSetting: Codable, Equatable, Sendable {
 }
 
 public struct Recipe: Codable, Equatable, Sendable {
-    public var version: Int                 // LatitudeKit.recipeFormatVersion when written here
+    public var version: Int                 // RecipeFormat.version when written here
     public var film: FilmSetting
     public var exposure: Double             // stops, -3...3
     /// Tools this version does not know, kept verbatim; a key named version, film or exposure is dropped on write (known wins).
@@ -88,7 +88,7 @@ public struct Recipe: Codable, Equatable, Sendable {
     }
 
     public static let neutral = Recipe(
-        version: LatitudeKit.recipeFormatVersion,
+        version: RecipeFormat.version,
         film: FilmSetting(stockID: "neutral-200", strength: 1, grain: 0.18, grainSize: 0.4),
         exposure: 0)
 
@@ -124,7 +124,7 @@ public struct Recipe: Codable, Equatable, Sendable {
                       exposure: exposure, unknown: rest)
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
-            throw version > LatitudeKit.recipeFormatVersion ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
+            throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
         }
     }
 
