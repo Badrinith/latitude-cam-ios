@@ -1,8 +1,10 @@
 import AVFoundation
 import LatitudeKit
+import os
 import Synchronization
 
 /// One upright camera frame. The pixel buffer is kept alive by this value.
+/// Frames come from the capture pool: keep them no longer than it takes to draw, or the camera drops frames.
 struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; the buffer is never written after capture
     let buffer: CVPixelBuffer               // 32BGRA
     let colour: FrameColour
@@ -56,7 +58,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
                     self.handle(.refusedByUser)
                 }
             }
-        default:
+        default:   // .denied or .restricted; the refused message may be wrong for a restricted device
             handle(.refusedByUser)
         }
     }
@@ -94,6 +96,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var wantsRunning = false
     private var restarting = false
     private var turn = 0.0
+    private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
         (events, emit) = AsyncStream.makeStream()
@@ -146,12 +149,20 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.setSampleBufferDelegate(self, queue: frameQueue)
 
+        let input: AVCaptureDeviceInput
+        do {
+            input = try AVCaptureDeviceInput(device: camera)
+        } catch {
+            log.error("Camera input could not be created: \(error.localizedDescription, privacy: .public)")
+            emit.yield(.setupFailed)
+            return nil
+        }
         session.beginConfiguration()
         session.sessionPreset = .photo
-        guard let input = try? AVCaptureDeviceInput(device: camera),
-              session.canAddInput(input), session.canAddOutput(output) else {
+        guard session.canAddInput(input), session.canAddOutput(output) else {
             session.commitConfiguration()
-            emit.yield(.noDevice)   // a camera that cannot be opened is shown as no camera
+            log.error("Camera input or output could not be added to the session")
+            emit.yield(.setupFailed)
             return nil
         }
         session.addInput(input)
@@ -167,10 +178,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// Upright for the current window: portrait 90, landscape-left 180, upside-down 270, landscape-right 0.
+    /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.
     private func orient() {
         guard let connection = output?.connection(with: .video) else { return }
-        let angle = (90 + turn).truncatingRemainder(dividingBy: 360)
-        if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
+        let wanted: CGFloat = ((90 + turn).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        if let angle = [wanted, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
+            connection.videoRotationAngle = angle
+        }
     }
 
     private func readColour() {
@@ -200,9 +214,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     /// Restarts once. A second error before the restart takes is reported, and FeedState turns it into failed.
     private func recover(from message: String) {
+        guard wantsRunning else { return }   // stopped: nothing to restart, and no "Restarting." to show
         emit.yield(.runtimeError(message))
-        guard wantsRunning, !restarting, let session else { return }
-        restarting = true
+        guard !restarting, let session else { return }
+        restarting = true   // one restart per error; staying true after a failed restart is what prevents a loop
         session.startRunning()
         if session.isRunning {
             restarting = false
@@ -216,12 +231,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private static func sentence(for note: Notification) -> String {
         let raw = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int ?? -1
         switch AVCaptureSession.InterruptionReason(rawValue: raw) {
-        case .videoDeviceInUseByAnotherClient: return "Another app is using the camera"
-        case .audioDeviceInUseByAnotherClient: return "A call is using the camera"
-        case .videoDeviceNotAvailableWithMultipleForegroundApps: return "The camera is not available with multiple apps on screen"
-        case .videoDeviceNotAvailableDueToSystemPressure: return "The camera is too hot and has paused"
-        case .videoDeviceNotAvailableInBackground: return "The camera pauses while the app is in the background"
-        default: return "The camera is paused"
+        case .videoDeviceInUseByAnotherClient, .audioDeviceInUseByAnotherClient: return "A call or another app is using the camera."
+        case .videoDeviceNotAvailableWithMultipleForegroundApps: return "The camera is not available with multiple apps on screen."
+        case .videoDeviceNotAvailableDueToSystemPressure: return "The camera is too hot and has paused."
+        case .videoDeviceNotAvailableInBackground: return "The camera pauses while the app is in the background."
+        default: return "The camera is paused."
         }
     }
 

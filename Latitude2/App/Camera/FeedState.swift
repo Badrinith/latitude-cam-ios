@@ -2,7 +2,7 @@
 enum FeedStatus: Equatable, Sendable { case starting, running, paused(reason: String), refused, noCamera, failed(String) }
 
 /// What happened to the camera. The strings are plain sentences, never error codes.
-enum FeedEvent: Equatable, Sendable { case authorised, refusedByUser, noDevice, started, interrupted(String), interruptionEnded, runtimeError(String), restarted, stopped }
+enum FeedEvent: Equatable, Sendable { case authorised, refusedByUser, noDevice, started, interrupted(String), interruptionEnded, runtimeError(String), restarted, stopped, setupFailed }
 
 enum FeedState {
     static let restarting = "The camera stopped. Restarting."
@@ -14,7 +14,9 @@ enum FeedState {
         case (_, .authorised): return status
         case (_, .refusedByUser): return .refused
         case (_, .noDevice): return .noCamera
-        case (.failed, _): return event == .stopped ? .starting : status
+        case (_, .setupFailed): return .failed("The camera could not be set up.")
+        case (.failed, .started): return .running
+        case (.failed, _): return event == .stopped ? .starting : status   // interruptions and errors cannot hide it
         case (_, .started), (.paused, .interruptionEnded), (.paused, .restarted): return .running
         case (_, .interrupted(let reason)): return .paused(reason: reason)
         case (.paused(restarting), .runtimeError): return .failed("The camera could not be restarted.")

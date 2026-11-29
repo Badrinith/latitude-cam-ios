@@ -23,4 +23,13 @@ final class FeedStateTests: XCTestCase {
         XCTAssertEqual(FeedState.next(.paused(reason: "The camera stopped. Restarting."), .runtimeError("again")), .failed("The camera could not be restarted."))
     }
     func testStoppedGoesBackToStarting() { XCTAssertEqual(FeedState.next(.running, .stopped), .starting) }
+    func testASetUpFailureFails() {
+        XCTAssertEqual(FeedState.next(.starting, .setupFailed), .failed("The camera could not be set up."))
+    }
+    func testFailedRecoversOnlyByStartingOrStopping() {
+        XCTAssertEqual(FeedState.next(.failed("x"), .started), .running)
+        XCTAssertEqual(FeedState.next(.failed("x"), .stopped), .starting)
+        XCTAssertEqual(FeedState.next(.failed("x"), .interrupted("y")), .failed("x"))
+    }
+    func testNoCameraIgnoresAStart() { XCTAssertEqual(FeedState.next(.noCamera, .started), .noCamera) }
 }
