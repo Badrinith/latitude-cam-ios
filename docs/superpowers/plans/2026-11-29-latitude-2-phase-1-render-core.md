@@ -751,3 +751,70 @@ Expected: a line with the pixel size and the seconds, exit code 0, and a file th
 | HDR output and gain maps | Phase 8 |
 | The classic-decoder setting | Phase 4 |
 | Speed on a phone | Phase 2 |
+
+---
+
+## Outcome (2026-11-30)
+
+Tasks 0 to 8 are built, each reviewed, and the whole branch reviewed on the most capable model with one fix round after it. 86 tests: 83 pass, 3 are skipped for lack of RAW files, 0 fail. Task 9, the owner's check, is not done.
+
+### Proven on a real RAW file
+
+One stand-in file was used with the owner's permission: an iPhone 15 Pro Max DNG, 2268 x 4032, a compressed linear DNG and not from the Duo.
+
+- Decode, develop for the screen and tiled export all run on it.
+- The screen path and the full-size tile path agree to within 0.01 (limit 0.03).
+- Exported HEIF and JPEG pixels match the developed picture, patch by patch.
+- By eye, beside Apple's own rendering: upright, no tile seams, natural colour, a little flatter than Apple's.
+- Release build on the Mac: about 0.02 s for a 1200-pixel preview, about 0.25 s for the full-size export.
+
+### Not proven, and why
+
+| What | Why not |
+|---|---|
+| A file shot with the phone turned comes out upright | No turned fixture. Test skipped. |
+| ProRAW decodes and exports; 48 MP stays within the memory rule | No ProRAW fixture. Tests skipped. |
+| A true Bayer sensor RAW from the Duo | The stand-in is a linear DNG. |
+| Any speed or memory figure on a phone | Phase 2. |
+| A disk that really fills during an export; power loss during a save | Not reproducible in a test here. |
+| The classic-decoder choice | It rests on a guess about which decoder version uses machine learning. |
+
+### Changes to this plan made while building
+
+These are the controller's rulings. Each was made to keep work moving and each can be undone.
+
+1. `swift-tools-version` 6.2, not 6.0: the iOS 26 platform value does not exist before 6.2.
+2. Shaders are copied as resources (`.copy`), not processed.
+3. Textures use shared storage, so tests can fill them from the processor.
+4. Grain is sized against the frame's long edge, so an upright and a sideways shot match. The plan's text and the first instruction disagreed.
+5. Grain amplitude 0.08 is peak to peak.
+6. Each negative gets its own grain, seeded from its id.
+7. `FilmSetting` keeps unknown fields too, not only `Recipe`.
+8. `StoreError` gained `alreadyExists`, `mismatchedLayers`, `lastLayer` and `damagedRecord`; the store gained `damagedNegatives()`, `allNegatives()` and `rollIDs()`.
+9. The store refuses to delete a negative's last layer, and never sets the `processed` flag: that is the caller's.
+10. The negative's record carries a schema number, tolerates missing fields, and keeps unknown layer names and keys.
+11. A whole-frame decode that is exactly zero everywhere is treated as unreadable. Tiles are never checked this way.
+12. `RawError` gained `outOfBounds`. A preview with a long edge of zero or less throws it.
+13. The exporter does one small whole-frame develop before any tile, writes its raster into a memory-mapped temporary file with the space reserved first, and writes the result to a temporary file before moving it into place.
+14. One develop session per export: the RAW is opened and the recipe read once.
+15. The enum `LatitudeKit` was renamed `RecipeFormat`, because it shadowed the module's name.
+16. Test hooks on `GPU` and the classic-decoder option are internal.
+17. The unused stage slots are comments in the shader, not pass-through code.
+
+### Carries into phase 2, in this order
+
+1. **Autorelease pools.** Each RAW opened in async code leaves about 27 MB until a pool drains. Wrap the synchronous Core Image work: in `Developer.session` around the open, the whole-frame check and `upright`; in `Developer.preview` around `render(decode(...))`; and the body of `DevelopSession.tile`. Pools go after the `await`. Add a memory-footprint test.
+2. **Live frames.** The render graph needs a form that renders into a given texture and one that does not block the caller; camera frames need a convert-and-linearise pass; `LinearImage` must be able to keep a camera texture alive.
+3. **The store at launch.** Sweep leftover `.staging-` and `.trash-` folders, but promote a staging folder that holds a record: after a crash it may be the only copy of a shot.
+4. **Export metadata.** Capture date, EXIF and location cannot be passed into the exported file yet.
+5. **Change notification** for the roll screen, and a way to set `processed` and to move a negative between rolls.
+6. **Durability.** Nothing is flushed to disk explicitly.
+
+### Carries into phase 3
+
+- Film strength does not blend the shoulder. Decide first whether the shoulder belongs to the film or to the display stage.
+- The single per-pixel pass cannot do halation or any tool that looks at neighbouring pixels. Those need more passes and tile margins.
+
+### Small things left as they are
+
+`GPU.read` returns an empty array on failure. `folderIDs` lists a plain file named like a UUID. `reconcile` is marked as throwing but cannot throw. The tool's fallback error line can be long. A recipe value that is not a number is not specially handled. With no recipe passed, a one-off `Developer.tile` reads the record twice.
