@@ -48,7 +48,7 @@ final class RawDecoderTests: XCTestCase {
         let gpu = try GPU.shared(), p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
         let red = CIImage(color: CIColor(red: 1, green: 0, blue: 0, colorSpace: p3)!).cropped(to: CGRect(x: 0, y: 2, width: 4, height: 2))
         let blue = CIImage(color: CIColor(red: 0, green: 0, blue: 1, colorSpace: p3)!).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 2))
-        let img = try RawDecoder(gpu: gpu).render(red.composited(over: blue), size: CGSize(width: 4, height: 4), fullSize: .zero)
+        let img = try RawDecoder(gpu: gpu).render(red.composited(over: blue), size: CGSize(width: 4, height: 4), fullSize: .zero, wholeFrame: true)
         let px = gpu.read(img.texture)
         XCTAssertEqual(px[0], 1, accuracy: 0.01)                 // top row red
         XCTAssertEqual(px[2], 0, accuracy: 0.01)
@@ -63,7 +63,7 @@ final class RawDecoderTests: XCTestCase {
     }
     func testAllBlackRenderIsUnreadable() throws {
         let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
-        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).render(black, size: CGSize(width: 8, height: 8), fullSize: .zero)) {
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).render(black, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: true)) {
             XCTAssertEqual($0 as? RawError, .unreadable)
         }
     }
@@ -85,5 +85,27 @@ final class RawDecoderTests: XCTestCase {
         XCTAssertEqual(try RawDecoder.coreImageRect(of: CGRect(x: 10, y: 5, width: 20, height: 10), in: full),
                        CGRect(x: 10, y: 35, width: 20, height: 10))
         XCTAssertEqual(try RawDecoder.pixelAligned(CGRect(x: 1.0000001, y: 2, width: 3, height: 4)), CGRect(x: 1, y: 2, width: 3, height: 4))
+    }
+    /// A tile may honestly be black; the region path renders with wholeFrame false, so it must not throw.
+    func testBlackTileIsNotUnreadable() throws {
+        let gpu = try GPU.shared()
+        let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let tile = try RawDecoder(gpu: gpu).render(black, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: false)
+        let px = gpu.read(tile.texture)
+        XCTAssertTrue(px.indices.allSatisfy { $0 % 4 == 3 || px[$0] == 0 })   // RGB all zero (alpha is 1)
+    }
+    /// Row 100 of a 256-row frame lies between the rows the old 32-row sample read (98 and 106): the check must be exact.
+    func testOneBrightPixelAnywhereIsSignal() throws {
+        let p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+        let dot = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5, colorSpace: p3)!)
+            .cropped(to: CGRect(x: 200, y: 255 - 100, width: 1, height: 1))   // texture row 100, top-down
+        let frame = dot.composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 256, height: 256)))
+        XCTAssertNoThrow(try RawDecoder(gpu: .shared()).render(frame, size: CGSize(width: 256, height: 256), fullSize: .zero, wholeFrame: true))
+    }
+    func testOneNegativePixelIsSignal() throws {
+        let p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+        let dot = CIImage(color: CIColor(red: -0.25, green: 0, blue: 0, colorSpace: p3)!).cropped(to: CGRect(x: 3, y: 3, width: 1, height: 1))
+        let frame = dot.composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8)))
+        XCTAssertNoThrow(try RawDecoder(gpu: .shared()).render(frame, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: true))
     }
 }

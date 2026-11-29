@@ -1,4 +1,5 @@
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
 import Metal
 
@@ -32,7 +33,7 @@ public struct RawDecoder: Sendable {
         let f = try filter(url, options)
         let full = try upright(f).extent.size
         guard let longEdge = options.longEdge, longEdge > 0 else {
-            return try render(upright(f), size: full, fullSize: full)
+            return try render(upright(f), size: full, fullSize: full, wholeFrame: true)
         }
         let scale = CGFloat(longEdge) / max(full.width, full.height)
         let size = full.width >= full.height
@@ -44,7 +45,7 @@ public struct RawDecoder: Sendable {
         let fit = image.clampedToExtent()
             .transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width, y: size.height / image.extent.height))
             .cropped(to: CGRect(origin: .zero, size: size))
-        return try render(fit, size: size, fullSize: full)
+        return try render(fit, size: size, fullSize: full, wholeFrame: true)
     }
 
     /// One tile of the full-size image, in full-size pixel coordinates with the origin top-left.
@@ -56,7 +57,7 @@ public struct RawDecoder: Sendable {
         let full = image.extent.size
         let ciRect = try Self.coreImageRect(of: region, in: full)
         let tile = image.cropped(to: ciRect).transformed(by: CGAffineTransform(translationX: -ciRect.minX, y: -ciRect.minY))
-        return try render(tile, size: region.size, fullSize: full)
+        return try render(tile, size: region.size, fullSize: full, wholeFrame: false)
     }
 
     /// The region with float noise removed; throws unless it is finite, non-empty and on whole pixels.
@@ -105,7 +106,8 @@ public struct RawDecoder: Sendable {
     }
 
     /// Renders `image` (extent at the origin, `size` big) into a fresh texture, top row first.
-    func render(_ image: CIImage, size: CGSize, fullSize: CGSize) throws -> LinearImage {
+    /// `wholeFrame` turns on the blank-frame check; a tile may honestly be black (night sky, black border), so tiles skip it.
+    func render(_ image: CIImage, size: CGSize, fullSize: CGSize, wholeFrame: Bool) throws -> LinearImage {
         let texture = try gpu.texture(width: Int(size.width.rounded()), height: Int(size.height.rounded()))
         let destination = CIRenderDestination(mtlTexture: texture, commandBuffer: nil)
         destination.colorSpace = Self.space
@@ -116,21 +118,24 @@ public struct RawDecoder: Sendable {
             throw RawError.unreadable
         }
         // An all-zero frame is unreadable: Core Image renders missing data as black without an error, and a real exposure has noise above zero.
-        guard Self.hasSignal(texture) else { throw RawError.unreadable }
+        if wholeFrame, try !hasSignal(texture) { throw RawError.unreadable }
         return LinearImage(texture: texture, fullSize: fullSize)
     }
 
-    /// True when any RGB value in up to 32 evenly spaced whole rows is non-zero. Cheap: reads a few rows, not the frame.
-    static func hasSignal(_ texture: MTLTexture) -> Bool {
-        let w = texture.width, rows = min(32, texture.height)
-        var row = [Float16](repeating: 0, count: w * 4)
-        for i in 0..<rows {
-            let y = i * (texture.height - 1) / max(1, rows - 1)
-            row.withUnsafeMutableBytes {
-                texture.getBytes($0.baseAddress!, bytesPerRow: w * 8, from: MTLRegionMake2D(0, y, w, 1), mipmapLevel: 0)
-            }
-            for x in 0..<w where row[x * 4] != 0 || row[x * 4 + 1] != 0 || row[x * 4 + 2] != 0 { return true }
+    /// True when any RGB value anywhere in the texture is non-zero. Exact: CIAreaMinMax reduces the whole texture on the GPU,
+    /// and only its two result pixels (the minimum and the maximum) come back to the CPU.
+    func hasSignal(_ texture: MTLTexture) throws -> Bool {
+        guard let image = CIImage(mtlTexture: texture, options: [.colorSpace: Self.space]) else { throw RawError.unreadable }
+        let minMax = CIFilter.areaMinMax()
+        minMax.inputImage = image
+        minMax.extent = image.extent
+        guard let out = minMax.outputImage else { throw RawError.unreadable }
+        var px = [Float16](repeating: 0, count: 8)      // two RGBA pixels: minimum, then maximum
+        px.withUnsafeMutableBytes {
+            context.render(out, toBitmap: $0.baseAddress!, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 2, height: 1),
+                           format: .RGBAh, colorSpace: Self.space)
         }
-        return false
+        // Negative values are real signal in extended range, so both the minimum and the maximum are checked.
+        return [0, 1, 2, 4, 5, 6].contains { px[$0] != 0 }
     }
 }

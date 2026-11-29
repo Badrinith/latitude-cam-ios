@@ -41,7 +41,7 @@ public final class GPU: Sendable {
         let count = texture.width * texture.height * 4
         guard count > 0 else { return [] }
         var halves = [Float16](repeating: 0, count: count)
-        halves.withUnsafeMutableBytes {
+        halves.withUnsafeMutableBytes {             // count > 0, so the buffer is non-empty and its baseAddress is not nil
             texture.getBytes($0.baseAddress!, bytesPerRow: texture.width * 8,
                              from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
         }
