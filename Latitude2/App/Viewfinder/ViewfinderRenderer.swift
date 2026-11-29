@@ -115,9 +115,11 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 $0.wallTime = gpuTime <= 0
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
             }
+            // Free before presenting, so a frame drawn as soon as this one shows is not dropped; a metered frame stays busy for the read.
+            if !claim.metered { state.withLock { $0.busy = false } }
             present()
             logStats()
-            guard claim.metered else { state.withLock { $0.busy = false }; return }
+            guard claim.metered else { return }
             nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
             meterQueue.async { [self] in
                 let reading = meter.read(linear)
