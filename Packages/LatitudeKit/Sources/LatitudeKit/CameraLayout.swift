@@ -132,41 +132,60 @@ public struct CameraLayout: Sendable, Equatable {
         let reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64))
         let meter = clear(CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
                                  width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240)))
-        // The frame: the largest true-shaped rectangle in its area, stepping around any cut-out. Its shape is the picture's,
-        // which on a foldable need not be the screen's; the area and everything else still follow the screen.
+        // The frame: the picture's own shape (on a foldable it need not be the screen's), never cropped, and shrunk as far as needed
+        // so it never sits under a cut-out, the status pill, the swap key or the dial's disc (with 2 pt to spare). The reading and
+        // the meter may sit over its edge.
         let aspect: CGFloat = (pictureIsWide ?? wide) ? 4 / 3 : 3 / 4
         func fit(_ r: CGRect) -> CGRect {
             let fw = max(0, min(r.width, r.height * aspect))
             return CGRect(x: r.midX - fw / 2, y: r.minY, width: fw, height: fw / aspect)
         }
-        var area: CGRect
-        if wide {
-            area = CGRect(x: 0, y: 0, width: w, height: h)
-        } else if small {
-            area = CGRect(x: safeRect.minX, y: 20, width: safeRect.width, height: h - 20)
-        } else {
-            // Clear of the dial on a phone: start at 104, or higher if a safe-width frame would reach the dial, never in the top inset
-            // (the status goes there and the picture is moved below it anyway, so a cut-out up there must not push the picture aside).
-            let dialTop = centre.y - R, top = max(safeRect.minY, min(104, dialTop - safeRect.width / aspect))
-            area = CGRect(x: safeRect.minX, y: top, width: safeRect.width, height: dialTop - top)
-        }
-        for c in cutouts where area.intersects(c) {
-            let sides = [
-                CGRect(x: area.minX, y: area.minY, width: max(0, c.minX - area.minX), height: area.height),
-                CGRect(x: c.maxX, y: area.minY, width: max(0, area.maxX - c.maxX), height: area.height),
-                CGRect(x: area.minX, y: area.minY, width: area.width, height: max(0, c.minY - area.minY)),
-                CGRect(x: area.minX, y: c.maxY, width: area.width, height: max(0, area.maxY - c.maxY)),
-            ]
-            area = sides.max { fit($0).width < fit($1).width } ?? area
-        }
-        var frame = fit(area)
+        var frame: CGRect
         if !wide {
-            // Upright the area is the safe width, so the picture shares the dial's centre line unless a cut-out pushes it aside.
+            // Upright: below the status pill (or the table top, if lower), above the dial's top, in the safe width, on the dial's centre line.
+            let top = max(small ? 20 : 104, status.maxY + 2), dialTop = centre.y - R - 2
+            var area = CGRect(x: safeRect.minX, y: top, width: safeRect.width, height: max(0, dialTop - top))
+            for c in cutouts where area.intersects(c) {
+                let sides = [
+                    CGRect(x: area.minX, y: area.minY, width: max(0, c.minX - area.minX), height: area.height),
+                    CGRect(x: c.maxX, y: area.minY, width: max(0, area.maxX - c.maxX), height: area.height),
+                    CGRect(x: area.minX, y: area.minY, width: area.width, height: max(0, c.minY - area.minY)),
+                    CGRect(x: area.minX, y: c.maxY, width: area.width, height: max(0, area.maxY - c.maxY)),
+                ]
+                area = sides.max { fit($0).width < fit($1).width } ?? area
+            }
+            frame = fit(area)
             frame.origin.x = max(area.minX, min(area.maxX - frame.width, safeRect.midX - frame.width / 2))
-        }
-        if !wide && !small {
-            // Clear of the status pill. Moving down may slide the picture's bottom under the dial's glass; it is never shrunk for it.
-            frame.origin.y = max(0, min(h - frame.height, max(frame.minY, status.maxY + 2)))
+        } else {
+            // Wide: the largest frame that fits, as high as it goes, then as far from the dial as it goes; clear of the meter's
+            // column too if that costs no size. A frame's highest spot is at the top or just under a blocker, and its spot
+            // farthest from the dial is at the far edge or just past a blocker (the disc only limits it toward the dial).
+            let blockers = cutouts + [status] + (swap.map { [$0] } ?? [])
+            func clearOfDial(_ f: CGRect) -> Bool {
+                hypot(max(f.minX, min(centre.x, f.maxX)) - centre.x, max(f.minY, min(centre.y, f.maxY)) - centre.y) >= R + 2
+            }
+            func place(_ height: CGFloat, clearOfMeter: Bool) -> CGRect? {
+                let fw = height * aspect
+                let tops = ([0] + blockers.map { $0.maxY + 2 }).filter { $0 + height <= h }.sorted()
+                let sides = dialLeft ? ([w - fw] + (blockers + [meter]).map { $0.minX - 2 - fw }).filter { $0 >= 0 }.sorted(by: >)
+                                     : ([0] + (blockers + [meter]).map { $0.maxX + 2 }).filter { $0 + fw <= w }.sorted()
+                for y in tops { for x in sides {
+                    let f = CGRect(x: x, y: y, width: fw, height: height)
+                    if clearOfDial(f) && !blockers.contains(where: { f.intersects($0) })
+                        && (!clearOfMeter || f.maxX <= meter.minX || f.minX >= meter.maxX) { return f }
+                } }
+                return nil
+            }
+            // A smaller frame fits wherever a larger one does, so the largest height can be found by halving.
+            var low: CGFloat = 0, high = min(h, w / aspect), best = place(high, clearOfMeter: false)
+            if best == nil {
+                for _ in 0..<24 {
+                    let mid = (low + high) / 2
+                    if let f = place(mid, clearOfMeter: false) { low = mid; best = f } else { high = mid }
+                }
+            }
+            let height = best?.height ?? 0
+            frame = place(height, clearOfMeter: true) ?? best ?? CGRect(x: 0, y: 0, width: 0, height: 0)
         }
 
         return CameraLayout(frame: frame, dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,

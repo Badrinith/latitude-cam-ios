@@ -39,10 +39,10 @@ final class CameraLayoutTests: XCTestCase {
         // the picture
         XCTAssertEqual(L.frame.width / L.frame.height, wide ? 4.0 / 3.0 : 3.0 / 4.0, accuracy: 0.002, "\(tag): frame shape", file: file, line: line)
         XCTAssertTrue(CGRect(origin: .zero, size: s.size).insetBy(dx: -0.5, dy: -0.5).contains(L.frame), "\(tag): frame off screen", file: file, line: line)
-        XCTAssertGreaterThan(L.frame.width * L.frame.height, s.size.width * s.size.height * 0.4, "\(tag): frame too small", file: file, line: line)
+        XCTAssertGreaterThan(L.frame.width * L.frame.height, s.size.width * s.size.height * 0.25, "\(tag): frame too small", file: file, line: line)
         for c in s.cutouts { XCTAssertFalse(L.frame.intersects(c), "\(tag): frame under a cut-out", file: file, line: line) }
         if L.dial == .half { XCTAssertGreaterThanOrEqual(L.dialCentre.x - L.dialRadius, s.safe.left - 0.5, "\(tag): dial leaves the safe area on the left", file: file, line: line); XCTAssertLessThanOrEqual(L.dialCentre.x + L.dialRadius, s.size.width - s.safe.right + 0.5, "\(tag): dial leaves the safe area on the right", file: file, line: line) }
-        if !wide && s.size.height >= 700 { XCTAssertFalse(L.frame.intersects(L.status), "\(tag): status sits on the picture", file: file, line: line) }
+        assertThePictureIsClear(L, tag, file: file, line: line)
         if !wide { XCTAssertEqual(L.frame.midX, L.dialCentre.x, accuracy: 0.5, "\(tag): picture and dial are not on one centre line", file: file, line: line) }
         // the controls
         XCTAssertEqual(L.keys.count, 5, file: file, line: line)
@@ -70,6 +70,13 @@ final class CameraLayoutTests: XCTestCase {
             XCTAssertFalse(k.intersects(L.lens.insetBy(dx: -7, dy: -7)), "\(tag): key \(i) touches the lens socket", file: file, line: line)
         }
     }
+    /// The picture never sits under the status pill, the swap key or the dial's disc (closest point at least the radius away, 2 pt to spare).
+    private func assertThePictureIsClear(_ L: CameraLayout, _ tag: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(L.frame.intersects(L.status), "\(tag): status sits on the picture", file: file, line: line)
+        let nearest = CGPoint(x: max(L.frame.minX, min(L.dialCentre.x, L.frame.maxX)), y: max(L.frame.minY, min(L.dialCentre.y, L.frame.maxY)))
+        XCTAssertGreaterThanOrEqual(hypot(nearest.x - L.dialCentre.x, nearest.y - L.dialCentre.y), L.dialRadius + 1.5, "\(tag): picture under the dial", file: file, line: line)
+        if let sw = L.swap { XCTAssertFalse(L.frame.intersects(sw), "\(tag): swap key on the picture", file: file, line: line) }
+    }
     func testEveryScreenAndHand() { for s in screens { for h in [Hand.right, .left] { check(s, h) } } }
     func testHandMovesTheDialOnlyOnAWideScreen() {
         let phone = screens[2], open = screens[5]
@@ -82,7 +89,7 @@ final class CameraLayoutTests: XCTestCase {
     func testAStandardPhoneMatchesTheMockup() {
         let s = screens[2], L = CameraLayout.resolve(size: s.size, safe: s.safe)
         XCTAssertEqual(L.dialRadius, 196, accuracy: 0.5); XCTAssertEqual(L.dialCentre.y, 874 - 34, accuracy: 0.5)
-        XCTAssertEqual(L.frame, CGRect(x: 0, y: 108, width: 402, height: 536))
+        XCTAssertEqual(L.frame, CGRect(x: 0.75, y: 108, width: 400.5, height: 534))
         XCTAssertEqual(L.keys[0].size, CGSize(width: 52, height: 44))
         XCTAssertLessThanOrEqual(L.frame.maxY, L.dialCentre.y - L.dialRadius + 0.5)   // frame and dial do not overlap on a standard phone
     }
@@ -94,11 +101,13 @@ final class CameraLayoutTests: XCTestCase {
         for c in up.cutouts { XCTAssertFalse(u.frame.intersects(c)) }
         XCTAssertEqual(u.frame.midX, u.dialCentre.x, accuracy: 0.5)
         XCTAssertFalse(u.frame.intersects(u.status))
+        assertThePictureIsClear(u, "upright screen, wide picture")
         // Wide screen, tall picture.
         let open = screens[5], o = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, pictureIsWide: false)
         XCTAssertEqual(o.frame.width / o.frame.height, 3.0 / 4.0, accuracy: 0.002)
         XCTAssertTrue(CGRect(origin: .zero, size: open.size).insetBy(dx: -0.5, dy: -0.5).contains(o.frame))
         for c in open.cutouts { XCTAssertFalse(o.frame.intersects(c)) }
+        assertThePictureIsClear(o, "wide screen, tall picture")
     }
     func testNonsenseSizesDoNotCrash() {
         for size in [CGSize.zero, CGSize(width: 10, height: 10), CGSize(width: 5000, height: 20)] {
