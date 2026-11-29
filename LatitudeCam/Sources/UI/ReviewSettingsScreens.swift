@@ -212,7 +212,6 @@ struct SettingsScreen: View {
     @AppStorage(Pref.hapticStrength) private var hapticStrength = "Strong"
     @AppStorage(Pref.galleryLayout) private var galleryLayout = "Organizer"
     @AppStorage(Pref.viewfinderControls) private var viewfinderControls = "Top Plate"
-    @AppStorage(Pref.mirrorToPhotos) private var mirrorToPhotos = true
     @AppStorage(Pref.cameraStyle) private var cameraStyle = CameraStyleID.thumbArc.rawValue
     @State private var showStylePicker = false
 
@@ -267,9 +266,8 @@ struct SettingsScreen: View {
                                 .padding(.vertical, 10)
                         }
                         OptionRow(title: "Capture Resolution",
-                                  options: Pref.captureResolutionOptions, selection: $captureResolution)
-                        ToggleSettingsRow(title: "Save to Apple Photos", isOn: $mirrorToPhotos,
-                                          isLast: true)
+                                  options: Pref.captureResolutionOptions, selection: $captureResolution,
+                                  isLast: true)
                     }
 
                     SettingsGroup(header: "Manual Controls") {

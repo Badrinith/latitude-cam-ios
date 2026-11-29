@@ -207,7 +207,6 @@ enum Pref {
     static let histogramStyle = "settings.histogramStyle"
     static let haptics = "settings.haptics"
     static let hapticStrength = "settings.hapticStrength"
-    static let mirrorToPhotos = "settings.mirrorToPhotos"
     static let captureFormat = "settings.captureFormat"
     static let rawCaptureSource = "settings.rawCaptureSource"
     static let rawProgressDesign = "settings.rawProgressDesign"
@@ -1049,17 +1048,10 @@ final class AppState: ObservableObject {
         // frame was taken, and the thumbnail updating says where it went — a
         // caption naming the file format was reporting plumbing, not news.
         // Failures still speak up, below.
-        let mirrorEnabled = UserDefaults.standard.object(forKey: Pref.mirrorToPhotos) as? Bool ?? true
-
         let filename = savedPhotoID.map(PhotoGallery.filename(for:))
 
         exportQueue.async { [weak self] in
             guard let self else { return }
-            guard mirrorEnabled else {
-                self.finishRAWProgress()
-                return
-            }
-
             // A full-resolution encode is far too slow for the main queue; running
             // it there froze the whole viewfinder for the duration.
             //
@@ -1114,7 +1106,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Writes to the roll, mirrors to Apple Photos when enabled, and saves RAW backup.
+    /// Writes to the roll, saves to Apple Photos, and saves RAW backup.
     private func keep(_ image: UIImage) {
         savedPhotoID = gallery.addPhoto(
             image,
@@ -1125,9 +1117,6 @@ final class AppState: ObservableObject {
 
         // Save high-quality RAW (HEIF) backup
         PhotoExporter.saveAsRAW(image) { _, _ in }
-
-        let mirrorEnabled = UserDefaults.standard.object(forKey: Pref.mirrorToPhotos) as? Bool ?? true
-        guard mirrorEnabled else { return }
 
         PhotoExporter.saveToPhotos(image) { [weak self] ok, problem in
             Task { @MainActor in
@@ -1386,11 +1375,6 @@ final class AppState: ObservableObject {
         // A persisted manual exposure must not outlive the controls that set it.
         if !proMode { returnToAuto() }
         syncCamera()
-
-        // Initialize defaults for settings that should be on by default
-        if UserDefaults.standard.object(forKey: Pref.mirrorToPhotos) == nil {
-            UserDefaults.standard.set(true, forKey: Pref.mirrorToPhotos)
-        }
 
         #if DEBUG
         // Lets `simctl launch` open straight onto a screen for visual checks:
