@@ -20,7 +20,9 @@ public actor NegativeStore {
     }
 
     private func encode(_ n: Negative, to dir: URL) throws {
-        try JSONEncoder().encode(n).write(to: dir.appendingPathComponent("record.json"), options: .atomic)
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys]     // with the fixed layer order, an unchanged record writes the same bytes
+        try e.encode(n).write(to: dir.appendingPathComponent("record.json"), options: .atomic)
     }
 
     private func write(_ n: Negative) throws {
@@ -68,7 +70,17 @@ public actor NegativeStore {
     }
 
     public func negatives(inRoll rollID: UUID) -> [Negative] {
-        all().filter { $0.rollID == rollID }.sorted { $0.shotAt < $1.shotAt }
+        allNegatives().filter { $0.rollID == rollID }
+    }
+
+    /// Every readable negative, oldest first, whatever its roll: a negative whose roll is gone is still found here.
+    public func allNegatives() -> [Negative] {
+        all().sorted { $0.shotAt < $1.shotAt }
+    }
+
+    /// The roll of every readable negative.
+    public func rollIDs() -> Set<UUID> {
+        Set(all().map(\.rollID))
     }
 
     public func url(for layer: Layer, of id: UUID) throws -> URL {

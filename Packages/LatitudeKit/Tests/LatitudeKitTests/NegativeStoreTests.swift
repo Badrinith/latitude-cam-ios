@@ -129,4 +129,84 @@ final class NegativeStoreTests: XCTestCase {
         let lost = try await store.reconcile(assetsStillInPhotos: [])
         XCTAssertEqual(Set(lost), Set(ns.map(\.id)))
     }
+
+    // MARK: record schema (final fix item 3)
+
+    private func writeRecord(_ json: String, id: UUID, in root: URL) throws -> URL {
+        let folder = root.appendingPathComponent(id.uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let u = folder.appendingPathComponent("record.json"); try Data(json.utf8).write(to: u); return u
+    }
+    func testRecordFromAFutureVersionLoadsAndKeepsWhatItDoesNotKnow() async throws {
+        let root = try temporaryDirectory(), store = try NegativeStore(root: root), id = UUID(), roll = UUID()
+        let json = """
+        {"schema":2,"id":"\(id.uuidString)","rollID":"\(roll.uuidString)","shotAt":700000000,\
+        "recipe":{"version":1,"film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4},"exposure":0},\
+        "layers":["sensorRAW","liveVideo"],"stackedFrames":{"count":3}}
+        """
+        let record = try writeRecord(json, id: id, in: root)
+        let n = try await store.negative(id)
+        XCTAssertEqual(n.rollID, roll); XCTAssertEqual(n.layers, [.sensorRAW]); XCTAssertFalse(n.processed); XCTAssertNil(n.photosAssetID)
+        let damaged = await store.damagedNegatives()
+        XCTAssertTrue(damaged.isEmpty)
+        var bright = Recipe.neutral; bright.exposure = 1
+        try await store.setRecipe(bright, for: id)
+        let back = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: record)) as? [String: Any])
+        XCTAssertEqual(back["stackedFrames"] as? [String: Int], ["count": 3])
+        XCTAssertEqual(back["layers"] as? [String], ["sensorRAW", "liveVideo"])
+        XCTAssertEqual(back["schema"] as? Int, 2)
+        let again = try await store.negative(id)
+        XCTAssertEqual(again.recipe, bright)
+    }
+    func testOnlyIdRollAndTimeAreRequired() async throws {
+        let root = try temporaryDirectory(), store = try NegativeStore(root: root)
+        let ok = UUID(), noID = UUID(), badRoll = UUID()
+        _ = try writeRecord(#"{"id":"\#(ok.uuidString)","rollID":"\#(UUID().uuidString)","shotAt":1}"#, id: ok, in: root)
+        _ = try writeRecord(#"{"schema":1,"rollID":"\#(UUID().uuidString)","shotAt":1,"layers":["sensorRAW"]}"#, id: noID, in: root)
+        _ = try writeRecord(#"{"id":"\#(badRoll.uuidString)","rollID":7,"shotAt":1}"#, id: badRoll, in: root)
+        let n = try await store.negative(ok)
+        XCTAssertEqual(n.recipe, .neutral); XCTAssertEqual(n.layers, []); XCTAssertFalse(n.processed); XCTAssertNil(n.photosAssetID)
+        for id in [noID, badRoll] {
+            do { _ = try await store.negative(id); XCTFail("expected damagedRecord") }
+            catch { XCTAssertEqual(error as? StoreError, .damagedRecord(id)) }
+        }
+        let damaged = await store.damagedNegatives()
+        XCTAssertEqual(Set(damaged), [noID, badRoll])
+    }
+    func testTodaysRecordRoundTripsByteForByte() async throws {
+        let root = try temporaryDirectory(), src = try temporaryDirectory(), store = try NegativeStore(root: root)
+        var n = make(layers: [.sensorRAW, .proRAW, .depth]); n.photosAssetID = "A"; n.recipe.film.unknown["halation"] = .number(0.5)
+        try await store.add(n, files: [.sensorRAW: try file(1, in: src, "a.dng"), .proRAW: try file(1, in: src, "b.dng"), .depth: try file(1, in: src, "c.bin")])
+        let record = root.appendingPathComponent(n.id.uuidString).appendingPathComponent("record.json")
+        let first = try Data(contentsOf: record)
+        try await store.setPhotosAssetID("A", for: n.id)          // read, then write back unchanged
+        XCTAssertEqual(try Data(contentsOf: record), first)
+        let back = try await store.negative(n.id)
+        XCTAssertEqual(back, n)
+    }
+
+    // MARK: listing every negative (final fix item 4)
+
+    func testEveryNegativeIsListedOldestFirstWhateverItsRoll() async throws {
+        let root = try temporaryDirectory(), src = try temporaryDirectory(), store = try NegativeStore(root: root)
+        let roll = UUID(), orphanRoll = UUID()
+        let a = Negative(id: UUID(), rollID: roll, shotAt: Date(timeIntervalSince1970: 300), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        let b = Negative(id: UUID(), rollID: roll, shotAt: Date(timeIntervalSince1970: 100), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        let orphan = Negative(id: UUID(), rollID: orphanRoll, shotAt: Date(timeIntervalSince1970: 200), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        for n in [a, b, orphan] { try await store.add(n, files: [.sensorRAW: try file(1, in: src, "\(n.id).dng")]) }
+        let all = await store.allNegatives()
+        XCTAssertEqual(all.map(\.id), [b.id, orphan.id, a.id])
+        let rolls = await store.rollIDs()
+        XCTAssertEqual(rolls, [roll, orphanRoll])
+        // Found without knowing its roll, so it can be deleted.
+        let found = try XCTUnwrap(all.first { $0.rollID == orphanRoll })
+        try await store.delete(found.id)
+        let after = await store.rollIDs()
+        XCTAssertEqual(after, [roll])
+    }
+    func testAnEmptyStoreListsNothing() async throws {
+        let store = try NegativeStore(root: try temporaryDirectory())
+        let all = await store.allNegatives(), rolls = await store.rollIDs()
+        XCTAssertTrue(all.isEmpty); XCTAssertTrue(rolls.isEmpty)
+    }
 }

@@ -3,7 +3,13 @@ import Foundation
 public enum Layer: String, Codable, CaseIterable, Sendable { case sensorRAW, proRAW, depth, gainMap }
 
 /// One captured frame and what was saved for it.
+///
+/// Stored as a versioned record (`schema`) read by hand, so a record from a newer build still loads:
+/// only `id`, `rollID` and `shotAt` are required, and fields or layer names this build does not know are kept and written back.
 public struct Negative: Codable, Equatable, Identifiable, Sendable {
+    /// The record schema this build writes.
+    static let currentSchema = 1
+
     public let id: UUID
     public let rollID: UUID
     public let shotAt: Date
@@ -15,10 +21,59 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     /// nil until written to Photos.
     public var photosAssetID: String?
 
+    /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
+    var schema = Negative.currentSchema
+    /// Layer names this build does not know, kept verbatim in their order and written back after the known ones.
+    var unknownLayers: [String] = []
+    /// Top-level fields this build does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
+    var unknown: [String: JSONValue] = [:]
+
     public init(id: UUID, rollID: UUID, shotAt: Date, recipe: Recipe, layers: Set<Layer>,
                 processed: Bool, photosAssetID: String?) {
         self.id = id; self.rollID = rollID; self.shotAt = shotAt; self.recipe = recipe
         self.layers = layers; self.processed = processed; self.photosAssetID = photosAssetID
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(_ s: String) { stringValue = s }
+        init?(stringValue: String) { self.init(stringValue) }
+        init?(intValue: Int) { nil }
+    }
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID"]
+
+    /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
+    /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        id = try c.decode(UUID.self, forKey: Key("id"))
+        rollID = try c.decode(UUID.self, forKey: Key("rollID"))
+        shotAt = try c.decode(Date.self, forKey: Key("shotAt"))
+        schema = try c.decodeIfPresent(Int.self, forKey: Key("schema")) ?? Self.currentSchema
+        recipe = try c.decodeIfPresent(Recipe.self, forKey: Key("recipe")) ?? .neutral
+        processed = try c.decodeIfPresent(Bool.self, forKey: Key("processed")) ?? false
+        photosAssetID = try c.decodeIfPresent(String.self, forKey: Key("photosAssetID"))
+        let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
+        layers = Set(names.compactMap(Layer.init(rawValue:)))
+        unknownLayers = names.filter { Layer(rawValue: $0) == nil }
+        for key in c.allKeys where !Self.known.contains(key.stringValue) {
+            unknown[key.stringValue] = try c.decode(JSONValue.self, forKey: key)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        for (k, v) in unknown where !Self.known.contains(k) { try c.encode(v, forKey: Key(k)) }
+        try c.encode(schema, forKey: Key("schema"))
+        try c.encode(id, forKey: Key("id"))
+        try c.encode(rollID, forKey: Key("rollID"))
+        try c.encode(shotAt, forKey: Key("shotAt"))
+        try c.encode(recipe, forKey: Key("recipe"))
+        // Known layers in a fixed order (a Set has none), so an unchanged record writes the same bytes.
+        try c.encode(Layer.allCases.filter(layers.contains).map(\.rawValue) + unknownLayers, forKey: Key("layers"))
+        try c.encode(processed, forKey: Key("processed"))
+        try c.encodeIfPresent(photosAssetID, forKey: Key("photosAssetID"))
     }
 }
 
