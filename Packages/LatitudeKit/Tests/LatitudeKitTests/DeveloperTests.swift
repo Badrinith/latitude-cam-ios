@@ -1,0 +1,56 @@
+import XCTest
+import Metal
+import CoreGraphics
+@testable import LatitudeKit
+
+final class DeveloperTests: XCTestCase {
+    private func stored(_ layer: Layer = .sensorRAW, _ name: String = "sensor.dng") async throws -> (Developer, NegativeStore, UUID, GPU) {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [layer], processed: false, photosAssetID: nil)
+        try await store.add(n, files: [layer: try fixture(name)])
+        return (try Developer(gpu: gpu, store: store), store, n.id, gpu)
+    }
+    func testPreviewIsTheAskedSize() async throws {
+        let (dev, _, id, _) = try await stored()
+        let t = try await dev.preview(id, longEdge: 400)
+        XCTAssertEqual(max(t.width, t.height), 400)
+    }
+    func testEditorPathAndExportPathAgree() async throws {
+        // Spec §15: one renderer. A full-size tile averaged down must match the same part of the preview.
+        let (dev, _, id, gpu) = try await stored()
+        var r = Recipe.neutral; r.film.grain = 0; r.exposure = 0.5
+        let full = try await dev.fullSize(id), scale = 8
+        let previewTexture = try await dev.preview(id, recipe: r, longEdge: Int(max(full.width, full.height)) / scale)
+        let preview = gpu.read(previewTexture)
+        let pw = previewTexture.width   // the decoder rounds the short edge, so the real width, not full.width / scale
+        let region = CGRect(x: 1024, y: 1024, width: 512, height: 512)
+        let tile = gpu.read(try await dev.tile(id, recipe: r, region: region))
+        var worst: Float = 0
+        for y in 0..<(512 / scale) { for x in 0..<(512 / scale) {
+            var sum: Float = 0
+            for dy in 0..<scale { for dx in 0..<scale { sum += tile[((y*scale+dy) * 512 + x*scale+dx) * 4 + 1] } }
+            let p = preview[((1024 / scale + y) * pw + 1024 / scale + x) * 4 + 1]
+            worst = max(worst, abs(sum / Float(scale * scale) - p))
+        } }
+        XCTAssertLessThan(worst, 0.03)
+    }
+    func testRecipeChangesThePictureAndTheSavedRecipeIsTheDefault() async throws {
+        let (dev, store, id, gpu) = try await stored()
+        let plain = gpu.read(try await dev.preview(id, longEdge: 128))
+        var bright = Recipe.neutral; bright.exposure = 1
+        try await store.setRecipe(bright, for: id)
+        let saved = gpu.read(try await dev.preview(id, longEdge: 128))
+        XCTAssertGreaterThan(saved.reduce(0, +), plain.reduce(0, +))
+    }
+    func testMissingLayerFileThrowsLayerMissing() async throws {
+        let (dev, store, id, _) = try await stored()
+        try FileManager.default.removeItem(at: try await store.url(for: .sensorRAW, of: id))
+        do { _ = try await dev.preview(id, longEdge: 128); XCTFail("expected layerMissing") }
+        catch { XCTAssertEqual(error as? StoreError, .layerMissing(.sensorRAW)) }
+    }
+    func testAskingForALayerThatWasNeverSavedThrowsLayerMissing() async throws {
+        let (dev, _, id, _) = try await stored()
+        do { _ = try await dev.preview(id, source: .proRAW, longEdge: 128); XCTFail("expected layerMissing") }
+        catch { XCTAssertEqual(error as? StoreError, .layerMissing(.proRAW)) }
+    }
+}
