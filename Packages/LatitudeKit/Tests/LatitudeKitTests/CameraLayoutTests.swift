@@ -22,6 +22,9 @@ final class CameraLayoutTests: XCTestCase {
         // The owner's Duo, folded, as the phone itself reported on 2026-11-29 (the simulator says 466 wide).
         .init(name: "Duo folded, real 461x678", size: .init(width: 461, height: 678), safe: .init(bottom: 34, right: 84), fold: nil,
               cutouts: [CGRect(x: 394.67, y: 29.33, width: 37, height: 37), CGRect(x: 377, y: 0, width: 84, height: 195.67)], homeBar: true),
+        // The owner's Duo, unfolded and held upright-shaped, as the phone reported on 2026-11-29.
+        .init(name: "Duo unfolded upright 669x951", size: .init(width: 669, height: 951), safe: .init(top: 82, bottom: 34), fold: nil,
+              cutouts: [CGRect(x: 525, y: 0, width: 144, height: 82)], homeBar: true),
     ]
     private func check(_ s: Screen, _ hand: Hand, file: StaticString = #filePath, line: UInt = #line) {
         let L = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: hand), tag = "\(s.name) \(hand)"
@@ -75,6 +78,20 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.frame, CGRect(x: 0, y: 108, width: 402, height: 536))
         XCTAssertEqual(L.keys[0].size, CGSize(width: 52, height: 44))
         XCTAssertLessThanOrEqual(L.frame.maxY, L.dialCentre.y - L.dialRadius + 0.5)   // frame and dial do not overlap on a standard phone
+    }
+    func testThePictureKeepsItsOwnShapeWhenItDiffersFromTheScreen() {
+        // Unfolded and upright-shaped, the rear camera's level picture is wide.
+        let up = screens[12], u = CameraLayout.resolve(size: up.size, safe: up.safe, fold: up.fold, cutouts: up.cutouts, pictureIsWide: true)
+        XCTAssertEqual(u.frame.width / u.frame.height, 4.0 / 3.0, accuracy: 0.002)
+        XCTAssertTrue(CGRect(origin: .zero, size: up.size).insetBy(dx: -0.5, dy: -0.5).contains(u.frame))
+        for c in up.cutouts { XCTAssertFalse(u.frame.intersects(c)) }
+        XCTAssertEqual(u.frame.midX, u.dialCentre.x, accuracy: 0.5)
+        XCTAssertFalse(u.frame.intersects(u.status))
+        // Wide screen, tall picture.
+        let open = screens[5], o = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, pictureIsWide: false)
+        XCTAssertEqual(o.frame.width / o.frame.height, 3.0 / 4.0, accuracy: 0.002)
+        XCTAssertTrue(CGRect(origin: .zero, size: open.size).insetBy(dx: -0.5, dy: -0.5).contains(o.frame))
+        for c in open.cutouts { XCTAssertFalse(o.frame.intersects(c)) }
     }
     func testNonsenseSizesDoNotCrash() {
         for size in [CGSize.zero, CGSize(width: 10, height: 10), CGSize(width: 5000, height: 20)] {

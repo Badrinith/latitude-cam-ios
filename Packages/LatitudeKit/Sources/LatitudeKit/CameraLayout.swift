@@ -15,7 +15,7 @@ public struct Insets: Sendable, Equatable {
 /// Where the viewfinder and every control of the camera screen go. Geometry only; y grows downward.
 /// Starting values come from the mockup; where one would break a layout rule, the rule wins and the value moves.
 public struct CameraLayout: Sendable, Equatable {
-    public let frame: CGRect            // the viewfinder: 3:4 upright, 4:3 on a wide screen
+    public let frame: CGRect            // the viewfinder: 3:4 upright, 4:3 on a wide screen, unless the picture's own shape differs
     public let dial: DialShape
     public let dialCentre: CGPoint
     public let dialRadius: CGFloat
@@ -28,7 +28,8 @@ public struct CameraLayout: Sendable, Equatable {
     public let swap: CGRect?            // only with a quarter dial
     public var labelBandInner: CGFloat { dialRadius - 43 }
 
-    public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [], hand: Hand = .right) -> CameraLayout {
+    public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [],
+                               pictureIsWide: Bool? = nil, hand: Hand = .right) -> CameraLayout {
         let w = max(0, size.width), h = max(0, size.height)
         let wide = w > h, small = !wide && h < 700
         let dialLeft = wide && hand == .left
@@ -112,8 +113,9 @@ public struct CameraLayout: Sendable, Equatable {
         let reading = CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64)
         let meter = CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
                            width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240))
-        // The frame: the largest true-shaped rectangle in its area, stepping around any cut-out.
-        let aspect: CGFloat = wide ? 4 / 3 : 3 / 4
+        // The frame: the largest true-shaped rectangle in its area, stepping around any cut-out. Its shape is the picture's,
+        // which on a foldable need not be the screen's; the area and everything else still follow the screen.
+        let aspect: CGFloat = (pictureIsWide ?? wide) ? 4 / 3 : 3 / 4
         func fit(_ r: CGRect) -> CGRect {
             let fw = max(0, min(r.width, r.height * aspect))
             return CGRect(x: r.midX - fw / 2, y: r.minY, width: fw, height: fw / aspect)
@@ -124,8 +126,9 @@ public struct CameraLayout: Sendable, Equatable {
         } else if small {
             area = CGRect(x: safeRect.minX, y: 20, width: safeRect.width, height: h - 20)
         } else {
-            // Clear of the dial on a phone: start at 104, or higher if a safe-width frame would reach the dial.
-            let dialTop = centre.y - R, top = max(0, min(104, dialTop - safeRect.width / aspect))
+            // Clear of the dial on a phone: start at 104, or higher if a safe-width frame would reach the dial, never in the top inset
+            // (the status goes there and the picture is moved below it anyway, so a cut-out up there must not push the picture aside).
+            let dialTop = centre.y - R, top = max(safeRect.minY, min(104, dialTop - safeRect.width / aspect))
             area = CGRect(x: safeRect.minX, y: top, width: safeRect.width, height: dialTop - top)
         }
         for c in cutouts where area.intersects(c) {
