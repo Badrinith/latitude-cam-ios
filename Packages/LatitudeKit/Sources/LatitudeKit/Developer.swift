@@ -1,5 +1,4 @@
 import CoreGraphics
-import CoreImage
 import Foundation
 import Metal
 
@@ -20,6 +19,7 @@ public struct Developer: Sendable {
 
     /// For the screen: the long edge is at most `longEdge` points times the screen's scale.
     public func preview(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, longEdge: Int) async throws -> MTLTexture {
+        guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
         let (url, recipe) = try await file(id, recipe, source)
         return try graph.render(decoder.decode(url, .init(longEdge: longEdge)), recipe: recipe)
     }
@@ -33,17 +33,19 @@ public struct Developer: Sendable {
 
     /// The upright size of the full picture, in pixels, without decoding it.
     public func fullSize(_ id: UUID, source: Source = .sensorRAW) async throws -> CGSize {
-        let (url, _) = try await file(id, nil, source)
-        guard let extent = CIRAWFilter(imageURL: url)?.outputImage?.extent, !extent.isEmpty, !extent.isInfinite else {
-            throw RawError.unreadable
+        try decoder.fullSize(try await store.url(for: layer(source), of: id))
+    }
+
+    private func layer(_ source: Source) -> Layer {
+        switch source {
+        case .sensorRAW: .sensorRAW
+        case .proRAW: .proRAW
         }
-        return extent.size
     }
 
     /// The layer's file and the recipe to use (the given one, else the negative's saved one).
     private func file(_ id: UUID, _ recipe: Recipe?, _ source: Source) async throws -> (URL, Recipe) {
-        let layer: Layer = source == .sensorRAW ? .sensorRAW : .proRAW
-        let url = try await store.url(for: layer, of: id)     // throws layerMissing, also for a layer never saved
+        let url = try await store.url(for: layer(source), of: id)     // throws layerMissing, also for a layer never saved
         if let recipe { return (url, recipe) }
         return (url, try await store.negative(id).recipe)
     }

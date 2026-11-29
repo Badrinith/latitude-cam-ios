@@ -48,6 +48,11 @@ public struct RawDecoder: Sendable {
         return try render(fit, size: size, fullSize: full, wholeFrame: true)
     }
 
+    /// The upright full size `decode` reports as `fullSize`, from the same filter and orientation, without rendering.
+    public func fullSize(_ url: URL, _ options: Options = .init()) throws -> CGSize {
+        try upright(filter(url, options)).extent.size
+    }
+
     /// One tile of the full-size image, in full-size pixel coordinates with the origin top-left.
     /// `options.longEdge` is ignored: a tile is always at full size.
     /// Throws `RawError.outOfBounds` for a region that is empty, not finite, not on whole pixels, or not fully inside the image.

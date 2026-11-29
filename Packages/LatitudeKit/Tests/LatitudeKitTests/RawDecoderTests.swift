@@ -10,6 +10,17 @@ final class RawDecoderTests: XCTestCase {
         try Data("this is not a raw file".utf8).write(to: u)
         XCTAssertThrowsError(try RawDecoder(gpu: .shared()).decode(u)) { XCTAssertEqual($0 as? RawError, .unreadable) }
     }
+    func testFullSizeIsTheSizeDecodeReports() throws {
+        let d = try RawDecoder(gpu: .shared()), u = try fixture("sensor.dng")
+        let size = try d.fullSize(u)
+        XCTAssertEqual(size, try d.decode(u).fullSize)
+        XCTAssertEqual(size, try d.decode(u, .init(longEdge: 256)).fullSize)
+    }
+    func testFullSizeOfANonRawFileIsUnreadable() throws {
+        let dir = try temporaryDirectory(), u = dir.appendingPathComponent("fake.dng")
+        try Data("this is not a raw file".utf8).write(to: u)
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).fullSize(u)) { XCTAssertEqual($0 as? RawError, .unreadable) }
+    }
     func testTruncatedRawIsUnreadable() throws {
         let real = try fixture("sensor.dng"), dir = try temporaryDirectory(), u = dir.appendingPathComponent("cut.dng")
         try Data(contentsOf: real).prefix(4096).write(to: u)

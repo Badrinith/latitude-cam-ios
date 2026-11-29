@@ -42,6 +42,13 @@ final class DeveloperTests: XCTestCase {
         let saved = gpu.read(try await dev.preview(id, longEdge: 128))
         XCTAssertGreaterThan(saved.reduce(0, +), plain.reduce(0, +))
     }
+    func testPreviewWithNoSizeIsOutOfBoundsBeforeTouchingTheStore() async throws {
+        let dev = try Developer(gpu: .shared(), store: try NegativeStore(root: try temporaryDirectory()))
+        for edge in [0, -1] {
+            do { _ = try await dev.preview(UUID(), longEdge: edge); XCTFail("expected outOfBounds") }
+            catch { XCTAssertEqual(error as? RawError, .outOfBounds) }   // an unknown id would otherwise be unknownNegative
+        }
+    }
     func testMissingLayerFileThrowsLayerMissing() async throws {
         let (dev, store, id, _) = try await stored()
         try FileManager.default.removeItem(at: try await store.url(for: .sensorRAW, of: id))
