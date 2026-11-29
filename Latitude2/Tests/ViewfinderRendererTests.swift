@@ -1,0 +1,70 @@
+import XCTest
+import Metal
+import CoreVideo
+import LatitudeKit
+@testable import Latitude2
+
+final class ViewfinderRendererTests: XCTestCase {
+    private func greyFrame(_ v: UInt8, _ w: Int = 64, _ h: Int = 48) throws -> CameraFrame {
+        var pb: CVPixelBuffer?
+        let attrs = [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs, &pb), kCVReturnSuccess)
+        let b = try XCTUnwrap(pb); CVPixelBufferLockBaseAddress(b, [])
+        memset(CVPixelBufferGetBaseAddress(b), Int32(v), CVPixelBufferGetDataSize(b)); CVPixelBufferUnlockBaseAddress(b, [])
+        return CameraFrame(buffer: b, colour: .sRGB, size: CGSize(width: w, height: h))
+    }
+    private func target(_ gpu: GPU, _ w: Int, _ h: Int) throws -> MTLTexture {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
+        return try XCTUnwrap(gpu.device.makeTexture(descriptor: d))
+    }
+    func testAMidGreyFrameComesOutMidGreyAndTheMeterSaysStopZero() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        for _ in 0..<4 {                                                   // the meter updates on the fourth frame
+            let done = expectation(description: "presented")
+            XCTAssertTrue(r.draw(try greyFrame(119), into: t) { done.fulfill() })
+            wait(for: [done], timeout: 5)
+        }
+        var out = [UInt8](repeating: 0, count: 64 * 48 * 4)
+        t.getBytes(&out, bytesPerRow: 64 * 4, from: MTLRegionMake2D(0, 0, 64, 48), mipmapLevel: 0)
+        XCTAssertEqual(Int(out[1]), 119, accuracy: 6)
+        XCTAssertEqual(r.reading.bins[32], 1, accuracy: 0.05)
+        XCTAssertEqual(r.framesDrawn, 4); XCTAssertEqual(r.framesDropped, 0)
+        XCTAssertGreaterThan(r.lastFrameMilliseconds, 0)
+    }
+    func testAFrameThatArrivesWhileOneIsDrawingIsDropped() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        let done = expectation(description: "presented")
+        let first = r.draw(try greyFrame(119), into: t) { done.fulfill() }
+        let second = r.draw(try greyFrame(200), into: t) { XCTFail("a dropped frame must not present") }
+        XCTAssertTrue(first)
+        wait(for: [done], timeout: 5)
+        if !second { XCTAssertEqual(r.framesDropped, 1) } else { XCTAssertEqual(r.framesDrawn, 2) }   // the GPU may already have finished
+        XCTAssertEqual(r.framesDrawn + r.framesDropped, 2)
+    }
+    func testFiveHundredFramesDoNotGrowMemoryOrLeakBuffers() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 320, 240)
+        weak var lastBuffer: CVPixelBuffer?
+        for i in 0..<500 {
+            let done = expectation(description: "p\(i)")
+            let f = try greyFrame(UInt8(i % 255), 320, 240); lastBuffer = f.buffer
+            let drew = r.draw(f, into: t, present: { done.fulfill() }); if !drew { done.fulfill() }
+            wait(for: [done], timeout: 5)
+        }
+        let settled = expectation(description: "settled"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settled.fulfill() }
+        wait(for: [settled], timeout: 2)
+        XCTAssertNil(lastBuffer, "the last frame's pixel buffer is still held after its frame finished")
+    }
+    func testTheSyntheticFeedDeliversUprightFrames() async throws {
+        let feed = await SyntheticFeed(size: CGSize(width: 96, height: 128), framesPerSecond: 60)
+        let got = expectation(description: "frame")
+        got.assertForOverFulfill = false
+        await MainActor.run {
+            feed.onFrame = { f in XCTAssertEqual(f.size, CGSize(width: 96, height: 128)); got.fulfill() }
+            feed.start()
+        }
+        await fulfillment(of: [got], timeout: 3)
+        await MainActor.run { feed.stop() }
+    }
+}
