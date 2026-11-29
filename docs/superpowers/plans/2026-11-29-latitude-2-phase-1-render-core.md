@@ -20,7 +20,7 @@
 - Working space for every texture between decode and display: extended linear Display P3, `MTLPixelFormat.rgba16Float`.
 - Shaders live as `.metal` text files in the package's resources and are compiled with `MTLDevice.makeLibrary(source:options:)`. `swift test` does not build `.metal` files, so build-time compilation cannot be used.
 - Order of stages is fixed by spec §8: decode, camera colour, white balance, exposure, film, tools, display transform, grain, output. This phase implements decode, exposure, film (Neutral only), display transform (SDR) and grain. The other slots exist and pass the image through.
-- Grain is sized against the frame's width, never in pixels (spec §8 stage 7).
+- Grain is sized against the frame's long edge, never in pixels (spec §8 stage 7).
 - Nothing in this phase touches the current app's sources or `LatitudeCam.xcodeproj`.
 - Test command, run from the repository root:
   ```bash
@@ -429,7 +429,7 @@ final class RawDecoderTests: XCTestCase {
   1. Exposure: `rgb *= pow(2, recipe.exposure)`.
   2. Film: `rgb *= mix(1, stock.gains, strength)`; then per channel `y = 0.18 * pow(x / 0.18, contrast)` with `contrast = mix(1, stock.contrast, strength)`.
   3. Display transform (SDR): `d = y * (1 + y / (w * w)) / (1 + y)` with `w = stock.shoulder * 0.18`; then scale so that scene mid grey 0.18 lands on display linear 0.18: `d *= 0.18 / (0.18 * (1 + 0.18 / (w * w)) / 1.18)`; clamp to 0...1; apply the sRGB transfer curve.
-  4. Grain: a value-noise field sampled at `uv * (48 + 400 * (1 - grainSize))` where `uv` is the pixel's position in the full frame, 0...1, x scaled by the frame's aspect; amplitude `grain * 0.08`, weighted by `1 - abs(2 * luma - 1) * 0.6`; added equally to all three channels after the transfer curve.
+  4. Grain: a value-noise field sampled at `uv * (48 + 400 * (1 - grainSize))` where `uv` is the pixel's position in the full frame divided by the frame's long edge, so the count is cells across the long edge and an upright and a sideways shot get the same grain; amplitude `grain * 0.08`, weighted by `1 - abs(2 * luma - 1) * 0.6`; added equally to all three channels after the transfer curve.
 - Unknown tools in `recipe.unknown` are ignored.
 
 - [ ] **Step 1: Write the failing tests**
