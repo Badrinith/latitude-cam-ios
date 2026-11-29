@@ -5,7 +5,7 @@ using namespace metal;
 struct DevelopParams {
     float4 gains;          // film colour balance, already mixed by strength
     float2 origin;         // this image's top-left in full-frame pixels
-    float2 step;           // full-frame pixels per image pixel
+    float2 step;           // full-frame pixels per target pixel
     float exposure;        // linear gain
     float contrast;        // already mixed by strength
     float white;           // shoulder white point, scene linear

@@ -55,15 +55,23 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     var framesDrawn: Int { state.withLock { $0.drawn } }
     var framesDropped: Int { state.withLock { $0.dropped } }
+    /// Counts a frame the caller skipped without calling `draw` because the renderer was busy.
+    func noteDropped() { state.withLock { $0.dropped += 1 } }
     /// GPU time of the last finished frame (wall time from commit if the GPU reports none, as the simulator may).
     var lastFrameMilliseconds: Double { state.withLock { $0.milliseconds } }
 
     /// Draws `frame` into `target` (the drawable's texture, or any texture in a test) and calls `present` once the GPU has
     /// finished successfully; if the GPU work fails, `present` is not called and the error is logged.
     /// Returns false, having done nothing, if the last frame is still being drawn (or the work could not be set up).
-    /// `target` must have the frame's aspect ratio: the render graph stretches to fill it.
+    /// `target` must have the frame's aspect ratio: the render graph stretches to fill it. A frame turned the other way from
+    /// the target (as during a rotation) is dropped instead, so the last good picture stays up.
     @discardableResult func draw(_ frame: CameraFrame, into target: MTLTexture, present: @escaping @Sendable () -> Void) -> Bool {
         let width = CVPixelBufferGetWidth(frame.buffer), height = CVPixelBufferGetHeight(frame.buffer)
+        guard (width > height) == (target.width > target.height) else {
+            state.withLock { $0.dropped += 1 }
+            logError("viewfinder dropped a frame of the wrong shape: \(width)x\(height) into \(target.width)x\(target.height)")
+            return false
+        }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
         let claim: (recipe: Recipe, metered: Bool)? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
@@ -122,7 +130,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             guard claim.metered else { return }
             nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
             meterQueue.async { [self] in
-                let reading = meter.read(linear)
+                let reading = meter.read(linear, limit: LiveMeter.limit)
                 state.withLock { $0.reading = reading; $0.busy = false }
             }
         }

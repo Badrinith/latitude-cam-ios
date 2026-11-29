@@ -114,6 +114,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             guard let session = session ?? configure() else { return }
             if !session.isRunning { session.startRunning() }
             if session.isRunning {
+                restarting = false   // running again: the next runtime error may restart it
                 readColour()
                 emit.yield(.started)
             }

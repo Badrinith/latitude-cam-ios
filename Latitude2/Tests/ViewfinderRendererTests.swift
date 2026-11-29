@@ -44,6 +44,12 @@ final class ViewfinderRendererTests: XCTestCase {
         if !second { XCTAssertEqual(r.framesDropped, 1) } else { XCTAssertEqual(r.framesDrawn, 2) }   // the GPU may already have finished
         XCTAssertEqual(r.framesDrawn + r.framesDropped, 2)
     }
+    func testAnUprightFrameIntoAWideTargetIsDroppedNotStretched() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        let drew = r.draw(try greyFrame(119, 48, 64), into: t) { XCTFail("a frame of the wrong shape was presented") }
+        XCTAssertFalse(drew)
+        XCTAssertEqual(r.framesDropped, 1); XCTAssertEqual(r.framesDrawn, 0)
+    }
     func testFiveHundredFramesDoNotGrowMemoryOrLeakBuffers() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 320, 240)
         weak var lastBuffer: CVPixelBuffer?

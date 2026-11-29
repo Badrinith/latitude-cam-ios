@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Every sentence the screen can show, in one place, so they can be tested.
 enum ScreenText {
-    static let look = "NEUTRAL 200 · LIVE"
+    static func look(live: Bool) -> String { live ? "NEUTRAL 200 · LIVE" : "NEUTRAL 200" }
     static let openSettings = "Open Settings"
     static let exposure = "0.0"      // exposure is automatic until phase 2B
 
@@ -111,11 +111,13 @@ struct CameraScreen: View {
                 .overlay { message }
                 .clipShape(.rect(cornerRadius: layout.dial == .half ? 8 : 0))
                 .place(layout.frame)
+                .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
             TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
-                let reading = renderer.reading     // never waits: the last finished reading
+                let live = status == .running
+                let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
                     MeterView(reading: reading).place(layout.meter)
-                    ReadingBlock(lost: reading.lost, trailing: away).place(layout.reading)
+                    if live { ReadingBlock(lost: reading.lost, trailing: away).place(layout.reading) }
                 }
             }
             statusPill.place(layout.status)
@@ -174,9 +176,10 @@ struct CameraScreen: View {
     }
 
     private var statusPill: some View {
-        HStack(spacing: 6) {
+        let live = status == .running
+        return HStack(spacing: 6) {
             Circle().fill(Color.amber).frame(width: 7, height: 7)
-            Text(ScreenText.look)
+            Text(ScreenText.look(live: live))
                 .font(.caption2.weight(.semibold).monospaced())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -188,8 +191,8 @@ struct CameraScreen: View {
         .glassEffect(.smoked, in: .capsule)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Look")
-        .accessibilityValue("Neutral 200, live")
-        .accessibilityShowsLargeContentViewer { Text(ScreenText.look) }
+        .accessibilityValue(live ? "Neutral 200, live" : "Neutral 200")
+        .accessibilityShowsLargeContentViewer { Text(ScreenText.look(live: live)) }
     }
 
     private func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
