@@ -25,6 +25,13 @@ final class CameraLayoutTests: XCTestCase {
         // The owner's Duo, unfolded and held upright-shaped, as the phone reported on 2026-11-29.
         .init(name: "Duo unfolded upright 669x951", size: .init(width: 669, height: 951), safe: .init(top: 82, bottom: 34), fold: nil,
               cutouts: [CGRect(x: 525, y: 0, width: 144, height: 82)], homeBar: true),
+        // Other states the owner's Duo reported while being turned unfolded (2026-11-29); some may be passing states.
+        .init(name: "Duo unfolded turned 951x669 top inset", size: .init(width: 951, height: 669), safe: .init(top: 82, bottom: 34), fold: nil,
+              cutouts: [CGRect(x: 807, y: 0, width: 144, height: 82)], homeBar: true),
+        .init(name: "Duo unfolded 951x669 wide cut-out", size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84), fold: nil,
+              cutouts: [CGRect(x: 807, y: 0, width: 144, height: 82)], homeBar: true),
+        .init(name: "Duo unfolded upright 669x951 corner cut-out", size: .init(width: 669, height: 951), safe: .init(top: 82, bottom: 34), fold: nil,
+              cutouts: [CGRect(x: 585, y: 0, width: 84, height: 124)], homeBar: true),
     ]
     private func check(_ s: Screen, _ hand: Hand, file: StaticString = #filePath, line: UInt = #line) {
         let L = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: hand), tag = "\(s.name) \(hand)"

@@ -38,7 +38,7 @@ public struct CameraLayout: Sendable, Equatable {
         let safeRect = CGRect(x: safe.left, y: safe.top, width: w - safe.left - safe.right, height: bottom - safe.top)
         let obstacles = cutouts + (fold.map { [$0] } ?? [])
 
-        let swap = wide ? CGRect(x: dialLeft ? safe.left + 12 : w - safe.right - 56, y: safe.top + 12, width: 44, height: 44) : nil
+        let tableSwap = wide ? CGRect(x: dialLeft ? safe.left + 12 : w - safe.right - 56, y: safe.top + 12, width: 44, height: 44) : nil
 
         // The dial, from the mockup table.
         let tableR: CGFloat, centre: CGPoint, index: CGFloat, step: CGFloat, tableKeyWidth: CGFloat, lensRadius: CGFloat
@@ -77,7 +77,7 @@ public struct CameraLayout: Sendable, Equatable {
             }
         }
         func keys(_ R: CGFloat) -> [CGRect]? {
-            let socket = lens(R).insetBy(dx: -7, dy: -7), blocked = obstacles + (swap.map { [$0] } ?? [])
+            let socket = lens(R).insetBy(dx: -7, dy: -7), blocked = obstacles + (tableSwap.map { [$0] } ?? [])
             func fits(_ k: [CGRect]) -> Bool {
                 k.allSatisfy { r in safeRect.contains(r) && !r.intersects(socket) && !blocked.contains { r.intersects($0) } }
                     && k.indices.allSatisfy { i in k[(i + 1)...].allSatisfy { !k[i].insetBy(dx: -1, dy: -1).intersects($0) } }
@@ -108,11 +108,27 @@ public struct CameraLayout: Sendable, Equatable {
         func awaySide(_ inset: CGFloat, _ width: CGFloat) -> CGFloat {
             dialLeft ? w - safe.right - inset - width : safe.left + inset
         }
+        // Each starts from the table. One that would sit under a cut-out slides inward past the cut-out's inner edge plus 8 pt,
+        // or if that collides, drops below it plus 8 pt; the items under it in its column follow it down.
+        var placed = keyRects + [lens(R)]
+        func clear(_ table: CGRect) -> CGRect {
+            var r = table
+            for c in cutouts where r.intersects(c) {
+                let across = r.offsetBy(dx: c.midX > w / 2 ? c.minX - 8 - r.maxX : c.maxX + 8 - r.minX, dy: 0)
+                let below = r.offsetBy(dx: 0, dy: c.maxY + 8 - r.minY)
+                r = [across, below].first { q in
+                    safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !placed.contains { q.intersects($0) }
+                } ?? below
+            }
+            placed.append(r)
+            return r
+        }
+        let swap = tableSwap.map(clear)
         let statusTop = max(wide ? 12 : small ? 24 : 54, safe.top)
-        let status = CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44)
-        let reading = CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64)
-        let meter = CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
-                           width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240))
+        let status = clear(CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44))
+        let reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64))
+        let meter = clear(CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
+                                 width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240)))
         // The frame: the largest true-shaped rectangle in its area, stepping around any cut-out. Its shape is the picture's,
         // which on a foldable need not be the screen's; the area and everything else still follow the screen.
         let aspect: CGFloat = (pictureIsWide ?? wide) ? 4 / 3 : 3 / 4
