@@ -4,6 +4,7 @@ import os
 import SwiftUI
 
 /// The Metal view. Sized by its parent to the layout's frame; it never crops or stretches because that frame has the picture's shape.
+/// Its layer is the source's preview layer: the camera turns its frames to be level in it.
 struct ViewfinderView: UIViewRepresentable {
     let renderer: ViewfinderRenderer
     let source: FrameSource
@@ -26,8 +27,18 @@ struct ViewfinderView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(source: source) }
 
+    /// MTKView resizes its drawable only when `currentDrawable` is read, which this view never does (frames take the layer's
+    /// nextDrawable() off the main thread); so the drawable follows the bounds here, or a new picture shape would never fit it.
+    final class SizedMTKView: MTKView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard !bounds.isEmpty else { return }   // a zero drawable size is refused
+            (layer as? CAMetalLayer)?.drawableSize = CGSize(width: bounds.width * contentScaleFactor, height: bounds.height * contentScaleFactor)
+        }
+    }
+
     func makeUIView(context: Context) -> MTKView {
-        let view = MTKView(frame: .zero)
+        let view = SizedMTKView(frame: .zero)
         view.backgroundColor = .black
         guard let gpu = try? GPU.shared() else {
             Self.log.error("viewfinder has no Metal device; it will stay black")
@@ -56,6 +67,7 @@ struct ViewfinderView: UIViewRepresentable {
             renderer.draw(frame, into: drawable.texture) { presenting.present() }
         }
         Self.owners[ObjectIdentifier(source)] = context.coordinator.token
+        source.attach(previewLayer: layer)
         return view
     }
 

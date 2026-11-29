@@ -126,7 +126,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // Free before presenting, so a frame drawn as soon as this one shows is not dropped; a metered frame stays busy for the read.
             if !claim.metered { state.withLock { $0.busy = false } }
             present()
-            logStats()
+            logStats(inFlight.0)
             guard claim.metered else { return }
             nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
             meterQueue.async { [self] in
@@ -152,13 +152,14 @@ final class ViewfinderRenderer: @unchecked Sendable {
         if due(\.lastError) { log.error("\(message, privacy: .public)") }
     }
 
-    private func logStats() {
+    private func logStats(_ frame: CameraFrame) {
         #if DEBUG
         guard due(\.lastStats) else { return }
         let (drawn, dropped, ms, wall) = state.withLock { ($0.drawn, $0.dropped, $0.milliseconds, $0.wallTime) }
-        log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) \(wall ? "wall" : "gpu", privacy: .public) \(ms, format: .fixed(precision: 2), privacy: .public) ms")
+        let picture = "frame \(Int(frame.size.width))x\(Int(frame.size.height)) angle \(frame.rotation.map { "\(Int($0))" } ?? "none")"
+        log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) \(wall ? "wall" : "gpu", privacy: .public) \(ms, format: .fixed(precision: 2), privacy: .public) ms \(picture, privacy: .public)")
         // Also to stdout: `devicectl ... launch --console` shows stdout, not the unified log.
-        print("viewfinder drawn \(drawn) dropped \(dropped) \(wall ? "wall" : "gpu") \(String(format: "%.2f", ms)) ms")
+        print("viewfinder drawn \(drawn) dropped \(dropped) \(wall ? "wall" : "gpu") \(String(format: "%.2f", ms)) ms \(picture)")
         #endif
     }
 }

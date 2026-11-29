@@ -1,4 +1,5 @@
 import CoreVideo
+import QuartzCore
 import Foundation
 import LatitudeKit
 import os
@@ -18,6 +19,8 @@ import Synchronization
     private let painter: Painter
     private let interval: DispatchTimeInterval
     private var timer: DispatchSourceTimer?
+    private weak var previewLayer: CALayer?
+    private var follow: Task<Void, Never>?
 
     init(size: CGSize = CGSize(width: 1440, height: 1920), framesPerSecond: Int = 30) {
         painter = Painter(width: Int(size.width), height: Int(size.height))
@@ -31,26 +34,44 @@ import Synchronization
         timer.setEventHandler { [painter] in painter.paint() }
         timer.resume()
         self.timer = timer
+        follow = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.readShape()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
         status = FeedState.next(status, .started)
     }
 
     func stop() {
         timer?.cancel()
         timer = nil
+        follow?.cancel()
+        follow = nil
         status = FeedState.next(status, .stopped)
     }
 
-    /// Landscape (90 or 270) turns the frames wide, as the camera does.
-    func setInterfaceRotation(degreesFromPortrait: Double) {
-        let wide = Int(degreesFromPortrait.rounded()) % 180 != 0
-        painter.sink.withLock { $0.wide = wide }
+    /// No frames until the layer has a size: a frame of the wrong shape would set the layout, and the layout the layer.
+    func attach(previewLayer: CALayer) {
+        self.previewLayer = previewLayer
+        painter.sink.withLock { $0.wide = nil }
+        Task { [weak self] in self?.readShape() }   // next turn of the main actor, once the layer has been laid out
+    }
+
+    /// There is no camera to turn: the frames take the shape of the window the layer is shown in (wide bounds, wide frames).
+    /// The window's, not the layer's own: the layout sizes the layer from the frames, so its own shape would never change.
+    private func readShape() {
+        var root = previewLayer
+        while let up = root?.superlayer { root = up }
+        guard let bounds = root?.bounds, bounds.width > 0, bounds.height > 0 else { return }
+        painter.sink.withLock { $0.wide = bounds.width > bounds.height }
     }
 }
 
 /// Paints frames on its own queue.
 // @unchecked: `pool` and `poolSize` are touched only on `queue`; what the main actor sets is in the `sink` Mutex.
 private final class Painter: @unchecked Sendable {
-    struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var wide = false }
+    struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var wide: Bool? = false }
 
     let sink = Mutex(Sink())
     let queue = DispatchQueue(label: "Latitude2.synthetic.frames")
@@ -67,7 +88,7 @@ private final class Painter: @unchecked Sendable {
 
     func paint() {
         let (onFrame, wide) = sink.withLock { ($0.onFrame, $0.wide) }
-        guard let onFrame else { return }
+        guard let onFrame, let wide else { return }
         let (w, h) = wide ? (height, width) : (width, height)
         guard let buffer = makeBuffer(w, h) else { return }
 

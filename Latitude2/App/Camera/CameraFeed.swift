@@ -9,6 +9,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     let buffer: CVPixelBuffer               // 32BGRA
     let colour: FrameColour
     let size: CGSize
+    var rotation: CGFloat? = nil            // the angle the camera turned it by, for the debug figures; nil for a synthetic frame
 }
 
 @MainActor protocol FrameSource: AnyObject {
@@ -17,7 +18,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     var onStatus: (@MainActor (FeedStatus) -> Void)? { get set }
     func start()
     func stop()
-    func setInterfaceRotation(degreesFromPortrait: Double)          // 0, 90, 180, 270
+    func attach(previewLayer: CALayer)                              // the layer the frames are shown in
 }
 
 /// The back wide camera, delivering upright BGRA frames.
@@ -33,6 +34,8 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
     private let capture = Capture()
     private var wanted = false
+    private weak var previewLayer: CALayer?
+    private var rotation: (coordinator: AVCaptureDevice.RotationCoordinator, watch: NSKeyValueObservation)?
 
     init() {
         let events = capture.events
@@ -68,12 +71,28 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         capture.stop()
     }
 
-    func setInterfaceRotation(degreesFromPortrait: Double) {
-        capture.setInterfaceRotation(degreesFromPortrait)
+    func attach(previewLayer: CALayer) {
+        self.previewLayer = previewLayer
+        rotation = nil
+        Task { [weak self] in self?.coordinate() }   // next turn of the main actor, once the layer is in its window
     }
 
     private func handle(_ event: FeedEvent) {
         status = FeedState.next(status, event)
+        if event == .started || event == .restarted { coordinate() }   // the session was (re)configured
+    }
+
+    /// Follows the system's horizon-level angle for the preview layer, from when both the camera and the layer exist;
+    /// made again if the camera it watched has gone. The coordinator reports on the main queue; the angle is applied on the session queue.
+    private func coordinate() {
+        guard rotation?.coordinator.device == nil, let previewLayer,
+              let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { return }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+        let capture = capture
+        let watch = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { coordinator, _ in
+            capture.setRotation(coordinator.videoRotationAngleForHorizonLevelPreview)
+        }
+        rotation = (coordinator, watch)
     }
 }
 
@@ -95,7 +114,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var observers: [NSObjectProtocol] = []
     private var wantsRunning = false
     private var restarting = false
-    private var turn = 0.0
+    private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
@@ -130,9 +149,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
     }
 
-    func setInterfaceRotation(_ degrees: Double) {
+    func setRotation(_ degrees: CGFloat) {
         sessionQueue.async { [self] in
-            turn = degrees
+            angle = degrees
             orient()
         }
     }
@@ -169,6 +188,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         session.addInput(input)
         session.addOutput(output)
         session.commitConfiguration()
+        lockThirtyFramesASecond(camera)
 
         self.session = session
         self.device = camera
@@ -178,13 +198,28 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         return session
     }
 
-    /// Upright for the current window: portrait 90, landscape-left 180, upside-down 270, landscape-right 0.
+    /// Horizon-level for the preview layer, at the rotation coordinator's angle.
     /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.
     private func orient() {
         guard let connection = output?.connection(with: .video) else { return }
-        let wanted: CGFloat = ((90 + turn).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        if let angle = [wanted, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
+        if let angle = [angle, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
             connection.videoRotationAngle = angle
+        }
+    }
+
+    /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
+    private func lockThirtyFramesASecond(_ camera: AVCaptureDevice) {
+        guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && 30 <= $0.maxFrameRate }) else {
+            log.notice("The camera's format does not support 30 frames a second; its own rate is kept")
+            return
+        }
+        do {
+            try camera.lockForConfiguration()
+            camera.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
+            camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+            camera.unlockForConfiguration()
+        } catch {
+            log.error("The camera could not be held at 30 frames a second: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -247,6 +282,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let (onFrame, colour) = sink.withLock { ($0.onFrame, $0.colour) }
         guard let onFrame else { return }
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
-        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size))
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle))
     }
 }

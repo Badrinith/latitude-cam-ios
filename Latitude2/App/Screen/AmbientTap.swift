@@ -1,14 +1,19 @@
 import CoreImage
 import LatitudeKit
 import Metal
+import QuartzCore
 import Synchronization
 
-/// Passes a source through unchanged, keeping a small copy of one frame every half second for the ambient layer.
+/// Passes a source through unchanged, keeping a small copy of one frame every half second for the ambient layer
+/// and saying, on the main actor, when the frames turn from wide to tall or back.
 @MainActor final class AmbientTap: FrameSource {
     private let inner: FrameSource
     private let sampler: Sampler
     var onAmbient: (@MainActor @Sendable (CGImage) -> Void)? {
         didSet { sampler.deliver.withLock { $0 = onAmbient } }
+    }
+    var onShape: (@MainActor @Sendable (_ wide: Bool) -> Void)? {
+        didSet { sampler.deliverShape.withLock { $0 = onShape } }
     }
 
     init(_ inner: FrameSource, device: MTLDevice?) {
@@ -28,23 +33,36 @@ import Synchronization
             let sampler = sampler
             inner.onFrame = { frame in
                 draw(frame)
+                sampler.noteShape(frame)
                 sampler.offer(frame)
             }
         }
     }
     func start() { inner.start() }
     func stop() { inner.stop() }
-    func setInterfaceRotation(degreesFromPortrait: Double) { inner.setInterfaceRotation(degreesFromPortrait: degreesFromPortrait) }
+    func attach(previewLayer: CALayer) { inner.attach(previewLayer: previewLayer) }
 }
 
 /// Shrinks a frame to 64 pixels wide off the camera's queue, at most twice a second.
 private final class Sampler: Sendable {
     let deliver = Mutex<(@MainActor @Sendable (CGImage) -> Void)?>(nil)
+    let deliverShape = Mutex<(@MainActor @Sendable (Bool) -> Void)?>(nil)
     private let last = Mutex(Date.distantPast)
+    private let wide = Mutex<Bool?>(nil)       // the shape last delivered
     private let queue = DispatchQueue(label: "Latitude2.ambient", qos: .utility)
     private let context: CIContext
 
     init(context: CIContext) { self.context = context }
+
+    func noteShape(_ frame: CameraFrame) {
+        guard let deliver = deliverShape.withLock({ $0 }) else { return }
+        let isWide = frame.size.width > frame.size.height
+        let changed = wide.withLock { last in
+            defer { last = isWide }
+            return last != isWide
+        }
+        if changed { Task { @MainActor in deliver(isWide) } }
+    }
 
     func offer(_ frame: CameraFrame) {
         let due = last.withLock { last in

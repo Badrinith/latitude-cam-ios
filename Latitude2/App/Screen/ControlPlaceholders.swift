@@ -8,12 +8,15 @@ struct ControlPlaceholders: View {
     let screen: CGSize
 
     private static let keyNames = ["SHUTTER", "ISO", "ƒ", "FOCUS", "WB"]
+    /// A thin light rim, so the shapes read on a dark picture: about 20% white once the whole set is dimmed to 0.45.
+    private static let rim = Color.white.opacity(0.44)
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             let (dialRect, dialShape) = dial
             Color.clear
                 .glassEffect(.smoked, in: dialShape)
+                .overlay { dialShape.strokeBorder(Self.rim, lineWidth: 1) }
                 .place(dialRect)
             ForEach(Array(zip(Self.keyNames, layout.keys)), id: \.0) { name, key in
                 Text(name)
@@ -21,10 +24,12 @@ struct ControlPlaceholders: View {
                     .foregroundStyle(.white)
                     .frame(width: key.width, height: key.height)
                     .glassEffect(.smoked, in: .rect(cornerRadius: 18))
+                    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Self.rim, lineWidth: 1) }
                     .place(key)
             }
             Color.clear
                 .glassEffect(.smoked, in: .circle)
+                .overlay { Circle().strokeBorder(Self.rim, lineWidth: 1) }
                 .place(layout.lens)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)

@@ -40,9 +40,9 @@ struct CameraScreen: View {
     private let source: FrameSource
     private let renderer: ViewfinderRenderer
     @State private var tap: AmbientTap?             // made once, on first appearance
-    @State private var turn = SceneTurn()
     @State private var status: FeedStatus
     @State private var ambient: CGImage?
+    @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
     @State private var hand = HandPreference.current
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,12 +62,12 @@ struct CameraScreen: View {
             GeometryReader { geo in
                 let (fold, cutouts) = reserved(geo)
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
-                let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, hand: hand)
+                let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand)
                 if let tap {
                     screen(layout, geo.size, tap)
                         .animation(reduceMotion ? nil : .smooth, value: layout)
                         #if DEBUG
-                        .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts)", initial: true) { _, inputs in
+                        .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
                             print("layout inputs: \(inputs)")   // stdout, for `devicectl ... launch --console`
                         }
@@ -82,7 +82,6 @@ struct CameraScreen: View {
             // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
             let made = AmbientTap(source, device: (try? GPU.shared())?.device)
             tap = made
-            turn.follow { made.setInterfaceRotation(degreesFromPortrait: $0) }
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -100,6 +99,7 @@ struct CameraScreen: View {
     private func begin(_ tap: AmbientTap) {
         tap.onStatus = { status = $0 }
         tap.onAmbient = { ambient = $0 }
+        tap.onShape = { pictureIsWide = $0 }
         tap.start()
         status = tap.status
     }
@@ -236,37 +236,6 @@ private struct ReadingBlock: View {
         .accessibilityValue("Exposure \(ScreenText.exposure), \(ScreenText.reading(lost: lost))")
         .accessibilityShowsLargeContentViewer {
             Text("\(ScreenText.exposure) \(ScreenText.reading(lost: lost))")
-        }
-    }
-}
-
-/// Follows the window scene's interface orientation and reports it as degrees from portrait on every change,
-/// a 180-degree flip included (the size does not change then, so size is no stand-in).
-@MainActor final class SceneTurn {
-    private var watch: NSKeyValueObservation?
-    private var last: Double?
-
-    /// `effectiveGeometry` is key-value observable; each change re-reads the orientation.
-    func follow(_ report: @escaping @MainActor @Sendable (Double) -> Void) {
-        guard watch == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene else { return }
-        let send: @MainActor @Sendable (UIInterfaceOrientation) -> Void = { [weak self] orientation in
-            let degrees = Self.degrees(orientation)
-            guard let self, degrees != last else { return }
-            last = degrees
-            report(degrees)
-        }
-        send(scene.effectiveGeometry.interfaceOrientation)
-        watch = scene.observe(\.effectiveGeometry, options: [.new]) { scene, _ in
-            MainActor.assumeIsolated { send(scene.effectiveGeometry.interfaceOrientation) }   // scenes change on the main thread
-        }
-    }
-
-    static func degrees(_ o: UIInterfaceOrientation) -> Double {
-        switch o {
-        case .landscapeLeft: 90
-        case .portraitUpsideDown: 180
-        case .landscapeRight: 270
-        default: 0
         }
     }
 }
