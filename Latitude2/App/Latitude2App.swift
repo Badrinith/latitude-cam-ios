@@ -1,5 +1,6 @@
 import AVFoundation
 import LatitudeKit
+import os
 import SwiftUI
 
 @main
@@ -30,7 +31,13 @@ struct Latitude2App: App {
     }
 
     private static func makeRenderer() -> ViewfinderRenderer? {
-        guard let renderer = try? ViewfinderRenderer(gpu: GPU.shared()) else { return nil }
+        let renderer: ViewfinderRenderer
+        do {
+            renderer = try ViewfinderRenderer(gpu: GPU.shared())
+        } catch {
+            Logger(subsystem: "com.latitude.cam.two", category: "viewfinder").error("viewfinder could not be made: \(error, privacy: .public)")
+            return nil
+        }
         // The neutral look without grain: grain shimmers when the live picture is scaled down to the screen.
         var live = Recipe.neutral
         live.film.grain = 0

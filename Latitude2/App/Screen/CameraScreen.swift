@@ -1,16 +1,17 @@
-import CoreImage
 import LatitudeKit
-import Synchronization
+import os
 import SwiftUI
 
 /// Every sentence the screen can show, in one place, so they can be tested.
 enum ScreenText {
     static let look = "NEUTRAL 200 · LIVE"
     static let openSettings = "Open Settings"
+    static let exposure = "0.0"      // exposure is automatic until phase 2B
 
-    /// "nothing lost" below a tenth of a percent; otherwise a whole percentage, never "0% lost".
+    /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
     static func reading(lost: Double) -> String {
-        lost < 0.001 ? "nothing lost" : "\(max(1, Int((lost * 100).rounded())))% lost"
+        guard lost.isFinite, lost >= 0.001 else { return "nothing lost" }
+        return "\(max(1, Int((min(lost, 1) * 100).rounded())))% lost"
     }
 
     static func status(_ s: FeedStatus) -> String? {
@@ -36,18 +37,21 @@ enum HandPreference {
 
 /// The camera screen: the live picture at the layout's frame, with the meter, the reading, the status and the places of the controls.
 struct CameraScreen: View {
+    private let source: FrameSource
     private let renderer: ViewfinderRenderer
-    @State private var tap: AmbientTap
+    @State private var tap: AmbientTap?             // made once, on first appearance
+    @State private var turn = SceneTurn()
     @State private var status: FeedStatus
     @State private var ambient: CGImage?
     @State private var hand = HandPreference.current
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
     init(source: FrameSource, renderer: ViewfinderRenderer) {
+        self.source = source
         self.renderer = renderer
-        _tap = State(initialValue: AmbientTap(source))
         _status = State(initialValue: source.status)
     }
 
@@ -57,30 +61,49 @@ struct CameraScreen: View {
             let e = outer.safeAreaInsets
             GeometryReader { geo in
                 let (fold, cutouts) = reserved(geo)
-                let layout = CameraLayout.resolve(size: geo.size, safe: Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing),
-                                                  fold: fold, cutouts: cutouts, hand: hand)
-                screen(layout, geo.size)
-                    .animation(reduceMotion ? nil : .smooth, value: layout)
+                let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
+                let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, hand: hand)
+                if let tap {
+                    screen(layout, geo.size, tap)
+                        .animation(reduceMotion ? nil : .smooth, value: layout)
+                        #if DEBUG
+                        .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts)", initial: true) { _, inputs in
+                            Self.log.notice("layout inputs: \(inputs, privacy: .public)")
+                        }
+                        #endif
+                }
             }
             .ignoresSafeArea()
         }
         .background(.black)
-        .onGeometryChange(for: CGSize.self, of: \.size) { _ in turn() }
         .onAppear {
-            tap.onStatus = { status = $0 }
-            tap.onAmbient = { ambient = $0 }
-            turn()
+            guard tap == nil else { return }
+            // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
+            let made = AmbientTap(source, device: (try? GPU.shared())?.device)
+            tap = made
+            turn.follow { made.setInterfaceRotation(degreesFromPortrait: $0) }
+            if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
-            case .active: tap.start()          // CameraFeed checks permission again, so allowing it in Settings takes effect here
-            case .background: tap.stop()
+            case .active: if let tap { begin(tap) }
+            case .background: tap?.stop()
             default: break
             }
         }
     }
 
-    private func screen(_ layout: CameraLayout, _ size: CGSize) -> some View {
+    /// Callbacks first, then start, then read the status, so a status the source reports inside start() is not missed.
+    /// The frame callback is set by ViewfinderView when it is made. CameraFeed checks permission again on every start,
+    /// so allowing the camera in Settings takes effect when the app comes back.
+    private func begin(_ tap: AmbientTap) {
+        tap.onStatus = { status = $0 }
+        tap.onAmbient = { ambient = $0 }
+        tap.start()
+        status = tap.status
+    }
+
+    private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap) -> some View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
         return ZStack(alignment: .topLeading) {
             ambientLayer(size)
@@ -92,7 +115,7 @@ struct CameraScreen: View {
                 let reading = renderer.reading     // never waits: the last finished reading
                 ZStack(alignment: .topLeading) {
                     MeterView(reading: reading).place(layout.meter)
-                    readingBlock(reading, trailing: away).place(layout.reading)
+                    ReadingBlock(lost: reading.lost, trailing: away).place(layout.reading)
                 }
             }
             statusPill.place(layout.status)
@@ -105,7 +128,7 @@ struct CameraScreen: View {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
                 }
                 .foregroundStyle(.white)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffect(.smoked.interactive(), in: .circle)
                 .accessibilityLabel("Move the controls to the other side")
                 .place(swap)
             }
@@ -138,33 +161,16 @@ struct CameraScreen: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white)
                 if status == .refused, let settings = URL(string: UIApplication.openSettingsURLString) {
-                    Button(ScreenText.openSettings) { openURL(settings) }
-                        .buttonStyle(.glassProminent)
-                        .tint(.amberDeep)
-                        .frame(minHeight: 44)
+                    Button { openURL(settings) } label: {
+                        Text(ScreenText.openSettings).frame(minHeight: 44)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .tint(.amberDeep)
                 }
             }
             .padding(24)
         }
-    }
-
-    private func readingBlock(_ reading: MeterReading, trailing: Bool) -> some View {
-        VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
-            Text("0.0")      // exposure is automatic until phase 2B
-                .font(.system(size: 44, weight: .semibold).monospacedDigit())
-                .tracking(-1)
-            Text(ScreenText.reading(lost: reading.lost).uppercased())
-                .font(.caption2.weight(.semibold).monospaced())
-        }
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.9), radius: 3)
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the block is 64 pt tall: larger sizes would clip
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trailing ? .topTrailing : .topLeading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Exposure")
-        .accessibilityValue("On the meter, \(ScreenText.reading(lost: reading.lost))")
     }
 
     private var statusPill: some View {
@@ -179,10 +185,11 @@ struct CameraScreen: View {
         .padding(.horizontal, 10)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the pill is 120 pt wide: larger sizes would clip
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.smoked, in: .capsule)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Look")
         .accessibilityValue("Neutral 200, live")
+        .accessibilityShowsLargeContentViewer { Text(ScreenText.look) }
     }
 
     private func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
@@ -191,71 +198,71 @@ struct CameraScreen: View {
         }
         return (nil, [])
     }
+}
 
-    /// Tells the source how far the window is turned from portrait, so its frames come upright and the right shape.
-    private func turn() {
-        let scene = UIApplication.shared.connectedScenes.first { $0 is UIWindowScene } as? UIWindowScene
-        let degrees: Double = switch scene?.effectiveGeometry.interfaceOrientation ?? .portrait {
+/// The exposure figure and what the meter says about lost light, set in one monospaced family.
+private struct ReadingBlock: View {
+    let lost: Double
+    let trailing: Bool
+
+    var body: some View {
+        VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
+            Text(ScreenText.exposure)
+                .font(.system(size: 42, weight: .semibold, design: .monospaced))
+                .tracking(-1.5)
+            Text(ScreenText.reading(lost: lost).uppercased())
+                .font(.caption2.weight(.semibold).monospaced())
+                .tracking(0.5)
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the block is 64 pt tall: larger sizes would clip
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trailing ? .topTrailing : .topLeading)
+        // A soft dark pool keeps the white legible over a bright picture without a hard shadow.
+        .background {
+            Ellipse()
+                .fill(.black.opacity(0.35))
+                .padding(-12)
+                .blur(radius: 18)
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Exposure")
+        .accessibilityValue("Exposure \(ScreenText.exposure), \(ScreenText.reading(lost: lost))")
+        .accessibilityShowsLargeContentViewer {
+            Text("\(ScreenText.exposure) \(ScreenText.reading(lost: lost))")
+        }
+    }
+}
+
+/// Follows the window scene's interface orientation and reports it as degrees from portrait on every change,
+/// a 180-degree flip included (the size does not change then, so size is no stand-in).
+@MainActor final class SceneTurn {
+    private var watch: NSKeyValueObservation?
+    private var last: Double?
+
+    /// `effectiveGeometry` is key-value observable; each change re-reads the orientation.
+    func follow(_ report: @escaping @MainActor @Sendable (Double) -> Void) {
+        guard watch == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene else { return }
+        let send: @MainActor @Sendable (UIInterfaceOrientation) -> Void = { [weak self] orientation in
+            let degrees = Self.degrees(orientation)
+            guard let self, degrees != last else { return }
+            last = degrees
+            report(degrees)
+        }
+        send(scene.effectiveGeometry.interfaceOrientation)
+        watch = scene.observe(\.effectiveGeometry, options: [.new]) { scene, _ in
+            MainActor.assumeIsolated { send(scene.effectiveGeometry.interfaceOrientation) }   // scenes change on the main thread
+        }
+    }
+
+    static func degrees(_ o: UIInterfaceOrientation) -> Double {
+        switch o {
         case .landscapeLeft: 90
         case .portraitUpsideDown: 180
         case .landscapeRight: 270
         default: 0
-        }
-        tap.setInterfaceRotation(degreesFromPortrait: degrees)
-    }
-}
-
-/// Passes a source through unchanged, keeping a small copy of one frame every half second for the ambient layer.
-@MainActor final class AmbientTap: FrameSource {
-    private let inner: FrameSource
-    private let sampler = Sampler()
-    var onAmbient: (@MainActor (CGImage) -> Void)? {
-        didSet { sampler.deliver.withLock { $0 = onAmbient } }
-    }
-
-    init(_ inner: FrameSource) { self.inner = inner }
-
-    var status: FeedStatus { inner.status }
-    var onStatus: (@MainActor (FeedStatus) -> Void)? {
-        get { inner.onStatus }
-        set { inner.onStatus = newValue }
-    }
-    var onFrame: (@Sendable (CameraFrame) -> Void)? {
-        get { inner.onFrame }
-        set {
-            guard let draw = newValue else { inner.onFrame = nil; return }
-            let sampler = sampler
-            inner.onFrame = { frame in
-                draw(frame)
-                sampler.offer(frame)
-            }
-        }
-    }
-    func start() { inner.start() }
-    func stop() { inner.stop() }
-    func setInterfaceRotation(degreesFromPortrait: Double) { inner.setInterfaceRotation(degreesFromPortrait: degreesFromPortrait) }
-}
-
-/// Shrinks a frame to 64 pixels wide off the camera's queue, at most twice a second.
-private final class Sampler: Sendable {
-    let deliver = Mutex<(@MainActor (CGImage) -> Void)?>(nil)
-    private let last = Mutex(Date.distantPast)
-    private let queue = DispatchQueue(label: "Latitude2.ambient", qos: .utility)
-    private let context = CIContext()
-
-    func offer(_ frame: CameraFrame) {
-        let due = last.withLock { last in
-            guard Date().timeIntervalSince(last) >= 0.5 else { return false }
-            last = Date()
-            return true
-        }
-        guard due else { return }
-        queue.async { [self] in
-            // shortcut: the frame's own colour space is ignored; the copy is blurred and dimmed past telling. Upgrade if it is ever shown sharp.
-            let image = CIImage(cvPixelBuffer: frame.buffer)
-            let small = image.transformed(by: CGAffineTransform(scaleX: 64 / image.extent.width, y: 64 / image.extent.width))
-            guard let picture = context.createCGImage(small, from: small.extent) else { return }
-            Task { @MainActor [self] in deliver.withLock { $0 }?(picture) }
         }
     }
 }

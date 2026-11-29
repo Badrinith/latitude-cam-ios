@@ -71,27 +71,59 @@ private final class Painter: @unchecked Sendable {
         let (w, h) = wide ? (height, width) : (width, height)
         guard let buffer = makeBuffer(w, h) else { return }
 
-        // The window's sRGB level swings between 120 and 255 over six seconds; the room stays at 46.
+        // A room shading from 1 stop under mid grey at the top to 6 under at the bottom, a soft-edged window that swings
+        // between +0.5 and +2.5 stops over six seconds (8-bit sRGB tops out at +2.47), and five fixed patches below it at
+        // -4, -2, 0, +2 and full white (+2.47, near the limit). Levels are sRGB codes for 0.18 x 2^stop in linear light.
         let phase = Date().timeIntervalSince(started) * 2 * .pi / 6
-        let window = UInt8(187.5 + 67.5 * sin(phase))
-        let room: UInt32 = 0xFF2E_2E2E, light = 0xFF00_0000 | UInt32(window) * 0x01_0101
-        let (x0, x1, y0, y1) = (w * 3 / 10, w * 7 / 10, h / 6, h / 2)
+        let window = Self.level(1.5 + sin(phase))
+        let (x0, x1, y0, y1) = (Double(w) * 0.3, Double(w) * 0.7, Double(h) / 6, Double(h) / 2)
+        let edge = max(2, Double(min(w, h)) / 40)      // the window's soft edge, in pixels
+        let patches = [-4.0, -2, 0, 2, 9].map(Self.level)
+        let side = Double(w) / 8, gap = (Double(w) - 5 * side) / 6
+        let (py0, py1) = (Int(Double(h) * 0.66), Int(Double(h) * 0.66 + side))
 
         let locked = CVPixelBufferLockBaseAddress(buffer, [])
         guard locked == kCVReturnSuccess else { return fail("lock", locked) }
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return fail("base address", kCVReturnError) }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
+        func ramp(_ d: Double) -> Double { min(1, max(0, d / edge)) }   // 0 outside, 1 a full edge inside
         for y in 0..<h {
-            let row = base + y * stride
-            var pattern = room
+            let row = (base + y * stride).assumingMemoryBound(to: UInt32.self)
+            let room = Self.level(-1 - 5 * Double(y) / Double(h))
+            var pattern = Self.pixel(room)
             memset_pattern4(row, &pattern, w * 4)
-            if y >= y0 && y < y1 {
-                pattern = light
-                memset_pattern4(row + x0 * 4, &pattern, (x1 - x0) * 4)
+            let fy = Double(y) + 0.5, wy = min(ramp(fy - y0 + edge / 2), ramp(y1 + edge / 2 - fy))
+            if wy > 0 {
+                let a = max(0, Int(x0 - edge / 2)), b = min(w, Int(x1 + edge / 2) + 1)
+                let inner = room + (window - room) * wy
+                pattern = Self.pixel(inner)
+                memset_pattern4(row + a, &pattern, (b - a) * 4)
+                let e = Int(edge) + 1   // only the soft edge pixels at each end differ from the inner level
+                for x in Array(a..<min(b, a + e)) + Array(max(a, b - e)..<b) {
+                    let fx = Double(x) + 0.5, wx = min(ramp(fx - x0 + edge / 2), ramp(x1 + edge / 2 - fx))
+                    row[x] = Self.pixel(room + (window - room) * wy * wx)
+                }
+            }
+            if y >= py0 && y < py1 {
+                for (i, level) in patches.enumerated() {
+                    let a = Int(gap + Double(i) * (side + gap)), b = min(w, Int(gap + Double(i) * (side + gap) + side))
+                    pattern = Self.pixel(level)
+                    memset_pattern4(row + a, &pattern, (b - a) * 4)
+                }
             }
         }
         onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: w, height: h)))
+    }
+
+    /// The sRGB code (0...255) of a grey `stop` stops from mid grey, clipped at white.
+    private static func level(_ stop: Double) -> Double {
+        let linear = min(1, 0.18 * pow(2, stop))
+        return 255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055)
+    }
+
+    private static func pixel(_ level: Double) -> UInt32 {
+        0xFF00_0000 | UInt32(min(255, max(0, level.rounded()))) * 0x01_0101
     }
 
     private func makeBuffer(_ w: Int, _ h: Int) -> CVPixelBuffer? {

@@ -13,18 +13,18 @@ struct ControlPlaceholders: View {
         ZStack(alignment: .topLeading) {
             let (dialRect, dialShape) = dial
             Color.clear
-                .glassEffect(.regular, in: dialShape)
+                .glassEffect(.smoked, in: dialShape)
                 .place(dialRect)
-            ForEach(Array(layout.keys.enumerated()), id: \.offset) { i, key in
-                Text(Self.keyNames[i])
+            ForEach(Array(zip(Self.keyNames, layout.keys)), id: \.0) { name, key in
+                Text(name)
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white)
                     .frame(width: key.width, height: key.height)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .glassEffect(.smoked, in: .rect(cornerRadius: 18))
                     .place(key)
             }
             Color.clear
-                .glassEffect(.regular, in: .circle)
+                .glassEffect(.smoked, in: .circle)
                 .place(layout.lens)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
