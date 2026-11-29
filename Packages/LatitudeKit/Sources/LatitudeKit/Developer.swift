@@ -22,7 +22,8 @@ public struct Developer: Sendable {
     public func preview(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, longEdge: Int) async throws -> MTLTexture {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
         let (url, recipe) = try await file(id, recipe, source)
-        return try graph.render(decoder.decode(url, .init(longEdge: longEdge)), recipe: recipe, seed: Self.seed(for: id))
+        // Core Image leaves ~27 MB per RAW until an autorelease pool drains, and async tasks never drain one.
+        return try autoreleasepool { try graph.render(decoder.decode(url, .init(longEdge: longEdge)), recipe: recipe, seed: Self.seed(for: id)) }
     }
 
     /// The grain seed for a negative: it depends only on the id (FNV-1a of its bytes), so a photograph keeps its grain
@@ -43,9 +44,11 @@ public struct Developer: Sendable {
     /// `RawError.unreadable` for a blank one: only a whole frame can tell a corrupt file from an honestly black tile.
     func session(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, checkWholeFrame: Bool = false) async throws -> DevelopSession {
         let (url, recipe) = try await file(id, recipe, source)
-        let f = try decoder.open(url)
-        if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
-        return DevelopSession(image: try decoder.upright(f), recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
+        return try autoreleasepool {
+            let f = try decoder.open(url)
+            if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
+            return DevelopSession(image: try decoder.upright(f), recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
+        }
     }
 
     /// The upright size of the full picture, in pixels, without decoding it.
@@ -88,6 +91,6 @@ struct DevelopSession {
     /// One region at full size, in full-size pixels with the origin top-left.
     func tile(_ region: CGRect) throws -> MTLTexture {
         // The region as `frame` puts the tile's grain where it falls in the whole picture.
-        try graph.render(decoder.decode(image, region: region), recipe: recipe, frame: region, seed: seed)
+        try autoreleasepool { try graph.render(decoder.decode(image, region: region), recipe: recipe, frame: region, seed: seed) }
     }
 }
