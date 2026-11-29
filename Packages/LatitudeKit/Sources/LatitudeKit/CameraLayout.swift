@@ -47,13 +47,13 @@ public struct CameraLayout: Sendable, Equatable {
             index = dialLeft ? -.pi / 4 : -3 * .pi / 4
             (step, tableKeyWidth, lensRadius) = (18.5, 52, 32)
         } else if small {
-            tableR = 180
-            centre = CGPoint(x: w / 2, y: min(h - 8, bottom + 40 - 24))   // lens (offset 40, radius 24) above any home bar
+            tableR = max(0, min(180, safeRect.width / 2 - 5))
+            centre = CGPoint(x: safeRect.midX, y: min(h - 8, bottom + 40 - 24))   // lens (offset 40, radius 24) above any home bar
             index = -.pi / 2
             (step, tableKeyWidth, lensRadius) = (34, 48, 24)
         } else {
-            tableR = max(0, min(196, w / 2 - 5))
-            centre = CGPoint(x: w / 2, y: h - 34)
+            tableR = max(0, min(196, safeRect.width / 2 - 5))   // the half dial stays inside the safe area's width
+            centre = CGPoint(x: safeRect.midX, y: h - 34)
             index = -.pi / 2
             (step, tableKeyWidth, lensRadius) = (35, 52, 32)
         }
@@ -94,15 +94,24 @@ public struct CameraLayout: Sendable, Equatable {
         }
         // If the keys cannot fit at the table radius (on a short wide screen the keys either side of the 45-degree index
         // cannot clear each other at 0.62h), grow the dial: wide, up to the height above its centre inside the safe area;
-        // upright, up to the phone table's 196.
+        // upright, up to the phone table's 196 and never past the safe area's sides.
         var R = tableR, found = keys(R)
-        while found == nil, R + 1 <= (wide ? centre.y - safe.top : 196) {
+        while found == nil, R + 1 <= (wide ? centre.y - safe.top : min(196, safeRect.width / 2 - 5)) {
             R += 1
             found = keys(R)
         }
-        // shortcut: below 320 pt on the short side (smaller than any iPhone) keys keep the table placement even if they overlap; upgrade if such screens are supported.
+        // shortcut: keys keep the table placement even if they overlap on screens narrower than any iOS 26 iPhone (upright under about 372 pt, where the safe width caps the dial; wide under 320 pt); upgrade if such screens are supported.
         let keyRects = found ?? place(min(keyRadius(R), R - 43 - hypot(tableKeyWidth / 2, 22)), CGSize(width: tableKeyWidth, height: 44))
 
+        // Status, reading and meter: on a wide screen they go to the side away from the dial, which also keeps them off the fold.
+        func awaySide(_ inset: CGFloat, _ width: CGFloat) -> CGFloat {
+            dialLeft ? w - safe.right - inset - width : safe.left + inset
+        }
+        let statusTop = max(wide ? 12 : small ? 24 : 54, safe.top)
+        let status = CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44)
+        let reading = CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64)
+        let meter = CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
+                           width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240))
         // The frame: the largest true-shaped rectangle in its area, stepping around any cut-out.
         let aspect: CGFloat = wide ? 4 / 3 : 3 / 4
         func fit(_ r: CGRect) -> CGRect {
@@ -128,17 +137,15 @@ public struct CameraLayout: Sendable, Equatable {
             ]
             area = sides.max { fit($0).width < fit($1).width } ?? area
         }
-
-        // Status, reading and meter: on a wide screen they go to the side away from the dial, which also keeps them off the fold.
-        func awaySide(_ inset: CGFloat, _ width: CGFloat) -> CGFloat {
-            dialLeft ? w - safe.right - inset - width : safe.left + inset
+        var frame = fit(area)
+        if !wide {
+            // Upright: centred under the dial (the safe area's centre) as far as the area allows, and clear of the status pill.
+            // Moving down may slide the picture's bottom under the dial's glass; it is never shrunk for it.
+            frame.origin.x = max(area.minX, min(area.maxX - frame.width, safeRect.midX - frame.width / 2))
+            frame.origin.y = max(0, min(h - frame.height, max(frame.minY, status.maxY + 2)))
         }
-        let statusTop = max(wide ? 12 : small ? 24 : 54, safe.top)
-        let status = CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44)
-        let reading = CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64)
-        let meter = CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
-                           width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240))
-        return CameraLayout(frame: fit(area), dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,
+
+        return CameraLayout(frame: frame, dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,
                             keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, swap: swap)
     }
 }

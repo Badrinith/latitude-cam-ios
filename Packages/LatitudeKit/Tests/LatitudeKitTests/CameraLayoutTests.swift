@@ -28,6 +28,8 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertTrue(CGRect(origin: .zero, size: s.size).insetBy(dx: -0.5, dy: -0.5).contains(L.frame), "\(tag): frame off screen", file: file, line: line)
         XCTAssertGreaterThan(L.frame.width * L.frame.height, s.size.width * s.size.height * 0.4, "\(tag): frame too small", file: file, line: line)
         for c in s.cutouts { XCTAssertFalse(L.frame.intersects(c), "\(tag): frame under a cut-out", file: file, line: line) }
+        if L.dial == .half { XCTAssertGreaterThanOrEqual(L.dialCentre.x - L.dialRadius, s.safe.left - 0.5, "\(tag): dial leaves the safe area on the left", file: file, line: line); XCTAssertLessThanOrEqual(L.dialCentre.x + L.dialRadius, s.size.width - s.safe.right + 0.5, "\(tag): dial leaves the safe area on the right", file: file, line: line) }
+        if !wide { XCTAssertFalse(L.frame.intersects(L.status), "\(tag): status sits on the picture", file: file, line: line) }
         // the controls
         XCTAssertEqual(L.keys.count, 5, file: file, line: line)
         XCTAssertEqual(L.dial, wide ? .quarter : .half, file: file, line: line)
@@ -66,7 +68,7 @@ final class CameraLayoutTests: XCTestCase {
     func testAStandardPhoneMatchesTheMockup() {
         let s = screens[2], L = CameraLayout.resolve(size: s.size, safe: s.safe)
         XCTAssertEqual(L.dialRadius, 196, accuracy: 0.5); XCTAssertEqual(L.dialCentre.y, 874 - 34, accuracy: 0.5)
-        XCTAssertEqual(L.frame, CGRect(x: 0, y: 104, width: 402, height: 536))
+        XCTAssertEqual(L.frame, CGRect(x: 0, y: 108, width: 402, height: 536))
         XCTAssertEqual(L.keys[0].size, CGSize(width: 52, height: 44))
         XCTAssertLessThanOrEqual(L.frame.maxY, L.dialCentre.y - L.dialRadius + 0.5)   // frame and dial do not overlap on a standard phone
     }
