@@ -10,12 +10,13 @@ struct DevelopParams {
     float contrast;        // already mixed by strength
     float white;           // shoulder white point, scene linear
     float grainAmount;     // grain * 0.08, peak to peak in display units
-    float grainFrequency;  // grain cells across the frame's width
-    float fullWidth;       // the frame's width in full-frame pixels
+    float grainFrequency;  // grain cells across the frame's long edge
+    float longEdge;        // the frame's long edge in full-frame pixels
 };
 
 static float srgbEncode(float x) {
-    return x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1.0 / 2.4) - 0.055;
+    // 1.055 * x^(1/2.4) - 0.055, written so x = 1 gives exactly 1 (the half-float write rounds toward zero).
+    return x <= 0.0031308 ? 12.92 * x : 1.0 + 1.055 * (pow(x, 1.0 / 2.4) - 1.0);
 }
 
 // Integer hash of a lattice point to -0.5...0.5 (grainAmount is peak to peak); a pure function of position,
@@ -49,6 +50,9 @@ kernel void develop(texture2d<float, access::read> source [[texture(0)]],
     rgb = max(rgb * p.gains.rgb, 0.0);
     rgb = 0.18 * pow(rgb / 0.18, p.contrast);
 
+    // Cap at the largest finite half so a blown (infinite) pixel goes white, not NaN.
+    rgb = min(rgb, 65504.0);
+
     // 3. SDR display transform: an extended Reinhard shoulder, rescaled so mid grey stays mid grey.
     float w2 = p.white * p.white;
     float3 d = rgb * (1.0 + rgb / w2) / (1.0 + rgb);
@@ -56,11 +60,12 @@ kernel void develop(texture2d<float, access::read> source [[texture(0)]],
     d = clamp(d, 0.0, 1.0);
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
-    // 4. Grain, sized against the full frame (square cells), strongest in the mid tones.
+    // 4. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
+    //    strongest in the mid tones.
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     float luma = dot(encoded, float3(0.2290, 0.6917, 0.0793));   // Display P3 luminance weights
     float weight = 1.0 - abs(2.0 * luma - 1.0) * 0.6;
-    encoded += valueNoise(framePos / p.fullWidth * p.grainFrequency) * p.grainAmount * weight;
+    encoded += valueNoise(framePos / p.longEdge * p.grainFrequency) * p.grainAmount * weight;
 
     target.write(float4(saturate(encoded), px.a), gid);
 }

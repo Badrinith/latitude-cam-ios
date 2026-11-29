@@ -70,6 +70,32 @@ final class RenderGraphTests: XCTestCase {
         let part = gpu.read(try g.render(tile, recipe: r, frame: CGRect(x: 64, y: 32, width: 32, height: 32)))
         for y in 0..<32 { for x in 0..<32 { XCTAssertEqual(part[(y * 32 + x) * 4], whole[((32 + y) * 128 + 64 + x) * 4], accuracy: 0.001) } }
     }
+    func testANonSquareTileGetsTheSameGrainAsTheWhole() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        var r = Recipe.neutral; r.film.grain = 1
+        let whole = gpu.read(try g.render(try flat(0.18, 128, 64), recipe: r))
+        let tile = LinearImage(texture: try flat(0.18, 32, 32).texture, fullSize: CGSize(width: 128, height: 64))
+        let part = gpu.read(try g.render(tile, recipe: r, frame: CGRect(x: 45, y: 19, width: 32, height: 32)))
+        for y in 0..<32 { for x in 0..<32 { XCTAssertEqual(part[(y * 32 + x) * 4], whole[((19 + y) * 128 + 45 + x) * 4], accuracy: 0.001) } }
+    }
+    func testUprightAndSidewaysGetTheSameGrainPerPixel() throws {
+        // Same sensor, turned: grain is sized against the long edge, so pixel (x, y) gets the same grain either way.
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        var r = Recipe.neutral; r.film.grain = 1
+        let landscape = gpu.read(try g.render(try flat(0.18, 96, 64), recipe: r))
+        let portrait = gpu.read(try g.render(try flat(0.18, 64, 96), recipe: r))
+        for y in 0..<64 { for x in 0..<64 { XCTAssertEqual(landscape[(y * 96 + x) * 4], portrait[(y * 64 + x) * 4], accuracy: 0.001) } }
+    }
+    func testOutOfRangeRecipeValuesAreClamped() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18, 64, 64)
+        var wild = Recipe.neutral; wild.film.grain = 1; wild.film.grainSize = 5; wild.film.strength = 3
+        var edge = Recipe.neutral; edge.film.grain = 1; edge.film.grainSize = 1; edge.film.strength = 1
+        XCTAssertEqual(gpu.read(try g.render(img, recipe: wild)), gpu.read(try g.render(img, recipe: edge)))
+    }
+    func testInfiniteLightComesOutWhite() throws {
+        let gpu = try GPU.shared(), px = gpu.read(try RenderGraph(gpu: gpu).render(try flat(.infinity), recipe: noGrain()))
+        XCTAssertEqual(px[0], 1); XCTAssertEqual(px[1], 1); XCTAssertEqual(px[2], 1)
+    }
     func testUnknownToolIsIgnored() throws {
         let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu), img = try flat(0.18)
         var r = noGrain(); r.unknown["dehaze"] = .object(["amount": .number(1)])

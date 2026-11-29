@@ -4,7 +4,8 @@ import CoreGraphics
 
 public enum Display: Sendable { case sdr }             // HDR is phase 8
 
-public enum RenderGraphError: Error { case shaderMissing }
+/// Why a render could not happen: the shader is not in the bundle, or the GPU would not start the work.
+public enum RenderGraphError: Error { case shaderMissing, couldNotStart }
 
 /// Must match DevelopParams in Develop.metal.
 private struct DevelopParams {
@@ -16,7 +17,7 @@ private struct DevelopParams {
     var white: Float
     var grainAmount: Float
     var grainFrequency: Float
-    var fullWidth: Float
+    var longEdge: Float
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -39,21 +40,23 @@ public struct RenderGraph: Sendable {
     public func render(_ image: LinearImage, recipe: Recipe, display: Display = .sdr,
                        frame: CGRect? = nil, grain: Bool = true) throws -> MTLTexture {
         let film = recipe.film, stock = FilmStock.stock(id: film.stockID)
+        let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
+        let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
         let frame = frame ?? CGRect(origin: .zero, size: image.fullSize)
-        let gains = (1 - film.strength) + stock.gains * film.strength
+        let gains = (1 - strength) + stock.gains * strength
         var params = DevelopParams(
             gains: SIMD4(SIMD3<Float>(gains), 1),
             origin: SIMD2(Float(frame.minX), Float(frame.minY)),
             step: SIMD2(Float(frame.width) / Float(image.width), Float(frame.height) / Float(image.height)),
-            exposure: Float(pow(2, recipe.exposure)),
-            contrast: Float(1 + (stock.contrast - 1) * film.strength),
+            exposure: Float(pow(2, exposure)),
+            contrast: Float(1 + (stock.contrast - 1) * strength),
             white: Float(stock.shoulder * 0.18),
-            grainAmount: grain ? Float(film.grain * 0.08) : 0,
-            grainFrequency: Float(48 + 400 * (1 - film.grainSize)),
-            fullWidth: Float(image.fullSize.width))
+            grainAmount: grain ? Float(grainAmount * 0.08) : 0,
+            grainFrequency: Float(48 + 400 * (1 - grainSize)),
+            longEdge: Float(max(image.fullSize.width, image.fullSize.height)))
 
         let output = try gpu.texture(width: image.width, height: image.height)
-        guard let cb = gpu.queue.makeCommandBuffer(), let encoder = cb.makeComputeCommandEncoder() else { throw GPUError.noMetal }
+        guard let cb = gpu.queue.makeCommandBuffer(), let encoder = cb.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(image.texture, index: 0)
         encoder.setTexture(output, index: 1)
