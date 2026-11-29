@@ -14,16 +14,14 @@ public struct Ladder: Sendable, Equatable {
     private let inStops: Bool             // compare in log2 (shutter, ISO, aperture) rather than linearly
     public var isFixed: Bool { stops.count <= 1 }
 
-    /// Nearest non-automatic stop; the automatic stop only if there is nothing else.
+    /// Nearest non-automatic stop; the automatic stop only if there is nothing else. A non-finite value (or, on the log ladders, a non-positive one)
+    /// gives the first non-automatic stop. On an empty ladder it returns 0: callers must check `stops.isEmpty`.
     public func index(nearest value: Double) -> Int {
-        func distance(_ v: Double) -> Double { inStops ? abs(log2(v / value)) : abs(v - value) }
-        var best: (index: Int, distance: Double)?
-        for (i, s) in stops.enumerated() {
-            guard let v = s.value else { continue }
-            let d = distance(v)
-            if best == nil || d < best!.distance { best = (i, d) }
-        }
-        return best?.index ?? autoIndex ?? 0
+        let candidates = stops.indices.filter { stops[$0].value != nil }
+        guard let first = candidates.first else { return autoIndex ?? 0 }
+        guard value.isFinite, !inStops || value > 0 else { return first }
+        func distance(_ i: Int) -> Double { inStops ? abs(log2(stops[i].value! / value)) : abs(stops[i].value! - value) }
+        return candidates.min { distance($0) < distance($1) } ?? first
     }
 
     private static let autoStop = Stop(label: "A", value: nil, isWhole: false)
@@ -51,7 +49,7 @@ public struct Ladder: Sendable, Equatable {
     }
 
     public static func aperture(stops fNumbers: [Double]) -> Ladder {
-        let stops = fNumbers.filter { $0.isFinite && $0 > 0 }.map { f -> Stop in
+        let stops = Set(fNumbers.filter { $0.isFinite && $0 > 0 }).sorted().map { f -> Stop in
             let one = String(format: "%.1f", f)
             return Stop(label: "ƒ" + (one.hasSuffix(".0") ? String(one.dropLast(2)) : one), value: f, isWhole: true)
         }

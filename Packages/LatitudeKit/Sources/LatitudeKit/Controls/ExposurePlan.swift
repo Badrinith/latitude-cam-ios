@@ -12,32 +12,42 @@ public struct ExposureAbilities: Sendable, Equatable {
 
 public enum KeyMark: Sendable, Equatable { case none, auto, held, fixed }
 
+/// `.automatic`: the camera chooses that value continuously. `.held`: freeze it at its live value. `.value`: set it.
+public enum ExposureSetting: Sendable, Equatable { case automatic, held, value(Double) }
+
 public enum ExposureCommand: Sendable, Equatable {
-    case automatic                                                   // the camera sets everything
-    case manual(shutter: Double?, iso: Double?, aperture: Double?)   // nil means "keep the camera's current value" for shutter and aperture, "automatic ISO" for iso
+    case automatic                                                                       // the camera sets everything
+    case manual(shutter: ExposureSetting, iso: ExposureSetting, aperture: ExposureSetting)
 }
 
 public struct ExposurePlan: Sendable, Equatable {
     public let command: ExposureCommand
-    public let marks: [ControlKey: KeyMark]      // for shutter, iso, aperture
+    public let marks: [ControlKey: KeyMark]      // for shutter, iso, aperture; always agree with the command's settings
 
-    /// `shutter`, `iso`, `aperture`: the dial's values; nil means that key is on its automatic stop.
+    /// `shutter`, `iso`, `aperture`: the dial's values; nil (or a value that is not finite and above zero) means that key is on its automatic stop.
     public static func resolve(shutter: Double?, iso: Double?, aperture: Double?, abilities: ExposureAbilities) -> ExposurePlan {
-        let aperture = abilities.hasVariableAperture ? aperture : nil
-        let apertureMark: KeyMark = !abilities.hasVariableAperture ? .fixed : (aperture == nil ? .auto : .none)
-        let iso = abilities.canLockISO ? iso : nil
-        // The key left on automatic is either honestly automatic or, where the system cannot do that, frozen at its live value.
-        let left: KeyMark = abilities.canSetShutterWithAutoISO ? .auto : .held
+        func usable(_ v: Double?) -> Double? { v.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
+        let shutter = usable(shutter)
+        let iso = abilities.canLockISO ? usable(iso) : nil
+        let apertureSetting: ExposureSetting = !abilities.hasVariableAperture ? .held : (usable(aperture).map { .value($0) } ?? .automatic)
+        // A key left over is automatic where the system can do that, otherwise frozen. ISO is never frozen on a camera that cannot lock it.
+        let shutterLeft: ExposureSetting = abilities.canSetShutterWithAutoISO ? .automatic : .held
+        let isoLeft: ExposureSetting = abilities.canSetShutterWithAutoISO || !abilities.canLockISO ? .automatic : .held
 
-        func plan(_ command: ExposureCommand, _ s: KeyMark, _ i: KeyMark) -> ExposurePlan {
-            ExposurePlan(command: command, marks: [.shutter: s, .iso: i, .aperture: apertureMark])
-        }
+        var apertureIsValue = false
+        if case .value = apertureSetting { apertureIsValue = true }
+        let settings: (shutter: ExposureSetting, iso: ExposureSetting)
         switch (shutter, iso) {
-        case (nil, nil) where aperture == nil: return plan(.automatic, .auto, .auto)
-        case (nil, nil): return plan(.manual(shutter: nil, iso: nil, aperture: aperture), left, left)
-        case (let s?, nil): return plan(.manual(shutter: s, iso: nil, aperture: aperture), .none, left)
-        case (nil, let i?): return plan(.manual(shutter: nil, iso: i, aperture: aperture), .held, .none)
-        case (let s?, let i?): return plan(.manual(shutter: s, iso: i, aperture: aperture), .none, .none)
+        case (nil, nil): settings = apertureIsValue ? (shutterLeft, isoLeft) : (.automatic, .automatic)
+        case (let s?, nil): settings = (.value(s), isoLeft)
+        case (nil, let i?): settings = (.held, .value(i))
+        case (let s?, let i?): settings = (.value(s), .value(i))
         }
+        func mark(_ x: ExposureSetting, fixed: Bool = false) -> KeyMark {
+            switch x { case .value: return .none; case .automatic: return .auto; case .held: return fixed ? .fixed : .held }
+        }
+        let everythingAutomatic = shutter == nil && iso == nil && !apertureIsValue
+        let command: ExposureCommand = everythingAutomatic ? .automatic : .manual(shutter: settings.shutter, iso: settings.iso, aperture: apertureSetting)
+        return ExposurePlan(command: command, marks: [.shutter: mark(settings.shutter), .iso: mark(settings.iso), .aperture: mark(apertureSetting, fixed: !abilities.hasVariableAperture)])
     }
 }

@@ -49,4 +49,7 @@ final class LadderTests: XCTestCase {
         XCTAssertEqual(Ladder.shutter(fastest: .nan, slowest: 0).stops.map(\.label), ["A"])
         XCTAssertEqual(Ladder.aperture(stops: []).stops.count, 0)
     }
+    func testApertureStopsAreSortedAndCleaned() {
+        XCTAssertEqual(Ladder.aperture(stops: [4, 1.4, .nan, 2.8, 4, -1, 0]).stops.map(\.label), ["A", "ƒ1.4", "ƒ2.8", "ƒ4"])
+    }
 }
