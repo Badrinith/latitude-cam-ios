@@ -42,13 +42,24 @@ struct DeviceApertureCapability: ApertureCapability {
 
     func supports(aperture: Float?, duration: CMTime?, iso: Float) -> Bool {
         if #available(iOS 27.0, *) {
-            return format.supportsExposureModeCustom(
-                lensAperture: aperture ?? AVCaptureDevice.currentLensAperture,
-                duration: duration ?? AVCaptureDevice.autoExposureDuration,
-                iso: iso)
+            return sensorISO(aperture: aperture, duration: duration, iso: iso) != nil
         }
         return Self.supportsFixed(aperture: aperture, duration: duration, iso: iso,
                                   isoRange: isoRange, durationRange: durationRange)
+    }
+
+    /// The ISO to hand the sensor: the film's own where the format can lock it, else
+    /// auto. Some formats lock no ISO at all (the Duo's main camera takes only full
+    /// auto or a set speed with auto ISO), and asking anyway throws.
+    @available(iOS 27.0, *)
+    func sensorISO(aperture: Float?, duration: CMTime?, iso: Float) -> Float? {
+        let a = aperture ?? AVCaptureDevice.currentLensAperture
+        let d = duration ?? AVCaptureDevice.autoExposureDuration
+        if format.supportsExposureModeCustom(lensAperture: a, duration: d, iso: iso) { return iso }
+        if format.supportsExposureModeCustom(lensAperture: a, duration: d, iso: AVCaptureDevice.autoISO) {
+            return AVCaptureDevice.autoISO
+        }
+        return nil
     }
 
     /// Pre-iOS 27: fixed iris, manual shutter only (no ISO-priority auto).

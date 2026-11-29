@@ -68,4 +68,11 @@ final class WaistLevelLayoutTests: XCTestCase {
             }
         } }
     }
+
+    func testPreviewTurnFollowsTheWindow() {
+        XCTAssertEqual(WaistLevelScreen.turn(for: .portrait), 0)
+        XCTAssertEqual(WaistLevelScreen.turn(for: .landscapeLeft), 90)
+        XCTAssertEqual(WaistLevelScreen.turn(for: .portraitUpsideDown), 180)
+        XCTAssertEqual(WaistLevelScreen.turn(for: .landscapeRight), 270)
+    }
 }

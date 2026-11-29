@@ -674,6 +674,19 @@ public final class CameraManager: NSObject, ObservableObject {
     /// left-right mirror there produced a vertical flip, and the selfie preview
     /// came out upside down. The mirror is done in the render pipeline instead,
     /// where the axes are the ones on screen.
+    /// How far the window is turned from portrait, in degrees (0, 90, 180, 270).
+    /// The Duo turns this app's window, and the preview has to turn with it to
+    /// stay upright. Stills are unaffected: capture sets their own angle.
+    private var interfaceTurn = 0.0   // cameraQueue only
+
+    public func setInterfaceTurn(_ degrees: Double) {
+        cameraQueue.async { [weak self] in
+            guard let self, self.interfaceTurn != degrees else { return }
+            self.interfaceTurn = degrees
+            self.orient(self.videoOutput?.connection(with: .video), front: self.videoDevice?.position == .front)
+        }
+    }
+
     private func orient(_ connection: AVCaptureConnection?, front: Bool) {
         guard let connection else { return }
 
@@ -689,7 +702,8 @@ public final class CameraManager: NSObject, ObservableObject {
         // the angle only `if isVideoRotationAngleSupported`, with no else, so a
         // refused angle meant no rotation at all and a sideways frame with nothing
         // to indicate why.
-        for angle in [front ? 0.0 : 90.0, 90.0, 270.0, 0.0]
+        let base = (front ? 0.0 : 90.0) + interfaceTurn
+        for angle in [base.truncatingRemainder(dividingBy: 360), 90.0, 270.0, 0.0]
         where connection.isVideoRotationAngleSupported(angle) {
             connection.videoRotationAngle = angle
             break
@@ -970,7 +984,15 @@ public final class CameraManager: NSObject, ObservableObject {
                 duration = format.maxExposureDuration
             }
 
-            device.setExposureModeCustom(duration: duration, iso: iso, completionHandler: nil)
+            if #available(iOS 27.0, *) {
+                // A format that locks no ISO would throw here; it gets auto ISO instead.
+                guard let sensorISO = DeviceApertureCapability(format: format)
+                        .sensorISO(aperture: nil, duration: duration, iso: iso) else { return }
+                device.setExposureModeCustom(lensAperture: AVCaptureDevice.currentLensAperture,
+                                             duration: duration, iso: sensorISO, completionHandler: nil)
+            } else {
+                device.setExposureModeCustom(duration: duration, iso: iso, completionHandler: nil)
+            }
             usingDeviceExposure = true
         } catch {
             usingDeviceExposure = false
@@ -988,14 +1010,14 @@ public final class CameraManager: NSObject, ObservableObject {
 
             if #available(iOS 27.0, *) {
                 guard device.isExposureModeSupported(.custom),
-                      DeviceApertureCapability(format: device.activeFormat)
-                        .supports(aperture: r.lensAperture, duration: r.duration, iso: r.iso)
+                      let iso = DeviceApertureCapability(format: device.activeFormat)
+                        .sensorISO(aperture: r.lensAperture, duration: r.duration, iso: r.iso)
                 else { return }
                 // A simulated aperture arrives as nil and never reaches the iris.
                 device.setExposureModeCustom(
                     lensAperture: r.lensAperture ?? AVCaptureDevice.currentLensAperture,
                     duration: r.duration ?? AVCaptureDevice.autoExposureDuration,
-                    iso: r.iso,
+                    iso: iso,
                     completionHandler: nil)
                 usingDeviceExposure = true
                 return

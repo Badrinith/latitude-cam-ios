@@ -40,10 +40,33 @@ struct WaistLevelScreen: View {
           .ignoresSafeArea()
         }
         .background(Ink.base.ignoresSafeArea())
-        .onAppear { model = app.enterWaistLevel() }
+        // The Duo turns this app's window, so the preview turns with it to stay upright.
+        .onGeometryChange(for: CGSize.self, of: \.size) { _ in
+            app.cameraManager.setInterfaceTurn(Self.turn(for: interfaceOrientation))
+        }
+        .onAppear {
+            model = app.enterWaistLevel()
+            app.cameraManager.setInterfaceTurn(Self.turn(for: interfaceOrientation))
+        }
         .onDisappear {
             model = nil
             app.leaveWaistLevel()
+            app.cameraManager.setInterfaceTurn(0)   // the other decks are drawn for portrait
+        }
+    }
+
+    private var interfaceOrientation: UIInterfaceOrientation {
+        (UIApplication.shared.connectedScenes.first { $0 is UIWindowScene } as? UIWindowScene)?
+            .effectiveGeometry.interfaceOrientation ?? .portrait
+    }
+
+    /// Degrees the window is turned from portrait, in the back camera's sense.
+    static func turn(for o: UIInterfaceOrientation) -> Double {
+        switch o {
+        case .landscapeLeft: 90
+        case .portraitUpsideDown: 180
+        case .landscapeRight: 270
+        default: 0
         }
     }
 
@@ -65,6 +88,8 @@ private struct WaistLevelDeck: View {
     @AppStorage(Pref.mirrorGroundGlass) private var mirrored = true
     @AppStorage(Pref.cameraStyle) private var styleID = CameraStyleID.thumbArc.rawValue
     @Environment(\.scenePhase) private var scenePhase
+    @State private var note: String?   // the stock just loaded, or why it can't change
+    @State private var noteTask: Task<Void, Never>?
 
     private var simulatedStop: Double? {
         if case .simulated(let stops) = model.wheel { return stops[model.apertureIndex] }
@@ -85,7 +110,32 @@ private struct WaistLevelDeck: View {
                                  roll: layout.caption == nil ? model.roll : nil, color: style.materials.glow ? style.materials.accent : .white.opacity(0.88),
                                  chips: style.color ? style.materials : nil)
                 }
+                .overlay(alignment: .top) {
+                    if let note {
+                        Text(note).font(.mono(12, .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.black.opacity(0.55), in: Capsule())
+                            .padding(.top, 12)
+                            .transition(.opacity)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    Button { app.go(.library) } label: {
+                        Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9)).shadow(color: .black, radius: 2)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Gallery")
+                }
                 .frame(width: glass.width, height: glass.height)
+                .contentShape(Rectangle())
+                // Across the glass for the next or previous film, while the roll is blank.
+                .gesture(DragGesture(minimumDistance: 30).onEnded { d in
+                    guard abs(d.translation.width) > 60, abs(d.translation.width) > abs(d.translation.height) * 1.5 else { return }
+                    let changed = model.changeStock(by: d.translation.width < 0 ? 1 : -1)
+                    show(changed ? "\(model.roll.stock.name.uppercased()) \(model.roll.iso)" : "REWIND TO CHANGE FILM")
+                })
                 .offset(x: glass.minX, y: glass.minY)
 
             // Drawn under the panel, so a leaf that would reach into it is hidden by the body.
@@ -115,6 +165,18 @@ private struct WaistLevelDeck: View {
         // The simulated aperture is the depth-matte blur, which needs matte delivery on.
         .onChange(of: (simulatedStop ?? 16) < 16, initial: true) { _, on in
             app.cameraManager.setPortrait(on) { _ in }
+        }
+    }
+}
+
+private extension WaistLevelDeck {
+    func show(_ text: String) {
+        noteTask?.cancel()
+        withAnimation(.easeOut(duration: 0.15)) { note = text }
+        noteTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { note = nil }
         }
     }
 }

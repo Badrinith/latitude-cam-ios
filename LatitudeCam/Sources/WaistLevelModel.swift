@@ -131,6 +131,28 @@ final class WaistLevelModel: ObservableObject {
         if rolls.current == nil { rolls.load(Roll(stock: FilmPreset.all[0])!) }
     }
 
+    /// The next or previous stock on the shelf, only while the roll is blank:
+    /// the stock can't change mid-roll (waist-level spec §6.1).
+    @discardableResult
+    func changeStock(by step: Int) -> Bool {
+        let all = FilmPreset.all
+        guard roll.shot == 0, let i = all.firstIndex(where: { $0.id == roll.stockID }),
+              let fresh = Roll(stock: all[(i + step % all.count + all.count) % all.count],
+                               length: roll.length, push: roll.push) else {
+            emit(.endStop)
+            return false
+        }
+        rolls.rewind()   // a blank roll is dropped, not kept in history
+        rolls.load(fresh)
+        // A new box speed can change which speeds land.
+        if !landableShutterIndices.contains(shutterIndex) {
+            shutterIndex = landableShutterIndices.min { abs($0 - shutterIndex) < abs($1 - shutterIndex) } ?? 0
+        }
+        emit(.wheelDetent)
+        resolve()
+        return true
+    }
+
     // MARK: Wheels
 
     var shutter: ShutterStop { ShutterStop.ladder[shutterIndex] }

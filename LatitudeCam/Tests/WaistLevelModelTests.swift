@@ -335,4 +335,19 @@ final class WaistLevelModelTests: XCTestCase {
         XCTAssertFalse(m.halfPressed); XCTAssertEqual(m.crankAngle, 0); XCTAssertFalse(m.loupe)
         XCTAssertEqual(m.roll.shot, 1)            // nothing fired
     }
+
+    func testFilmChangesOnlyWhileTheRollIsBlank() {
+        let m = model()
+        let first = m.roll.stockID
+        XCTAssertTrue(m.changeStock(by: 1))
+        XCTAssertNotEqual(m.roll.stockID, first)
+        XCTAssertEqual(m.roll.shot, 0)
+        XCTAssertTrue(m.changeStock(by: -1))
+        XCTAssertEqual(m.roll.stockID, first)
+        fire(m)
+        events = []
+        XCTAssertFalse(m.changeStock(by: 1))
+        XCTAssertEqual(m.roll.stockID, first)
+        XCTAssertEqual(events, [.endStop])
+    }
 }
