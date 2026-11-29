@@ -36,7 +36,8 @@ import Synchronization
         self.timer = timer
         follow = Task { [weak self] in
             while !Task.isCancelled {
-                self?.readShape()
+                guard let self else { return }   // ends with the feed
+                readShape()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

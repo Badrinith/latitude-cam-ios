@@ -50,6 +50,7 @@ struct ViewfinderView: UIViewRepresentable {
         view.isPaused = true                          // drawn only when a frame arrives
         view.enableSetNeedsDisplay = false
         view.isOpaque = true
+        view.autoResizeDrawable = false               // SizedMTKView.layoutSubviews alone sets the drawable's size
         // MTKView's currentDrawable is main-thread only; frames arrive on the camera's queue, where the layer's nextDrawable() is safe.
         guard let layer = view.layer as? CAMetalLayer else {
             Self.log.error("viewfinder's layer is not a CAMetalLayer; it will stay black")

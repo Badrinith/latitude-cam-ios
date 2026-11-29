@@ -282,6 +282,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let (onFrame, colour) = sink.withLock { ($0.onFrame, $0.colour) }
         guard let onFrame else { return }
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
-        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle))
+        #if DEBUG
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle))   // the angle is for the stats line only
+        #else
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size))
+        #endif
     }
 }

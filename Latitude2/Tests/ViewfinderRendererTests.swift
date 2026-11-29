@@ -74,21 +74,19 @@ final class ViewfinderRendererTests: XCTestCase {
         await fulfillment(of: [got], timeout: 3)
         await MainActor.run { feed.stop() }
     }
-    func testTheSyntheticFeedTakesAWideLayersShapeAndTheTapSaysSo() async throws {
-        let feed = await SyntheticFeed(size: CGSize(width: 96, height: 128), framesPerSecond: 60)
-        let tap = await AmbientTap(feed, device: nil)
+    @MainActor func testTheSyntheticFeedTakesAWideLayersShapeAndTheTapSaysSo() async throws {
+        let feed = SyntheticFeed(size: CGSize(width: 96, height: 128), framesPerSecond: 60)
+        let tap = AmbientTap(feed, device: nil)
         let wideFrame = expectation(description: "wide frame"), told = expectation(description: "told wide")
         wideFrame.assertForOverFulfill = false
-        await MainActor.run {
-            let layer = CALayer()
-            layer.bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
-            tap.attach(previewLayer: layer)
-            tap.onShape = { wide in XCTAssertTrue(wide); told.fulfill() }   // once: the shape never changes after
-            tap.onFrame = { f in XCTAssertEqual(f.size, CGSize(width: 128, height: 96)); wideFrame.fulfill() }
-            tap.start()
-            withExtendedLifetime(layer) {}
-        }
+        let layer = CALayer()   // the feed holds it weakly: this local keeps it alive to the end of the test
+        layer.bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
+        tap.attach(previewLayer: layer)
+        tap.onShape = { wide in XCTAssertTrue(wide); told.fulfill() }   // once: the shape never changes after
+        tap.onFrame = { f in XCTAssertEqual(f.size, CGSize(width: 128, height: 96)); wideFrame.fulfill() }
+        tap.start()
         await fulfillment(of: [wideFrame, told], timeout: 3)
-        await MainActor.run { tap.stop() }
+        tap.stop()
+        withExtendedLifetime(layer) {}
     }
 }

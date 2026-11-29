@@ -61,7 +61,8 @@ private final class Sampler: Sendable {
             defer { last = isWide }
             return last != isWide
         }
-        if changed { Task { @MainActor in deliver(isWide) } }
+        // Tasks are not ordered: each delivers the latest shape, not its own, so a stale one can never win.
+        if changed { Task { @MainActor [self] in if let latest = wide.withLock({ $0 }) { deliver(latest) } } }
     }
 
     func offer(_ frame: CameraFrame) {
