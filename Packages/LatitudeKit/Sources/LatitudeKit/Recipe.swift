@@ -33,9 +33,46 @@ public struct FilmSetting: Codable, Equatable, Sendable {
     public var strength: Double     // 0...1
     public var grain: Double        // 0...1
     public var grainSize: Double    // 0...1
+    /// Film fields this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
+    public var unknown: [String: JSONValue]
 
-    public init(stockID: String, strength: Double, grain: Double, grainSize: Double) {
-        self.stockID = stockID; self.strength = strength; self.grain = grain; self.grainSize = grainSize
+    public init(stockID: String, strength: Double, grain: Double, grainSize: Double, unknown: [String: JSONValue] = [:]) {
+        self.stockID = stockID; self.strength = strength; self.grain = grain; self.grainSize = grainSize; self.unknown = unknown
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(_ s: String) { stringValue = s }
+        init?(stringValue: String) { self.init(stringValue) }
+        init?(intValue: Int) { nil }
+    }
+
+    /// Lifts the known keys out of an already-decoded JSON object; nil when one is missing or mistyped.
+    fileprivate init?(json: JSONValue) {
+        guard case .object(var rest) = json,
+              case .string(let id)? = rest.removeValue(forKey: "stockID"),
+              case .number(let strength)? = rest.removeValue(forKey: "strength"),
+              case .number(let grain)? = rest.removeValue(forKey: "grain"),
+              case .number(let grainSize)? = rest.removeValue(forKey: "grainSize") else { return nil }
+        self.init(stockID: id, strength: strength, grain: grain, grainSize: grainSize, unknown: rest)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let json = JSONValue.object(try decoder.singleValueContainer().decode([String: JSONValue].self))
+        guard let film = FilmSetting(json: json) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "bad film"))
+        }
+        self = film
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        for (k, v) in unknown { try c.encode(v, forKey: Key(k)) }
+        try c.encode(stockID, forKey: Key("stockID"))
+        try c.encode(strength, forKey: Key("strength"))
+        try c.encode(grain, forKey: Key("grain"))
+        try c.encode(grainSize, forKey: Key("grainSize"))
     }
 }
 
@@ -43,7 +80,8 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var version: Int                 // LatitudeKit.recipeFormatVersion when written here
     public var film: FilmSetting
     public var exposure: Double             // stops, -3...3
-    public var unknown: [String: JSONValue] // tools this version does not know, kept verbatim
+    /// Tools this version does not know, kept verbatim; a key named version, film or exposure is dropped on write (known wins).
+    public var unknown: [String: JSONValue]
 
     public init(version: Int, film: FilmSetting, exposure: Double, unknown: [String: JSONValue] = [:]) {
         self.version = version; self.film = film; self.exposure = exposure; self.unknown = unknown
@@ -76,13 +114,13 @@ public struct Recipe: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         var rest = try decoder.singleValueContainer().decode([String: JSONValue].self)
-        guard case .number(let v)? = rest.removeValue(forKey: "version"), v == v.rounded() else { throw RecipeError.notARecipe }
-        let version = Int(v)
+        guard case .number(let v)? = rest.removeValue(forKey: "version"), let version = Int(exactly: v) else { throw RecipeError.notARecipe }
         do {
             guard let filmJSON = rest.removeValue(forKey: "film"),
+                  let film = FilmSetting(json: filmJSON),
                   case .number(let exposure)? = rest.removeValue(forKey: "exposure") else { throw RecipeError.notARecipe }
             self.init(version: version,
-                      film: try JSONDecoder().decode(FilmSetting.self, from: JSONEncoder().encode(filmJSON)),
+                      film: film,
                       exposure: exposure, unknown: rest)
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
