@@ -157,6 +157,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
         guard due(\.lastStats) else { return }
         let (drawn, dropped, ms, wall) = state.withLock { ($0.drawn, $0.dropped, $0.milliseconds, $0.wallTime) }
         log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) \(wall ? "wall" : "gpu", privacy: .public) \(ms, format: .fixed(precision: 2), privacy: .public) ms")
+        // Also to stdout: `devicectl ... launch --console` shows stdout, not the unified log.
+        print("viewfinder drawn \(drawn) dropped \(dropped) \(wall ? "wall" : "gpu") \(String(format: "%.2f", ms)) ms")
         #endif
     }
 }

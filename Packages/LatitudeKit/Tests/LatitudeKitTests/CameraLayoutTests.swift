@@ -19,6 +19,9 @@ final class CameraLayoutTests: XCTestCase {
         .init(name: "sideways 844x390", size: .init(width: 844, height: 390), safe: .init(left: 47, bottom: 21, right: 47), fold: nil, cutouts: [], homeBar: true),
         .init(name: "sideways 852x393", size: .init(width: 852, height: 393), safe: .init(left: 59, bottom: 21, right: 59), fold: nil, cutouts: [], homeBar: true),
         .init(name: "sideways 932x430", size: .init(width: 932, height: 430), safe: .init(left: 59, bottom: 21, right: 59), fold: nil, cutouts: [], homeBar: true),
+        // The owner's Duo, folded, as the phone itself reported on 2026-11-29 (the simulator says 466 wide).
+        .init(name: "Duo folded, real 461x678", size: .init(width: 461, height: 678), safe: .init(bottom: 34, right: 84), fold: nil,
+              cutouts: [CGRect(x: 394.67, y: 29.33, width: 37, height: 37), CGRect(x: 377, y: 0, width: 84, height: 195.67)], homeBar: true),
     ]
     private func check(_ s: Screen, _ hand: Hand, file: StaticString = #filePath, line: UInt = #line) {
         let L = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: hand), tag = "\(s.name) \(hand)"

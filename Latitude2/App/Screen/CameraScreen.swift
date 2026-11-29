@@ -69,6 +69,7 @@ struct CameraScreen: View {
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts)", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
+                            print("layout inputs: \(inputs)")   // stdout, for `devicectl ... launch --console`
                         }
                         #endif
                 }
