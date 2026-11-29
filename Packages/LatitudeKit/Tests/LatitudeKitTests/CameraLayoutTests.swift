@@ -1,0 +1,74 @@
+import XCTest
+import CoreGraphics
+@testable import LatitudeKit
+
+final class CameraLayoutTests: XCTestCase {
+    struct Screen { let name: String, size: CGSize, safe: Insets, fold: CGRect?, cutouts: [CGRect], homeBar: Bool }
+    let screens: [Screen] = [
+        .init(name: "small 375x667", size: .init(width: 375, height: 667), safe: .init(top: 20), fold: nil, cutouts: [], homeBar: false),
+        .init(name: "393x852", size: .init(width: 393, height: 852), safe: .init(top: 59, bottom: 34), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "402x874", size: .init(width: 402, height: 874), safe: .init(top: 62, bottom: 34), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "440x956", size: .init(width: 440, height: 956), safe: .init(top: 62, bottom: 34), fold: nil, cutouts: [], homeBar: true),
+        // From the owner's Duo, read from its console log.
+        .init(name: "Duo folded 457x951", size: .init(width: 457, height: 951), safe: .init(bottom: 34, right: 84), fold: nil,
+              cutouts: [CGRect(x: 390.67, y: 29.33, width: 37, height: 37), CGRect(x: 373, y: 0, width: 84, height: 195.67)], homeBar: true),
+        .init(name: "Duo open 951x669", size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84),
+              fold: CGRect(x: 455.5, y: 0, width: 40, height: 669), cutouts: [CGRect(x: 867, y: 0, width: 84, height: 124)], homeBar: true),
+        .init(name: "phone sideways 874x402", size: .init(width: 874, height: 402), safe: .init(left: 62, bottom: 21, right: 62), fold: nil, cutouts: [], homeBar: true),
+    ]
+    private func check(_ s: Screen, _ hand: Hand, file: StaticString = #filePath, line: UInt = #line) {
+        let L = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: hand), tag = "\(s.name) \(hand)"
+        let wide = s.size.width > s.size.height
+        // the picture
+        XCTAssertEqual(L.frame.width / L.frame.height, wide ? 4.0 / 3.0 : 3.0 / 4.0, accuracy: 0.002, "\(tag): frame shape", file: file, line: line)
+        XCTAssertTrue(CGRect(origin: .zero, size: s.size).insetBy(dx: -0.5, dy: -0.5).contains(L.frame), "\(tag): frame off screen", file: file, line: line)
+        XCTAssertGreaterThan(L.frame.width * L.frame.height, s.size.width * s.size.height * 0.4, "\(tag): frame too small", file: file, line: line)
+        for c in s.cutouts { XCTAssertFalse(L.frame.intersects(c), "\(tag): frame under a cut-out", file: file, line: line) }
+        // the controls
+        XCTAssertEqual(L.keys.count, 5, file: file, line: line)
+        XCTAssertEqual(L.dial, wide ? .quarter : .half, file: file, line: line)
+        XCTAssertEqual(L.swap != nil, wide, "\(tag): swap key only on a wide screen", file: file, line: line)
+        var named: [(String, CGRect)] = L.keys.enumerated().map { ("key \($0.offset)", $0.element) }
+        named += [("lens", L.lens), ("meter", L.meter), ("reading", L.reading), ("status", L.status)]
+        if let sw = L.swap { named.append(("swap", sw)) }
+        let bottomLimit = s.size.height - (s.homeBar ? max(34, s.safe.bottom) : s.safe.bottom)
+        let safeRect = CGRect(x: s.safe.left, y: s.safe.top, width: s.size.width - s.safe.left - s.safe.right, height: bottomLimit - s.safe.top)
+        for (i, a) in named.enumerated() {
+            XCTAssertTrue(safeRect.insetBy(dx: -0.5, dy: -0.5).contains(a.1), "\(tag): \(a.0) outside the safe area \(a.1)", file: file, line: line)
+            for c in s.cutouts { XCTAssertFalse(a.1.intersects(c), "\(tag): \(a.0) under a cut-out", file: file, line: line) }
+            if let f = s.fold { XCTAssertFalse(a.1.intersects(f), "\(tag): \(a.0) on the fold", file: file, line: line) }
+            for b in named[(i + 1)...] { XCTAssertFalse(a.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(a.0) overlaps \(b.0)", file: file, line: line) }
+        }
+        for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "status" || n == "swap" {
+            XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(tag): \(n) under 44 pt", file: file, line: line)
+        }
+        // keys stay inside the dial's label band, and clear of the lens's socket
+        for (i, k) in L.keys.enumerated() {
+            for p in [CGPoint(x: k.minX, y: k.minY), CGPoint(x: k.maxX, y: k.minY), CGPoint(x: k.minX, y: k.maxY), CGPoint(x: k.maxX, y: k.maxY)] {
+                XCTAssertLessThanOrEqual(hypot(p.x - L.dialCentre.x, p.y - L.dialCentre.y), L.labelBandInner, "\(tag): key \(i) reaches the dial's labels", file: file, line: line)
+            }
+            XCTAssertFalse(k.intersects(L.lens.insetBy(dx: -7, dy: -7)), "\(tag): key \(i) touches the lens socket", file: file, line: line)
+        }
+    }
+    func testEveryScreenAndHand() { for s in screens { for h in [Hand.right, .left] { check(s, h) } } }
+    func testHandMovesTheDialOnlyOnAWideScreen() {
+        let phone = screens[2], open = screens[5]
+        XCTAssertEqual(CameraLayout.resolve(size: phone.size, safe: phone.safe, hand: .right), CameraLayout.resolve(size: phone.size, safe: phone.safe, hand: .left))
+        let r = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, hand: .right)
+        let l = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, hand: .left)
+        XCTAssertGreaterThan(r.dialCentre.x, open.size.width / 2); XCTAssertLessThan(l.dialCentre.x, open.size.width / 2)
+        XCTAssertLessThan(r.meter.midX, open.size.width / 2); XCTAssertGreaterThan(l.meter.midX, open.size.width / 2)
+    }
+    func testAStandardPhoneMatchesTheMockup() {
+        let s = screens[2], L = CameraLayout.resolve(size: s.size, safe: s.safe)
+        XCTAssertEqual(L.dialRadius, 196, accuracy: 0.5); XCTAssertEqual(L.dialCentre.y, 874 - 34, accuracy: 0.5)
+        XCTAssertEqual(L.frame, CGRect(x: 0, y: 104, width: 402, height: 536))
+        XCTAssertEqual(L.keys[0].size, CGSize(width: 52, height: 44))
+        XCTAssertLessThanOrEqual(L.frame.maxY, L.dialCentre.y - L.dialRadius + 0.5)   // frame and dial do not overlap on a standard phone
+    }
+    func testNonsenseSizesDoNotCrash() {
+        for size in [CGSize.zero, CGSize(width: 10, height: 10), CGSize(width: 5000, height: 20)] {
+            _ = CameraLayout.resolve(size: size, safe: Insets())
+        }
+    }
+}
