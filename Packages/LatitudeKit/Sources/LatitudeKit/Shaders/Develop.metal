@@ -37,12 +37,17 @@ static float valueNoise(float2 p, uint seed) {
     return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
 }
 
-kernel void develop(texture2d<float, access::read> source [[texture(0)]],
+kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     texture2d<float, access::write> target [[texture(1)]],
                     constant DevelopParams& p [[buffer(0)]],
                     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
-    float4 px = source.read(gid);
+    // Same size: read the pixel itself, so the result is exact. Otherwise sample smoothly at the target pixel's centre.
+    constexpr sampler smooth(coord::normalized, filter::linear, address::clamp_to_edge);
+    uint2 size = uint2(target.get_width(), target.get_height());
+    float4 px = all(size == uint2(source.get_width(), source.get_height()))
+        ? source.read(gid)
+        : source.sample(smooth, (float2(gid) + 0.5) / float2(size));
 
     // Stages in the order of spec section 8. Stage 1 (RAW to linear camera colour) is the decoder's work.
     // Stages 2 and 3 go here, before exposure: the camera profile to the working space, then white balance as a

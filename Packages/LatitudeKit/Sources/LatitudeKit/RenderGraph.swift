@@ -47,35 +47,52 @@ public struct RenderGraph: Sendable {
     /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
     func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, display: Display = .sdr,
                 frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
+        let output = try gpu.texture(width: image.width, height: image.height)
+        guard let cb = gpu.queue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
+        try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, into: output, on: cb, frame: frame, grain: grain, seed: seed)
+        cb.commit()
+        cb.waitUntilCompleted()
+        if let error = cb.error { throw error }
+        return output
+    }
+
+    /// Encodes one develop pass onto `commandBuffer` and returns at once. The caller commits and, for a screen, presents.
+    /// `source`: linear rgba16Float in the working space. `target`: any texture the device can write from a compute
+    /// kernel, any size; the source is sampled smoothly when the sizes differ.
+    /// `fullSize` and `frame` place the picture in the full frame for grain, as in `render`.
+    public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, into target: MTLTexture,
+                       on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws {
+        try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID),
+                   into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed)
+    }
+
+    func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, into target: MTLTexture,
+                on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws {
         let film = recipe.film
         let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
         let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
-        let frame = frame ?? CGRect(origin: .zero, size: image.fullSize)
+        let frame = frame ?? CGRect(origin: .zero, size: fullSize)
         let gains = (1 - strength) + stock.gains * strength
         var params = DevelopParams(
             gains: SIMD4(SIMD3<Float>(gains), 1),
             origin: SIMD2(Float(frame.minX), Float(frame.minY)),
-            step: SIMD2(Float(frame.width) / Float(image.width), Float(frame.height) / Float(image.height)),
+            // Per target pixel, so a scaled preview lands each pixel where it sits in the full frame and shows the same grain field.
+            step: SIMD2(Float(frame.width) / Float(target.width), Float(frame.height) / Float(target.height)),
             exposure: Float(pow(2, exposure)),
             contrast: Float(1 + (stock.contrast - 1) * strength),
             white: Float(stock.shoulder * 0.18),
             grainAmount: grain ? Float(grainAmount * 0.08) : 0,
             grainFrequency: Float(48 + 400 * (1 - grainSize)),
-            longEdge: Float(max(image.fullSize.width, image.fullSize.height)),
+            longEdge: Float(max(fullSize.width, fullSize.height)),
             seed: seed)
 
-        let output = try gpu.texture(width: image.width, height: image.height)
-        guard let cb = gpu.queue.makeCommandBuffer(), let encoder = cb.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
-        encoder.setTexture(image.texture, index: 0)
-        encoder.setTexture(output, index: 1)
+        encoder.setTexture(source, index: 0)
+        encoder.setTexture(target, index: 1)
         encoder.setBytes(&params, length: MemoryLayout<DevelopParams>.stride, index: 0)
         let group = MTLSize(width: 16, height: 16, depth: 1)
-        encoder.dispatchThreads(MTLSize(width: image.width, height: image.height, depth: 1), threadsPerThreadgroup: group)
+        encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
         encoder.endEncoding()
-        cb.commit()
-        cb.waitUntilCompleted()
-        if let error = cb.error { throw error }
-        return output
     }
 }
