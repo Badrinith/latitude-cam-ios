@@ -120,6 +120,15 @@ final class ExporterTests: XCTestCase {
         XCTAssertEqual(RawDecoder.filesOpened.withLock { $0 } - before, 1)
     }
 
+    /// The ProRAW memory check above, on the sensor fixture, so it runs without proraw.dng (final fix item 9).
+    func testSensorExportMakesNoTextureBiggerThanATile() async throws {
+        let (ex, _, id, gpu) = try await setUp(), out = try temporaryDirectory().appendingPathComponent("a.jpg")
+        gpu.resetLargestEdge()
+        let size = try await ex.export(id, format: .jpeg, to: out)
+        XCTAssertGreaterThan(max(size.width, size.height), CGFloat(Exporter.tileEdge))   // the picture is bigger than a tile
+        XCTAssertLessThanOrEqual(gpu.largestEdgeRequested, Exporter.tileEdge)
+    }
+
     // MARK: exported pixels (final fix item 5)
 
     /// Mean R, G, B of `rect` in a decoded file, as Display P3 display values 0...1.
