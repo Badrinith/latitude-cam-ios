@@ -129,12 +129,12 @@ public struct CameraLayout: Sendable, Equatable {
         let swap = tableSwap.map(clear)
         let statusTop = max(wide ? 12 : small ? 24 : 54, safe.top)
         let status = clear(CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44))
-        let reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64))
-        let meter = clear(CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
+        var reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64))
+        var meter = clear(CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
                                  width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240)))
         // The frame: the picture's own shape (on a foldable it need not be the screen's), never cropped, and shrunk as far as needed
         // so it never sits under a cut-out, the status pill, the swap key or the dial's disc (with 2 pt to spare). The reading and
-        // the meter may sit over its edge.
+        // the meter then move so neither sits across its edge.
         let aspect: CGFloat = (pictureIsWide ?? wide) ? 4 / 3 : 3 / 4
         func fit(_ r: CGRect) -> CGRect {
             let fw = max(0, min(r.width, r.height * aspect))
@@ -186,6 +186,44 @@ public struct CameraLayout: Sendable, Equatable {
             }
             let height = best?.height ?? 0
             frame = place(height, clearOfMeter: true) ?? best ?? CGRect(x: 0, y: 0, width: 0, height: 0)
+        }
+
+        // The reading and the meter sit wholly on the picture or wholly off it, never across its edge. The reading goes 12 pt inside
+        // the picture's top corner on the meter's side when the picture is at least 2.2 readings wide and 3 high; otherwise it stays
+        // off the picture, slid 6 pt clear of its side. The meter sits 6 pt inside (trimmed to the picture) or 6 pt off it, whichever
+        // moves it less; where reading and meter share a column, the meter stays 8 pt below the reading.
+        let columnLeft = !dialLeft, fixed = keyRects + [lens(R), status] + (swap.map { [$0] } ?? [])
+        func free(_ q: CGRect, _ others: [CGRect]) -> Bool {
+            q.width > 0 && q.height > 0 && safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !others.contains { q.intersects($0) }
+        }
+        func wholly(_ q: CGRect, inset: CGFloat) -> Bool {
+            frame.insetBy(dx: inset, dy: inset).contains(q) || !frame.insetBy(dx: -6, dy: -6).intersects(q)
+        }
+        let inner = frame.insetBy(dx: 12, dy: 12)
+        let onPicture = CGRect(x: max(inner.minX, min(reading.minX, inner.maxX - reading.width)),
+                               y: max(inner.minY, min(reading.minY, inner.maxY - reading.height)), width: reading.width, height: reading.height)
+        let offPicture = CGRect(x: columnLeft ? frame.minX - 6 - reading.width : frame.maxX + 6, y: reading.minY, width: reading.width, height: reading.height)
+        if frame.width >= 2.2 * reading.width && frame.height >= 3 * reading.height && free(onPicture, fixed) {
+            reading = onPicture
+        } else if !wholly(reading, inset: 12) && free(offPicture, fixed) {
+            // shortcut: off the picture the reading only slides sideways; a picture across the whole column leaves it straddling. No supported screen has one; upgrade if one does.
+            reading = offPicture
+        }
+        func underReading(_ q: CGRect) -> CGRect {
+            guard q.maxX > reading.minX && q.minX < reading.maxX && q.minY < reading.maxY + 8 else { return q }
+            return q.offsetBy(dx: 0, dy: reading.maxY + 8 - q.minY)
+        }
+        let column = underReading(meter)
+        if !(wholly(column, inset: 6) && free(column, fixed + [reading])) {
+            func trimmed(_ q: CGRect, to bottom: CGFloat) -> CGRect {
+                CGRect(x: q.minX, y: q.minY, width: q.width, height: floor(min(q.maxY, bottom)) - q.minY)
+            }
+            var on = underReading(CGRect(x: max(frame.minX + 6, min(meter.minX, frame.maxX - 6 - meter.width)), y: meter.minY, width: meter.width, height: meter.height))
+            on = trimmed(on.offsetBy(dx: 0, dy: max(0, frame.minY + 6 - on.minY)), to: min(frame.maxY - 6, safeRect.maxY))
+            let off = trimmed(underReading(CGRect(x: columnLeft ? frame.minX - 6 - meter.width : frame.maxX + 6, y: meter.minY,
+                                                  width: meter.width, height: meter.height)), to: safeRect.maxY)
+            func change(_ q: CGRect) -> CGFloat { abs(q.minX - meter.minX) + abs(q.height - meter.height) }
+            meter = [on, off].filter { free($0, fixed + [reading]) && wholly($0, inset: 6) }.min { change($0) < change($1) } ?? column
         }
 
         return CameraLayout(frame: frame, dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,
