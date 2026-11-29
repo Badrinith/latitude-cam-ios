@@ -1,10 +1,40 @@
+import AVFoundation
+import LatitudeKit
 import SwiftUI
 
 @main
 struct Latitude2App: App {
+    @State private var source: FrameSource = Self.makeSource()
+    @State private var renderer: ViewfinderRenderer? = Self.makeRenderer()
+
     var body: some Scene {
         WindowGroup {
-            Text("Latitude 2")
+            if let renderer {
+                CameraScreen(source: source, renderer: renderer)
+            } else {
+                Text("This device cannot draw the viewfinder.")
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black)
+            }
         }
+    }
+
+    /// The synthetic picture when asked for (LAT2_FEED=synthetic, debug builds only) or when there is no back wide camera, as in the simulator.
+    private static func makeSource() -> FrameSource {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LAT2_FEED"] == "synthetic" { return SyntheticFeed() }
+        #endif
+        if AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) == nil { return SyntheticFeed() }
+        return CameraFeed()
+    }
+
+    private static func makeRenderer() -> ViewfinderRenderer? {
+        guard let renderer = try? ViewfinderRenderer(gpu: GPU.shared()) else { return nil }
+        // The neutral look without grain: grain shimmers when the live picture is scaled down to the screen.
+        var live = Recipe.neutral
+        live.film.grain = 0
+        renderer.recipe = live
+        return renderer
     }
 }
