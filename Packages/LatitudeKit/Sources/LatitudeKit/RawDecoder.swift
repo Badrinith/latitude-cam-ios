@@ -28,18 +28,17 @@ public struct RawDecoder: Sendable {
     }
 
     public func decode(_ url: URL, _ options: Options = .init()) throws -> LinearImage {
-        let probe = try filter(url, options)
-        let full = try upright(probe).extent.size
+        let f = try filter(url, options)
+        let full = try upright(f).extent.size
         guard let longEdge = options.longEdge, longEdge > 0 else {
-            return try render(upright(probe), size: full, fullSize: full)
+            return try render(upright(f), size: full, fullSize: full)
         }
         let scale = CGFloat(longEdge) / max(full.width, full.height)
         let size = full.width >= full.height
             ? CGSize(width: CGFloat(longEdge), height: max(1, (full.height * scale).rounded()))
             : CGSize(width: max(1, (full.width * scale).rounded()), height: CGFloat(longEdge))
-        let small = try filter(url, options)
-        small.scaleFactor = Float(min(1, scale))        // let the decoder do the work at the smaller size
-        let image = try upright(small)
+        f.scaleFactor = Float(min(1, scale))            // let the decoder do the work at the smaller size
+        let image = try upright(f)
         let fit = image.transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width,
                                                           y: size.height / image.extent.height))
         return try render(fit, size: size, fullSize: full)
