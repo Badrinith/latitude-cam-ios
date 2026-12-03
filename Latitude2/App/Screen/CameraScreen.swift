@@ -156,7 +156,7 @@ struct CameraScreen: View {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
                 }
                 .foregroundStyle(.white)
-                .glassEffect(.smoked.interactive(), in: .circle)
+                .glassEffect(.instrument.interactive(), in: .circle)
                 .accessibilityLabel("Move the controls to the other side")
                 .place(swap)
                 .offset(shift(140, touchable: true))
@@ -205,7 +205,7 @@ struct CameraScreen: View {
     private var statusPill: some View {
         let live = status == .running
         return HStack(spacing: 6) {
-            Circle().fill(Color.amber).frame(width: 7, height: 7)
+            Circle().fill(.white.opacity(0.85)).frame(width: 7, height: 7)   // amber is kept for the dial; "LIVE" says the state
             Text(controls?.notice ?? ScreenText.look(live: live))
                 .font(.caption2.weight(.semibold).monospaced())
                 .lineLimit(1)
@@ -215,7 +215,13 @@ struct CameraScreen: View {
         .padding(.horizontal, 10)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the pill is 120 pt wide: larger sizes would clip
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassEffect(.smoked, in: .capsule)
+        .glassEffect(.instrument, in: .capsule)
+        // Nearer than the meter, so lighter: the same glass as the dial, with its top edge catching the light.
+        .overlay {
+            Capsule().inset(by: 0.5).stroke(LinearGradient(colors: [.white.opacity(0.4), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)),
+                                            lineWidth: 1)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Look")
         .accessibilityValue(live ? "Neutral 200, live" : "Neutral 200")
@@ -267,12 +273,14 @@ private struct ReadingBlock: View {
             Text(model.exposureFigure)
                 .font(.system(size: 42, weight: .semibold, design: .monospaced))
                 .tracking(-1.5)
-            Text(model.exposureWords.uppercased())
-                .font(.caption2.weight(.semibold).monospaced())
-                .tracking(0.5)
-            Text(ScreenText.reading(lost: lost).uppercased())
-                .font(.caption2.weight(.semibold).monospaced())
-                .tracking(0.5)
+            // The label lines stay quieter than the figure and the dial's value.
+            Group {
+                Text(model.exposureWords.uppercased())
+                Text(ScreenText.reading(lost: lost).uppercased())
+            }
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .tracking(0.6)
+            .foregroundStyle(.white.opacity(0.7))
         }
         .foregroundStyle(.white)
         .lineLimit(1)

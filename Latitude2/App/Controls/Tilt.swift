@@ -17,7 +17,8 @@ enum Tilt {
     }
 }
 
-/// The hand's tilt in radians from the pose when `start()` was called, at 30 Hz. Silent where there is no motion hardware.
+/// The hand's tilt in radians from the pose when `start()` was called, sampled at 60 Hz and low-passed so the layers glide.
+/// Silent where there is no motion hardware.
 @MainActor @Observable final class TiltSource {
     private(set) var roll = 0.0
     private(set) var pitch = 0.0
@@ -28,7 +29,7 @@ enum Tilt {
     func start() {
         guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
         reference = nil
-        motion.deviceMotionUpdateInterval = 1.0 / 30
+        motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
             guard let attitude = data?.attitude else { return }
             MainActor.assumeIsolated { self?.update(attitude) }
@@ -45,7 +46,9 @@ enum Tilt {
     private func update(_ attitude: CMAttitude) {
         guard let reference else { self.reference = attitude.copy() as? CMAttitude; return }
         attitude.multiply(byInverseOf: reference)   // now the turn since the reference pose
-        roll = attitude.roll
-        pitch = attitude.pitch
+        guard attitude.roll.isFinite, attitude.pitch.isFinite else { return }   // one bad sample must not stick in the filter
+        // A short low-pass (α 0.15 a sample, about 0.1 s): the 60 Hz samples step on a 120 Hz screen without it.
+        roll += 0.15 * (attitude.roll - roll)
+        pitch += 0.15 * (attitude.pitch - pitch)
     }
 }

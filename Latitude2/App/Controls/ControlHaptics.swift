@@ -21,13 +21,25 @@ private final class Player: @unchecked Sendable {
     private var engine: CHHapticEngine?
     private var running = false
     private var patterns: [ControlFeel: CHHapticPattern] = [:]
+    private var lastDetent = 0.0                 // uptime of the last tick or stop played
 
     func play(_ feel: ControlFeel) {
         guard let engine = ready() else { return }
         do {
             let pattern = try patterns[feel] ?? Self.pattern(for: feel)
             patterns[feel] = pattern
-            try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+            let player = try engine.makePlayer(with: pattern)
+            // Detents coming fast (a coast, a quick turn) play softer, by 6 ÷ stops a second, so a run is felt as a run, not a buzz.
+            if feel == .tick || feel == .fullStop || feel == .autoStop {
+                let now = ProcessInfo.processInfo.systemUptime, gap = now - lastDetent
+                lastDetent = now
+                let scale = Float(min(1, 6 * max(gap, 0)))
+                if scale < 1 {
+                    try player.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: scale, relativeTime: 0)],
+                                              atTime: CHHapticTimeImmediate)
+                }
+            }
+            try player.start(atTime: CHHapticTimeImmediate)
         } catch {
             running = false   // a refused engine stays quiet, and is started again on the next feel
         }
@@ -63,8 +75,8 @@ private final class Player: @unchecked Sendable {
             ], relativeTime: t)
         }
         let events: [CHHapticEvent] = switch feel {
-        case .tick: [tap(0.55, 0.85)]
-        case .fullStop: [tap(0.7, 0.95)]
+        case .tick: [tap(0.45, 0.7)]
+        case .fullStop: [tap(0.8, 1.0)]
         case .autoStop: [tap(0.5, 0.7), tap(0.5, 0.7, at: 0.040)]
         case .wall: [tap(0.8, 0.1)]
         case .keyClick: [tap(0.6, 0.9)]
