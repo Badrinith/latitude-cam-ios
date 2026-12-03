@@ -14,18 +14,26 @@ struct Latitude2App: App {
 
     var body: some Scene {
         WindowGroup {
-            if let renderer {
-                CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed)
-                    .task { await openCapture() }
-                    .onChange(of: scenePhase) { _, phase in
-                        if phase == .active, captureFailed { Task { await openCapture() } }
-                    }
-            } else {
-                Text("This device cannot draw the viewfinder.")
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.black)
-            }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["LAT2_SCREEN"] == "gallery" { GalleryDemo() } else { camera }
+            #else
+            camera
+            #endif
+        }
+    }
+
+    @ViewBuilder private var camera: some View {
+        if let renderer {
+            CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed)
+                .task { await openCapture() }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active, captureFailed { Task { await openCapture() } }
+                }
+        } else {
+            Text("This device cannot draw the viewfinder.")
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
         }
     }
 

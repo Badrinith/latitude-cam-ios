@@ -1,0 +1,131 @@
+import SwiftUI
+
+/// Where the gallery's stack can go.
+enum GalleryRoute: Hashable {
+    case rolls
+    case roll(UUID)
+}
+
+/// The gallery: the newest roll as a contact sheet, older rolls one tap away.
+struct GalleryScreen: View {
+    private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: () -> Void
+    @State private var path: [GalleryRoute] = []
+
+    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: @escaping () -> Void) {
+        self.model = model; self.images = images; self.darkroom = darkroom; self.onClose = onClose
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            RollView(model: model, images: images, rollID: nil, onBack: onClose,
+                     onRolls: model.rolls.isEmpty ? nil : { path.append(.rolls) })
+                .navigationDestination(for: GalleryRoute.self) { route in
+                    switch route {
+                    case .rolls: RollsList(model: model, images: images, onBack: back)
+                    case .roll(let id): RollView(model: model, images: images, rollID: id, onBack: back)
+                    }
+                }
+        }
+        .preferredColorScheme(.dark)
+        .task { await model.follow() }
+    }
+
+    private func back() { if !path.isEmpty { path.removeLast() } }
+
+    /// Frames across: four on a phone, six on the open Duo or wider.
+    static func columns(width: CGFloat) -> Int { width < 600 ? 4 : 6 }
+}
+
+/// The gallery's look, from the mockup.
+enum GalleryStyle {
+    static let background = Color(hex: 0x0D0E11)
+    static let plate = Color(hex: 0x1A1B20)
+    static let labelColour = Color(hex: 0xB9B8BD)
+    static let quietColour = Color(hex: 0x7C7B82)
+    static let label = Font.system(size: 11, weight: .semibold, design: .monospaced)
+    static let title = Font.system(size: 34, weight: .bold)
+
+    /// Pixels for a picture shown `points` tall, rounded up to a multiple of 64 so similar sizes share one cached develop.
+    static func longEdge(points: CGFloat, scale: CGFloat) -> Int {
+        guard points > 0, scale > 0 else { return 0 }
+        return Int((points * scale / 64).rounded(.up)) * 64
+    }
+}
+
+extension Text {
+    /// The small monospaced capitals the mockup uses for every label.
+    func galleryLabel(_ colour: Color = GalleryStyle.labelColour) -> some View {
+        font(GalleryStyle.label).tracking(0.66).foregroundStyle(colour)
+    }
+}
+
+/// A round glass key with a symbol, as the camera's tool buttons are.
+struct GlassSymbolButton: View {
+    let symbol: String, label: String
+    var hint = ""
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+        }
+        .foregroundStyle(.white)
+        .glassEffect(.instrument.interactive(), in: .circle)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+    }
+}
+
+/// The gallery's top bar: back on the left, something in the middle, something on the right.
+struct GalleryBar<Centre: View, Trailing: View>: View {
+    let backLabel: String, back: () -> Void
+    @ViewBuilder var centre: Centre
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        ZStack {
+            HStack {
+                GlassSymbolButton(symbol: "chevron.left", label: backLabel, action: back)
+                Spacer(minLength: 0)
+                trailing
+            }
+            centre
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+/// A developed frame on a dark plate in the frame's own 3:4 shape; a frame that cannot be developed shows a plain symbol.
+struct FrameThumb: View {
+    let id: UUID, images: FrameImages
+    var corner: CGFloat = 6
+    @Environment(\.displayScale) private var scale
+    @State private var height: CGFloat = 0
+    @State private var image: CGImage?
+    @State private var failed = false
+
+    private struct Key: Hashable { let id: UUID, edge: Int }
+
+    var body: some View {
+        let edge = GalleryStyle.longEdge(points: height, scale: scale)
+        Rectangle()
+            .fill(GalleryStyle.plate)
+            .aspectRatio(3 / 4, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit().transition(.opacity)
+                } else if failed {
+                    Image(systemName: "photo").font(.system(size: 17)).foregroundStyle(GalleryStyle.quietColour)
+                }
+            }
+            .clipShape(.rect(cornerRadius: corner))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .task(id: Key(id: id, edge: edge)) {
+                guard edge > 0 else { return }
+                let developed = await images.image(id, longEdge: edge)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.25)) { image = developed; failed = developed == nil }
+            }
+    }
+}
