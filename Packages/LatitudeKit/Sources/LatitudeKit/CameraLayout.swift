@@ -15,7 +15,9 @@ public struct Insets: Sendable, Equatable {
 /// Where the viewfinder and every control of the camera screen go. Geometry only; y grows downward.
 /// Starting values come from the mockup; where one would break a layout rule, the rule wins and the value moves.
 public struct CameraLayout: Sendable, Equatable {
-    public let frame: CGRect            // the viewfinder: 3:4 upright, 4:3 on a wide screen, unless the picture's own shape differs
+    /// The viewfinder: the picture's shape (3:4 upright, 4:3 on a wide screen, unless the picture's own shape differs), centred and
+    /// covering the whole screen, so it runs off the screen's edges on the long side. The controls sit on top of it.
+    public let frame: CGRect
     public let dial: DialShape
     public let dialCentre: CGPoint
     public let dialRadius: CGFloat
@@ -26,7 +28,11 @@ public struct CameraLayout: Sendable, Equatable {
     public let meter: CGRect
     public let reading: CGRect
     public let status: CGRect
-    public let swap: CGRect?            // only with a quarter dial
+    /// Four 44 pt slots, top first: settings, pro, gallery, swap. A column in the right-hand strip below its cut-outs where the screen
+    /// has one (a side strip of status icons), else a column in the safe area's top-right corner; on a wide screen a row along the top
+    /// on the dial's side, so it stays off the dial's disc.
+    public let tools: [CGRect]
+    public var swap: CGRect? { dial == .quarter ? tools[3] : nil }    // swapping hands only matters with a quarter dial
     public var labelBandInner: CGFloat { dialRadius - 43 }
 
     public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [],
@@ -39,7 +45,20 @@ public struct CameraLayout: Sendable, Equatable {
         let safeRect = CGRect(x: safe.left, y: safe.top, width: w - safe.left - safe.right, height: bottom - safe.top)
         let obstacles = cutouts + (fold.map { [$0] } ?? [])
 
-        let tableSwap = wide ? CGRect(x: dialLeft ? safe.left + 12 : w - safe.right - 56, y: safe.top + 12, width: 44, height: 44) : nil
+        // The tools. A side strip is a right inset at least a key wide that has a cut-out in it (the status icons).
+        let strip = CGRect(x: w - safe.right, y: 0, width: safe.right, height: h)
+        let stripTop = cutouts.filter { strip.width >= 52 && $0.intersects(strip) }.map(\.maxY).max()
+        // A column starts 8 pt below the lowest cut-out in its way (the strip's status icons, or a corner cut-out).
+        let columnX = stripTop != nil ? strip.midX - 22 : w - safe.right - 56
+        let columnTop = max(stripTop.map { $0 + 8 } ?? safe.top + 12,
+                            (cutouts.filter { $0.intersects(CGRect(x: columnX, y: 0, width: 44, height: h)) }.map(\.maxY).max() ?? -.infinity) + 8)
+        let tools: [CGRect] = (0..<4).map { i in
+            let step = CGFloat(i) * 52
+            if wide && stripTop == nil {
+                return CGRect(x: dialLeft ? safe.left + 12 + step : w - safe.right - 56 - step, y: safe.top + 12, width: 44, height: 44)
+            }
+            return CGRect(x: columnX, y: columnTop + step, width: 44, height: 44)
+        }
 
         // The dial, from the mockup table.
         let tableR: CGFloat, centre: CGPoint, index: CGFloat, step: CGFloat, tableKeyWidth: CGFloat, lensRadius: CGFloat
@@ -78,7 +97,7 @@ public struct CameraLayout: Sendable, Equatable {
             }
         }
         func keys(_ R: CGFloat) -> [CGRect]? {
-            let socket = lens(R).insetBy(dx: -7, dy: -7), blocked = obstacles + (tableSwap.map { [$0] } ?? [])
+            let socket = lens(R).insetBy(dx: -7, dy: -7), blocked = obstacles + tools
             func fits(_ k: [CGRect]) -> Bool {
                 k.allSatisfy { r in safeRect.contains(r) && !r.intersects(socket) && !blocked.contains { r.intersects($0) } }
                     && k.indices.allSatisfy { i in k[(i + 1)...].allSatisfy { !k[i].insetBy(dx: -1, dy: -1).intersects($0) } }
@@ -119,7 +138,7 @@ public struct CameraLayout: Sendable, Equatable {
         // Each starts from the table. One that would sit under a cut-out slides inward past the cut-out's inner edge plus 8 pt,
         // or if that collides, drops below it plus 8 pt; the items under it in its column follow it down. A move can land
         // under another cut-out, so it repeats (bounded) until the item is under none; with no valid spot it takes the lowest.
-        var placed = keyRects + [lens(R)]
+        var placed = keyRects + [lens(R)] + tools
         func clear(_ table: CGRect) -> CGRect {
             func valid(_ q: CGRect) -> Bool {
                 safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !placed.contains { q.intersects($0) }
@@ -134,74 +153,22 @@ public struct CameraLayout: Sendable, Equatable {
             placed.append(r)
             return r
         }
-        let swap = tableSwap.map(clear)
         let statusTop = max(wide ? 12 : small ? 24 : 54, safe.top)
         let status = clear(CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44))
         var reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64))
         var meter = clear(CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
                                  width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240)))
-        // The frame: the picture's own shape (on a foldable it need not be the screen's), never cropped, and shrunk as far as needed
-        // so it never sits under a cut-out, the status pill, the swap key or the dial's disc (with 2 pt to spare). The reading and
-        // the meter then move so neither sits across its edge.
+        // The frame: the picture's own shape, centred, as small as it can be while covering the whole screen.
         let aspect: CGFloat = (pictureIsWide ?? wide) ? 4 / 3 : 3 / 4
-        func fit(_ r: CGRect) -> CGRect {
-            let fw = max(0, min(r.width, r.height * aspect))
-            return CGRect(x: r.midX - fw / 2, y: r.minY, width: fw, height: fw / aspect)
-        }
-        var frame: CGRect
-        if !wide {
-            // Upright: below the status pill (or the table top, if lower), above the dial's top, in the safe width, on the dial's centre line.
-            let top = max(small ? 20 : 104, status.maxY + 2), dialTop = centre.y - R - 2
-            var area = CGRect(x: safeRect.minX, y: top, width: safeRect.width, height: max(0, dialTop - top))
-            for c in cutouts where area.intersects(c) {
-                let sides = [
-                    CGRect(x: area.minX, y: area.minY, width: max(0, c.minX - area.minX), height: area.height),
-                    CGRect(x: c.maxX, y: area.minY, width: max(0, area.maxX - c.maxX), height: area.height),
-                    CGRect(x: area.minX, y: area.minY, width: area.width, height: max(0, c.minY - area.minY)),
-                    CGRect(x: area.minX, y: c.maxY, width: area.width, height: max(0, area.maxY - c.maxY)),
-                ]
-                area = sides.max { fit($0).width < fit($1).width } ?? area
-            }
-            frame = fit(area)
-            frame.origin.x = max(area.minX, min(area.maxX - frame.width, safeRect.midX - frame.width / 2))
-        } else {
-            // Wide: the largest frame that fits, as high as it goes, then as far from the dial as it goes; 6 pt clear of the meter's
-            // column too if that costs no size. A frame's highest spot is at the top or just under a blocker, and its spot
-            // farthest from the dial is at the far edge or just past a blocker (the disc only limits it toward the dial).
-            let blockers = cutouts + [status] + (swap.map { [$0] } ?? [])
-            func clearOfDial(_ f: CGRect) -> Bool {
-                hypot(max(f.minX, min(centre.x, f.maxX)) - centre.x, max(f.minY, min(centre.y, f.maxY)) - centre.y) >= R + 2
-            }
-            func place(_ height: CGFloat, clearOfMeter: Bool) -> CGRect? {
-                let fw = height * aspect
-                let tops = ([0] + blockers.map { $0.maxY + 2 }).filter { $0 + height <= h }.sorted()
-                let past: [CGFloat] = dialLeft ? blockers.map { $0.minX - 2 - fw } + [meter.minX - 6 - fw] : blockers.map { $0.maxX + 2 } + [meter.maxX + 6]
-                let sides = dialLeft ? ([w - fw] + past).filter { $0 >= 0 }.sorted(by: >) : ([0] + past).filter { $0 + fw <= w }.sorted()
-                for y in tops { for x in sides {
-                    let f = CGRect(x: x, y: y, width: fw, height: height)
-                    if clearOfDial(f) && !blockers.contains(where: { f.intersects($0) })
-                        && (!clearOfMeter || f.maxX <= meter.minX - 6 || f.minX >= meter.maxX + 6) { return f }
-                } }
-                return nil
-            }
-            // A smaller frame fits wherever a larger one does, so the largest height can be found by halving.
-            var low: CGFloat = 0, high = min(h, w / aspect), best = place(high, clearOfMeter: false)
-            if best == nil {
-                for _ in 0..<24 {
-                    let mid = (low + high) / 2
-                    if let f = place(mid, clearOfMeter: false) { low = mid; best = f } else { high = mid }
-                }
-            }
-            let height = best?.height ?? 0
-            frame = place(height, clearOfMeter: true) ?? best ?? CGRect(x: 0, y: 0, width: 0, height: 0)
-        }
+        let coverHeight = max(h, w / aspect)
+        let frame = CGRect(x: (w - coverHeight * aspect) / 2, y: (h - coverHeight) / 2, width: coverHeight * aspect, height: coverHeight)
 
         // The reading and the meter sit wholly on the picture or wholly off it, never across its edge. When the picture is at least
         // 2.2 readings wide and 3 high, the reading goes 12 pt inside its top corner on the meter's side (kept in the safe area,
         // dropped below any cut-out it meets); otherwise it stays in the meter's column, under the status pill and at least 6 pt off
         // the picture. If its first place is not free it takes the other. The meter stays in its column starting 8 pt below the reading, or
         // moves 6 pt inside the picture (trimmed to it) or 6 pt off it, whichever moves it less; under 120 pt it is not worth showing.
-        let columnLeft = !dialLeft, fixed = keyRects + [lens(R), status] + (swap.map { [$0] } ?? [])
+        let columnLeft = !dialLeft, fixed = keyRects + [lens(R), status] + tools
         func free(_ q: CGRect, _ others: [CGRect]) -> Bool {
             q.width > 0 && q.height > 0 && safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !others.contains { q.intersects($0) }
         }
@@ -210,10 +177,12 @@ public struct CameraLayout: Sendable, Equatable {
         }
         let inner = frame.insetBy(dx: 12, dy: 12)
         var inside = CGRect(x: columnLeft ? inner.minX : inner.maxX - reading.width, y: inner.minY, width: reading.width, height: reading.height)
-        inside.origin = CGPoint(x: max(safeRect.minX, min(inside.minX, safeRect.maxX - inside.width)),
-                                y: max(safeRect.minY, min(inside.minY, safeRect.maxY - inside.height)))
-        for _ in 0...cutouts.count {
-            guard let c = cutouts.first(where: { inside.intersects($0) }) else { break }
+        let margin = safeRect.insetBy(dx: 12, dy: 12)   // the picture runs to the screen's edge: keep the reading 12 pt in from the safe area
+        inside.origin = CGPoint(x: max(margin.minX, min(inside.minX, margin.maxX - inside.width)),
+                                y: max(margin.minY, min(inside.minY, margin.maxY - inside.height)))
+        // Under the pill when it shares the corner, and under any cut-out in the way; each move can land on the other, so it repeats.
+        for _ in 0...cutouts.count + 1 {
+            guard let c = ([status] + cutouts).first(where: { inside.intersects($0) }) else { break }
             inside.origin.y = c.maxY + 8
         }
         let outside = reading.offsetBy(dx: columnLeft ? min(0, frame.minX - 6 - reading.maxX) : max(0, frame.maxX + 6 - reading.minX), dy: 0)
@@ -244,6 +213,6 @@ public struct CameraLayout: Sendable, Equatable {
         }
 
         return CameraLayout(frame: frame, dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,
-                            keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, swap: swap)
+                            keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, tools: tools)
     }
 }

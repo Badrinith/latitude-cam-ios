@@ -47,8 +47,8 @@ final class ControlStyleTests: XCTestCase {
         ]
         for (shown, iso, said) in table { XCTAssertEqual(ControlStyle.spoken(shown, iso: iso), said, shown) }
     }
-    /// The amber index never crosses the picture, on the eleven layout screens and both hands.
-    func testTheIndexStaysOffThePicture() {
+    /// The amber index is drawn, and on screen, on the eleven layout screens and both hands. (The picture now covers the screen.)
+    func testTheIndexIsOnScreen() {
         let screens: [(CGSize, Insets, CGRect?, [CGRect])] = [
             (.init(width: 375, height: 667), .init(top: 20), nil, []),
             (.init(width: 393, height: 852), .init(top: 59, bottom: 34), nil, []),
@@ -68,7 +68,7 @@ final class ControlStyleTests: XCTestCase {
             let L = CameraLayout.resolve(size: size, safe: safe, fold: fold, cutouts: cutouts, hand: hand)
             let mark = ControlStyle.indexMark(L).boundingRect
             XCTAssertFalse(mark.isEmpty, "\(size) \(hand)")
-            XCTAssertFalse(mark.intersects(L.frame), "\(size) \(hand): \(mark) crosses \(L.frame)")
+            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(mark), "\(size) \(hand): \(mark) off screen")
         } }
     }
 }

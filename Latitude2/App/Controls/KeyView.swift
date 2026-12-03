@@ -12,12 +12,16 @@ struct KeyView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    /// Where the finger is on the key while it is down, for the contact light; nil when no finger is down.
+    @GestureState private var contact: CGPoint?
+
+    fileprivate static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
     private static let ink = Color(hex: 0x1C1305)
 
     var body: some View {
         Button(action: action) { label }
-            .buttonStyle(KeyPress())
+            .buttonStyle(KeyPress(contact: contact))
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($contact) { value, contact, _ in contact = value.location })
             .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: face.isLit)
             .accessibilityLabel(ControlStyle.fullName(face.name))
             .accessibilityValue([ControlStyle.spoken(face.value, focus: face.name == "FOCUS"), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
@@ -59,16 +63,25 @@ struct KeyView: View {
                     .padding(.trailing, 9)
             }
         }
-        .background { plate }
+        .background { KeyPlate(isLit: face.isLit) }
         .contentShape(Self.shape)
         .dynamicTypeSize(...DynamicTypeSize.large)   // the key is 44 pt tall: larger sizes would clip; the large content viewer reads it
         .accessibilityShowsLargeContentViewer { Text("\(face.name) \(face.value)") }
     }
+}
 
-    /// Lit from above: a bright top edge fading by mid-height, a dark lower bevel, and a tight contact shadow that shows on dark glass.
-    /// Under Reduce Transparency the glass becomes a solid plate but the edges and rims stay.
-    @ViewBuilder private var plate: some View {
-        let shape = Self.shape
+/// The key's glass. Lit from above: a bright top edge fading by mid-height, a dark lower bevel, and a tight contact shadow that shows
+/// on dark glass. Pressed, the key sits on the surface, so the shadow collapses to a 1 pt contact line.
+/// Under Reduce Transparency the glass becomes a solid plate but the edges and rims stay.
+private struct KeyPlate: View {
+    let isLit: Bool
+
+    @Environment(\.keyIsPressed) private var pressed
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = KeyView.shape
         let strong = contrast == .increased
         ZStack {
             if reduceTransparency {
@@ -76,14 +89,14 @@ struct KeyView: View {
             } else {
                 Color.clear.glassEffect(.instrument, in: shape)
             }
-            if face.isLit {
+            if isLit {
                 shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),
                                                  .init(color: .amberDeep, location: 1)], startPoint: .top, endPoint: .bottom))
             } else if !reduceTransparency {
                 shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
             }
             // The inner top highlight, and the lower bevel with a half-point shade under it.
-            shape.inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(face.isLit ? 0.75 : 0.55), .clear],
+            shape.inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(isLit ? 0.75 : 0.55), .clear],
                                                      startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45)), lineWidth: 1)
             if !strong {
                 shape.inset(by: 1).stroke(LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: UnitPoint(x: 0.5, y: 0.6),
@@ -91,22 +104,36 @@ struct KeyView: View {
                 shape.inset(by: 1.75).stroke(LinearGradient(colors: [.clear, .black.opacity(0.2)], startPoint: UnitPoint(x: 0.5, y: 0.75),
                                                             endPoint: .bottom), lineWidth: 0.5)
             }
-            shape.strokeBorder(strong ? .white : face.isLit ? Color(hex: 0xFFE6C4).opacity(0.8) : .white.opacity(0.18), lineWidth: 1)
+            shape.strokeBorder(strong ? .white : isLit ? Color(hex: 0xFFE6C4).opacity(0.8) : .white.opacity(0.18), lineWidth: 1)
         }
-        .outerShadow(shape, color: strong ? nil : face.isLit ? Color.amberDeep.opacity(0.45) : .black.opacity(0.55),
-                     radius: face.isLit ? 13 : 6, y: face.isLit ? 8 : 3)
+        .outerShadow(shape, color: strong ? nil : pressed ? .black.opacity(0.5) : isLit ? Color.amberDeep.opacity(0.45) : .black.opacity(0.55),
+                     radius: pressed ? 1 : isLit ? 13 : 6, y: pressed ? 1 : isLit ? 8 : 3)
     }
 }
 
-/// Pressed: the key sinks to 92% on a firm spring, and comes back a little faster; with Reduce Motion it sinks without the spring.
+/// Pressed: the key sinks 1.5 pt into the surface and to 92% on a firm spring, and comes back a little faster; with Reduce Motion it
+/// sinks without the spring. While down its bevel turns inward (dark at the top inside, an inner shadow from above) and a soft light
+/// sits under the finger. Increase Contrast says pressed with a 2 pt white inner rim instead.
 private struct KeyPress: ButtonStyle {
+    let contact: CGPoint?
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(reduceMotion ? nil : configuration.isPressed ? .spring(response: 0.28, dampingFraction: 0.72)
-                                                                    : .spring(response: 0.22, dampingFraction: 0.8),
-                       value: configuration.isPressed)
+            .environment(\.keyIsPressed, pressed)
+            .overlay { if pressed { PressedDepth(shape: KeyView.shape, contact: contact, strong: contrast == .increased) } }
+            .scaleEffect(pressed ? 0.92 : 1)
+            .offset(y: pressed ? ControlStyle.pressDepth : 0)
+            .animation(reduceMotion ? nil : pressed ? .spring(response: 0.28, dampingFraction: 0.72)
+                                                    : .spring(response: 0.22, dampingFraction: 0.8),
+                       value: pressed)
     }
+}
+
+extension EnvironmentValues {
+    /// True while a key's button is held down, so its plate can collapse its shadow.
+    @Entry fileprivate var keyIsPressed = false
 }

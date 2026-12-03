@@ -22,6 +22,7 @@ struct LensView: View {
 
     @GestureState private var isDown = false
     @State private var resting = false     // a finger is on the lens and has not been lifted or cancelled
+    @GestureState private var finger: CGPoint?   // where the finger is, in the lens space, for the contact light
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -76,6 +77,7 @@ struct LensView: View {
     private var touch: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .updating($isDown) { _, down, _ in down = true }
+            .updating($finger) { value, finger, _ in finger = value.location }
             .onChanged { _ in
                 guard !resting else { return }
                 resting = true
@@ -120,6 +122,11 @@ struct LensView: View {
                 .clipShape(.circle)
             if !reduceTransparency { glare(d) }
             if !strong { innerShadows }
+            // Held: the bevel turns inward and a soft light sits under the finger.
+            if resting {
+                PressedDepth(shape: Circle(), contact: finger.map { CGPoint(x: $0.x - layout.lens.minX, y: $0.y - layout.lens.minY) },
+                             strong: strong)
+            }
         }
         .background {
             ZStack {
@@ -143,6 +150,7 @@ struct LensView: View {
             }
         }
         .scaleEffect(resting ? 0.9 : 1)
+        .offset(y: resting ? ControlStyle.pressDepth : 0)
         .animation(reduceMotion ? nil : resting ? .spring(response: 0.28, dampingFraction: 0.72) : .spring(response: 0.22, dampingFraction: 0.8),
                    value: resting)
         .contentShape(.circle)

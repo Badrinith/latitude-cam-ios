@@ -86,6 +86,7 @@ enum ControlStyle {
     }
 
     static let plate = Color(hex: 0x15171C)          // Reduce Transparency: solid plates instead of glass
+    static let pressDepth: CGFloat = 1.5            // how far a pressed control sinks into the surface
 
     /// A value set in the monospaced face, with two exceptions so every glyph matches the digits: the aperture's "ƒ" in SF Pro at 90%
     /// (the monospaced ƒ is a wide hooked glyph), and white balance's "K" at 70%, so the key and the dial can both keep it.
@@ -138,5 +139,37 @@ extension View {
                 .allowsHitTesting(false)
             }
         }
+    }
+}
+
+/// What a held-down control shows on top of its glass: the bevel turned inward (dark at the top inside, an inner shadow from above)
+/// and a soft light under the finger at `contact` (in the control's own coordinates). Increase Contrast shows a 2 pt white
+/// inner rim instead, with no shadow or light.
+struct PressedDepth<S: InsettableShape>: View {
+    let shape: S
+    let contact: CGPoint?
+    let strong: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            if strong {
+                shape.strokeBorder(.white, lineWidth: 2)
+            } else {
+                ZStack {
+                    shape.fill(LinearGradient(stops: [.init(color: .black.opacity(0.38), location: 0), .init(color: .clear, location: 0.46)],
+                                              startPoint: .top, endPoint: .bottom))
+                    shape.fill(Color.white.shadow(.inner(color: .black.opacity(0.45), radius: 2.5, y: 2))).blendMode(.multiply)
+                    if let contact {
+                        let size = proxy.size
+                        shape.fill(RadialGradient(colors: [.white.opacity(0.18), .clear],
+                                                  center: UnitPoint(x: min(max(contact.x / max(size.width, 1), 0), 1),
+                                                                    y: min(max(contact.y / max(size.height, 1), 0), 1)),
+                                                  startRadius: 0, endRadius: 0.62 * hypot(size.width, size.height)))
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
