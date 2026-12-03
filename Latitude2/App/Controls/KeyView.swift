@@ -23,6 +23,7 @@ struct KeyView: View {
             .accessibilityAddTraits(face.isLit ? .isSelected : [])
     }
 
+    /// One layout for every key, mark or none: the name and value never move; the mark sits in the top-right corner above them.
     private var label: some View {
         let ink = face.isLit ? Self.ink : .white
         return VStack(spacing: 1) {
@@ -30,23 +31,31 @@ struct KeyView: View {
                 .font(.system(size: 8, weight: .semibold, design: .monospaced))
                 .tracking(0.4)
                 .opacity(0.8)
-            Text(face.value)
-                .font(.system(size: 13, weight: .semibold, design: .monospaced).monospacedDigit())
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, -2)              // the name may use 4 pt margins; "APERTURE" on a 44 pt key needs them
+            // Shrinks to 80%, then (white balance) loses its "K", rather than running edge to edge.
+            ViewThatFits(in: .horizontal) {
+                ForEach([13, 11.7, 10.4], id: \.self) { size in
+                    Text(face.value).font(.system(size: size, weight: .semibold, design: .monospaced).monospacedDigit())
+                }
+                Text(face.value.hasSuffix("K") ? String(face.value.dropLast()) : face.value)
+                    .font(.system(size: 10.4, weight: .semibold, design: .monospaced).monospacedDigit())
+                    .minimumScaleFactor(0.8)
+            }
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .padding(.horizontal, 4)
-        .padding(.top, face.mark == .none ? 0 : 7)    // room for the mark above the name
+        .padding(.horizontal, 6)
+        .offset(y: 2)
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
-            if let mark = ControlStyle.markText(face.mark) {
+            if let mark = ControlStyle.markText(for: face) {
                 Text(mark)
                     .font(.system(size: 6, weight: .bold, design: .monospaced))
-                    .foregroundStyle(face.isLit ? Self.ink.opacity(0.75) : Color.amber)
                     .tracking(0.3)
-                    .padding(.top, 5)
-                    .padding(.trailing, 11)
+                    .foregroundStyle(face.isLit ? Self.ink.opacity(0.75) : Color.amber)
+                    .padding(.top, 3.5)
+                    .padding(.trailing, 10)
             }
         }
         .background { plate }
@@ -66,15 +75,18 @@ struct KeyView: View {
             }
             if face.isLit {
                 shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),
-                                                 .init(color: .amberDeep, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .shadow(.inner(color: .white.opacity(0.75), radius: 0, y: 1)))
+                                                 .init(color: .amberDeep, location: 1)], startPoint: .top, endPoint: .bottom))
             } else if !reduceTransparency {
-                shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)
-                    .shadow(.inner(color: .white.opacity(0.4), radius: 0, y: 1)))
+                shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+            }
+            if face.isLit || !reduceTransparency {
+                // The inner top highlight: a 1 pt line just inside the rim, fading out down the sides.
+                shape.inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(face.isLit ? 0.75 : 0.4), .clear],
+                                                         startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3)), lineWidth: 1)
             }
             shape.strokeBorder(strong ? .white : face.isLit ? Color(hex: 0xFFE6C4).opacity(0.8) : .white.opacity(0.18), lineWidth: 1)
         }
-        .outerShadow(shape, color: strong ? .clear : face.isLit ? Color.amberDeep.opacity(0.45) : .black.opacity(0.4),
+        .outerShadow(shape, color: strong ? nil : face.isLit ? Color.amberDeep.opacity(0.45) : .black.opacity(0.4),
                      radius: face.isLit ? 13 : 10, y: 8)
     }
 }

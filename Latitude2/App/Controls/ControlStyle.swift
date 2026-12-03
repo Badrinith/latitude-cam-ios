@@ -27,9 +27,14 @@ enum ControlStyle {
         }
     }
 
+    /// The mark a face shows: none where the value already says automatic ("AF").
+    static func markText(for face: KeyFace) -> String? {
+        face.mark == .auto && (face.value == "AF" || face.value == "A") ? nil : markText(face.mark)
+    }
+
     /// The full name VoiceOver reads for a key's short name.
     static func fullName(_ name: String) -> String {
-        ["SHUTTER": "Shutter", "ISO": "ISO", "ƒ": "Aperture", "FOCUS": "Focus", "WB": "White balance"][name] ?? name
+        ["SHUTTER": "Shutter", "ISO": "ISO", "APERTURE": "Aperture", "FOCUS": "Focus", "WB": "White balance"][name] ?? name
     }
 
     /// A value as it is shown ("1/60", "400", "5200K", "ƒ1.8", "AF", "45%") in the words VoiceOver should say.
@@ -46,6 +51,7 @@ enum ControlStyle {
             return "one \(n.formatted(.number.grouping(.never)))\(ordinalSuffix(n)) of a second"
         }
         if value.hasSuffix("K"), let k = Int(value.dropLast()) { return "\(k) kelvin" }
+        if value.hasSuffix("s"), let n = Double(value.dropLast()) { return "\(value.dropLast()) second" + (n == 1 ? "" : "s") }
         if value.hasPrefix("ƒ") { return "f " + value.dropFirst() }
         return iso ? "ISO \(value)" : value
     }
@@ -74,9 +80,11 @@ extension View {
     }
 
     /// A soft shadow cast only outside `shape`, so it never darkens the glass it belongs to.
-    func outerShadow<S: Shape>(_ shape: S, color: Color, radius: CGFloat, y: CGFloat) -> some View {
+    /// No shadow at all when `color` is nil (Increase Contrast).
+    func outerShadow<S: Shape>(_ shape: S, color: Color?, radius: CGFloat, y: CGFloat) -> some View {
         background {
-            shape.fill(color)
+            if let color {
+                shape.fill(color)
                 .blur(radius: radius)
                 .offset(y: y)
                 .mask {
@@ -85,6 +93,7 @@ extension View {
                         .compositingGroup()
                 }
                 .allowsHitTesting(false)
+            }
         }
     }
 }

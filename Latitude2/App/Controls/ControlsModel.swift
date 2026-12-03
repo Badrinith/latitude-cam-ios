@@ -27,7 +27,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private struct Orders: Equatable { var exposure: ExposureCommand; var focus: Double?; var kelvin: Double? }
 
     private static func name(_ key: ControlKey) -> String {
-        switch key { case .shutter: "SHUTTER"; case .iso: "ISO"; case .aperture: "ƒ"; case .focus: "FOCUS"; case .whiteBalance: "WB" }
+        switch key { case .shutter: "SHUTTER"; case .iso: "ISO"; case .aperture: "APERTURE"; case .focus: "FOCUS"; case .whiteBalance: "WB" }
     }
 
     init(camera: CameraControl, feel: FeelPlayer, reduceMotion: @escaping @MainActor () -> Bool) {

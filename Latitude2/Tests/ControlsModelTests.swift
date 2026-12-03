@@ -12,10 +12,10 @@ import LatitudeKit
 
     func testItStartsAutomaticAndShowsLiveValuesWithAutoMarks() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
-        XCTAssertEqual(m.keys.map(\.name), ["SHUTTER", "ISO", "ƒ", "FOCUS", "WB"])
+        XCTAssertEqual(m.keys.map(\.name), ["SHUTTER", "ISO", "APERTURE", "FOCUS", "WB"])
         XCTAssertEqual(m.keys[0], KeyFace(name: "SHUTTER", value: "1/60", mark: .auto, isLit: true))
         XCTAssertEqual(m.keys[1].value, "100"); XCTAssertEqual(m.keys[1].mark, .auto)
-        XCTAssertEqual(m.keys[2], KeyFace(name: "ƒ", value: "ƒ1.8", mark: .fixed, isLit: false))
+        XCTAssertEqual(m.keys[2], KeyFace(name: "APERTURE", value: "ƒ1.8", mark: .fixed, isLit: false))
         XCTAssertEqual(m.keys[3].value, "AF"); XCTAssertEqual(m.exposureFigure, "0.0"); XCTAssertEqual(m.exposureWords, "on the meter")
     }
     func testTurningTheDialSetsTheCameraAndTheFigureMoves() async throws {

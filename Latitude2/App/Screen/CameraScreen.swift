@@ -84,9 +84,7 @@ struct CameraScreen: View {
             let made = AmbientTap(source, device: (try? GPU.shared())?.device)
             tap = made
             if let camera = source as? CameraControl {
-                let haptics = ControlHaptics()
-                haptics.prepare()
-                let model = ControlsModel(camera: camera, feel: haptics, reduceMotion: { UIAccessibility.isReduceMotionEnabled })
+                let model = ControlsModel(camera: camera, feel: ControlHaptics(), reduceMotion: { UIAccessibility.isReduceMotionEnabled })
                 #if DEBUG
                 Self.demo(model)
                 #endif
@@ -134,10 +132,7 @@ struct CameraScreen: View {
             statusPill.place(layout.status)
             if let controls {
                 DialView(model: controls, layout: layout, screen: size)
-                let faces = controls.keys
-                ForEach(ControlKey.allCases, id: \.self) { key in
-                    KeyView(face: faces[key.rawValue]) { controls.light(key) }.place(layout.keys[key.rawValue])
-                }
+                KeysLayer(model: controls, layout: layout)
             }
             LensPlaceholder().place(layout.lens)
             if let swap = layout.swap {
@@ -228,6 +223,22 @@ struct CameraScreen: View {
             return (geo.reservedRegions(kind: .division).first?.frame, geo.reservedRegions(kind: .occlusion).map(\.frame))
         }
         return (nil, [])
+    }
+}
+
+/// The five keys. Their own view, so only it follows the model's faces, not the whole screen.
+private struct KeysLayer: View {
+    let model: ControlsModel
+    let layout: CameraLayout
+
+    var body: some View {
+        let faces = model.keys
+        ZStack(alignment: .topLeading) {
+            ForEach(ControlKey.allCases, id: \.self) { key in
+                KeyView(face: faces[key.rawValue]) { model.light(key) }.place(layout.keys[key.rawValue])
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
