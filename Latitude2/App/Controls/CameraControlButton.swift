@@ -15,7 +15,9 @@ extension ButtonLadder {
 }
 
 extension ControlsModel {
+    /// Nothing to offer with Pro off: an empty ladder takes the picker away.
     var buttonLadder: ButtonLadder {
+        guard isPro else { return ButtonLadder(title: "", symbol: "", labels: [], selected: 0) }
         let key = dial.lit
         let ladder = dial.ladders[key]
         let (title, symbol) = switch key {

@@ -178,6 +178,19 @@ import LatitudeKit
         return (ControlsModel(camera: spy, feel: feels, reduceMotion: { false }), spy, feels)
     }
 
+    func testProOffTellsTheCameraAutomaticAndProOnBringsTheDialBack() {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _) = spied()
+        XCTAssertTrue(m.isPro)                                               // on until turned off
+        m.step(8); m.light(.whiteBalance); m.step(-1)
+        let manual = spy.exposures.last
+        m.isPro = false
+        XCTAssertEqual(spy.exposures.last, .automatic); XCTAssertEqual(spy.kelvins.last, .some(nil))
+        XCTAssertFalse(Preferences.pro); XCTAssertTrue(m.buttonLadder.labels.isEmpty)
+        m.isPro = true
+        XCTAssertEqual(spy.exposures.last, manual); XCTAssertEqual(spy.kelvins.last, 8400)
+    }
     func testTurningWhiteBalanceDoesNotRefreezeAHeldISO() {
         let (m, spy, _) = spied()
         m.step(8); XCTAssertEqual(spy.exposures.last, .manual(shutter: .value(1.0 / 160), iso: .held, aperture: .held))

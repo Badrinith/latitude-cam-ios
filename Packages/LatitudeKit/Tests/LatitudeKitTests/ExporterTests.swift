@@ -56,7 +56,15 @@ final class ExporterTests: XCTestCase {
     }
     func testBadPixelsBecomeInRangeSamples() {
         let cases: [(Float, UInt16)] = [(.nan, 0), (.infinity, 65535), (-.infinity, 0), (-0.5, 0), (0, 0), (0.5, 32768), (1, 65535), (1.5, 65535)]
-        for (v, want) in cases { XCTAssertEqual(Exporter.sample16(v), want, "\(v)") }
+        var halves: [Float16] = cases.flatMap { [Float16($0.0), 0, 0, 1] }
+        var out = [UInt16](repeating: 9, count: cases.count * 3)
+        halves.withUnsafeMutableBufferPointer { h in out.withUnsafeMutableBytes {
+            Exporter.copy(h, width: cases.count, height: 1, into: $0.baseAddress!, bytesPerRow: cases.count * 6)
+        } }
+        for (i, (v, want)) in cases.enumerated() {
+            XCTAssertEqual(Int(out[i * 3]), Int(want), accuracy: 1, "\(v)")
+            XCTAssertEqual(out[i * 3 + 1], 0)
+        }
     }
     func testScratchSpaceThatCannotBeReservedThrows() {
         XCTAssertThrowsError(try MappedRaster(byteCount: 100_000_000_000_000)) { XCTAssertEqual($0 as? ExportError, .noScratchSpace) }

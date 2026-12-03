@@ -17,6 +17,11 @@ enum Preferences {
         get { defaults.object(forKey: "tilt") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "tilt") }
     }
+    /// The manual controls are shown and used; off, the camera shoots on automatic exposure, focus and white balance.
+    static var pro: Bool {
+        get { defaults.object(forKey: "latitude2.pro") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.pro") }
+    }
     /// Stored as "12" or "48" under the key earlier versions used.
     static var size: StillSize {
         get { defaults.string(forKey: "latitude2.size") == "48" ? .proRAW48 : .sensor12 }

@@ -1,6 +1,8 @@
+import Accelerate
 import CoreGraphics
 import Foundation
 import ImageIO
+import Metal
 import UniformTypeIdentifiers
 
 public enum ExportFormat: Sendable { case heif10, jpeg }
@@ -81,7 +83,7 @@ public struct Exporter: Sendable {
                 let x = tx * edge, y = ty * edge, w = min(edge, width - x), h = min(edge, height - y)
                 // One tile at a time: this texture is released at the end of the iteration, before the next is made.
                 let texture = try session.tile(CGRect(x: x, y: y, width: w, height: h))
-                Self.copy(gpu.read(texture), width: w, height: h, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
+                Self.copy(texture, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
                 onTile?(ty * columns + tx + 1, rows * columns)
             } }
         }
@@ -110,17 +112,29 @@ public struct Exporter: Sendable {
         return full
     }
 
-    /// One tile's float RGBA rows into the 16-bit RGB raster at `origin`.
-    static func copy(_ pixels: [Float], width: Int, height: Int, into origin: UnsafeMutableRawPointer, bytesPerRow: Int) {
-        for row in 0..<height {
-            let out = (origin + row * bytesPerRow).assumingMemoryBound(to: UInt16.self)
-            for i in 0..<(width * 3) { out[i] = sample16(pixels[(row * width + i / 3) * 4 + i % 3]).littleEndian }
+    /// One tile's half-float RGBA pixels into the 16-bit RGB raster at `origin`. Accelerate does the per-pixel work, so a
+    /// 48 MP export stays fast even in an unoptimised (Debug) build.
+    static func copy(_ texture: MTLTexture, into origin: UnsafeMutableRawPointer, bytesPerRow: Int) {
+        var halves = [Float16](repeating: 0, count: texture.width * texture.height * 4)
+        halves.withUnsafeMutableBytes {
+            texture.getBytes($0.baseAddress!, bytesPerRow: texture.width * 8, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
         }
+        halves.withUnsafeMutableBufferPointer { copy($0, width: texture.width, height: texture.height, into: origin, bytesPerRow: bytesPerRow) }
     }
 
-    /// A display value as a 16-bit sample: clamped to 0...1, NaN as 0 (UInt16(NaN) would trap).
-    static func sample16(_ v: Float) -> UInt16 {
-        v.isNaN ? 0 : UInt16(min(max(v, 0), 1) * 65535 + 0.5)
+    /// RGBA half floats, row-major, into 16-bit RGB rows. Values are clamped to 0...1; NaN becomes 0.
+    static func copy(_ pixels: UnsafeMutableBufferPointer<Float16>, width: Int, height: Int, into origin: UnsafeMutableRawPointer, bytesPerRow: Int) {
+        let n = vImagePixelCount(pixels.count)
+        // Half float straight to 16 bits (clamped, NaN to 0: the bad-pixel test checks it); then drop alpha into the raster.
+        var rgba16 = [UInt16](repeating: 0, count: pixels.count)
+        rgba16.withUnsafeMutableBufferPointer { u in
+            var src = vImage_Buffer(data: pixels.baseAddress, height: 1, width: n, rowBytes: pixels.count * 2)
+            var dst = vImage_Buffer(data: u.baseAddress, height: 1, width: n, rowBytes: pixels.count * 2)
+            vImageConvert_16Fto16U(&src, &dst, vImage_Flags(kvImageNoFlags))
+            var rgba = vImage_Buffer(data: u.baseAddress, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 8)
+            var rgb = vImage_Buffer(data: origin, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
+            vImageConvert_RGBA16UtoRGB16U(&rgba, &rgb, vImage_Flags(kvImageNoFlags))
+        }
     }
 }
 

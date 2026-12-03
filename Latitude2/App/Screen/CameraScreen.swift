@@ -234,15 +234,19 @@ struct CameraScreen: View {
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
-                    if live, let controls { ReadingBlock(model: controls, lost: reading.lost, trailing: away).place(layout.reading) }
+                    if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, trailing: away).place(layout.reading) }
                 }
                 .tilted(tilt, depth: 40)
             }
             message.frame(width: size.width, height: size.height)   // centred on the screen: the frame runs off its edges
             statusPill.place(layout.status).tilted(tilt, depth: 70, touchable: true)
             if let controls {
-                DialView(model: controls, layout: layout, screen: size).tilted(tilt, depth: 100, touchable: true)
-                KeysLayer(model: controls, layout: layout).tilted(tilt, depth: 140, touchable: true)
+                if controls.isPro {
+                    DialView(model: controls, layout: layout, screen: size).tilted(tilt, depth: 100, touchable: true)
+                        .transition(.opacity)
+                    KeysLayer(model: controls, layout: layout).tilted(tilt, depth: 140, touchable: true)
+                        .transition(.opacity)
+                }
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
                 LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 190, touchable: true)
             }
@@ -253,21 +257,21 @@ struct CameraScreen: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    /// The right-hand panel, in the layout's slots top first: settings, pro (RAW 48), the gallery, and on a wide screen the hand swap.
+    /// The right-hand panel, in the layout's slots top first: settings, Pro (the manual controls), the gallery, and on a wide screen the hand swap.
     @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
-        let pro = takenSize == .proRAW48
+        let pro = controls?.isPro ?? false
         toolButton("gearshape", label: "Settings") { open(.settings) }
         .place(layout.tools[0])
-        Button(action: switchSize) {
+        Button { withAnimation(reduceMotion ? nil : .smooth) { controls?.isPro.toggle() } } label: {
             Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
                 .foregroundStyle(pro ? Color.black : .white)
                 .frame(width: 44, height: 44)
                 .background { if pro { Circle().fill(.white) } }
         }
         .glassEffect(.instrument.interactive(), in: .circle)
-        .accessibilityLabel("Pro RAW, 48 megapixels")
-        .accessibilityValue(pro ? "on" : "off")
-        .accessibilityHint(abilities.proRAW ? "" : ScreenText.needsProRAWSentence)
+        .accessibilityLabel("Pro controls")
+        .accessibilityValue(pro ? "on" : "off, automatic")
+        .accessibilityHint("Shows the manual controls. Off, the camera sets exposure, focus and white balance itself.")
         .place(layout.tools[1])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery) }
         .place(layout.tools[2])

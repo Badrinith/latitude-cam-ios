@@ -183,6 +183,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var wantsRunning = false
     private var restarting = false
     private var watches: [NSKeyValueObservation] = []
+    private var heldAtTap = false       // a tap focused once and holds there until the scene changes
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
     private var picker: (ladder: ButtonLadder, control: AVCaptureIndexPicker)?                    // what it offers now
@@ -466,6 +467,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, on: device) }
         // Before the modes: a new point of interest takes effect when a focus or exposure mode is next set.
         if parts.contains(.point) { setPoint(o.point, on: device) }
+        if device.isSubjectAreaChangeMonitoringEnabled == false { device.isSubjectAreaChangeMonitoringEnabled = true }   // ends a tap's hold
         if o.locked {
             if parts.contains(.lock) {   // the lens rest: hold exposure and focus where they are
                 if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
@@ -473,7 +475,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             }
         } else {
             if !parts.isDisjoint(with: [.exposure, .lock, .point]) { setExposure(o.exposure, on: device) }
-            if !parts.isDisjoint(with: [.focus, .lock, .point]) { setFocus(o.focus, on: device) }
+            if !parts.isDisjoint(with: [.focus, .lock, .point]) {
+                setFocus(o.focus, on: device, newPoint: parts.contains(.point), tapped: parts.contains(.point) && o.point != nil)
+            }
         }
         device.unlockForConfiguration()
         publish()
@@ -533,14 +537,31 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = clamped }
     }
 
-    private func setFocus(_ lensPosition: Double?, on device: AVCaptureDevice) {
-        if let lensPosition {
+    /// A tap focuses once at its point and holds there, through shots, until the scene changes, as Apple's Camera does:
+    /// continuous focus kept searching around the point. Continuous focus is set again only when it is off or for a new point,
+    /// since setting it restarts a search.
+    private func setFocus(_ lensPosition: Double?, on device: AVCaptureDevice, newPoint: Bool = false, tapped: Bool = false) {
+        if lensPosition != nil || !tapped && newPoint { heldAtTap = false }
+        if tapped, lensPosition == nil, device.isFocusModeSupported(.autoFocus) {
+            heldAtTap = true
+            device.focusMode = .autoFocus
+        } else if heldAtTap, lensPosition == nil, device.isFocusModeSupported(.locked) {
+            device.focusMode = .locked
+        } else if let lensPosition {
             guard lensPosition.isFinite else { return log.notice("A lens position that is not a number was dropped") }
             guard device.isLockingFocusWithCustomLensPositionSupported else { return }
             device.setFocusModeLocked(lensPosition: Float(min(max(lensPosition, 0), 1))) { [self] _ in landed() }
-        } else if device.isFocusModeSupported(.continuousAutoFocus) {
+        } else if device.isFocusModeSupported(.continuousAutoFocus), newPoint || device.focusMode != .continuousAutoFocus {
             device.focusMode = .continuousAutoFocus
         }
+    }
+
+    /// The scene moved away from a tapped focus: back to following it continuously, at the same point. Not while the lens rests.
+    private func sceneChanged() {
+        guard heldAtTap, let device, !orders.withLock({ $0.locked }), (try? device.lockForConfiguration()) != nil else { return }
+        heldAtTap = false
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        device.unlockForConfiguration()
     }
 
     /// Gains outside 1...maxWhiteBalanceGain throw, and the temperature conversion can return them.
@@ -606,6 +627,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             device.observe(\.exposureMode) { [weak self] _, _ in self?.paceReadback() },
             device.observe(\.focusMode) { [weak self] _, _ in self?.paceReadback() },
         ]
+        observers.append(NotificationCenter.default.addObserver(forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: device, queue: nil) {
+            [weak self] _ in self?.sessionQueue.async { self?.sceneChanged() }
+        })
     }
 
     private func paceReadback() {

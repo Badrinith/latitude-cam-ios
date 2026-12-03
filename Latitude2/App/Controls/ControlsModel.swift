@@ -18,6 +18,10 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private(set) var noticeSentence: String?
     /// Counts firings: the lens, the Camera Control button and VoiceOver all fire through `lensLifted`, and the flash follows this.
     private(set) var shots = 0
+    /// The manual controls are in use. Off, the camera is told automatic for everything; the dial keeps its stops for when Pro comes back.
+    var isPro = Preferences.pro {
+        didSet { guard isPro != oldValue else { return }; Preferences.pro = isPro; send() }
+    }
 
     private var limits: CameraLimits
     private var readback: CameraReadback?      // nil until the camera first reports
@@ -211,7 +215,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     private func send() {
-        let orders = Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: dial.stop(for: .whiteBalance).value)
+        let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: dial.stop(for: .whiteBalance).value)
+                           : Orders(exposure: .automatic, focus: nil, kelvin: nil)
         let last = sent
         sent = orders
         if last?.exposure != orders.exposure { camera.setExposure(orders.exposure) }
