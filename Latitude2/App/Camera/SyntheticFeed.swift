@@ -39,7 +39,7 @@ import Synchronization
 
     let stillAbilities = StillAbilities(sensorRAW: false, proRAW: false)   // no RAW here: every still is the processed HEIF
     var failNextCapture: StillError?                                         // the next capture throws this, once
-    private let stills = OneShotAtATime()
+    private let stills = OneAtATime()
 
     init(size: CGSize = CGSize(width: 1440, height: 1920), framesPerSecond: Int = 30, refusesLockedISO: Bool = false) {
         painter = Painter(width: Int(size.width), height: Int(size.height))
@@ -196,14 +196,17 @@ private final class Painter: @unchecked Sendable {
             queue.async { [self] in
                 done.resume(with: Result {
                     guard let buffer = draw(wide: sink.withLock { $0.wide } ?? false) else { throw StillError.failed("The camera could not take the photograph.") }
-                    let file = try StillFiles.make("heic")
                     let colour = CGColorSpace(name: CGColorSpace.sRGB)!   // a named system space: always there
+                    var file: URL?
                     do {
-                        try context.writeHEIFRepresentation(of: CIImage(cvPixelBuffer: buffer), to: file, format: .RGBA8, colorSpace: colour)
+                        let made = try StillFiles.make("heic")
+                        file = made
+                        try context.writeHEIFRepresentation(of: CIImage(cvPixelBuffer: buffer), to: made, format: .RGBA8, colorSpace: colour)
+                        return made
                     } catch {
+                        if let file { try? FileManager.default.removeItem(at: file) }   // nothing half-written is left behind
                         throw StillError.failed("The photograph could not be written.")
                     }
-                    return file
                 })
             }
         }

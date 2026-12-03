@@ -29,11 +29,11 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     }
     var onStatus: (@MainActor (FeedStatus) -> Void)?
     var onFrame: (@Sendable (CameraFrame) -> Void)? {
-        get { capture.sink.withLock { $0.onFrame } }
-        set { capture.sink.withLock { $0.onFrame = newValue } }
+        get { pipeline.sink.withLock { $0.onFrame } }
+        set { pipeline.sink.withLock { $0.onFrame = newValue } }
     }
 
-    private let capture = Capture()
+    private let pipeline = Capture()
     private var wanted = false
     private weak var previewLayer: CALayer?
     private var rotation: (coordinator: AVCaptureDevice.RotationCoordinator, watch: NSKeyValueObservation)?
@@ -45,15 +45,15 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     var onReadback: (@MainActor (CameraReadback) -> Void)?
     var onRefused: (@MainActor (ControlKey) -> Void)?
     private(set) var readback: CameraReadback?    // nil until the camera has reported
-    private let stills = OneShotAtATime()
-    var stillAbilities: StillAbilities { capture.stillAbilities.withLock { $0 } }
+    private let stills = OneAtATime()
+    var stillAbilities: StillAbilities { pipeline.stillAbilities.withLock { $0 } }
 
     init() {
-        let events = capture.events
+        let events = pipeline.events
         Task { [weak self] in
             for await event in events { self?.handle(event) }
         }
-        let reports = capture.reports
+        let reports = pipeline.reports
         Task { [weak self] in
             for await report in reports {
                 guard let self else { return }
@@ -66,21 +66,21 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         }
     }
 
-    func setExposure(_ command: ExposureCommand) { capture.order(.exposure) { $0.exposure = command } }
-    func setFocus(lensPosition: Double?) { capture.order(.focus) { $0.focus = lensPosition } }
-    func setWhiteBalance(kelvin: Double?) { capture.order(.whiteBalance) { $0.kelvin = kelvin } }
-    func setLocked(_ locked: Bool) { capture.order(.lock) { $0.locked = locked } }
+    func setExposure(_ command: ExposureCommand) { pipeline.order(.exposure) { $0.exposure = command } }
+    func setFocus(lensPosition: Double?) { pipeline.order(.focus) { $0.focus = lensPosition } }
+    func setWhiteBalance(kelvin: Double?) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin } }
+    func setLocked(_ locked: Bool) { pipeline.order(.lock) { $0.locked = locked } }
 
     /// The rotation is the coordinator's horizon-level capture angle at the moment of the shot, not when it was asked for.
     func capture(_ size: StillSize) async throws -> CapturedStill {
         try await stills.run { [self] in
-            try await capture.still(size, angle: rotation?.coordinator.videoRotationAngleForHorizonLevelCapture)
+            try await pipeline.still(size, angle: rotation?.coordinator.videoRotationAngleForHorizonLevelCapture)
         }
     }
 
     /// Puts the ladder on the Camera Control button, if this phone has one; a slide on it reports the stop it reached, on the main actor.
     func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
-        capture.showOnButton(ladder, onSelect: onSelect)
+        pipeline.showOnButton(ladder, onSelect: onSelect)
     }
 
     func start() {
@@ -88,14 +88,14 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             handle(.authorised)
-            capture.start()
+            pipeline.start()
         case .notDetermined:
             Task { [weak self] in
                 let granted = await AVCaptureDevice.requestAccess(for: .video)
                 guard let self, self.wanted else { return }
                 if granted {
                     self.handle(.authorised)
-                    self.capture.start()
+                    self.pipeline.start()
                 } else {
                     self.handle(.refusedByUser)
                 }
@@ -107,7 +107,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
     func stop() {
         wanted = false
-        capture.stop()
+        pipeline.stop()
     }
 
     func attach(previewLayer: CALayer) {
@@ -127,9 +127,9 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         guard rotation?.coordinator.device == nil, let previewLayer,
               let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
-        let capture = capture
+        let pipeline = pipeline
         let watch = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { coordinator, _ in
-            capture.setRotation(coordinator.videoRotationAngleForHorizonLevelPreview)
+            pipeline.setRotation(coordinator.videoRotationAngleForHorizonLevelPreview)
         }
         rotation = (coordinator, watch)
     }
@@ -165,6 +165,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var photo: AVCapturePhotoOutput?          // nil when the session would not take one
     private var stills: [Int64: StillDelegate] = [:]  // AVFoundation holds its delegate weakly: each is kept until its shot finishes
     private var observers: [NSObjectProtocol] = []
+    private var interruption: String?     // the sentence for the interruption in force, if any
     private var wantsRunning = false
     private var restarting = false
     private var watches: [NSKeyValueObservation] = []
@@ -268,14 +269,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         session.addInput(input)
         session.addOutput(output)
-        // The photo output must not cost the viewfinder: it stays only if the preset and the video output survive it.
-        if session.canAddOutput(photo) {
-            session.addOutput(photo)
-            if session.sessionPreset != .photo || !session.outputs.contains(output) {
-                session.removeOutput(photo)
-                session.sessionPreset = .photo
-            }
-        }
+        if session.canAddOutput(photo) { session.addOutput(photo) }
         let takesPhotos = session.outputs.contains(photo)
         session.commitConfiguration()
         if !takesPhotos { log.error("The photo output could not be added: the camera will not take photographs") }
@@ -342,8 +336,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// Horizon-level for the preview layer, at the rotation coordinator's angle.
     /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.
     private func orient() {
-        guard let connection = output?.connection(with: .video) else { return }
-        if let angle = [angle, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
+        if let connection = output?.connection(with: .video) { turn(connection, to: angle) }
+        if let connection = photo?.connection(with: .video) { turn(connection, to: angle) }
+    }
+
+    private func turn(_ connection: AVCaptureConnection, to wanted: CGFloat) {
+        if let angle = [wanted, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
             connection.videoRotationAngle = angle
         }
     }
@@ -392,11 +390,15 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             centre.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) { [weak self] note in
                 guard let self else { return }
                 let reason = Self.sentence(for: note)
-                sessionQueue.async { self.emit.yield(.interrupted(reason)) }
+                sessionQueue.async {
+                    self.interruption = reason
+                    self.emit.yield(.interrupted(reason))
+                }
             },
             centre.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: nil) { [weak self] _ in
                 guard let self else { return }
                 sessionQueue.async {
+                    self.interruption = nil
                     self.emit.yield(.interruptionEnded)
                     self.resume()
                 }
@@ -623,13 +625,15 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// On the session queue. The RAW asked for where the camera offers it, otherwise the processed photograph:
     /// never a refusal for want of RAW.
     private func shoot(_ size: StillSize, angle: CGFloat?, _ done: CheckedContinuation<CapturedStill, Error>) {
+        if let session, session.isInterrupted { return done.resume(throwing: StillError.interrupted(interruption ?? "The camera is paused.")) }
         guard let session, session.isRunning, let device else { return done.resume(throwing: StillError.notReady) }
         guard let photo else { return done.resume(throwing: StillError.failed("The camera cannot take photographs.")) }
         let formats = photo.availableRawPhotoPixelFormatTypes
         let settings: AVCapturePhotoSettings, layer: Layer, pathExtension: String
         // A zoomed Bayer RAW request raises an exception Swift cannot catch: Bayer only at the sensor's own field.
         if size == .sensor12, device.videoZoomFactor == 1, let bayer = formats.first(where: { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }) {
-            settings = AVCapturePhotoSettings(rawPixelFormatType: bayer)   // no quality prioritization or dimensions: RAW throws on them
+            settings = AVCapturePhotoSettings(rawPixelFormatType: bayer)   // no dimensions, and .speed: Bayer RAW throws on anything higher
+            settings.photoQualityPrioritization = .speed
             (layer, pathExtension) = (.sensorRAW, "dng")
         } else if size == .proRAW48, let proRAW = formats.first(where: AVCapturePhotoOutput.isAppleProRAWPixelFormat) {
             settings = AVCapturePhotoSettings(rawPixelFormatType: proRAW)
@@ -648,10 +652,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             return done.resume(throwing: StillError.failed("The photograph could not be written."))
         }
         // Horizon-level at the moment of the shot; the file carries it as its orientation tag.
-        if let connection = photo.connection(with: .video) {
-            let turn = angle ?? self.angle
-            if connection.isVideoRotationAngleSupported(turn) { connection.videoRotationAngle = turn }
-        }
+        if let connection = photo.connection(with: .video) { turn(connection, to: angle ?? self.angle) }
         let known = StillDelegate.Known(shotAt: Date(), exposureSeconds: CMTimeGetSeconds(device.exposureDuration), iso: Double(device.iso),
                                         fNumber: Double(device.lensAperture), lens: device.localizedName)
         let id = settings.uniqueID
@@ -746,6 +747,13 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
             focalLengthMM: exif[kCGImagePropertyExifFocalLength as String] as? Double,
             lensModel: exif[kCGImagePropertyExifLensModel as String] as? String ?? known.lens,
             make: tiff[kCGImagePropertyTIFFMake as String] as? String ?? "Apple",
-            model: tiff[kCGImagePropertyTIFFModel as String] as? String ?? "iPhone")
+            model: tiff[kCGImagePropertyTIFFModel as String] as? String ?? Self.modelIdentifier)
     }
+
+    /// The phone's model identifier (e.g. "iPhone18,1"), for a photograph whose metadata does not name it.
+    private static let modelIdentifier: String = {
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }()
 }

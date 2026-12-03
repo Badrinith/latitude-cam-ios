@@ -21,6 +21,14 @@ import LatitudeKit
         let (x, y) = try await (a, b)
         XCTAssertNotEqual(x.file, y.file)
     }
+    func testAFailedCaptureThrowsOnceAndTheNextSucceeds() async throws {
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        feed.failNextCapture = .interrupted("A call is using the camera.")
+        do { _ = try await feed.capture(.sensor12); XCTFail() } catch { XCTAssertEqual(error as? StillError, .interrupted("A call is using the camera.")) }
+        let still = try await feed.capture(.sensor12)
+        XCTAssertEqual(still.layer, .processed)
+    }
     func testACaptureBeforeTheCameraRunsIsNotReady() async {
         let feed = SyntheticFeed()
         do { _ = try await feed.capture(.sensor12); XCTFail() } catch { XCTAssertEqual(error as? StillError, .notReady) }

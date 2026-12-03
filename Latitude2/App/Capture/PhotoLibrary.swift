@@ -16,7 +16,7 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
 /// Apple Photos. Files are read, never moved or deleted: the caller owns them.
 @MainActor final class SystemPhotoLibrary: PhotoLibrary {
     nonisolated static let albumName = "Latitude"
-    private let queue = SaveQueue()
+    private let queue = OneAtATime()
 
     init() {}
 
@@ -134,7 +134,7 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
     var failNextSave: LibraryError?
     /// Holds the next save this long before it reads its files, to test that saves run one at a time.
     var holdNextSave: Duration?
-    private let queue = SaveQueue()
+    private let queue = OneAtATime()
 
     init(access: LibraryAccess = .full) { self.access = access }
 
@@ -159,20 +159,5 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
         } catch {
             throw LibraryError.couldNotSave(error.localizedDescription)
         }
-    }
-}
-
-/// Runs saves one at a time, in call order: each waits for the one before it.
-@MainActor private final class SaveQueue {
-    private var last: Task<Void, Never>?
-
-    func run(_ work: @escaping @MainActor () async throws -> String) async throws -> String {
-        let previous = last
-        let task = Task { @MainActor in
-            await previous?.value
-            return try await work()
-        }
-        last = Task { _ = try? await task.value }
-        return try await task.value
     }
 }
