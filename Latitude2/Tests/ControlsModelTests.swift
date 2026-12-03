@@ -51,6 +51,33 @@ import LatitudeKit
         XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played, [.lockBump, .shutterSnap]); XCTAssertEqual(m.notice, "NOT SAVED · CAPTURE COMES NEXT")
         try await Task.sleep(for: .milliseconds(2100)); XCTAssertNil(m.notice)
     }
+    func testAFiredLiftShowsWhatTheCaptureSays() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        var results: [CaptureResult] = [.saved(frame: 7), .savedNotInPhotos(frame: 8, why: "Photos access is off."), .notSaved("Storage is full.")]
+        m.onFire = { results.removeFirst() }
+        for expected in ["SAVED · 07", "SAVED · NOT IN PHOTOS", "NOT SAVED · Storage is full."] {
+            m.lensRested(); m.lensLifted(fired: true); try await wait()
+            XCTAssertEqual(m.notice, expected)
+        }
+        m.frameLabel = { Roll(stockID: "neutral-200", startedAt: Date(), length: 36).frameLabel($0) }
+        m.onFire = { .saved(frame: 7) }; m.lensRested(); m.lensLifted(fired: true); try await wait()
+        XCTAssertEqual(m.notice, "SAVED · 07/36")
+        XCTAssertFalse(cam.readback.isLocked)
+    }
+    func testASlidOffLiftDoesNotCallTheCapture() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        var calls = 0; m.onFire = { calls += 1; return .saved(frame: 1) }
+        m.lensRested(); m.lensLifted(fired: false); try await wait()
+        XCTAssertEqual(calls, 0); XCTAssertNil(m.notice)
+    }
+    func testTheLensRefusesWhileTheCaptureCannotShoot() async throws {
+        let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
+        m.shootingRefusal = { "Storage is full." }
+        XCTAssertEqual(m.lensIsRefusing, "Storage is full.")
+        m.lensRested(); XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played, [.refused])
+        m.shootingRefusal = { nil }; XCTAssertNil(m.lensIsRefusing)
+        m.lensRested(); XCTAssertTrue(m.isLocked)
+    }
     func testOnlyALiftThatFiresCountsAShot() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
         m.lensRested(); m.lensLifted(fired: true); XCTAssertEqual(m.shots, 1)

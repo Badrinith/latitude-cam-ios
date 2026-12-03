@@ -25,6 +25,13 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var refusalFelt = false   // the lens rest's refusal is felt once per gesture
 
+    /// Takes the photograph when the lens fires; nil until capture is wired, and then the lift says nothing was saved.
+    @ObservationIgnored var onFire: (@MainActor () async -> CaptureResult)?
+    /// The roll's label for a frame number ("07", or "07/36" on a roll with a length).
+    @ObservationIgnored var frameLabel: @MainActor (Int) -> String = { String(format: "%02d", $0) }
+    /// Why the camera cannot shoot now (storage is full), or nil; the lens refuses with it.
+    @ObservationIgnored var shootingRefusal: @MainActor () -> String? = { nil }
+
     /// What the camera was last told. Each part is sent again only when it changes: the camera resolves `.held` against its live value
     /// when told, so re-sending an unchanged exposure would freeze a held value somewhere new.
     private struct Orders: Equatable { var exposure: ExposureCommand; var focus: Double?; var kelvin: Double? }
@@ -83,7 +90,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     /// The lens cannot fire before the camera has reported.
-    var lensIsRefusing: String? { readback == nil ? "The camera is not ready." : nil }
+    var lensIsRefusing: String? { readback == nil ? "The camera is not ready." : shootingRefusal() }
 
     private var rounded: Double? {
         guard let m = readback?.meterOffset, m.isFinite else { return nil }
@@ -170,6 +177,17 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         if fired {
             shots += 1
             feel.play(.shutterSnap)
+            if let onFire {
+                isLocked = false
+                // The camera stays held until the photograph is taken, so it is taken at the exposure the rest held.
+                Task { [weak self] in
+                    let result = await onFire()
+                    guard let self else { return }
+                    if !isLocked { camera.setLocked(false) }      // unless the lens is resting again
+                    show(words(for: result))
+                }
+                return
+            }
             show("NOT SAVED · CAPTURE COMES NEXT")
         }
         camera.setLocked(false)
@@ -220,6 +238,14 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private static func ladders(for l: CameraLimits) -> [Ladder] {
         [.shutter(fastest: l.shutterFastest, slowest: l.shutterSlowest), .iso(lowest: l.isoLowest, highest: l.isoHighest),
          .aperture(stops: l.apertureStops), .focus, .whiteBalance(coolest: l.kelvinCoolest, warmest: l.kelvinWarmest)]
+    }
+
+    private func words(for result: CaptureResult) -> String {
+        switch result {
+        case .saved(let frame): "SAVED · " + frameLabel(frame)
+        case .savedNotInPhotos: "SAVED · NOT IN PHOTOS"
+        case .notSaved(let why): "NOT SAVED · " + why
+        }
     }
 
     private func show(_ text: String) {
