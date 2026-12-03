@@ -31,6 +31,7 @@ struct DialView: View {
         let (rect, shape) = collar
         let lit = model.dial.lit
         let face = model.keys[lit.rawValue]
+        let automatic = model.dial.stop.value == nil && model.dial.ladders[lit]?.autoIndex != nil   // on its automatic stop: "A" over the camera's live value
         let scale = min(max(layout.dialRadius / 196, 0.9), 1.3)    // type grows with the dial; the 196 pt half dial is the reference
         ZStack(alignment: .topLeading) {
             plate(shape, height: rect.height)
@@ -50,7 +51,9 @@ struct DialView: View {
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            DialIndexLayer(value: face.value, mark: ControlStyle.markText(for: face), layout: layout, scale: scale)
+            DialIndexLayer(value: automatic ? model.dial.stop.label : face.value,
+                           mark: automatic ? (face.value == model.dial.stop.label ? nil : face.value) : ControlStyle.markText(for: face),
+                           layout: layout, scale: scale)
                 .equatable()
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)

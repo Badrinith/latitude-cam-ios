@@ -6,7 +6,6 @@ import SwiftUI
 enum ScreenText {
     static func look(live: Bool) -> String { live ? "NEUTRAL 200 · LIVE" : "NEUTRAL 200" }
     static let openSettings = "Open Settings"
-    static let exposure = "0.0"      // exposure is automatic until phase 2B
 
     /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
     static func reading(lost: Double) -> String {
@@ -45,6 +44,7 @@ struct CameraScreen: View {
     @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
     @State private var hand = HandPreference.current
     @State private var controls: ControlsModel?      // made once, on first appearance
+    @State private var tilt = TiltSource()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -92,10 +92,15 @@ struct CameraScreen: View {
             }
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
+        .onDisappear { tilt.stop() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
-            case .active: if let tap { begin(tap) }
-            case .background: tap?.stop()
+            case .active:
+                if let tap { begin(tap) }
+                tilt.start()
+            case .background:
+                tap?.stop()
+                tilt.stop()
             default: break
             }
         }
@@ -114,6 +119,12 @@ struct CameraScreen: View {
 
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap) -> some View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
+        // Nearer layers shift more; none with Reduce Motion. Touchable ones are held to 6 pt so the layout's no-overlap rules still hold.
+        func shift(_ depth: Double, touchable: Bool = false) -> CGSize {
+            guard !reduceMotion else { return .zero }
+            let o = Tilt.offset(roll: tilt.roll, pitch: tilt.pitch, depth: depth)
+            return touchable ? CGSize(width: min(max(o.width, -6), 6), height: min(max(o.height, -6), 6)) : o
+        }
         return ZStack(alignment: .topLeading) {
             ambientLayer(size)
             ViewfinderView(renderer: renderer, source: tap)
@@ -126,15 +137,16 @@ struct CameraScreen: View {
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
-                    if live { ReadingBlock(lost: reading.lost, trailing: away).place(layout.reading) }
+                    if live, let controls { ReadingBlock(model: controls, lost: reading.lost, trailing: away).place(layout.reading) }
                 }
+                .offset(shift(40))
             }
-            statusPill.place(layout.status)
+            statusPill.place(layout.status).offset(shift(70))
             if let controls {
-                DialView(model: controls, layout: layout, screen: size)
-                KeysLayer(model: controls, layout: layout)
+                DialView(model: controls, layout: layout, screen: size).offset(shift(100, touchable: true))
+                KeysLayer(model: controls, layout: layout).offset(shift(140, touchable: true))
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
-                LensView(model: controls, renderer: renderer, layout: layout)
+                LensView(model: controls, renderer: renderer, layout: layout).offset(shift(190, touchable: true))
             }
             if let swap = layout.swap {
                 Button {
@@ -147,6 +159,7 @@ struct CameraScreen: View {
                 .glassEffect(.smoked.interactive(), in: .circle)
                 .accessibilityLabel("Move the controls to the other side")
                 .place(swap)
+                .offset(shift(140, touchable: true))
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -193,7 +206,7 @@ struct CameraScreen: View {
         let live = status == .running
         return HStack(spacing: 6) {
             Circle().fill(Color.amber).frame(width: 7, height: 7)
-            Text(ScreenText.look(live: live))
+            Text(controls?.notice ?? ScreenText.look(live: live))
                 .font(.caption2.weight(.semibold).monospaced())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -243,16 +256,20 @@ private struct KeysLayer: View {
     }
 }
 
-/// The exposure figure and what the meter says about lost light, set in one monospaced family.
+/// The exposure figure, what it means, and what the meter says about lost light, set in one monospaced family.
 private struct ReadingBlock: View {
+    let model: ControlsModel
     let lost: Double
     let trailing: Bool
 
     var body: some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
-            Text(ScreenText.exposure)
+            Text(model.exposureFigure)
                 .font(.system(size: 42, weight: .semibold, design: .monospaced))
                 .tracking(-1.5)
+            Text(model.exposureWords.uppercased())
+                .font(.caption2.weight(.semibold).monospaced())
+                .tracking(0.5)
             Text(ScreenText.reading(lost: lost).uppercased())
                 .font(.caption2.weight(.semibold).monospaced())
                 .tracking(0.5)
@@ -272,9 +289,9 @@ private struct ReadingBlock: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Exposure")
-        .accessibilityValue("Exposure \(ScreenText.exposure), \(ScreenText.reading(lost: lost))")
+        .accessibilityValue("Exposure \(model.exposureFigure) \(model.exposureWords), \(ScreenText.reading(lost: lost))")
         .accessibilityShowsLargeContentViewer {
-            Text("\(ScreenText.exposure) \(ScreenText.reading(lost: lost))")
+            Text("\(model.exposureFigure) \(ScreenText.reading(lost: lost))")
         }
     }
 }
