@@ -10,6 +10,7 @@ struct RollView: View {
     var onRolls: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
+    @State private var choosingFilm = false
 
     private var roll: GalleryRoll? {
         guard let rollID else { return model.rolls.first }
@@ -35,10 +36,32 @@ struct RollView: View {
                     .glassEffect(.instrument.interactive(), in: .capsule)
                     .accessibilityHint("Shows every roll.")
                 }
-            } trailing: { EmptyView() }
+            } trailing: {
+                if let roll, !roll.frames.isEmpty {
+                    Button { choosingFilm = true } label: {
+                        Text("Film").font(.system(size: 16, weight: .semibold))
+                            .padding(.horizontal, 18).frame(minHeight: 44)
+                    }
+                    .foregroundStyle(.white)
+                    .glassEffect(.instrument.interactive(), in: .capsule)
+                    .accessibilityHint("Changes the film of every frame in this roll.")
+                }
+            }
         }
+        .sheet(isPresented: $choosingFilm) {
+            if let roll {
+                FilmSheet(rollFilm: roll.roll.stockID, confirmation: { Self.filmQuestion(frames: roll.frames.count, stock: $0) }, pick: { try await model.changeFilm(of: roll.id, to: $0) }) { choosingFilm = false }
+            }
+        }
+        #if DEBUG
+        .task { if ProcessInfo.processInfo.environment["LAT2_ROLL_FILM"] == "1" { choosingFilm = true } }
+        #endif
         .toolbar(.hidden, for: .navigationBar)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35), value: roll?.frames.map(\.id))
+    }
+
+    static func filmQuestion(frames n: Int, stock: FilmStock) -> String {
+        "Change all \(n) \(n == 1 ? "frame" : "frames") to \(stock.name)? Your other edits stay."
     }
 
     private func sheet(_ roll: GalleryRoll) -> some View {

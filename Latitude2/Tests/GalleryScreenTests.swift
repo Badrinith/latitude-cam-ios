@@ -1,4 +1,5 @@
 import XCTest
+import LatitudeKit
 @testable import Latitude2
 
 final class GalleryScreenTests: XCTestCase {
@@ -13,5 +14,11 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(GalleryStyle.longEdge(points: 115, scale: 3), 384)    // 345 px
         XCTAssertEqual(GalleryStyle.longEdge(points: 128, scale: 2), 256)    // exact
         XCTAssertEqual(GalleryStyle.longEdge(points: 0, scale: 3), 0)        // not laid out yet
+    }
+
+    func testTheFilmQuestionNamesTheFramesAndTheStock() {
+        let gold = FilmStock.stock(id: "gold-200")
+        XCTAssertEqual(RollView.filmQuestion(frames: 12, stock: gold), "Change all 12 frames to Gold 200? Your other edits stay.")
+        XCTAssertEqual(RollView.filmQuestion(frames: 1, stock: gold), "Change all 1 frame to Gold 200? Your other edits stay.")
     }
 }

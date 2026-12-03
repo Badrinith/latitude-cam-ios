@@ -4,13 +4,33 @@ import SwiftUI
 /// The film at the camera: the stocks by family with their character lines and a tick on the roll's film, and at the bottom the
 /// 12 / 48 MP switch. Picking a film loads it (see `CaptureModel.load`) and closes the sheet.
 struct FilmSheet: View {
-    let capture: CaptureModel
-    let abilities: StillAbilities
+    /// The roll's film, ticked.
+    let chosen: String
+    /// Nil in a roll's mode: no 12 / 48 MP switch.
+    let abilities: StillAbilities?
+    let capture: CaptureModel?
+    /// The question a roll's mode asks before it changes (nil at the camera, where a pick applies at once).
+    let confirmation: ((FilmStock) -> String)?
+    let pick: (FilmStock) async throws -> Void
     let onClose: () -> Void
     @State private var failure: String?
+    @State private var pending: FilmStock?
+
+    /// At the camera: a pick loads the film for the next frames.
+    init(capture: CaptureModel, abilities: StillAbilities, onClose: @escaping () -> Void) {
+        self.capture = capture; self.abilities = abilities; self.onClose = onClose
+        chosen = capture.roll?.stockID ?? CaptureModel.firstStock
+        confirmation = nil
+        pick = { try await capture.load($0) }
+    }
+
+    /// At a roll: a pick asks `confirmation`, then changes every frame.
+    init(rollFilm: String, confirmation: @escaping (FilmStock) -> String, pick: @escaping (FilmStock) async throws -> Void,
+         onClose: @escaping () -> Void) {
+        capture = nil; abilities = nil; chosen = rollFilm; self.confirmation = confirmation; self.pick = pick; self.onClose = onClose
+    }
 
     var body: some View {
-        let chosen = capture.roll?.stockID ?? CaptureModel.firstStock
         VStack(spacing: 0) {
             HStack {
                 Text("Film").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
@@ -32,21 +52,33 @@ struct FilmSheet: View {
                 .padding(.horizontal, 20).padding(.vertical, 16)
             }
             .scrollIndicators(.hidden)
-            sizeSwitch.padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 8)
+            if let capture, let abilities { sizeSwitch(capture, abilities).padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 8) }
         }
         .foregroundStyle(.white)
         .presentationBackground(GalleryStyle.background)
         .presentationDetents([.large])
         .preferredColorScheme(.dark)
+        .confirmationDialog(pending.flatMap { confirmation?($0) } ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+                            titleVisibility: .visible) {
+            Button("Change film") { if let stock = pending { choose(stock) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        #if DEBUG
+        .task { if let id = ProcessInfo.processInfo.environment["LAT2_CONFIRM_STOCK"], confirmation != nil { pending = FilmStock.stock(id: id) } }
+        #endif
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
+    }
+
+    private func choose(_ stock: FilmStock) {
+        Task {
+            do { try await pick(stock); onClose() }
+            catch { failure = capture == nil ? "The film could not be changed. Try again." : CaptureModel.notKept }
+        }
     }
 
     private func row(_ stock: FilmStock, on: Bool) -> some View {
         Button {
-            Task {
-                do { try await capture.load(stock); onClose() }
-                catch { failure = CaptureModel.notKept }
-            }
+            if confirmation != nil { pending = stock } else { choose(stock) }
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -66,11 +98,11 @@ struct FilmSheet: View {
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var sizeSwitch: some View {
+    private func sizeSwitch(_ capture: CaptureModel, _ abilities: StillAbilities) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                sizeKey("12 MP", .sensor12, enabled: true)
-                sizeKey("48 MP", .proRAW48, enabled: abilities.proRAW)
+                sizeKey(capture, "12 MP", .sensor12, enabled: true)
+                sizeKey(capture, "48 MP", .proRAW48, enabled: abilities.proRAW)
             }
             .padding(4)
             .glassEffect(.instrument, in: .capsule)
@@ -80,7 +112,7 @@ struct FilmSheet: View {
         }
     }
 
-    private func sizeKey(_ name: String, _ size: StillSize, enabled: Bool) -> some View {
+    private func sizeKey(_ capture: CaptureModel, _ name: String, _ size: StillSize, enabled: Bool) -> some View {
         let on = capture.size == size
         return Button { capture.size = size } label: {
             Text(name).font(.system(size: 15, weight: .semibold))
