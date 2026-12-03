@@ -48,6 +48,47 @@ enum ProcessedHEIF {
         XCTAssertEqual(lib.saved.count, 1)
         let back = try await store.negative(kept[0].id); XCTAssertEqual(back.photosAssetID, lib.saved[0].id)
     }
+    func testLoadingFilmOnAnEmptyRollChangesThatRoll() async throws {
+        let (m, feed, _, _) = try await make(); defer { feed.stop() }
+        try await m.load(FilmStock.stock(id: "trio-400"))
+        let first = try XCTUnwrap(m.roll)
+        XCTAssertEqual(first.stockID, "trio-400")
+        try await m.load(FilmStock.stock(id: "tab-100"))
+        let second = try XCTUnwrap(m.roll)
+        XCTAssertEqual(second.id, first.id); XCTAssertEqual(second.stockID, "tab-100")
+        let all = await m.darkroom.rolls.all(); XCTAssertEqual(all.count, 1)
+    }
+    func testLoadingFilmAfterShotsStartsANewRollAndOldFramesKeepTheirFilm() async throws {
+        let (m, feed, store, _) = try await make(); defer { feed.stop() }
+        _ = await m.fire()
+        let old = try XCTUnwrap(m.roll)
+        try await m.load(FilmStock.stock(id: "trio-400"))
+        let new = try XCTUnwrap(m.roll)
+        XCTAssertNotEqual(new.id, old.id); XCTAssertEqual(new.stockID, "trio-400"); XCTAssertEqual(m.frame, 0)
+        let kept = await store.negatives(inRoll: old.id)
+        XCTAssertEqual(kept.map(\.recipe.film.stockID), ["neutral-200"])
+        let all = await m.darkroom.rolls.all(); XCTAssertEqual(all.map(\.id), [old.id, new.id])
+        try await drain(m)
+    }
+    func testTheNextShotCarriesTheLoadedFilmsGrain() async throws {
+        let (m, feed, store, _) = try await make(); defer { feed.stop() }
+        let stock = FilmStock.stock(id: "trio-400")
+        try await m.load(stock)
+        _ = await m.fire()
+        let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept.first?.recipe.film.stockID, "trio-400")
+        XCTAssertEqual(kept.first?.recipe.film.grain, stock.grain)
+        XCTAssertEqual(kept.first?.recipe.film, FilmSetting.picking(stock))
+        try await drain(m)
+    }
+    func testLiveRecipeIsTheRollsFilmWithoutGrain() async throws {
+        let (m, feed, _, _) = try await make(); defer { feed.stop() }
+        var expected = Recipe.neutral; expected.film = .picking(FilmStock.neutral200); expected.film.grain = 0
+        XCTAssertEqual(m.liveRecipe, expected)      // before any roll: the first stock
+        try await m.load(FilmStock.stock(id: "trio-400"))
+        XCTAssertEqual(m.liveRecipe.film.stockID, "trio-400"); XCTAssertEqual(m.liveRecipe.film.grain, 0)
+        XCTAssertEqual(m.liveRecipe.film.strength, 1)
+    }
     func testFiveQuickShotsAreAllKeptInOrder() async throws {
         let (m, feed, store, lib) = try await make(); defer { feed.stop() }
         var results: [CaptureResult] = []

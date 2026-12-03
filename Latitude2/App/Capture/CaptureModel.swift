@@ -124,7 +124,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         do {
             let roll = try await currentRoll()
             var recipe = Recipe.neutral
-            recipe.film.stockID = roll.stockID
+            recipe.film = .picking(FilmStock.stock(id: roll.stockID))
             n = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: [still.layer],
                          processed: still.layer == .processed, photosAssetID: nil)
             try await store.add(n, files: [still.layer: still.file], moving: true)
@@ -159,6 +159,26 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         guard !toldPhotosOff else { return }
         toldPhotosOff = true
         report(.savedNotInPhotos(frame: frame, why: Self.photosOff))
+    }
+
+    /// The viewfinder's look: the roll's film, with no grain (grain shimmers when the live picture is scaled down).
+    var liveRecipe: Recipe {
+        var r = Recipe.neutral
+        r.film = .picking(FilmStock.stock(id: roll?.stockID ?? Self.firstStock))
+        r.film.grain = 0
+        return r
+    }
+
+    /// Loads a film: a roll with no frames yet changes its film; otherwise a new roll starts with it. Frames taken keep theirs.
+    func load(_ stock: FilmStock) async throws {
+        let current = try await currentRoll()
+        guard stock.id != current.stockID else { return }
+        if frame == 0 {
+            roll = try await rolls.setStock(stock.id, for: current.id)
+        } else {
+            roll = try await rolls.startNew(stockID: stock.id, length: current.length, at: now())
+            frame = 0
+        }
     }
 
     private func currentRoll() async throws -> Roll {

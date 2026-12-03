@@ -53,6 +53,16 @@ public actor RollBook {
         return roll
     }
 
+    /// Changes the film of a roll; for a roll with no frames yet (the caller checks). Throws if there is no such roll.
+    public func setStock(_ stockID: String, for roll: UUID) throws -> Roll {
+        // shortcut: an unknown roll reports cannotWrite, the book's one failure; give it its own case if a caller must tell them apart.
+        guard let i = rolls.firstIndex(where: { $0.id == roll }) else { throw StoreError.cannotWrite }
+        var new = rolls
+        new[i].stockID = stockID
+        try save(new)
+        return new[i]
+    }
+
     /// Oldest first.
     public func all() -> [Roll] { rolls }
 

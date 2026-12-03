@@ -60,6 +60,7 @@ struct CameraScreen: View {
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
     private enum Cover: Identifiable { case gallery, settings; var id: Self { self } }
+    @State private var choosingFilm = false          // the film sheet is up
 
     init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
          gallery: GalleryModel? = nil, images: FrameImages? = nil) {
@@ -122,6 +123,11 @@ struct CameraScreen: View {
         .onChange(of: cover != nil) { _, up in
             if up { tap?.stop(); tilt.stop() }
         }
+        .sheet(isPresented: $choosingFilm) {
+            if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } }
+        }
+        // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
+        .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
         .onChange(of: captureFailed) { wire() }
         .onChange(of: controls?.noticeSentence) { _, sentence in
             if let sentence { AccessibilityNotification.Announcement(sentence).post() }
@@ -130,6 +136,7 @@ struct CameraScreen: View {
             wire()
             #if DEBUG
             if ready, let capture, let controls { Self.demo(capture, controls) }
+            if ready, let capture { Self.demoFilm(capture) { choosingFilm = true } }
             #endif
         }
         // No motion updates at all under Reduce Motion: started and stopped as the setting changes.
@@ -196,6 +203,7 @@ struct CameraScreen: View {
             controls.shootingRefusal = { refusal }
             return
         }
+        renderer.recipe = capture.liveRecipe
         controls.onFire = { await capture.fire() }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
         controls.shootingRefusal = { capture.checkSpace() }   // the free space at most every 3 s; returns the refusal
@@ -211,14 +219,17 @@ struct CameraScreen: View {
         return capture.size == .proRAW48 ? (abilities.proRAW ? .proRAW48 : nil) : (abilities.sensorRAW ? .sensor12 : nil)
     }
 
-    private func switchSize() {
-        guard let capture else { return }
-        guard abilities.proRAW else {
-            capture.size = .sensor12
-            controls?.show(ScreenText.needsProRAW, saying: ScreenText.needsProRAWSentence)
+    /// The film pill opens the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
+    private func openFilm() {
+        guard capture != nil else {
+            controls?.show(captureFailed ? "CANNOT KEEP" : "GETTING READY", saying: captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady)
             return
         }
-        capture.size = capture.size == .proRAW48 ? .sensor12 : .proRAW48
+        if let controls, controls.isCapturing {
+            controls.show("SAVING", saying: ScreenText.savingStill)
+            return
+        }
+        choosingFilm = true
     }
 
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap) -> some View {
@@ -319,7 +330,7 @@ struct CameraScreen: View {
         let text = controls?.notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) }
             ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, size: takenSize, developing: capture?.developing ?? 0, live: live)
         let spoken = controls?.noticeSentence ?? text.replacingOccurrences(of: "\n", with: ", ")
-        return Button(action: switchSize) {
+        return Button(action: openFilm) {
             // Two lines of at most 17 characters fit the 120 x 44 pill at 0.85 or more of caption 2.
             Text(text)
                 .font(.caption2.weight(.semibold).monospaced())
@@ -345,8 +356,8 @@ struct CameraScreen: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Film and frame")
         .accessibilityValue(spoken)
-        .accessibilityHint(abilities.proRAW ? "Double-tap to switch between 12 and 48 megapixels" : ScreenText.needsProRAWSentence)
-        .accessibilityAction { switchSize() }
+        .accessibilityHint("Double-tap to choose the film.")
+        .accessibilityAction { openFilm() }
         .accessibilityShowsLargeContentViewer { Text(spoken) }
     }
 
@@ -361,6 +372,18 @@ struct CameraScreen: View {
                 if case .saved = result { continue }
                 controls.show(result)
             }
+        }
+    }
+
+    /// LAT2_DEMO_FILM=<stock id> loads that film; LAT2_FILM_SHEET=1 then opens the film sheet, for screenshots.
+    private static func demoFilm(_ capture: CaptureModel, openSheet: @escaping @MainActor () -> Void) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM_SHEET"] != nil else { return }
+        Task {
+            for _ in 0..<50 where capture.roll == nil { try? await Task.sleep(for: .milliseconds(100)) }   // start() finds the roll
+            try? await Task.sleep(for: .milliseconds(500))                                                  // and then counts its frames
+            if let id = env["LAT2_DEMO_FILM"] { try? await capture.load(FilmStock.stock(id: id)) }
+            if env["LAT2_FILM_SHEET"] != nil { openSheet() }
         }
     }
 

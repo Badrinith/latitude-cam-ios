@@ -118,7 +118,7 @@ struct Latitude2App: App {
             Logger(subsystem: "com.latitude.cam.two", category: "viewfinder").error("viewfinder could not be made: \(error, privacy: .public)")
             return nil
         }
-        // The neutral look without grain: grain shimmers when the live picture is scaled down to the screen.
+        // Neutral and without grain until capture is open; the camera screen then sets the roll's film (CaptureModel.liveRecipe).
         var live = Recipe.neutral
         live.film.grain = 0
         renderer.recipe = live
