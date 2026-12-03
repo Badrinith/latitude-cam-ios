@@ -78,7 +78,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// Queues again every shot not in Photos that is not queued already: one try per call, never a loop.
+    /// Called at launch and on coming back to the app. A shot parked after two failed develops gets two fresh tries:
+    /// iOS refuses the GPU to an app in the background, so leaving mid-develop (for Photos, say) fails both tries.
     func resume() async {
+        for (id, failures) in developFailures where failures >= 2 { queued.remove(id); developFailures[id] = nil }
         let all = await store.allNegatives()       // oldest first
         for n in all where n.photosAssetID == nil && !queued.contains(n.id) {
             let number = (all.filter { $0.rollID == n.rollID }.firstIndex { $0.id == n.id } ?? 0) + 1
@@ -181,7 +184,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// A develop or library failure takes the shot off the queue's list, so `resume()` or the next launch tries it again;
-    /// a shot whose develop fails twice stays off until the next launch.
+    /// a shot whose develop fails twice stays off until the next `resume()`.
     private func developNow(_ n: Negative, frame: Int, metadata: CaptureMetadata?) async {
         guard library.access != .refused else {
             queued.remove(n.id)
@@ -203,7 +206,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             log.error("develop failed for \(n.id, privacy: .public): \(error, privacy: .public)")
             developFailures[n.id, default: 0] += 1
             guard developFailures[n.id, default: 0] >= 2 else { queued.remove(n.id); return }
-            return report(.savedNotInPhotos(frame: frame, why: Self.notDeveloped))   // left in `queued`: not tried again this launch
+            return report(.savedNotInPhotos(frame: frame, why: Self.notDeveloped))   // left in `queued` until the next resume()
         }
         // The store's own RAW, which the library only reads. Had its URL not been found (nil), the photo would go in without it.
         let raw = source == .processed ? nil : file

@@ -152,7 +152,7 @@ enum ProcessedHEIF {
         await m.resume(); try await drain(m)
         XCTAssertEqual(lib.saved.count, 3)
     }
-    func testADevelopThatFailsTwiceSaysSoAndWaitsForTheNextLaunch() async throws {
+    func testADevelopThatFailsTwiceSaysSoAndIsTriedAfreshOnTheNextResume() async throws {
         let (m, feed, _, lib) = try await make(); defer { feed.stop() }
         var seen: [CaptureResult] = []
         m.onResult = { seen.append($0) }
@@ -162,7 +162,9 @@ enum ProcessedHEIF {
         m.failNextDevelop = true
         await m.resume(); try await drain(m)
         XCTAssertEqual(seen, [.savedNotInPhotos(frame: 1, why: "The photograph could not be developed.")])
-        await m.resume(); XCTAssertEqual(m.developing, 0); XCTAssertTrue(lib.saved.isEmpty)
+        XCTAssertTrue(lib.saved.isEmpty)
+        await m.resume(); try await drain(m)                                         // back in the app: tried afresh
+        XCTAssertEqual(lib.saved.count, 1)
     }
     func testLeftoverTemporaryFilesAreCleared() throws {
         let fm = FileManager.default, tmp = fm.temporaryDirectory, id = UUID().uuidString
