@@ -59,5 +59,48 @@ final class RecipeTests: XCTestCase {
         var r = Recipe.neutral
         r.unknown["exposure"] = .number(9)
         XCTAssertEqual(try Recipe(data: r.encoded()).exposure, 0)
+        r.unknown["contrast"] = .number(9)
+        XCTAssertEqual(try Recipe(data: r.encoded()).contrast, 0)
+    }
+    private let film = #""film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4}"#
+    func testVersionOneRecipeOpensWithNeutralTools() throws {
+        let r = try Recipe(data: Data(#"{"version":1,\#(film),"exposure":0.5}"#.utf8))
+        XCTAssertEqual(r.contrast, 0); XCTAssertNil(r.temperature); XCTAssertEqual(r.curve, .neutral)
+        XCTAssertEqual(r.exposure, 0.5); XCTAssertTrue(r.unknown.isEmpty)
+    }
+    func testEveryNewFieldRoundTripsExactly() throws {
+        var r = Recipe.neutral
+        r.contrast = -0.37; r.highlights = 0.5; r.shadows = 0.25; r.whites = -1; r.blacks = 1
+        r.temperature = 3150; r.tint = 0.21; r.vibrance = -0.6; r.saturation = 0.13
+        r.curve.red = [0, 0.2, 0.55, 0.8, 1]
+        let a = try r.encoded()
+        XCTAssertEqual(try Recipe(data: a), r)
+        XCTAssertEqual(a, try Recipe(data: a).encoded())
+    }
+    func testUnknownFieldInsideCurveSurvives() throws {
+        let c = "[0,0.25,0.5,0.75,1]"
+        let json = #"{"version":2,\#(film),"exposure":0,"curve":{"all":\#(c),"red":\#(c),"green":\#(c),"blue":\#(c),"luma":[1]}}"#
+        let r = try Recipe(data: Data(json.utf8))
+        XCTAssertEqual(r.curve.unknown["luma"], .array([.number(1)]))
+        let first = try r.encoded()
+        XCTAssertEqual(first, try Recipe(data: first).encoded())
+    }
+    func testCurveWithFourPointsIsRejected() {
+        let c = "[0,0.25,0.5,0.75,1]"
+        let json = #"{"version":2,\#(film),"exposure":0,"curve":{"all":[0,0.3,0.7,1],"red":\#(c),"green":\#(c),"blue":\#(c)}}"#
+        XCTAssertThrowsError(try Recipe(data: Data(json.utf8))) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
+    }
+    func testMistypedContrastIsRejected() {
+        let json = #"{"version":2,\#(film),"exposure":0,"contrast":"high"}"#
+        XCTAssertThrowsError(try Recipe(data: Data(json.utf8))) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
+    }
+    func testNilTemperatureIsNotWritten() throws {
+        XCTAssertFalse(String(decoding: try Recipe.neutral.encoded(), as: UTF8.self).contains("\"temperature\""))
+    }
+    func testNeutralIsVersionTwo() { XCTAssertEqual(Recipe.neutral.version, 2); XCTAssertTrue(Recipe.neutral.curve.isIdentity) }
+    func testFutureRecipeKeepsUnknownToolsAndItsVersion() throws {
+        let r = try Recipe(data: Data(#"{"version":3,\#(film),"exposure":0,"dehaze":0.4}"#.utf8))
+        XCTAssertEqual(r.unknown["dehaze"], .number(0.4)); XCTAssertEqual(r.version, 3)
+        XCTAssertEqual(try Recipe(data: r.encoded()).version, 3)
     }
 }

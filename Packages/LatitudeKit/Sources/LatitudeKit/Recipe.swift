@@ -76,16 +76,79 @@ public struct FilmSetting: Codable, Equatable, Sendable {
     }
 }
 
+/// The five-point curves of a recipe: y-values at fixed x 0, 1/4, 1/2, 3/4, 1.
+public struct ToneCurves: Codable, Equatable, Sendable {
+    public static let identity: [Double] = [0, 0.25, 0.5, 0.75, 1]
+    public static let neutral = ToneCurves(all: identity, red: identity, green: identity, blue: identity)
+
+    public var all: [Double], red: [Double], green: [Double], blue: [Double]
+    /// Curve fields this version does not know, kept verbatim; a key named like a known channel is dropped on write (known wins).
+    public var unknown: [String: JSONValue]
+
+    public init(all: [Double], red: [Double], green: [Double], blue: [Double], unknown: [String: JSONValue] = [:]) {
+        self.all = all; self.red = red; self.green = green; self.blue = blue; self.unknown = unknown
+    }
+
+    public var isIdentity: Bool {
+        [all, red, green, blue].allSatisfy { $0 == Self.identity }
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(_ s: String) { stringValue = s }
+        init?(stringValue: String) { self.init(stringValue) }
+        init?(intValue: Int) { nil }
+    }
+
+    /// Lifts the known channels out of an already-decoded JSON object; nil when one is missing, mistyped or not five numbers.
+    fileprivate init?(json: JSONValue) {
+        guard case .object(var rest) = json else { return nil }
+        func channel(_ name: String) -> [Double]? {
+            guard case .array(let a)? = rest.removeValue(forKey: name), a.count == 5 else { return nil }
+            var out: [Double] = []
+            for case .number(let v) in a { out.append(v) }
+            return out.count == 5 ? out : nil
+        }
+        guard let all = channel("all"), let red = channel("red"), let green = channel("green"), let blue = channel("blue") else { return nil }
+        self.init(all: all, red: red, green: green, blue: blue, unknown: rest)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let json = JSONValue.object(try decoder.singleValueContainer().decode([String: JSONValue].self))
+        guard let curves = ToneCurves(json: json) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "bad curve"))
+        }
+        self = curves
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        for (k, v) in unknown { try c.encode(v, forKey: Key(k)) }
+        try c.encode(all, forKey: Key("all"))
+        try c.encode(red, forKey: Key("red"))
+        try c.encode(green, forKey: Key("green"))
+        try c.encode(blue, forKey: Key("blue"))
+    }
+}
+
 public struct Recipe: Codable, Equatable, Sendable {
     public var version: Int                 // RecipeFormat.version when written here
     public var film: FilmSetting
     public var exposure: Double             // stops, -3...3
-    /// Tools this version does not know, kept verbatim; a key named version, film or exposure is dropped on write (known wins).
+    // Format 2. Each -1...1; a missing key reads as the default.
+    public var contrast = 0.0, highlights = 0.0, shadows = 0.0, whites = 0.0, blacks = 0.0
+    public var temperature: Double? = nil   // Kelvin; nil = as shot
+    public var tint = 0.0, vibrance = 0.0, saturation = 0.0
+    public var curve = ToneCurves.neutral
+    /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
     public init(version: Int, film: FilmSetting, exposure: Double, unknown: [String: JSONValue] = [:]) {
         self.version = version; self.film = film; self.exposure = exposure; self.unknown = unknown
     }
+
+    private static let numberKeys = ["contrast", "highlights", "shadows", "whites", "blacks", "tint", "vibrance", "saturation"]
 
     public static let neutral = Recipe(
         version: RecipeFormat.version,
@@ -119,9 +182,30 @@ public struct Recipe: Codable, Equatable, Sendable {
             guard let filmJSON = rest.removeValue(forKey: "film"),
                   let film = FilmSetting(json: filmJSON),
                   case .number(let exposure)? = rest.removeValue(forKey: "exposure") else { throw RecipeError.notARecipe }
-            self.init(version: version,
-                      film: film,
-                      exposure: exposure, unknown: rest)
+            var numbers: [String: Double] = [:]
+            for k in Self.numberKeys {
+                switch rest.removeValue(forKey: k) {
+                case nil: numbers[k] = 0
+                case .number(let v)?: numbers[k] = v
+                default: throw RecipeError.notARecipe
+                }
+            }
+            var temperature: Double?
+            switch rest.removeValue(forKey: "temperature") {
+            case nil: break
+            case .number(let v)?: temperature = v
+            default: throw RecipeError.notARecipe
+            }
+            var curve = ToneCurves.neutral
+            if let curveJSON = rest.removeValue(forKey: "curve") {
+                guard let c = ToneCurves(json: curveJSON) else { throw RecipeError.notARecipe }
+                curve = c
+            }
+            self.init(version: version, film: film, exposure: exposure, unknown: rest)
+            contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
+            whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
+            vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
+            self.temperature = temperature; self.curve = curve
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -131,8 +215,18 @@ public struct Recipe: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Key.self)
         for (k, v) in unknown { try c.encode(v, forKey: Key(k)) }
-        try c.encode(version, forKey: Key("version"))
+        try c.encode(max(version, RecipeFormat.version), forKey: Key("version"))  // a format-1 recipe is written as 2; a newer one keeps its number
         try c.encode(film, forKey: Key("film"))
         try c.encode(exposure, forKey: Key("exposure"))
+        try c.encode(contrast, forKey: Key("contrast"))
+        try c.encode(highlights, forKey: Key("highlights"))
+        try c.encode(shadows, forKey: Key("shadows"))
+        try c.encode(whites, forKey: Key("whites"))
+        try c.encode(blacks, forKey: Key("blacks"))
+        try c.encodeIfPresent(temperature, forKey: Key("temperature"))
+        try c.encode(tint, forKey: Key("tint"))
+        try c.encode(vibrance, forKey: Key("vibrance"))
+        try c.encode(saturation, forKey: Key("saturation"))
+        try c.encode(curve, forKey: Key("curve"))
     }
 }
