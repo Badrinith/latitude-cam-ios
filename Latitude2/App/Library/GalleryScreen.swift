@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Where the gallery's stack can go.
 enum GalleryRoute: Hashable {
@@ -130,5 +131,18 @@ struct FrameThumb: View {
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = developed; failed = developed == nil }
             }
+    }
+}
+
+/// The gallery and settings hide the navigation bar for their own glass bars, which turns off UIKit's swipe from the left edge
+/// to go back. This turns it on again in every stack, whenever there is a screen to go back to.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        gesture === interactivePopGestureRecognizer ? viewControllers.count > 1 : true
     }
 }

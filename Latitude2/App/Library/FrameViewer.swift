@@ -163,13 +163,15 @@ private struct FramePage: View {
     @Environment(\.displayScale) private var scale
     @State private var size: CGSize = .zero
     @State private var image: UIImage?
+    @State private var sharp: UIImage?          // developed at 2.5x the screen once the zoom passes 1.5x
+    @State private var deep = false
     @State private var failed = false
 
     private struct Key: Hashable { let id: UUID, edge: Int }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
-        ZoomingImage(image: image, animates: animates, onTap: onTap)
+        ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true })
             .overlay {
                 if failed {
                     Image(systemName: "photo").font(.system(size: 28)).foregroundStyle(GalleryStyle.quietColour)
@@ -187,6 +189,14 @@ private struct FramePage: View {
                     failed = developed == nil
                 }
             }
+            .task(id: deep ? Key(id: id, edge: edge) : nil) {
+                guard deep, edge > 0, sharp == nil else { return }
+                var big = GalleryStyle.longEdge(points: CGFloat(edge) * 2.5, scale: 1)
+                // No more pixels than the picture has: a larger develop would only cost memory.
+                if let full = await images.fullLongEdge(id) { big = min(big, GalleryStyle.longEdge(points: CGFloat(full), scale: 1)) }
+                guard big > edge, let developed = await images.image(id, longEdge: big, inMemory: false), !Task.isCancelled else { return }
+                sharp = UIImage(cgImage: developed)
+            }
             .accessibilityElement()
             .accessibilityLabel(failed ? "This frame could not be developed." : "The frame")
             .accessibilityAddTraits(.isImage)
@@ -196,11 +206,11 @@ private struct FramePage: View {
 /// A picture in a scroll view: pinch from 1x to 4x, double-tap for 2x and back, a single tap passed on.
 private struct ZoomingImage: UIViewRepresentable {
     let image: UIImage?, animates: Bool
-    let onTap: () -> Void
+    let onTap: () -> Void, onDeep: () -> Void
 
     func makeUIView(context: Context) -> ZoomScroll { ZoomScroll() }
     func updateUIView(_ view: ZoomScroll, context: Context) {
-        view.animates = animates; view.onTap = onTap
+        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep
         view.show(image)
     }
 }
@@ -209,6 +219,7 @@ private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     private let imageView = UIImageView()
     var animates = true
     var onTap: () -> Void = {}
+    var onDeep: () -> Void = {}                 // the zoom passed 1.5x
     private var laidOutFor: CGSize = .zero
 
     override init(frame: CGRect) {
@@ -260,7 +271,10 @@ private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { centre() }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centre()
+        if zoomScale > 1.5 { onDeep() }
+    }
 
     @objc private func tapped() { onTap() }
 

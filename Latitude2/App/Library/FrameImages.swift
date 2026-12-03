@@ -29,13 +29,14 @@ actor FrameImages {
     private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".heic") }
 
     /// The developed picture, or nil when it cannot be developed. Never throws.
-    func image(_ id: UUID, longEdge: Int) async -> CGImage? {
+    /// `inMemory: false` (a zoomed frame's large develop) keeps it on disk only, so a few of them cannot fill the memory cache.
+    func image(_ id: UUID, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
         let k = key(id, longEdge)
         if let hit = memory[k] { return hit }
         let previous = tail
         let work = Task { () -> CGImage? in
             await previous?.value
-            return await self.load(id, longEdge, k)
+            return await self.load(id, longEdge, k, inMemory)
         }
         tail = Task { _ = await work.value }
         // A cell scrolled away cancels its wait; its develop is then skipped if it has not started.
@@ -51,21 +52,31 @@ actor FrameImages {
         }
     }
 
-    private func load(_ id: UUID, _ longEdge: Int, _ k: String) async -> CGImage? {
+    /// The long edge, in pixels, of the picture the frame is developed from; nil when it cannot be read.
+    func fullLongEdge(_ id: UUID) async -> Int? {
+        guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Self.source(n)) else { return nil }
+        return Int(max(size.width, size.height))
+    }
+
+    private static func source(_ n: Negative) -> Source {
+        n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
+    }
+
+    private func load(_ id: UUID, _ longEdge: Int, _ k: String, _ inMemory: Bool) async -> CGImage? {
         if let hit = memory[k] { return hit }
         if let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
-            remember(img, k); return img
+            if inMemory { remember(img, k) }
+            return img
         }
         guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
-        let source: Source = n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
         developsRun += 1
-        guard let texture = try? await developer.preview(id, source: source, longEdge: longEdge),
+        guard let texture = try? await developer.preview(id, source: Self.source(n), longEdge: longEdge),
               let img = cgImage(texture) else { return nil }
         if let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) {
             CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
             if !CGImageDestinationFinalize(dest) { try? FileManager.default.removeItem(at: file(k)) }
         }
-        remember(img, k)
+        if inMemory { remember(img, k) }
         return img
     }
 

@@ -39,6 +39,7 @@ struct SettingsScreen: View {
     @State private var chosen: SettingsCategory
     @State private var path: [SettingsCategory]
     @State private var fold: CGRect?
+    @State private var screen: CGSize = .zero
     @State private var insets = EdgeInsets()
     @State private var clicks = Preferences.clicks
     @State private var tilt = Preferences.tilt
@@ -62,8 +63,9 @@ struct SettingsScreen: View {
         _path = State(initialValue: pushed)
     }
 
-    /// Two panes only when a fold runs top to bottom, so there is a left and a right of it.
-    static func twoPanes(fold: CGRect?) -> Bool { fold.map { $0.height > $0.width } ?? false }
+    /// Two panes when a fold runs top to bottom, so there is a left and a right of it, or, with no fold reported (the Duo lying flat
+    /// reports none), on a screen at least 700 pt wide, split at the middle.
+    static func twoPanes(fold: CGRect?, width: CGFloat) -> Bool { fold.map { $0.height > $0.width } ?? (width >= 700) }
 
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
     static func deleteMessage(frames n: Int) -> String {
@@ -72,12 +74,16 @@ struct SettingsScreen: View {
 
     var body: some View {
         Group {
-            if let fold, Self.twoPanes(fold: fold) { panes(fold) } else { stack }
+            if Self.twoPanes(fold: fold, width: screen.width) {
+                panes(fold ?? CGRect(x: screen.width / 2, y: 0, width: 0, height: screen.height))
+            } else { stack }
         }
         .background {
             // Read as CameraScreen does: from a reader over the whole screen.
             GeometryReader { geo in
-                Color.clear.onChange(of: Self.fold(geo), initial: true) { _, f in fold = f }
+                Color.clear
+                    .onChange(of: Self.fold(geo), initial: true) { _, f in fold = f }
+                    .onChange(of: geo.size, initial: true) { _, s in screen = s }
             }
             .ignoresSafeArea()
         }

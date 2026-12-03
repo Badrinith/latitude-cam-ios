@@ -91,4 +91,12 @@ final class FrameImagesTests: XCTestCase {
         for edge in 16..<(16 + 70) { _ = await fi.image(id, longEdge: edge) }
         let held = await fi.memoryCount; XCTAssertEqual(held, FrameImages.memoryLimit)
     }
+    func testAZoomDevelopStaysOutOfMemoryAndTheFullEdgeIsRead() async throws {
+        let id = try await add(try grey(100)), fi = images()
+        let big = await fi.image(id, longEdge: 1024, inMemory: false)
+        XCTAssertNotNil(big)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0)
+        let full = await fi.fullLongEdge(id); XCTAssertEqual(full, 640)
+        let none = await fi.fullLongEdge(UUID()); XCTAssertNil(none)
+    }
 }

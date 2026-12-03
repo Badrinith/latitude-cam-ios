@@ -2,10 +2,11 @@ import XCTest
 @testable import Latitude2
 
 final class SettingsScreenTests: XCTestCase {
-    func testTwoPanesOnlyWhenAFoldStandsBetweenLeftAndRight() {
-        XCTAssertFalse(SettingsScreen.twoPanes(fold: nil))
-        XCTAssertTrue(SettingsScreen.twoPanes(fold: CGRect(x: 470, y: 0, width: 11, height: 669)))
-        XCTAssertFalse(SettingsScreen.twoPanes(fold: CGRect(x: 0, y: 470, width: 669, height: 11)))   // a fold across: no left and right
+    func testTwoPanesWhenAFoldStandsBetweenLeftAndRightOrTheScreenIsWide() {
+        XCTAssertFalse(SettingsScreen.twoPanes(fold: nil, width: 466))
+        XCTAssertTrue(SettingsScreen.twoPanes(fold: nil, width: 951))      // the Duo lying flat reports no fold
+        XCTAssertTrue(SettingsScreen.twoPanes(fold: CGRect(x: 470, y: 0, width: 11, height: 669), width: 951))
+        XCTAssertFalse(SettingsScreen.twoPanes(fold: CGRect(x: 0, y: 470, width: 669, height: 11), width: 951))   // a fold across: no left and right
     }
 
     func testCategoriesInOrder() {
