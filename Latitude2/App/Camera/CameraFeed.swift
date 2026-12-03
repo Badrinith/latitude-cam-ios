@@ -37,12 +37,34 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     private weak var previewLayer: CALayer?
     private var rotation: (coordinator: AVCaptureDevice.RotationCoordinator, watch: NSKeyValueObservation)?
 
+    private(set) var limits = CameraLimits.none {
+        didSet { if limits != oldValue { onLimits?(limits) } }
+    }
+    var onLimits: (@MainActor (CameraLimits) -> Void)?
+    var onReadback: (@MainActor (CameraReadback) -> Void)?
+    private(set) var readback: CameraReadback?    // nil until the camera has reported
+
     init() {
         let events = capture.events
         Task { [weak self] in
             for await event in events { self?.handle(event) }
         }
+        let reports = capture.reports
+        Task { [weak self] in
+            for await report in reports {
+                guard let self else { return }
+                switch report {
+                case let .limits(limits): self.limits = limits
+                case let .readback(readback): self.readback = readback; onReadback?(readback)
+                }
+            }
+        }
     }
+
+    func setExposure(_ command: ExposureCommand) { capture.order(.exposure) { $0.exposure = command } }
+    func setFocus(lensPosition: Double?) { capture.order(.focus) { $0.focus = lensPosition } }
+    func setWhiteBalance(kelvin: Double?) { capture.order(.whiteBalance) { $0.kelvin = kelvin } }
+    func setLocked(_ locked: Bool) { capture.order(.lock) { $0.locked = locked } }
 
     func start() {
         wanted = true
@@ -97,13 +119,24 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 }
 
 /// The capture session and its sample-buffer delegate, kept off the main actor.
-// @unchecked: session state is touched only on `sessionQueue`; what the frame queue reads is in the `sink` Mutex.
+// @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var colour = FrameColour.sRGB }
+    enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock }
+    /// The last command of each kind, and the kinds given since they were last carried out.
+    struct Orders: Sendable {
+        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, locked = false
+        var waiting: Set<Part> = []
+    }
+    enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback) }
 
     let sink = Mutex(Sink())
     let events: AsyncStream<FeedEvent>
     private let emit: AsyncStream<FeedEvent>.Continuation
+    let reports: AsyncStream<Report>
+    private let report: AsyncStream<Report>.Continuation
+    private let orders = Mutex(Orders())
+    private let pacing = Mutex((scheduled: false, last: DispatchTime(uptimeNanoseconds: 0)))   // readbacks at most ten a second
 
     private let sessionQueue = DispatchQueue(label: "Latitude2.camera.session")
     private let frameQueue = DispatchQueue(label: "Latitude2.camera.frames")
@@ -114,17 +147,20 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var observers: [NSObjectProtocol] = []
     private var wantsRunning = false
     private var restarting = false
+    private var watches: [NSKeyValueObservation] = []
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
         (events, emit) = AsyncStream.makeStream()
+        (reports, report) = AsyncStream.makeStream()
         super.init()
     }
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
         emit.finish()
+        report.finish()
     }
 
     func start() {
@@ -136,8 +172,19 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 restarting = false   // running again: the next runtime error may restart it
                 readColour()
                 emit.yield(.started)
+                resume()
             }
         }
+    }
+
+    /// Latest wins: a command replaces one of its kind that has not been carried out, and one pass carries out all that wait.
+    func order(_ part: Part, _ change: (inout Orders) -> Void) {
+        let first = orders.withLock { o in
+            change(&o)
+            defer { o.waiting.insert(part) }
+            return o.waiting.isEmpty
+        }
+        if first { sessionQueue.async { [self] in carryOut() } }
     }
 
     func stop() {
@@ -195,6 +242,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         self.output = output
         orient()
         observe(session)
+        watch(camera)
         return session
     }
 
@@ -238,7 +286,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             },
             centre.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: nil) { [weak self] _ in
                 guard let self else { return }
-                sessionQueue.async { self.emit.yield(.interruptionEnded) }
+                sessionQueue.async {
+                    self.emit.yield(.interruptionEnded)
+                    self.resume()
+                }
             },
             centre.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] note in
                 guard let self else { return }
@@ -259,9 +310,175 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             restarting = false
             readColour()
             emit.yield(.restarted)
+            resume()
         } else {
             emit.yield(.runtimeError("The session did not start again"))
         }
+    }
+
+    /// Running again: read what the camera can do and give it the last four commands again.
+    private func resume() {
+        readLimits()
+        carryOut(also: Set(Part.allCases))
+    }
+
+    private func carryOut(also: Set<Part> = []) {
+        let (o, waiting) = orders.withLock { o in
+            defer { o.waiting = [] }
+            return (o, o.waiting)
+        }
+        let parts = waiting.union(also)
+        guard let device, !parts.isEmpty else { return }   // no camera yet: `resume` carries them out once there is one
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            log.error("The camera refused a command: \(error.localizedDescription, privacy: .public)")
+            return publish()   // the readback shows what it is still doing
+        }
+        if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, on: device) }
+        if o.locked {
+            if parts.contains(.lock) {   // the lens rest: hold exposure and focus where they are
+                if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
+                if device.isFocusModeSupported(.locked) { device.focusMode = .locked }
+            }
+        } else {
+            if !parts.isDisjoint(with: [.exposure, .lock]) { setExposure(o.exposure, on: device) }
+            if !parts.isDisjoint(with: [.focus, .lock]) { setFocus(o.focus, on: device) }
+        }
+        device.unlockForConfiguration()
+        publish()
+    }
+
+    /// Inside the configuration lock. `.held` reads the live value now; values are clamped to the active format,
+    /// and the shutter is never longer than 1/30 so the viewfinder keeps its 30 frames a second.
+    private func setExposure(_ command: ExposureCommand, on device: AVCaptureDevice) {
+        guard case let .manual(shutter, iso, aperture) = command else {
+            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+            return
+        }
+        guard device.isExposureModeSupported(.custom) else { return log.notice("The camera takes no custom exposure") }
+        let format = device.activeFormat
+        let slowest = CMTimeMinimum(format.maxExposureDuration, CMTime(value: 1, timescale: 30))
+        let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // automatic only comes with an automatic ISO
+        let duration = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
+                                          range: CMTimeRange(start: format.minExposureDuration, end: slowest))
+        let fixed: Float = switch iso {
+        case let .value(i): min(max(Float(i), format.minISO), format.maxISO)
+        case .held, .automatic: min(max(device.iso, format.minISO), format.maxISO)
+        }
+        if #available(iOS 27.0, *) {
+            let lens: Float = switch aperture {
+            case .automatic: AVCaptureDevice.autoLensAperture
+            case .held: AVCaptureDevice.currentLensAperture
+            case let .value(a): min(max(Float(a), format.minLensAperture), format.maxLensAperture)
+            }
+            let capability = DeviceApertureCapability(format: format)
+            let asked: Float? = if case .automatic = iso {
+                capability.sensorISO(aperture: lens, duration: duration, iso: AVCaptureDevice.autoISO) ?? capability.sensorISO(aperture: lens, duration: duration, iso: fixed)
+            } else {
+                capability.sensorISO(aperture: lens, duration: duration, iso: fixed)
+            }
+            guard let sensorISO = asked else { return log.notice("The camera refused that exposure") }
+            device.setExposureModeCustom(lensAperture: lens, duration: duration, iso: sensorISO) { [self] _ in landed() }
+        } else {
+            device.setExposureModeCustom(duration: duration, iso: fixed) { [self] _ in landed() }
+        }
+    }
+
+    private func setFocus(_ lensPosition: Double?, on device: AVCaptureDevice) {
+        if let lensPosition {
+            guard device.isLockingFocusWithCustomLensPositionSupported else { return }
+            device.setFocusModeLocked(lensPosition: Float(min(max(lensPosition, 0), 1))) { [self] _ in landed() }
+        } else if device.isFocusModeSupported(.continuousAutoFocus) {
+            device.focusMode = .continuousAutoFocus
+        }
+    }
+
+    /// Gains outside 1...maxWhiteBalanceGain throw, and the temperature conversion can return them.
+    private func setWhiteBalance(_ kelvin: Double?, on device: AVCaptureDevice) {
+        if let kelvin {
+            guard device.isWhiteBalanceModeSupported(.locked) else { return }
+            let gains = Self.clamped(device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: 0)), max: device.maxWhiteBalanceGain)
+            device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
+        } else if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            device.whiteBalanceMode = .continuousAutoWhiteBalance
+        }
+    }
+
+    private static func clamped(_ g: AVCaptureDevice.WhiteBalanceGains, max: Float) -> AVCaptureDevice.WhiteBalanceGains {
+        func clamp(_ v: Float) -> Float { Swift.min(Swift.max(v, 1), Swift.max(1, max)) }
+        return .init(redGain: clamp(g.redGain), greenGain: clamp(g.greenGain), blueGain: clamp(g.blueGain))
+    }
+
+    private func readLimits() {
+        guard let device else { return }
+        let format = device.activeFormat
+        let fastest = CMTimeGetSeconds(format.minExposureDuration)
+        var abilities = ExposureAbilities(canLockISO: true, canSetShutterWithAutoISO: false, hasVariableAperture: false)   // below iOS 27: a set shutter and ISO only
+        var stops = [Double(device.lensAperture)]
+        if #available(iOS 27.0, *) {
+            let capability = DeviceApertureCapability(format: format)
+            let probe = CMTime(value: 1, timescale: 60)
+            let middle = (format.minISO * format.maxISO).squareRoot()
+            abilities = ExposureAbilities(
+                canLockISO: capability.sensorISO(aperture: nil, duration: probe, iso: middle) == middle,
+                canSetShutterWithAutoISO: capability.sensorISO(aperture: nil, duration: probe, iso: AVCaptureDevice.autoISO) == AVCaptureDevice.autoISO,
+                hasVariableAperture: capability.isVariable)
+            if capability.isVariable { stops = capability.recommendedStops.map(Double.init) }
+        }
+        let max = device.maxWhiteBalanceGain
+        let kelvins = stride(from: 2800.0, through: 8400, by: 100).filter { k in
+            let g = device.deviceWhiteBalanceGains(for: .init(temperature: Float(k), tint: 0))
+            return [g.redGain, g.greenGain, g.blueGain].allSatisfy { (1...max).contains($0) }
+        }
+        report.yield(.limits(CameraLimits(
+            abilities: abilities,
+            shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1.0 / 30, CMTimeGetSeconds(format.maxExposureDuration))),
+            isoLowest: Double(format.minISO), isoHighest: Double(format.maxISO),
+            apertureStops: stops,
+            kelvinCoolest: kelvins.first ?? 2800, kelvinWarmest: kelvins.last ?? 8400,
+            canSetFocus: device.isLockingFocusWithCustomLensPositionSupported)))
+    }
+
+    /// Key-value observation reports on whatever thread changed the value; readbacks are paced on the session queue.
+    private func watch(_ device: AVCaptureDevice) {
+        watches = [
+            device.observe(\.iso) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.exposureDuration) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.lensAperture) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.lensPosition) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.deviceWhiteBalanceGains) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.exposureTargetOffset) { [weak self] _, _ in self?.paceReadback() },
+        ]
+    }
+
+    private func paceReadback() {
+        let due: DispatchTime? = pacing.withLock { p in
+            guard !p.scheduled else { return nil }
+            p.scheduled = true
+            return Swift.max(.now(), p.last + .milliseconds(100))
+        }
+        guard let due else { return }
+        sessionQueue.asyncAfter(deadline: due) { [self] in publish() }
+    }
+
+    /// A command landed: report at once, outside the ten-a-second pace.
+    private func landed() {
+        sessionQueue.async { [self] in publish() }
+    }
+
+    private func publish() {
+        pacing.withLock { $0 = (false, .now()) }
+        guard let device else { return }
+        let locked = orders.withLock { $0.locked }
+        report.yield(.readback(CameraReadback(
+            shutter: CMTimeGetSeconds(device.exposureDuration),
+            iso: Double(device.iso),
+            aperture: Double(device.lensAperture),
+            lensPosition: Double(device.lensPosition),
+            kelvin: Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).temperature),
+            meterOffset: Double(device.exposureTargetOffset),
+            isLocked: locked)))
     }
 
     private static func sentence(for note: Notification) -> String {

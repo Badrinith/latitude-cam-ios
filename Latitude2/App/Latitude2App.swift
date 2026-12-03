@@ -22,11 +22,15 @@ struct Latitude2App: App {
     }
 
     /// The synthetic picture when asked for (LAT2_FEED=synthetic, debug builds only) or when there is no back wide camera, as in the simulator.
+    /// LAT2_REFUSE_ISO=1 (debug builds, as a launch argument or in the environment) makes it refuse a locked ISO, as the iPhone Duo does.
     private static func makeSource() -> FrameSource {
+        var refusesISO = false
         #if DEBUG
-        if ProcessInfo.processInfo.environment["LAT2_FEED"] == "synthetic" { return SyntheticFeed() }
+        let process = ProcessInfo.processInfo
+        refusesISO = process.environment["LAT2_REFUSE_ISO"] == "1" || process.arguments.contains("LAT2_REFUSE_ISO=1")
+        if process.environment["LAT2_FEED"] == "synthetic" { return SyntheticFeed(refusesLockedISO: refusesISO) }
         #endif
-        if AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) == nil { return SyntheticFeed() }
+        if AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) == nil { return SyntheticFeed(refusesLockedISO: refusesISO) }
         return CameraFeed()
     }
 
