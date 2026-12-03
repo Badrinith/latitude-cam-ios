@@ -35,7 +35,8 @@ enum ProcessedHEIF {
         return (m, feed, store, library)
     }
     private func drain(_ m: CaptureModel) async throws {
-        for _ in 0..<100 where m.developing > 0 { try await Task.sleep(for: .milliseconds(100)) }
+        // Up to 30 s: five develops on the simulator's GPU took 7–12 s between runs; a lost shot still fails the assertion below.
+        for _ in 0..<300 where m.developing > 0 { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(m.developing, 0)
     }
     func testOneShotIsKeptCountedAndReachesPhotos() async throws {

@@ -120,8 +120,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         developing += 1
         pending.append((n, frame, metadata))
         guard worker == nil else { return }
-        // One worker drains the list in shot order.
-        worker = Task(priority: .utility) {
+        // One worker drains the list in shot order. Default priority: developing has its own Metal queue (GPU.developQueue),
+        // so it cannot hold up the viewfinder, and a lower priority made the main thread wait on it (a priority inversion).
+        worker = Task {
             while !self.pending.isEmpty {
                 let (n, frame, metadata) = self.pending.removeFirst()
                 await self.developNow(n, frame: frame, metadata: metadata)
