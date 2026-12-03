@@ -19,11 +19,13 @@ public struct EditorLayout: Sendable, Equatable {
     public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [],
                                pictureAspect: CGFloat) -> EditorLayout {
         let w = max(0, size.width), h = max(0, size.height), wide = w > h
-        let bottom = h - (safe.bottom > 0 ? max(34, safe.bottom) : 0)   // nothing tappable in the home-bar strip
+        // Nothing tappable in the home-bar strip; with no inset, a wide layout keeps a gap above the edge.
+        let bottom = h - (safe.bottom > 0 ? max(34, safe.bottom) : (wide ? gap : 0))
         let sx0 = safe.left + margin, sx1 = w - safe.right - margin
         // The right pane (or the whole column): x range for the key row, groups, panel and actions.
-        let cx0: CGFloat, cx1: CGFloat
-        if wide { cx0 = (fold?.maxX ?? w / 2 + margin / 2) + (fold == nil ? 0 : margin); cx1 = sx1 } else { cx0 = sx0; cx1 = sx1 }
+        let cx0: CGFloat, cx1: CGFloat  // cx1 is set below
+        if !wide { cx0 = sx0 } else if let fold { cx0 = fold.maxX + margin } else { cx0 = w / 2 + margin / 2 }
+        cx1 = sx1
         let colW = max(0, cx1 - cx0)
 
         // The key row sits as high as it can without touching a cut-out.
@@ -31,8 +33,13 @@ public struct EditorLayout: Sendable, Equatable {
             let xs = [cx0, cx0 + 52, cx0 + 104, cx1 - doneWidth - gap - key]
             return xs.map { CGRect(x: $0, y: y, width: key, height: key) } + [CGRect(x: cx1 - doneWidth, y: y, width: doneWidth, height: key)]
         }
+        // shortcut: only the key row is tested against cut-outs (the rest of the column sits below it); a cut-out lower than the
+        // key row's reach is not seen. Upgrade if a cut-out ever sits mid-screen.
         var top = safe.top + gap
-        while let c = cutouts.first(where: { c in keyRow(top).contains { $0.intersects(c) } }), c.maxY + gap > top { top = c.maxY + gap }
+        for _ in cutouts {
+            guard let c = cutouts.first(where: { c in keyRow(top).contains { $0.intersects(c) } }), c.maxY + gap > top else { break }
+            top = c.maxY + gap
+        }
         let keys = keyRow(top)
         let afterKeys = top + key + gap
 
@@ -54,7 +61,7 @@ public struct EditorLayout: Sendable, Equatable {
         } else {
             // Picture area for a given panel height; take the ideal panel unless the picture would be squeezed.
             func area(_ p: CGFloat) -> CGRect {
-                CGRect(x: cx0, y: afterKeys, width: colW, height: bottom - afterKeys - 3 * key - p - 4 * gap)
+                CGRect(x: cx0, y: afterKeys, width: colW, height: bottom - afterKeys - 2 * key - p - 3 * gap)
             }
             var p = panelIdeal
             let f = fit(area(p))

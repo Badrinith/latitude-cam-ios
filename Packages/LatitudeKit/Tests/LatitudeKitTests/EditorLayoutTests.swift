@@ -27,13 +27,15 @@ final class EditorLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 44, tag)
         XCTAssertEqual(L.picture.width / L.picture.height, aspect, accuracy: 0.01, "\(tag): picture shape")
         XCTAssertEqual(L.twoPanes, s.size.width > s.size.height, tag)
-        // The minimums hold on every real screen; only a synthetic screen under 375 pt tall gets the fallback (panel keeps what is left).
-        if s.size.height >= s.size.width || s.size.height >= 375 {
+        // The minimums hold on every screen but the synthetic 640x300, which gets the fallback (the panel keeps what is left).
+        if s.name != "wide 640x300, tall picture" {
             XCTAssertGreaterThanOrEqual(L.panel.height, 132, "\(tag): panel")
             XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 200, "\(tag): picture short edge")
         } else {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 44, "\(tag): panel fallback")
+            XCTAssertGreaterThanOrEqual(L.panel.height, 100, "\(tag): panel fallback")
+            XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 180, "\(tag): picture fallback")
         }
+        if !L.twoPanes { XCTAssertGreaterThanOrEqual(L.actions.maxY, limit - 8 - 0.01, "\(tag): column leaves height unused") }
         if s.name == "Duo open 951x669" {
             XCTAssertLessThanOrEqual(L.picture.maxX, s.fold!.minX, tag)
             XCTAssertGreaterThanOrEqual(L.panel.minX, s.fold!.maxX, tag)
@@ -42,5 +44,25 @@ final class EditorLayoutTests: XCTestCase {
 
     func testEveryScreenAndPictureShape() {
         for s in CameraLayoutTests.screens { for a in [0.75 as CGFloat, 4.0 / 3.0 as CGFloat] { check(s, aspect: a) } }
+    }
+
+    func testPanelIsIdealWhereItFits() {
+        for n in ["402x874", "small 375x667"] {
+            let s = CameraLayoutTests.screens.first { $0.name == n }!
+            XCTAssertEqual(EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 0.75).panel.height, 178, n)
+        }
+    }
+
+    func testNonsenseInputReturns() {
+        let big = CGRect(x: -1, y: -1, width: 10_000, height: 10_000)
+        let cases: [(CGSize, Insets, [CGRect])] = [
+            (.zero, Insets(), []),
+            (CGSize(width: CGFloat.nan, height: 800), Insets(), []),
+            (CGSize(width: 400, height: 800), Insets(), [big]),
+            (CGSize(width: 800, height: 400), Insets(top: .nan), [CGRect(x: 0, y: 0, width: CGFloat.infinity, height: CGFloat.infinity)]),
+        ]
+        for (size, safe, cuts) in cases { for a in [0.75 as CGFloat, 0, .nan] {
+            _ = EditorLayout.resolve(size: size, safe: safe, cutouts: cuts, pictureAspect: a)
+        } }
     }
 }
