@@ -11,8 +11,6 @@ public struct DialTick: Sendable, Equatable {
 
 /// Where the dial's ticks and numerals go. Geometry only.
 public enum DialFace {
-    public static let teeth = 128                                   // knurl teeth around the full circle
-
     /// Degrees either side of the index: 78 half, 40 quarter.
     public static func visibleSpan(_ shape: DialShape) -> Double { shape == .half ? 78 : 40 }
 
