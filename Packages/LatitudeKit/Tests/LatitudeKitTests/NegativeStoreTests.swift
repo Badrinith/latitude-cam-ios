@@ -185,6 +185,18 @@ final class NegativeStoreTests: XCTestCase {
         XCTAssertEqual(back, n)
     }
 
+    func testThePhotosRecipeDigestIsKeptAndReadBack() async throws {
+        let root = try temporaryDirectory(), src = try temporaryDirectory(), store = try NegativeStore(root: root)
+        let n = make()
+        try await store.add(n, files: [.sensorRAW: try file(1, in: src, "a.dng")])
+        let before = try await store.negative(n.id)
+        XCTAssertNil(before.photosRecipeDigest)
+        try await store.setPhotosRecipeDigest("0123456789abcdef", for: n.id)
+        let back = try await NegativeStore(root: root).negative(n.id)
+        XCTAssertEqual(back.photosRecipeDigest, "0123456789abcdef")
+        XCTAssertTrue(back.unknown.isEmpty)
+    }
+
     // MARK: listing every negative (final fix item 4)
 
     func testEveryNegativeIsListedOldestFirstWhateverItsRoll() async throws {

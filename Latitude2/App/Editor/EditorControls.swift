@@ -143,6 +143,7 @@ struct ToolSlider: View {
         .gesture(SidewaysPan(began: { x in dragging = true; begin(); move(at: x) },
                              moved: { x in move(at: x) },
                              ended: { dragging = false; end() }))
+        .onDisappear { if dragging { dragging = false; end() } }   // removed mid-drag: UIKit may never send .cancelled
         .onTapGesture(count: 2, perform: reset)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -296,6 +297,7 @@ struct CurvePlate: View {
                 }
             )
             .onChange(of: touching) { _, t in if !t, held != nil { held = nil; end() } }
+            .onDisappear { if held != nil { held = nil; end() } }
             .onTapGesture(count: 2, perform: reset)
         }
         .background(RoundedRectangle(cornerRadius: 14).fill(GalleryStyle.plate))

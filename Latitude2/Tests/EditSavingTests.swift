@@ -29,7 +29,7 @@ import LatitudeKit
         let (d, lib, root) = try make()
         let n = try await shoot(d, lib, inPhotos: true, in: root)
         let asset = try XCTUnwrap(n.photosAssetID), recipe = edited()
-        let saved = try await d.saveEdit(n.id, recipe: recipe)
+        let saved = try await d.saveEdit(n.id, recipe: recipe).value
         XCTAssertEqual(saved, .inPhotos)
         let back = try await d.store.negative(n.id)
         XCTAssertEqual(back.recipe, recipe); XCTAssertEqual(back.photosAssetID, asset)
@@ -43,7 +43,7 @@ import LatitudeKit
         let n = try await shoot(d, lib, inPhotos: true, in: root)
         let old = try XCTUnwrap(n.photosAssetID)
         lib.forgetInPhotos(old)
-        let saved = try await d.saveEdit(n.id, recipe: edited())
+        let saved = try await d.saveEdit(n.id, recipe: edited()).value
         XCTAssertEqual(saved, .inPhotos)
         XCTAssertEqual(lib.saved.count, 2)
         let back = try await d.store.negative(n.id)
@@ -53,7 +53,7 @@ import LatitudeKit
     func testAFrameNotInPhotosIsExported() async throws {
         let (d, lib, root) = try make()
         let n = try await shoot(d, lib, inPhotos: false, in: root)
-        let saved = try await d.saveEdit(n.id, recipe: edited())
+        let saved = try await d.saveEdit(n.id, recipe: edited()).value
         XCTAssertEqual(saved, .inPhotos)
         XCTAssertEqual(lib.saved.count, 1)
         let back = try await d.store.negative(n.id)
@@ -65,7 +65,7 @@ import LatitudeKit
         let n = try await shoot(d, lib, inPhotos: true, in: root)
         lib.access = .refused
         let recipe = edited()
-        let saved = try await d.saveEdit(n.id, recipe: recipe)
+        let saved = try await d.saveEdit(n.id, recipe: recipe).value
         XCTAssertEqual(saved, .inLatitudeOnly("Saved in Latitude. Photos is off, so the photo there is unchanged."))
         let back = try await d.store.negative(n.id)
         XCTAssertEqual(back.recipe, recipe)
@@ -76,10 +76,28 @@ import LatitudeKit
         let (d, lib, root) = try make()
         let n = try await shoot(d, lib, inPhotos: false, in: root)
         lib.failNextSave = .couldNotSave("disk")
-        let saved = try await d.saveEdit(n.id, recipe: edited())
+        let saved = try await d.saveEdit(n.id, recipe: edited()).value
         XCTAssertEqual(saved, .inLatitudeOnly("Saved in Latitude. The photo in Photos could not be updated."))
         let back = try await d.store.negative(n.id)
         XCTAssertEqual(back.recipe, edited()); XCTAssertNil(back.photosAssetID)
+    }
+
+    func testAHeldPhotosSaveDoesNotHoldTheStoreWrite() async throws {
+        let (d, lib, root) = try make()
+        let n = try await shoot(d, lib, inPhotos: false, in: root)
+        lib.holdNextSave = .milliseconds(800)
+        let start = ContinuousClock.now
+        let update = try await d.saveEdit(n.id, recipe: edited())
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(400), "the store part waited for Photos")
+        let stored = try await d.store.negative(n.id)
+        XCTAssertEqual(stored.recipe, edited())
+        let early = await Darkroom.result(of: update, within: .milliseconds(50))
+        XCTAssertNil(early, "Photos answered before its held save")
+        let saved = await update.value
+        XCTAssertEqual(saved, .inPhotos)
+        XCTAssertEqual(lib.saved.count, 1)
+        let back = try await d.store.negative(n.id)
+        XCTAssertEqual(back.photosAssetID, lib.saved[0].id)
     }
 
     func testAStoreFailureTouchesNothing() async throws {

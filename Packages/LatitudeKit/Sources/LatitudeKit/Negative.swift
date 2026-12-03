@@ -20,6 +20,8 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var processed: Bool
     /// nil until written to Photos.
     public var photosAssetID: String?
+    /// The digest of the recipe the photo in Photos was last developed with; nil when not known (written before this field).
+    public var photosRecipeDigest: String?
 
     /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
     var schema = Negative.currentSchema
@@ -41,7 +43,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -54,6 +56,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         recipe = try c.decodeIfPresent(Recipe.self, forKey: Key("recipe")) ?? .neutral
         processed = try c.decodeIfPresent(Bool.self, forKey: Key("processed")) ?? false
         photosAssetID = try c.decodeIfPresent(String.self, forKey: Key("photosAssetID"))
+        photosRecipeDigest = try c.decodeIfPresent(String.self, forKey: Key("photosRecipeDigest"))
         let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
         layers = Set(names.compactMap(Layer.init(rawValue:)))
         unknownLayers = names.filter { Layer(rawValue: $0) == nil }
@@ -74,6 +77,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encode(Layer.allCases.filter(layers.contains).map(\.rawValue) + unknownLayers, forKey: Key("layers"))
         try c.encode(processed, forKey: Key("processed"))
         try c.encodeIfPresent(photosAssetID, forKey: Key("photosAssetID"))
+        try c.encodeIfPresent(photosRecipeDigest, forKey: Key("photosRecipeDigest"))
     }
 }
 

@@ -9,19 +9,38 @@ extension Darkroom {
     nonisolated static let editPhotosOff = "Saved in Latitude. Photos is off, so the photo there is unchanged."
     nonisolated static let editPhotosFailed = "Saved in Latitude. The photo in Photos could not be updated."
 
-    /// Writes the recipe to the store (the only step that throws; nothing else is touched if it fails), then, in the queue shared
-    /// with the shutter's develops, replaces the frame's photo in Apple Photos, or adds one when the frame has none there.
-    func saveEdit(_ id: UUID, recipe: Recipe) async throws -> EditSaved {
+    /// Writes the recipe to the store (the only step that throws; nothing else is touched if it fails), then starts the Photos update.
+    /// The editor waits only for the store: the update runs in a task the Darkroom starts, so it finishes even if the editor closes.
+    func saveEdit(_ id: UUID, recipe: Recipe) async throws -> Task<EditSaved, Never> {
         try await store.setRecipe(recipe, for: id)
-        do {
-            try await photos.run { try await self.sendToPhotos(id) }
-            return .inPhotos
-        } catch LibraryError.refused {
-            return .inLatitudeOnly(Self.editPhotosOff)
-        } catch {
-            Logger(subsystem: "com.latitude.cam.two", category: "edit").error("the edit of \(id, privacy: .public) did not reach Photos: \(error, privacy: .public)")
-            return .inLatitudeOnly(Self.editPhotosFailed)
+        return updatePhotos(id)
+    }
+
+    /// In the queue shared with the shutter's develops, replaces the frame's photo in Apple Photos, or adds one when it has none there.
+    @discardableResult func updatePhotos(_ id: UUID) -> Task<EditSaved, Never> {
+        Task {
+            let log = Logger(subsystem: "com.latitude.cam.two", category: "edit")
+            do {
+                try await photos.run { try await self.sendToPhotos(id) }
+                log.info("the edit of \(id, privacy: .public) reached Photos")
+                return .inPhotos
+            } catch LibraryError.refused {
+                log.info("the edit of \(id, privacy: .public) stays in Latitude: Photos is off")
+                return .inLatitudeOnly(Self.editPhotosOff)
+            } catch {
+                log.error("the edit of \(id, privacy: .public) did not reach Photos: \(error, privacy: .public)")
+                return .inLatitudeOnly(Self.editPhotosFailed)
+            }
         }
+    }
+
+    /// The update's result if it comes within `limit`, else nil; the update runs on either way.
+    static func result(of update: Task<EditSaved, Never>, within limit: Duration) async -> EditSaved? {
+        let (first, answer) = AsyncStream.makeStream(of: EditSaved?.self)
+        Task { answer.yield(await update.value) }
+        Task { try? await Task.sleep(for: limit); answer.yield(nil) }
+        for await r in first { answer.finish(); return r }
+        return nil
     }
 
     /// Re-reads the negative, so a later save or a develop that ran first is seen.
@@ -37,12 +56,15 @@ extension Darkroom {
         if let asset = n.photosAssetID {
             do {
                 // The version written is the recipe's own (at least 2, as its encoded bytes say).
-                return try await library.replace(asset, photo: heif, adjustment: try n.recipe.encoded(), version: String(n.recipe.version))
+                try await library.replace(asset, photo: heif, adjustment: try n.recipe.encoded(), version: String(n.recipe.version))
+                // Unwritten, the next launch sends the same look again: one extra replace, nothing lost.
+                try? await store.setPhotosRecipeDigest(FrameImages.digest(n.recipe), for: id)
+                return
             } catch LibraryError.assetGone {}   // deleted in Photos: added again below, and the link moves to the new photo
         }
         let added = try await library.save(photo: heif, raw: source == .processed ? nil : file, shotAt: n.shotAt)
         // The photo is in Photos either way; an unwritten link means a later save adds it again (a duplicate), as at the shutter.
-        do { try await store.setPhotosAssetID(added, for: id) }
+        do { try await store.setPhotosAssetID(added, for: id); try await store.setPhotosRecipeDigest(FrameImages.digest(n.recipe), for: id) }
         catch { Logger(subsystem: "com.latitude.cam.two", category: "edit").error("the Photos link of \(id, privacy: .public) was not written: \(error, privacy: .public)") }
     }
 }

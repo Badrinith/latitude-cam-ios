@@ -13,6 +13,8 @@ struct EditorScreen: View {
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
     @State private var saving = false
+    @State private var savedInLatitude = false       // the store has the edit: Back just closes, Photos may still be updating
+    @State private var closed = false
     /// Resets on cancel as well as on lift, so Compare never sticks on.
     @GestureState private var holdingCompare = false
     @State private var discarding = false
@@ -70,7 +72,7 @@ struct EditorScreen: View {
         .task(id: longEdge) { await open() }
         .onChange(of: model.shown) { _, r in renderer?.show(r) }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-            Button("OK", action: onClose)
+            Button("OK", action: close)
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
         .sheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model) }
@@ -98,18 +100,26 @@ struct EditorScreen: View {
 
     private func done() {
         guard !saving else { return }
-        guard model.changed else { return onClose() }
+        guard model.changed else { return close() }
         saving = true
         Task {
             defer { saving = false }
-            do {
-                let saved = try await darkroom.saveEdit(model.id, recipe: model.saving)
-                await images.forget(model.id)
-                if case .inLatitudeOnly(let why) = saved { notice = why } else { onClose() }
-            } catch {
-                failure = "The edit could not be saved."
-            }
+            let update: Task<EditSaved, Never>
+            do { update = try await darkroom.saveEdit(model.id, recipe: model.saving) }
+            catch { failure = "The edit could not be saved."; return }
+            savedInLatitude = true
+            await images.forget(model.id)
+            // Photos gets 3 s to answer (an iCloud original can take minutes); after that the update finishes on its own and is logged.
+            let saved = await Darkroom.result(of: update, within: .seconds(3))
+            if case .inLatitudeOnly(let why)? = saved, !closed { notice = why } else { close() }
         }
+    }
+
+    /// Once: Back may close while Done still waits for Photos.
+    private func close() {
+        guard !closed else { return }
+        closed = true
+        onClose()
     }
 
     // MARK: Layout
@@ -118,14 +128,14 @@ struct EditorScreen: View {
         let ready = asShot != nil && !saving
         return ZStack(alignment: .topLeading) {
             picture.place(layout.picture)
-            GlassSymbolButton(symbol: "chevron.left", label: "Back") { if model.changed { discarding = true } else { onClose() } }
+            GlassSymbolButton(symbol: "chevron.left", label: "Back") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
                 // On the key, so the question points at the key that asked it.
                 .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
-                    Button("Discard Edits", role: .destructive, action: onClose)
+                    Button("Discard Edits", role: .destructive, action: close)
                 } message: {
                     Text("The frame keeps its last saved look.")
                 }
-                .disabled(saving)
+                .disabled(saving && !savedInLatitude)
                 .place(layout.back)
             GlassSymbolButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
                 .opacity(model.canUndo ? 1 : 0.38).disabled(!model.canUndo || !ready)
@@ -140,6 +150,8 @@ struct EditorScreen: View {
                     GlassKey(title: g.title, on: g == group) { group = g }
                 }
             }
+            // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
+            .onChange(of: group) { model.endGesture() }
             .place(layout.groups)
             panel.disabled(!ready).place(layout.panel)
             HStack(spacing: 8) {

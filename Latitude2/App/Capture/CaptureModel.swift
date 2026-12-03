@@ -87,6 +87,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             let number = (all.filter { $0.rollID == n.rollID }.firstIndex { $0.id == n.id } ?? 0) + 1
             develop(n, frame: number, metadata: nil)
         }
+        // An edit whose Photos update failed or was cut off: Photos holds an older look. Nil means not known (an older record).
+        for n in all where n.photosAssetID != nil {
+            if let sent = n.photosRecipeDigest, sent != FrameImages.digest(n.recipe) { darkroom.updatePhotos(n.id) }
+        }
     }
 
     /// Leftovers of an earlier launch: the camera's temporary files and unfinished develops. Called before the camera can shoot.
@@ -225,7 +229,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             return why == Self.photosOff ? reportPhotosOff(frame: frame) : report(.savedNotInPhotos(frame: frame, why: why))
         }
         // If this write fails the asset is in Photos but the record does not say so: the next launch saves it again (a duplicate).
-        do { try await store.setPhotosAssetID(asset, for: n.id) }
+        do { try await store.setPhotosAssetID(asset, for: n.id); try await store.setPhotosRecipeDigest(FrameImages.digest(n.recipe), for: n.id) }
         catch { log.error("the Photos link of \(n.id, privacy: .public) was not written: \(error, privacy: .public)") }
     }
 

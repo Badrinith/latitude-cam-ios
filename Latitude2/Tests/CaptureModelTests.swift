@@ -213,12 +213,32 @@ enum ProcessedHEIF {
         let fired = await m.fire(); XCTAssertEqual(fired, .saved(frame: 1))
         let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id), n = try XCTUnwrap(kept.first)
         var recipe = n.recipe; recipe.exposure = 0.5; recipe.saturation = -0.4; recipe.version = max(recipe.version, 2)
-        let saved = try await m.darkroom.saveEdit(n.id, recipe: recipe)
+        let saved = try await m.darkroom.saveEdit(n.id, recipe: recipe).value
         try await drain(m)
         XCTAssertEqual(saved, .inPhotos)
         XCTAssertEqual(lib.saved.count, 1)
         let back = try await store.negative(n.id), asset = try XCTUnwrap(back.photosAssetID)
         XCTAssertEqual(asset, lib.saved[0].id)
         XCTAssertEqual(lib.edits[asset]?.adjustment, try recipe.encoded())
+    }
+
+    func testAnEditThatDidNotReachPhotosIsSentAgainOnResume() async throws {
+        let (m, feed, store, lib) = try await make(); defer { feed.stop() }
+        _ = await m.fire(); try await drain(m)
+        let all = await store.allNegatives()
+        let shot = try XCTUnwrap(all.first), asset = try XCTUnwrap(shot.photosAssetID)
+        XCTAssertEqual(shot.photosRecipeDigest, FrameImages.digest(shot.recipe), "the develop records what it sent")
+        var recipe = shot.recipe; recipe.exposure = 0.6; recipe.version = max(recipe.version, 2)
+        lib.access = .refused                                      // the update does not reach Photos
+        let missed = try await m.darkroom.saveEdit(shot.id, recipe: recipe).value
+        XCTAssertNotEqual(missed, .inPhotos)
+        XCTAssertNil(lib.edits[asset])
+        lib.access = .full
+        await m.resume()
+        for _ in 0..<100 where lib.edits[asset] == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(lib.edits[asset]?.adjustment, try recipe.encoded())
+        XCTAssertEqual(lib.saved.count, 1)
+        let back = try await store.negative(shot.id)
+        XCTAssertEqual(back.photosRecipeDigest, FrameImages.digest(recipe))
     }
 }
