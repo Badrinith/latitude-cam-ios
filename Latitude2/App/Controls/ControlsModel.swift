@@ -19,13 +19,16 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private let camera: CameraControl
     @ObservationIgnored private let feel: FeelPlayer
     @ObservationIgnored private let reduceMotion: @MainActor () -> Bool
-    @ObservationIgnored private var sent: Orders?
+    @ObservationIgnored private var sent: Orders?      // nil until the first send
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
-    /// What the camera was last told; sent again only when it changes.
+    /// What the camera was last told. Each part is sent again only when it changes: the camera resolves `.held` against its live value
+    /// when told, so re-sending an unchanged exposure would freeze a held value somewhere new.
     private struct Orders: Equatable { var exposure: ExposureCommand; var focus: Double?; var kelvin: Double? }
 
-    private static let names: [ControlKey: String] = [.shutter: "SHUTTER", .iso: "ISO", .aperture: "ƒ", .focus: "FOCUS", .whiteBalance: "WB"]
+    private static func name(_ key: ControlKey) -> String {
+        switch key { case .shutter: "SHUTTER"; case .iso: "ISO"; case .aperture: "ƒ"; case .focus: "FOCUS"; case .whiteBalance: "WB" }
+    }
 
     init(camera: CameraControl, feel: FeelPlayer, reduceMotion: @escaping @MainActor () -> Bool) {
         self.camera = camera
@@ -54,10 +57,13 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             var mark = marks[key] ?? (stop.value == nil ? .auto : .none)
             // The lens rest holds exposure and focus where they are: no dial value is in use until it lifts.
             if isLocked, key != .whiteBalance, mark != .fixed { mark = .held }
+            // Until the camera first reports, a set value is asked for but not yet known to be in use.
+            let unconfirmed = readback == nil && mark == .none
+            if unconfirmed { mark = .held }
             let value: String
-            if mark == .none, let v = stop.value { value = key == .focus ? Self.focus(v) : stop.label }
+            if mark == .none || unconfirmed, let v = stop.value { value = key == .focus ? Self.focus(v) : stop.label }
             else { value = live(key) }
-            return KeyFace(name: Self.names[key]!, value: value, mark: mark, isLit: key == dial.lit)
+            return KeyFace(name: Self.name(key), value: value, mark: mark, isLit: key == dial.lit)
         }
     }
 
@@ -94,15 +100,20 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
         guard v.isFinite, v > 0 || key == .focus else { return "—" }
         switch key {
-        case .shutter: return "1/\(Int((1 / v).rounded()))"
-        case .iso: return "\(Int(v.rounded()))"
+        case .shutter:
+            let denominator = Self.whole(1 / v)
+            return denominator > 1 ? "1/\(denominator)" : "\(max(Self.whole(v), 1))s"
+        case .iso: return "\(Self.whole(v))"
         case .aperture:
             let one = String(format: "%.1f", v)
             return "ƒ" + (one.hasSuffix(".0") ? String(one.dropLast(2)) : one)
         case .focus: return Self.focus(v)
-        case .whiteBalance: return "\(Int((v / 100).rounded()) * 100)K"
+        case .whiteBalance: return "\(Self.whole(v / 100) * 100)K"
         }
     }
+
+    /// Rounded and held within a million, so an absurd report cannot trap the conversion.
+    private static func whole(_ x: Double) -> Int { Int(min(max(x, -1e6), 1e6).rounded()) }
 
     /// NEAR, FAR, or the nearest five per cent between.
     private static func focus(_ position: Double) -> String {
@@ -148,11 +159,11 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     private func send() {
         let orders = Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: dial.stop(for: .whiteBalance).value)
-        guard orders != sent else { return }
+        let last = sent
         sent = orders
-        camera.setExposure(orders.exposure)
-        camera.setFocus(lensPosition: orders.focus)
-        camera.setWhiteBalance(kelvin: orders.kelvin)
+        if last?.exposure != orders.exposure { camera.setExposure(orders.exposure) }
+        if last == nil || last?.focus != orders.focus { camera.setFocus(lensPosition: orders.focus) }
+        if last == nil || last?.kelvin != orders.kelvin { camera.setWhiteBalance(kelvin: orders.kelvin) }
     }
 
     private func limitsChanged(_ new: CameraLimits) {

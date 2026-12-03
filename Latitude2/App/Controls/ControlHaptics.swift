@@ -2,29 +2,32 @@ import CoreHaptics
 import LatitudeKit
 
 /// Plays each ControlFeel as a Core Haptics pattern. The engine lives on its own queue, so a slow start never holds up the main thread;
-/// it is made on first use, started again after the system stops or resets it, and stays silent where there is no haptic hardware.
+/// it is made as the player is made, started again after the system stops or resets it, and stays silent where there is no haptic hardware.
 @MainActor final class ControlHaptics: FeelPlayer {
     private let player = Player()
 
-    init() {}
+    init() { prepare() }
 
-    /// Starts the engine ahead of the first feel.
+    /// Starts the engine ahead of the first feel, on the haptics queue.
     func prepare() { player.queue.async { [player] in _ = player.ready() } }
 
     func play(_ feel: ControlFeel) { player.queue.async { [player] in player.play(feel) } }
 }
 
-// @unchecked: `engine` and `running` are touched only on `queue`.
+// @unchecked: every stored property except `queue` is touched only on `queue`.
 private final class Player: @unchecked Sendable {
     let queue = DispatchQueue(label: "Latitude2.haptics", qos: .userInteractive)
-    private let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    private lazy var supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
     private var engine: CHHapticEngine?
     private var running = false
+    private var patterns: [ControlFeel: CHHapticPattern] = [:]
 
     func play(_ feel: ControlFeel) {
         guard let engine = ready() else { return }
         do {
-            try engine.makePlayer(with: Self.pattern(for: feel)).start(atTime: CHHapticTimeImmediate)
+            let pattern = try patterns[feel] ?? Self.pattern(for: feel)
+            patterns[feel] = pattern
+            try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
         } catch {
             running = false   // a refused engine stays quiet, and is started again on the next feel
         }

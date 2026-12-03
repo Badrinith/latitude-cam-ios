@@ -61,4 +61,50 @@ import LatitudeKit
         m.dragBegan(); m.dragged(byDegrees: 8); m.dragCancelled()
         XCTAssertEqual(m.dial.stop.label, "1/30"); XCTAssertEqual(m.dial.turn, 0); XCTAssertEqual(feels.played, [.fullStop])
     }
+    /// A phone-like camera that records what it is told and never reports.
+    final class Spy: CameraControl {
+        var limits = CameraLimits(abilities: ExposureAbilities(canLockISO: true, canSetShutterWithAutoISO: false, hasVariableAperture: false),
+                                  shutterFastest: 1.0 / 8000, shutterSlowest: 1.0 / 30, isoLowest: 32, isoHighest: 6400,
+                                  apertureStops: [1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true)
+        var onLimits: (@MainActor (CameraLimits) -> Void)?
+        var onReadback: (@MainActor (CameraReadback) -> Void)?
+        var exposures: [ExposureCommand] = [], focuses: [Double?] = [], kelvins: [Double?] = []
+        func setExposure(_ command: ExposureCommand) { exposures.append(command) }
+        func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }
+        func setWhiteBalance(kelvin: Double?) { kelvins.append(kelvin) }
+        func setLocked(_ locked: Bool) {}
+    }
+    private func spied() -> (ControlsModel, Spy, Feels) {
+        let spy = Spy(), feels = Feels()
+        return (ControlsModel(camera: spy, feel: feels, reduceMotion: { false }), spy, feels)
+    }
+
+    func testTurningWhiteBalanceDoesNotRefreezeAHeldISO() {
+        let (m, spy, _) = spied()
+        m.step(8); XCTAssertEqual(spy.exposures.last, .manual(shutter: .value(1.0 / 160), iso: .held, aperture: .held))
+        let exposuresSent = spy.exposures.count, focusesSent = spy.focuses.count
+        m.light(.whiteBalance); m.step(-1)
+        XCTAssertEqual(spy.exposures.count, exposuresSent); XCTAssertEqual(spy.focuses.count, focusesSent); XCTAssertEqual(spy.kelvins.last, 8400)
+    }
+    func testASlowReleaseSendsTheValueItSettlesOn() {
+        let (m, spy, _) = spied()
+        m.dragBegan(); m.dragged(byDegrees: 4); XCTAssertEqual(spy.exposures, [.automatic])
+        m.dragEnded(velocity: 0)
+        XCTAssertEqual(m.dial.stop.label, "1/30"); XCTAssertEqual(spy.exposures.last, .manual(shutter: .value(1.0 / 30), iso: .held, aperture: .held))
+    }
+    func testACoastSendsTheValueItComesToRestOn() {
+        let (m, spy, _) = spied()
+        m.dragBegan(); m.dragged(byDegrees: 2); m.dragEnded(velocity: 1500); XCTAssertTrue(m.dial.isCoasting)
+        for _ in 0..<1000 where m.dial.isCoasting { m.tick(seconds: 1.0 / 60) }
+        XCTAssertFalse(m.dial.isCoasting); let rest = try? XCTUnwrap(m.dial.stop.value)
+        XCTAssertNotNil(rest); XCTAssertNotEqual(m.dial.stop.label, "1/30")
+        XCTAssertEqual(spy.exposures.last, .manual(shutter: .value(rest ?? 0), iso: .held, aperture: .held))
+    }
+    func testBeforeTheCameraReportsNothingClaimsToBeInUse() {
+        let (m, _, feels) = spied()
+        XCTAssertEqual(m.keys[0].value, "—"); XCTAssertEqual(m.keys[0].mark, .auto); XCTAssertEqual(m.keys[4].value, "—")
+        XCTAssertEqual(m.exposureFigure, "—"); XCTAssertNotNil(m.lensIsRefusing)
+        m.step(1); XCTAssertEqual(m.keys[0], KeyFace(name: "SHUTTER", value: "1/30", mark: .held, isLit: true))
+        m.lensRested(); XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played.last, .refused)
+    }
 }
