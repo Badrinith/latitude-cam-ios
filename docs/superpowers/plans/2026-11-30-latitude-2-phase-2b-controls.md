@@ -930,3 +930,21 @@ This task exists because "it works" is not the bar. The owner's words: the contr
 | Lens choice and zoom | Needs a design round with the owner first |
 | Films other than Neutral | Phase 3 |
 | A haptics and sound setting | Phase 4 (settings) |
+
+## Outcome (2026-12-03)
+
+Built on branch `latitude-2/phase-2b` (from `latitude-2/phase-2a`), ending at b6067f7. Every task reviewed; a whole-branch review and a three-round design gate passed; 161 package tests and 64 app tests pass. The owner tried it on the iPhone Duo: "Tried it, all good".
+
+Changes from this plan, decided during the build:
+- The exposure command carries `ExposureSetting { automatic, held, value }` per value, so the command alone says what the camera must do.
+- Focus between its ends reads as a position 1–19 (10 = middle); the ring prints only NEAR, 10, FAR and AF.
+- The loupe magnifies 4× on screen (the plan's "one seventh" gave about 1.1×).
+- While the lens rest holds the camera, the dial refuses for every key except white balance.
+- The picture never sits under the status pill or the dial (owner's decision); the reading and meter sit wholly on or wholly off the picture.
+- Keys grow with a large dial (56×50 on the unfolded Duo); a flick coasts down to 20°/s before settling.
+
+Carried forward:
+- A key the camera refuses stays on automatic until the camera's limits change.
+- Not yet felt or heard on hardware beyond the owner's check: VoiceOver, Reduce Motion, the red refused-lens state.
+- Tune by eye: a soft light patch near the lens on the unfolded Duo.
+- Plan 2C: capture of every layer into the negative store and Photos, the roll, the match figure, RAW metering, shutter speeds longer than 1/30, white-balance tint and the grey card.
