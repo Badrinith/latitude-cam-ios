@@ -56,6 +56,16 @@ final class NegativeStoreCaptureTests: XCTestCase {
         catch { XCTAssertEqual(error as? StoreError, .mismatchedLayers) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: f.path))
     }
+    func testAMovingAddThatFailsKeepsTheSourcesAndLeavesNoStaging() async throws {
+        let root = try temporaryDirectory(), store = try NegativeStore(root: root), src = try temporaryDirectory()
+        var n = negative(); n.layers = [.sensorRAW, .depth]
+        let f = try file(src, "capture.dng"), gone = src.appendingPathComponent("depth.bin")
+        do { try await store.add(n, files: [.sensorRAW: f, .depth: gone], moving: true); XCTFail("a missing source must throw") }
+        catch { XCTAssertEqual(error as? StoreError, .cannotWrite) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: f.path))
+        let staging = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix(".staging-") }
+        XCTAssertEqual(staging, [])
+    }
     func testProcessedAndRollMoveAreSavedAndAnnounced() async throws {
         let root = try temporaryDirectory(), store = try NegativeStore(root: root), n = negative(), src = try temporaryDirectory()
         let stream = await store.changes(); var it = stream.makeAsyncIterator()
