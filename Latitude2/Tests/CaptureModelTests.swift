@@ -27,12 +27,11 @@ enum ProcessedHEIF {
                       freeSpace: (@Sendable () -> Int64)? = nil, now: @escaping @Sendable () -> Date = Date.init) async throws
         -> (CaptureModel, SyntheticFeed, NegativeStore, MemoryPhotoLibrary) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let store = try NegativeStore(root: root), gpu = try GPU.shared()
+        let darkroom = try Darkroom(root: root, library: library)
         let feed = SyntheticFeed(); feed.start(); try await Task.sleep(for: .milliseconds(300))
-        let m = CaptureModel(camera: feed, store: store, rolls: try RollBook(root: root), library: library,
-                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: freeSpace ?? { space }, now: now)
+        let m = CaptureModel(camera: feed, darkroom: darkroom, freeSpace: freeSpace ?? { space }, now: now)
         await m.start()
-        return (m, feed, store, library)
+        return (m, feed, darkroom.store, library)
     }
     private func drain(_ m: CaptureModel) async throws {
         // Up to 30 s: five develops on the simulator's GPU took 7–12 s between runs; a lost shot still fails the assertion below.
@@ -81,14 +80,13 @@ enum ProcessedHEIF {
     }
     func testAShotKeptButNotDevelopedIsFinishedAtTheNextStart() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let store = try NegativeStore(root: root), gpu = try GPU.shared(), rolls = try RollBook(root: root)
+        let lib = MemoryPhotoLibrary(), darkroom = try Darkroom(root: root, library: lib), store = darkroom.store, rolls = darkroom.rolls
         let roll = try await rolls.current(startingWith: "neutral-200", at: Date())
         let src = FileManager.default.temporaryDirectory
         let n = Negative(id: UUID(), rollID: roll.id, shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
         try await store.add(n, files: [.processed: try ProcessedHEIF.grey(119, in: src)])
-        let lib = MemoryPhotoLibrary(), feed = SyntheticFeed()
-        let m = CaptureModel(camera: feed, store: store, rolls: rolls, library: lib,
-                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: { 10_000_000_000 })
+        let feed = SyntheticFeed()
+        let m = CaptureModel(camera: feed, darkroom: darkroom, freeSpace: { 10_000_000_000 })
         await m.start()
         try await drain(m)
         XCTAssertEqual(lib.saved.count, 1); XCTAssertEqual(m.frame, 1)
@@ -180,7 +178,7 @@ enum ProcessedHEIF {
     }
     func testAShotQueuedAgainCarriesTheMetadataOfItsFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let store = try NegativeStore(root: root), gpu = try GPU.shared(), rolls = try RollBook(root: root)
+        let lib = MemoryPhotoLibrary(), darkroom = try Darkroom(root: root, library: lib), store = darkroom.store, rolls = darkroom.rolls
         let roll = try await rolls.current(startingWith: "neutral-200", at: Date())
         let file = try ProcessedHEIF.grey(119, in: FileManager.default.temporaryDirectory, properties: [
             kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:12:01 09:30:00", kCGImagePropertyExifOffsetTimeOriginal: "+05:30",
@@ -196,9 +194,8 @@ enum ProcessedHEIF {
         XCTAssertEqual(read.iso, 400); XCTAssertEqual(read.fNumber, 1.8); XCTAssertEqual(read.exposureSeconds ?? 0, 1.0 / 125, accuracy: 1e-9)
         XCTAssertEqual(read.model, "iPhone Duo"); XCTAssertNil(read.lensModel); XCTAssertNil(read.focalLengthMM)
 
-        let lib = MemoryPhotoLibrary(), feed = SyntheticFeed()
-        let m = CaptureModel(camera: feed, store: store, rolls: rolls, library: lib,
-                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: { 10_000_000_000 })
+        let feed = SyntheticFeed()
+        let m = CaptureModel(camera: feed, darkroom: darkroom, freeSpace: { 10_000_000_000 })
         await m.start(); try await drain(m)
         let photo = try XCTUnwrap(lib.saved.first?.photo)
         let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(photo as CFData, nil)), 0, nil) as? [CFString: Any])

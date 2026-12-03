@@ -53,10 +53,4 @@ final class CameraScreenTests: XCTestCase {
         XCTAssertEqual(ScreenText.pill(roll: nil, notice: "STORAGE FULL"), "NEUTRAL 200\nSTORAGE FULL")
         XCTAssertLessThanOrEqual(ScreenText.needsProRAW.count, 14)
     }
-    func testHandPreferenceIsRememberedAndDefaultsToRight() {
-        UserDefaults.standard.removeObject(forKey: "latitude2.hand")
-        XCTAssertEqual(HandPreference.current, .right)
-        HandPreference.current = .left; XCTAssertEqual(HandPreference.current, .left)
-        UserDefaults.standard.removeObject(forKey: "latitude2.hand")
-    }
 }

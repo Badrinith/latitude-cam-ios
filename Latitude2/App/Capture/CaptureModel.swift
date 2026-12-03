@@ -10,7 +10,6 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 /// Runs each shot: check space, shoot, keep the negative in the store, count the frame; then, in the background and one at a time
 /// in shot order, develop a HEIF and save it to Photos. The negative is in the store before anything else happens to it.
 @MainActor @Observable final class CaptureModel {
-    nonisolated static let sizeKey = "latitude2.size"
     nonisolated static let firstStock = "neutral-200"
     /// Enough for a 48 MP develop's scratch raster (about 290 MB) and its output, plus the RAW: about 365 MB.
     nonisolated static let leastFreeSpace: Int64 = 400_000_000
@@ -28,7 +27,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
                                                           "The camera returned no photograph.", "The camera could not take the photograph."]
 
     var size: StillSize {
-        didSet { UserDefaults.standard.set(size == .proRAW48 ? "48" : "12", forKey: Self.sizeKey) }
+        didSet { Preferences.size = size }
     }
     private(set) var roll: Roll?
     private(set) var frame = 0
@@ -46,10 +45,11 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     #endif
 
     @ObservationIgnored private let camera: StillCamera
-    @ObservationIgnored private let store: NegativeStore
-    @ObservationIgnored private let rolls: RollBook
-    @ObservationIgnored private let library: PhotoLibrary
-    @ObservationIgnored private let exporter: Exporter
+    let darkroom: Darkroom
+    private var store: NegativeStore { darkroom.store }
+    private var rolls: RollBook { darkroom.rolls }
+    private var library: PhotoLibrary { darkroom.library }
+    private var exporter: Exporter { darkroom.exporter }
     @ObservationIgnored private let freeSpace: @Sendable () -> Int64
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var pending: [(Negative, Int, CaptureMetadata?)] = []   // shots waiting to develop, in shot order
@@ -61,11 +61,11 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private var spaceReadAt: Date?
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "capture")
 
-    init(camera: StillCamera, store: NegativeStore, rolls: RollBook, library: PhotoLibrary, exporter: Exporter,
+    init(camera: StillCamera, darkroom: Darkroom,
          freeSpace: @escaping @Sendable () -> Int64, now: @escaping @Sendable () -> Date = Date.init) {
-        self.camera = camera; self.store = store; self.rolls = rolls; self.library = library; self.exporter = exporter
+        self.camera = camera; self.darkroom = darkroom
         self.freeSpace = freeSpace; self.now = now
-        size = UserDefaults.standard.string(forKey: Self.sizeKey) == "48" ? .proRAW48 : .sensor12
+        size = Preferences.size
     }
 
     /// At launch: finish interrupted adds, find the current roll and its count, and queue every shot not yet in Photos again.

@@ -39,15 +39,6 @@ enum ScreenText {
     }
 }
 
-/// The hand that holds the phone, remembered between launches.
-enum HandPreference {
-    private static let key = "latitude2.hand"
-    static var current: Hand {
-        get { UserDefaults.standard.string(forKey: key).flatMap(Hand.init(rawValue:)) ?? .right }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
-    }
-}
-
 /// The camera screen: the live picture at the layout's frame, with the meter, the reading, the status, the dial and the keys.
 struct CameraScreen: View {
     private let source: FrameSource
@@ -57,7 +48,7 @@ struct CameraScreen: View {
     @State private var tap: AmbientTap?             // made once, on first appearance
     @State private var status: FeedStatus
     @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
-    @State private var hand = HandPreference.current
+    @State private var hand = Preferences.hand
     @State private var controls: ControlsModel?      // made once, on first appearance
     @State private var tilt = TiltSource()
     @Environment(\.scenePhase) private var scenePhase
@@ -243,7 +234,7 @@ struct CameraScreen: View {
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
                 hand = hand == .right ? .left : .right
-                HandPreference.current = hand
+                Preferences.hand = hand
             }
             .place(swap)
         }

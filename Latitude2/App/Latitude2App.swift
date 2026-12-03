@@ -81,10 +81,7 @@ struct Latitude2App: App {
         let library: PhotoLibrary = SystemPhotoLibrary()
         #endif
         let root = (synthetic ? URL.temporaryDirectory : URL.applicationSupportDirectory).appendingPathComponent("Negatives", isDirectory: true)
-        let store = try NegativeStore(root: root)
-        let gpu = try GPU.shared()
-        return CaptureModel(camera: camera, store: store, rolls: try RollBook(root: root), library: library,
-                            exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu),
+        return CaptureModel(camera: camera, darkroom: try Darkroom(root: root, library: library),
                             freeSpace: { [root] in
                                 // shortcut: an unreadable figure does not refuse the shot; a full disk still fails the store's write.
                                 (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?

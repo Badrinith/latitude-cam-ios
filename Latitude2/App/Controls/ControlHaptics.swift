@@ -11,7 +11,9 @@ import LatitudeKit
     /// Starts the engine ahead of the first feel, on the haptics queue.
     func prepare() { player.queue.async { [player] in _ = player.ready() } }
 
-    func play(_ feel: ControlFeel) { player.queue.async { [player] in player.play(feel) } }
+    func play(_ feel: ControlFeel) {
+        guard Preferences.clicks else { return }
+        player.queue.async { [player] in player.play(feel) } }
 }
 
 // @unchecked: every stored property except `queue` is touched only on `queue`.

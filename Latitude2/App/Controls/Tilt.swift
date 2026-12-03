@@ -54,7 +54,7 @@ extension View {
     @ObservationIgnored private var smooth = (roll: 0.0, pitch: 0.0)   // the filter's state; published only when it moves enough to see
 
     func start() {
-        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        guard Preferences.tilt, motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
         reference = nil
         motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
