@@ -6,25 +6,27 @@ import LatitudeKit
 import Metal
 import UniformTypeIdentifiers
 
-/// Developed pictures of stored negatives for the screen: one develop at a time, kept in memory (60 at most) and on disk.
+/// Developed pictures of stored negatives for the screen: one develop at a time, kept in memory (about 200 MB at most) and on disk.
 actor FrameImages {
-    static let memoryLimit = 60
-    private let developer: Developer, store: NegativeStore, folder: URL
+    private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int
     private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
     // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it.
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-    private var memory: [String: CGImage] = [:], order: [String] = []
+    private var memory: [String: CGImage] = [:], order: [String] = [], held = 0
     private var tail: Task<Void, Never>?
     /// Test hook: how many develops have run.
     private(set) var developsRun = 0
     /// Test hook: images held in memory.
     var memoryCount: Int { memory.count }
+    /// Test hook: bytes of the images held in memory.
+    var memoryBytes: Int { held }
 
-    init(developer: Developer, store: NegativeStore, cacheFolder: URL) {
-        self.developer = developer; self.store = store; folder = cacheFolder
+    init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20) {
+        self.developer = developer; self.store = store; folder = cacheFolder; self.memoryLimit = memoryLimit
         try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
     }
 
+    // shortcut: the disk cache has no size cap and its key leaves out the recipe; cap it and add the recipe when the editor lands.
     private func key(_ id: UUID, _ longEdge: Int) -> String { "\(id.uuidString)-\(longEdge)" }
     private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".heic") }
 
@@ -45,8 +47,7 @@ actor FrameImages {
 
     func forget(_ id: UUID) {
         let prefix = id.uuidString + "-"
-        for k in memory.keys where k.hasPrefix(prefix) { memory[k] = nil }
-        order.removeAll { $0.hasPrefix(prefix) }
+        for k in memory.keys where k.hasPrefix(prefix) { drop(k) }
         for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where f.hasPrefix(prefix) {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(f))
         }
@@ -64,7 +65,7 @@ actor FrameImages {
 
     private func load(_ id: UUID, _ longEdge: Int, _ k: String, _ inMemory: Bool) async -> CGImage? {
         if let hit = memory[k] { return hit }
-        if let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+        if let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
             if inMemory { remember(img, k) }
             return img
         }
@@ -72,6 +73,8 @@ actor FrameImages {
         developsRun += 1
         guard let texture = try? await developer.preview(id, source: Self.source(n), longEdge: longEdge),
               let img = cgImage(texture) else { return nil }
+        // A frame deleted during its develop must not come back into the cache.
+        guard (try? await store.negative(id)) != nil else { return img }
         if let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) {
             CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
             if !CGImageDestinationFinalize(dest) { try? FileManager.default.removeItem(at: file(k)) }
@@ -87,8 +90,14 @@ actor FrameImages {
     }
 
     private func remember(_ img: CGImage, _ k: String) {
-        if memory[k] == nil { order.append(k) }
-        memory[k] = img
-        while order.count > Self.memoryLimit { memory[order.removeFirst()] = nil }
+        drop(k)
+        order.append(k); memory[k] = img; held += img.bytesPerRow * img.height
+        while held > memoryLimit, order.count > 1 { drop(order[0]) }
+    }
+
+    private func drop(_ k: String) {
+        guard let img = memory.removeValue(forKey: k) else { return }
+        held -= img.bytesPerRow * img.height
+        order.removeAll { $0 == k }
     }
 }

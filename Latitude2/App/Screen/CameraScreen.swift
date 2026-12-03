@@ -18,6 +18,7 @@ enum ScreenText {
     static let needsProRAW = "NEEDS PRORAW"
     static let needsProRAWSentence = "RAW 48 needs ProRAW, which this camera does not have."
     static let gettingReady = "Getting ready."
+    static let savingStill = "Saving the photograph."
     static let cannotKeep = "Photographs cannot be kept. Restart Latitude."
     static let openSettings = "Open Settings"
 
@@ -162,11 +163,15 @@ struct CameraScreen: View {
         if let capture { Task { await capture.resume() } }
     }
 
-    /// Before capture is open the gallery and settings refuse, as the lens does.
+    /// Before capture is open, or while a still is being taken (the cover stops the session), the gallery and settings refuse, as the lens does.
     private func open(_ c: Cover) {
         guard gallery != nil, images != nil, capture != nil else {
             let sentence = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
             controls?.show(captureFailed ? "CANNOT KEEP" : "GETTING READY", saying: sentence)
+            return
+        }
+        if let controls, controls.isCapturing {
+            controls.show("SAVING", saying: ScreenText.savingStill)
             return
         }
         cover = c

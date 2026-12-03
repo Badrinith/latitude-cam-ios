@@ -29,6 +29,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private var refusalFelt = false   // the lens rest's refusal is felt once per gesture
 
     @ObservationIgnored private var capturing = 0         // captures asked for and not yet returned
+    /// A photograph is still being taken: the session must not stop yet.
+    var isCapturing: Bool { capturing > 0 }
     /// Takes the photograph when the lens fires; nil until capture is wired.
     @ObservationIgnored var onFire: (@MainActor () async -> CaptureResult)?
     /// The roll's label for a frame number ("07", or "07/36" on a roll with a length).

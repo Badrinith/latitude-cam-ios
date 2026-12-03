@@ -29,6 +29,7 @@ struct GalleryScreen: View {
                         FrameViewer(model: model, images: images, darkroom: darkroom, rollID: roll, start: frame)
                     }
                 }
+                .background(SwipeBack())
         }
         .preferredColorScheme(.dark)
         .task { await model.follow() }
@@ -135,14 +136,19 @@ struct FrameThumb: View {
 }
 
 /// The gallery and settings hide the navigation bar for their own glass bars, which turns off UIKit's swipe from the left edge
-/// to go back. This turns it on again in every stack, whenever there is a screen to go back to.
-extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
-    override open func viewDidLoad() {
-        super.viewDidLoad()
-        interactivePopGestureRecognizer?.delegate = self
-    }
+/// to go back. Put behind a stack's root page, this turns it on again in that stack only, never during a push or pop.
+struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+    func updateUIViewController(_ probe: Probe, context: Context) {}
 
-    public func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        gesture === interactivePopGestureRecognizer ? viewControllers.count > 1 : true
+    final class Probe: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = self   // held weakly; the root page outlives the stack's pushes
+        }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let nav = navigationController else { return false }
+            return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
+        }
     }
 }

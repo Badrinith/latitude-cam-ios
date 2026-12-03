@@ -84,11 +84,11 @@ struct GalleryRoll: Identifiable, Equatable {
         await load()
     }
 
-    /// Removes Latitude's copy of every negative of the roll. Apple Photos is not touched.
-    func deleteRAWs(inRoll id: UUID) async throws {
-        for n in await darkroom.store.negatives(inRoll: id) {
-            try await darkroom.store.delete(n.id)
-            await images.forget(n.id)
+    /// Removes Latitude's copy of the negatives the owner confirmed. Apple Photos is not touched.
+    func deleteRAWs(_ ids: [UUID]) async throws {
+        for id in ids {
+            try await darkroom.store.delete(id)
+            await images.forget(id)
         }
         await load()
     }

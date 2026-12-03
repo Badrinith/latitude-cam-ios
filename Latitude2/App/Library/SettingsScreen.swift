@@ -68,8 +68,12 @@ struct SettingsScreen: View {
     static func twoPanes(fold: CGRect?, width: CGFloat) -> Bool { fold.map { $0.height > $0.width } ?? (width >= 700) }
 
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
-    static func deleteMessage(frames n: Int) -> String {
-        "Its \(n) \(n == 1 ? "frame leaves" : "frames leave") Latitude. The photos in Apple Photos stay."
+    /// `notInPhotos`: how many of the frames have no copy in Apple Photos; those are gone for good once deleted.
+    static func deleteMessage(frames n: Int, notInPhotos k: Int) -> String {
+        let leave = "Its \(n) \(n == 1 ? "frame leaves" : "frames leave") Latitude."
+        if k == 0 { return leave + " The photos in Apple Photos stay." }
+        if k >= n { return leave + (n == 1 ? " It is not in Photos, so it will be gone for good." : " None of them are in Photos, so they will be gone for good.") }
+        return leave + " \(k) of them \(k == 1 ? "is" : "are") not in Photos and will be gone for good. The others stay in Apple Photos."
     }
 
     var body: some View {
@@ -160,6 +164,7 @@ struct SettingsScreen: View {
                 .padding(.horizontal, 6)
                 .glassEffect(.instrument, in: .rect(cornerRadius: 22))
             }
+            .background(SwipeBack())
             .navigationDestination(for: SettingsCategory.self) { c in
                 page(backLabel: "Back", back: { if !path.isEmpty { path.removeLast() } }) {
                     largeTitle(c.title)
@@ -353,7 +358,7 @@ struct SettingsScreen: View {
                                 titleVisibility: .visible) {
                 Button("Delete RAWs", role: .destructive) { delete(roll) }
             } message: {
-                Text(Self.deleteMessage(frames: roll.frames.count))
+                Text(Self.deleteMessage(frames: roll.frames.count, notInPhotos: roll.frames.filter { !gallery.inPhotos($0) }.count))
             }
         }
         .padding(.vertical, 10)
@@ -361,7 +366,7 @@ struct SettingsScreen: View {
 
     private func delete(_ roll: GalleryRoll) {
         Task {
-            do { try await gallery.deleteRAWs(inRoll: roll.id) } catch { failure = "The RAWs could not be deleted." }
+            do { try await gallery.deleteRAWs(roll.frames.map(\.id)) } catch { failure = "The RAWs could not be deleted." }
         }
     }
 

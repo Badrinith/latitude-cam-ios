@@ -86,10 +86,15 @@ final class FrameImagesTests: XCTestCase {
         await fi.forget(id)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
     }
-    func testMemoryHoldsAtMostSixtyImages() async throws {
-        let id = try await add(try grey(100)), fi = images()
-        for edge in 16..<(16 + 70) { _ = await fi.image(id, longEdge: edge) }
-        let held = await fi.memoryCount; XCTAssertEqual(held, FrameImages.memoryLimit)
+    func testMemoryIsBoundedByBytesAndDropsTheOldest() async throws {
+        let id = try await add(try grey(100)), limit = 2 << 20
+        let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, memoryLimit: limit)
+        for edge in stride(from: 256, through: 640, by: 64) { _ = await fi.image(id, longEdge: edge) }   // about 4.5 MB in all; the 640 alone is 1.2 MB
+        let bytes = await fi.memoryBytes, count = await fi.memoryCount
+        XCTAssertLessThanOrEqual(bytes, limit); XCTAssertGreaterThan(count, 0); XCTAssertLessThan(count, 7)
+        let runs = await fi.developsRun
+        _ = await fi.image(id, longEdge: 640)                  // the newest is still held
+        let after = await fi.developsRun; XCTAssertEqual(after, runs)
     }
     func testAZoomDevelopStaysOutOfMemoryAndTheFullEdgeIsRead() async throws {
         let id = try await add(try grey(100)), fi = images()

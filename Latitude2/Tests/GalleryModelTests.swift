@@ -118,7 +118,7 @@ import LatitudeKit
         try await shoot(d, roll: one.id, at: day, in: root)
         try await shoot(d, roll: two.id, at: day.addingTimeInterval(100), in: root)
         await m.load()
-        try await m.deleteRAWs(inRoll: one.id)
+        try await m.deleteRAWs(m.rolls.first { $0.id == one.id }!.frames.map(\.id))
         XCTAssertEqual(m.rolls.map(\.id), [two.id])
         XCTAssertEqual(m.rolls[0].frames.count, 1)
     }

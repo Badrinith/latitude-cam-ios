@@ -17,7 +17,17 @@ final class SettingsScreenTests: XCTestCase {
 
     func testDeleteQuestionNamesTheRollAndItsFrames() {
         XCTAssertEqual(SettingsScreen.deleteTitle("Roll 14"), "Delete the RAWs of Roll 14?")
-        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12), "Its 12 frames leave Latitude. The photos in Apple Photos stay.")
-        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1), "Its 1 frame leaves Latitude. The photos in Apple Photos stay.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 0), "Its 12 frames leave Latitude. The photos in Apple Photos stay.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 0), "Its 1 frame leaves Latitude. The photos in Apple Photos stay.")
+    }
+
+    func testDeleteQuestionSaysWhichFramesAreGoneForGood() {
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 3),
+                       "Its 12 frames leave Latitude. 3 of them are not in Photos and will be gone for good. The others stay in Apple Photos.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 1),
+                       "Its 12 frames leave Latitude. 1 of them is not in Photos and will be gone for good. The others stay in Apple Photos.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 12),
+                       "Its 12 frames leave Latitude. None of them are in Photos, so they will be gone for good.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 1), "Its 1 frame leaves Latitude. It is not in Photos, so it will be gone for good.")
     }
 }

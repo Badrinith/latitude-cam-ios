@@ -8,4 +8,10 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertNil(FrameViewer.clamp(0, count: 0))          // none left
         XCTAssertEqual(FrameViewer.clamp(-1, count: 3), 0)
     }
+
+    func testDeleteQuestionNamesTheFrameAndSaysWhenItIsGoneForGood() {
+        XCTAssertEqual(FrameViewer.deleteTitle(frame: 7), "Delete Frame 07?")
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true), "Latitude's copy of the RAW is removed. The photo in Apple Photos stays.")
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false), "This frame is not in Photos. Deleting it removes it for good.")
+    }
 }

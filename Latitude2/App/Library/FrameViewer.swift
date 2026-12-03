@@ -9,7 +9,7 @@ struct FrameViewer: View {
     @State private var chrome = true
     @State private var sharing: UUID?
     @State private var shareFile: ShareFile?
-    @State private var asksDelete = false
+    @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -23,6 +23,12 @@ struct FrameViewer: View {
     /// The index to show once the frame at `index` is gone: the one that took its place, the last at the end; nil when none are left.
     static func clamp(_ index: Int, count: Int) -> Int? {
         count == 0 ? nil : min(max(index, 0), count - 1)
+    }
+
+    static func deleteTitle(frame number: Int) -> String { "Delete Frame \(String(format: "%02d", number))?" }
+    static func deleteMessage(inPhotos: Bool) -> String {
+        inPhotos ? "Latitude's copy of the RAW is removed. The photo in Apple Photos stays."
+                 : "This frame is not in Photos. Deleting it removes it for good."
     }
 
     private var frames: [Negative] { model.rolls.first { $0.id == rollID }?.frames ?? [] }
@@ -97,11 +103,13 @@ struct FrameViewer: View {
             .disabled(!inPhotos)
             .opacity(inPhotos ? 1 : 0.4)
             Spacer()
-            GlassSymbolButton(symbol: "trash", label: "Delete") { asksDelete = true }
-                .confirmationDialog("Delete this frame?", isPresented: $asksDelete, titleVisibility: .visible) {
-                    Button("Delete Frame", role: .destructive) { delete() }
+            GlassSymbolButton(symbol: "trash", label: "Delete") { doomed = current }
+                .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
+                                    isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
+                                    titleVisibility: .visible) {
+                    Button("Delete Frame", role: .destructive) { [doomed] in delete(doomed) }
                 } message: {
-                    Text("Latitude's copy of the RAW is removed. The photo in Apple Photos stays.")
+                    Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false))
                 }
         }
         .padding(.horizontal, 28)
@@ -132,8 +140,8 @@ struct FrameViewer: View {
         }
     }
 
-    private func delete() {
-        guard let id = current else { return }
+    private func delete(_ id: UUID?) {
+        guard let id else { return }
         Task {
             do { try await model.delete(id) }
             catch { failure = "The frame could not be deleted." }
@@ -163,7 +171,7 @@ private struct FramePage: View {
     @Environment(\.displayScale) private var scale
     @State private var size: CGSize = .zero
     @State private var image: UIImage?
-    @State private var sharp: UIImage?          // developed at 2.5x the screen once the zoom passes 1.5x
+    @State private var sharp: UIImage?          // developed at 2.5x the screen (4096 px at most) once the zoom passes 1.5x
     @State private var deep = false
     @State private var failed = false
 
@@ -171,7 +179,8 @@ private struct FramePage: View {
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
-        ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true })
+        ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true },
+                     onShallow: { if deep || sharp != nil { deep = false; sharp = nil } })
             .overlay {
                 if failed {
                     Image(systemName: "photo").font(.system(size: 28)).foregroundStyle(GalleryStyle.quietColour)
@@ -191,9 +200,9 @@ private struct FramePage: View {
             }
             .task(id: deep ? Key(id: id, edge: edge) : nil) {
                 guard deep, edge > 0, sharp == nil else { return }
-                var big = GalleryStyle.longEdge(points: CGFloat(edge) * 2.5, scale: 1)
-                // No more pixels than the picture has: a larger develop would only cost memory.
-                if let full = await images.fullLongEdge(id) { big = min(big, GalleryStyle.longEdge(points: CGFloat(full), scale: 1)) }
+                // At most 4096 px (about 64 MB as RGBA8), and no more pixels than the picture has: a 48 MP develop would risk jetsam.
+                var big = min(GalleryStyle.longEdge(points: CGFloat(edge) * 2.5, scale: 1), 4096)
+                if let full = await images.fullLongEdge(id) { big = min(big, full) }
                 guard big > edge, let developed = await images.image(id, longEdge: big, inMemory: false), !Task.isCancelled else { return }
                 sharp = UIImage(cgImage: developed)
             }
@@ -206,11 +215,11 @@ private struct FramePage: View {
 /// A picture in a scroll view: pinch from 1x to 4x, double-tap for 2x and back, a single tap passed on.
 private struct ZoomingImage: UIViewRepresentable {
     let image: UIImage?, animates: Bool
-    let onTap: () -> Void, onDeep: () -> Void
+    let onTap: () -> Void, onDeep: () -> Void, onShallow: () -> Void
 
     func makeUIView(context: Context) -> ZoomScroll { ZoomScroll() }
     func updateUIView(_ view: ZoomScroll, context: Context) {
-        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep
+        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep; view.onShallow = onShallow
         view.show(image)
     }
 }
@@ -220,6 +229,7 @@ private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     var animates = true
     var onTap: () -> Void = {}
     var onDeep: () -> Void = {}                 // the zoom passed 1.5x
+    var onShallow: () -> Void = {}              // the zoom came back to 1x: the large develop can go
     private var laidOutFor: CGSize = .zero
 
     override init(frame: CGRect) {
@@ -273,7 +283,10 @@ private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centre()
-        if zoomScale > 1.5 { onDeep() }
+        if zoomScale > 1.5 { onDeep() } else if zoomScale <= 1, !isZooming { onShallow() }   // a double-tap back to 1x
+    }
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        if scale <= 1 { onShallow() }
     }
 
     @objc private func tapped() { onTap() }

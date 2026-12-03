@@ -71,8 +71,10 @@ import LatitudeKit
         m.onFire = { .saved(frame: 2) }
         m.lensRested(); m.lensLifted(fired: true); try await wait()                // the second returns at once
         XCTAssertEqual(m.notice, "SAVED · 02"); XCTAssertTrue(cam.readback.isLocked)   // the first is still being taken
+        XCTAssertTrue(m.isCapturing)
         try await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(m.notice, "SAVED · 01"); XCTAssertFalse(cam.readback.isLocked)
+        XCTAssertFalse(m.isCapturing)
     }
     func testASlidOffLiftDoesNotCallTheCapture() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
