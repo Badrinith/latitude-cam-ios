@@ -69,6 +69,6 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
 extension FilmSetting {
     /// The setting a freshly picked stock starts at: full strength and the stock's own grain.
     public static func picking(_ stock: FilmStock) -> FilmSetting {
-        FilmSetting(stockID: stock.id, strength: 1, grain: stock.grain, grainSize: 0.4)
+        FilmSetting(stockID: stock.id, strength: 1, grain: stock.grain, grainSize: 0.4, fade: 0, push: 0)
     }
 }

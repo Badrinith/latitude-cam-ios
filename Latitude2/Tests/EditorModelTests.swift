@@ -87,10 +87,10 @@ import LatitudeKit
 
     func testSavingRaisesOldVersionsButNeverLowers() throws {
         var old = Recipe.neutral; old.version = 1
-        XCTAssertEqual(try make(old).0.saving.version, 2)
-        var future = Recipe.neutral; future.version = 3; future.unknown["bloom"] = .number(1)
+        XCTAssertEqual(try make(old).0.saving.version, 3)
+        var future = Recipe.neutral; future.version = 4; future.unknown["bloom"] = .number(1)
         let s = try make(future).0.saving
-        XCTAssertEqual(s.version, 3); XCTAssertEqual(s.unknown["bloom"], .number(1))
+        XCTAssertEqual(s.version, 4); XCTAssertEqual(s.unknown["bloom"], .number(1))
     }
 
     func testChangedFollowsUndo() throws {

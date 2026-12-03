@@ -33,11 +33,16 @@ public struct FilmSetting: Codable, Equatable, Sendable {
     public var strength: Double     // 0...1
     public var grain: Double        // 0...1
     public var grainSize: Double    // 0...1
+    // Format 3. A missing key reads as 0.
+    public var fade = 0.0           // 0...1, added to the stock's own fade
+    public var push = 0.0           // -2...2 stops, in thirds
     /// Film fields this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
-    public init(stockID: String, strength: Double, grain: Double, grainSize: Double, unknown: [String: JSONValue] = [:]) {
-        self.stockID = stockID; self.strength = strength; self.grain = grain; self.grainSize = grainSize; self.unknown = unknown
+    public init(stockID: String, strength: Double, grain: Double, grainSize: Double, fade: Double = 0, push: Double = 0,
+                unknown: [String: JSONValue] = [:]) {
+        self.stockID = stockID; self.strength = strength; self.grain = grain; self.grainSize = grainSize
+        self.fade = fade; self.push = push; self.unknown = unknown
     }
 
     private struct Key: CodingKey {
@@ -55,7 +60,15 @@ public struct FilmSetting: Codable, Equatable, Sendable {
               case .number(let strength)? = rest.removeValue(forKey: "strength"),
               case .number(let grain)? = rest.removeValue(forKey: "grain"),
               case .number(let grainSize)? = rest.removeValue(forKey: "grainSize") else { return nil }
-        self.init(stockID: id, strength: strength, grain: grain, grainSize: grainSize, unknown: rest)
+        func optional(_ key: String) -> Double? {
+            switch rest.removeValue(forKey: key) {
+            case nil: return 0
+            case .number(let v)?: return v
+            default: return nil
+            }
+        }
+        guard let fade = optional("fade"), let push = optional("push") else { return nil }
+        self.init(stockID: id, strength: strength, grain: grain, grainSize: grainSize, fade: fade, push: push, unknown: rest)
     }
 
     public init(from decoder: Decoder) throws {
@@ -73,6 +86,8 @@ public struct FilmSetting: Codable, Equatable, Sendable {
         try c.encode(strength, forKey: Key("strength"))
         try c.encode(grain, forKey: Key("grain"))
         try c.encode(grainSize, forKey: Key("grainSize"))
+        try c.encode(fade, forKey: Key("fade"))
+        try c.encode(push, forKey: Key("push"))
     }
 }
 
@@ -215,7 +230,7 @@ public struct Recipe: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Key.self)
         for (k, v) in unknown { try c.encode(v, forKey: Key(k)) }
-        try c.encode(max(version, RecipeFormat.version), forKey: Key("version"))  // a format-1 recipe is written as 2; a newer one keeps its number
+        try c.encode(max(version, RecipeFormat.version), forKey: Key("version"))  // an older recipe is written as the current format; a newer one keeps its number
         try c.encode(film, forKey: Key("film"))
         try c.encode(exposure, forKey: Key("exposure"))
         try c.encode(contrast, forKey: Key("contrast"))

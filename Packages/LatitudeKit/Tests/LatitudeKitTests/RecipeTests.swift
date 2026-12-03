@@ -97,14 +97,42 @@ final class RecipeTests: XCTestCase {
     func testNilTemperatureIsNotWritten() throws {
         XCTAssertFalse(String(decoding: try Recipe.neutral.encoded(), as: UTF8.self).contains("\"temperature\""))
     }
-    func testNeutralIsVersionTwo() { XCTAssertEqual(Recipe.neutral.version, 2); XCTAssertTrue(Recipe.neutral.curve.isIdentity) }
+    func testNeutralIsVersionThree() { XCTAssertEqual(Recipe.neutral.version, 3); XCTAssertTrue(Recipe.neutral.curve.isIdentity) }
     func testFutureRecipeKeepsUnknownToolsAndItsVersion() throws {
         let r = try Recipe(data: Data(#"{"version":3,\#(film),"exposure":0,"dehaze":0.4}"#.utf8))
         XCTAssertEqual(r.unknown["dehaze"], .number(0.4)); XCTAssertEqual(r.version, 3)
         XCTAssertEqual(try Recipe(data: r.encoded()).version, 3)
     }
-    func testVersionOneRecipeIsWrittenBackAsVersionTwo() throws {
+    func testVersionOneRecipeIsWrittenBackAsVersionThree() throws {
         let r = try Recipe(data: Data(#"{"version":1,\#(film),"exposure":0.5}"#.utf8))
-        XCTAssertEqual(try Recipe(data: r.encoded()).version, 2)
+        XCTAssertEqual(try Recipe(data: r.encoded()).version, 3)
+    }
+    func testAFormat2FilmOpensWithNoFadeAndNoPush() throws {
+        let r = try Recipe(data: Data(#"{"version":2,\#(film),"exposure":0}"#.utf8))
+        XCTAssertEqual(r.film.fade, 0); XCTAssertEqual(r.film.push, 0)
+        let out = try r.encoded(), text = String(decoding: out, as: UTF8.self)
+        XCTAssertEqual(try Recipe(data: out).version, 3)
+        XCTAssertTrue(text.contains(#""fade":0"#)); XCTAssertTrue(text.contains(#""push":0"#))
+    }
+    func testFadeAndPushRoundTrip() throws {
+        var r = Recipe.neutral; r.film.fade = 0.37; r.film.push = -2.0 / 3
+        let a = try r.encoded()
+        XCTAssertEqual(try Recipe(data: a), r)
+        XCTAssertEqual(a, try Recipe(data: a).encoded())
+    }
+    func testUnknownFilmKeysSurviveBesideFadeAndPush() throws {
+        let json = #"{"version":3,"film":{"stockID":"trio-400","strength":1,"grain":0.4,"grainSize":0.4,"fade":0.2,"push":1,"bloom":0.5},"exposure":0}"#
+        let r = try Recipe(data: Data(json.utf8))
+        XCTAssertEqual(r.film.fade, 0.2); XCTAssertEqual(r.film.push, 1)
+        XCTAssertEqual(r.film.unknown, ["bloom": .number(0.5)])
+        XCTAssertEqual(try Recipe(data: r.encoded()).film, r.film)
+    }
+    func testMistypedPushIsRejected() {
+        let json = #"{"version":3,"film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4,"push":"one"},"exposure":0}"#
+        XCTAssertThrowsError(try Recipe(data: Data(json.utf8))) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
+    }
+    func testPickingStartsWithNoFadeAndNoPush() {
+        let f = FilmSetting.picking(.stock(id: "sepia-100"))
+        XCTAssertEqual(f.fade, 0); XCTAssertEqual(f.push, 0)
     }
 }
