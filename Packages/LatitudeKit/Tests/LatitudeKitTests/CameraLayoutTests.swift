@@ -168,16 +168,16 @@ final class CameraLayoutTests: XCTestCase {
         for h in [Hand.right, .left] {
             let p = layout("402x874", h)
             XCTAssertEqual(p.status, CGRect(x: 141, y: 62, width: 120, height: 44)); XCTAssertEqual(p.reading, CGRect(x: 12.75, y: 120, width: 120, height: 64))
-            XCTAssertEqual(p.meter, CGRect(x: 10, y: 206, width: 30, height: 240)); XCTAssertNil(p.swap)
+            XCTAssertEqual(p.meter, CGRect(x: 10, y: 192, width: 30, height: 254)); XCTAssertNil(p.swap)
             let f = layout("Duo folded, real 461x678", h)
             XCTAssertEqual(f.status, CGRect(x: 128.5, y: 24, width: 120, height: 44)); XCTAssertEqual(f.reading, CGRect(x: 47.5, y: 82, width: 120, height: 64))
             XCTAssertEqual(f.meter, CGRect(x: 41.5, y: 154, width: 30, height: 150)); XCTAssertNil(f.swap)
         }
         let r = layout("Duo unfolded 951x669 wide cut-out", .right)
         XCTAssertEqual(r.status, CGRect(x: 14, y: 12, width: 120, height: 44)); XCTAssertEqual(r.reading, CGRect(x: 12, y: 70, width: 120, height: 64))
-        XCTAssertEqual(r.meter, CGRect(x: 10, y: 190, width: 30, height: 304)); XCTAssertEqual(r.swap, CGRect(x: 755, y: 12, width: 44, height: 44))
+        XCTAssertEqual(r.meter, CGRect(x: 10, y: 142, width: 30, height: 352)); XCTAssertEqual(r.swap, CGRect(x: 755, y: 12, width: 44, height: 44))
         let l = layout("Duo unfolded 951x669 wide cut-out", .left)
         XCTAssertEqual(l.status, CGRect(x: 679, y: 12, width: 120, height: 44)); XCTAssertEqual(l.reading, CGRect(x: 747, y: 96, width: 120, height: 64))
-        XCTAssertEqual(l.meter, CGRect(x: 827, y: 190, width: 30, height: 375)); XCTAssertEqual(l.swap, CGRect(x: 12, y: 12, width: 44, height: 44))
+        XCTAssertEqual(l.meter, CGRect(x: 827, y: 168, width: 30, height: 397)); XCTAssertEqual(l.swap, CGRect(x: 12, y: 12, width: 44, height: 44))
     }
 }

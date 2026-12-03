@@ -192,7 +192,7 @@ public struct CameraLayout: Sendable, Equatable {
         // The reading and the meter sit wholly on the picture or wholly off it, never across its edge. When the picture is at least
         // 2.2 readings wide and 3 high, the reading goes 12 pt inside its top corner on the meter's side (kept in the safe area,
         // dropped below any cut-out it meets); otherwise it stays in the meter's column, under the status pill and at least 6 pt off
-        // the picture. If its first place is not free it takes the other. The meter stays in its column 8 pt below the reading, or
+        // the picture. If its first place is not free it takes the other. The meter stays in its column starting 8 pt below the reading, or
         // moves 6 pt inside the picture (trimmed to it) or 6 pt off it, whichever moves it less; under 120 pt it is not worth showing.
         let columnLeft = !dialLeft, fixed = keyRects + [lens(R), status] + (swap.map { [$0] } ?? [])
         func free(_ q: CGRect, _ others: [CGRect]) -> Bool {
@@ -213,9 +213,11 @@ public struct CameraLayout: Sendable, Equatable {
         let places = frame.width >= 2.2 * reading.width && frame.height >= 3 * reading.height ? [inside, outside] : [outside, inside]
         // shortcut: with neither place free (no real screen) the reading takes the first place that at least does not straddle.
         reading = places.first { free($0, fixed) && wholly($0, inset: 12) } ?? places.first { wholly($0, inset: 12) } ?? reading
+        // In the reading's column the meter starts 8 pt under it: moving down it keeps its length, moving up it keeps its bottom.
         func underReading(_ q: CGRect) -> CGRect {
-            guard q.maxX > reading.minX && q.minX < reading.maxX && q.minY < reading.maxY + 8 else { return q }
-            return q.offsetBy(dx: 0, dy: reading.maxY + 8 - q.minY)
+            guard q.maxX > reading.minX && q.minX < reading.maxX else { return q }
+            let top = reading.maxY + 8
+            return CGRect(x: q.minX, y: top, width: q.width, height: top > q.minY ? q.height : q.maxY - top)
         }
         func trimmed(_ q: CGRect, to bottom: CGFloat) -> CGRect {
             q.maxY <= bottom ? q : CGRect(x: q.minX, y: q.minY, width: q.width, height: floor(bottom) - q.minY)
