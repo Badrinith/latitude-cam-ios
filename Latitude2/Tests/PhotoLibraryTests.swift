@@ -24,4 +24,15 @@ import XCTest
         do { _ = try await lib.save(photo: p, raw: nil, shotAt: Date()); XCTFail() } catch { XCTAssertEqual(error as? LibraryError, .couldNotSave("disk")) }
         _ = try await lib.save(photo: p, raw: nil, shotAt: Date()); XCTAssertEqual(lib.saved.count, 1)
     }
+    func testOverlappingSavesCompleteInCallOrder() async throws {
+        let dir = FileManager.default.temporaryDirectory
+        let a = dir.appendingPathComponent(UUID().uuidString + ".heic"), b = dir.appendingPathComponent(UUID().uuidString + ".heic")
+        try Data([1]).write(to: a); try Data([2]).write(to: b)
+        let lib = MemoryPhotoLibrary(); lib.holdNextSave = .milliseconds(100)   // the first save is the slow one
+        let first = Task { try await lib.save(photo: a, raw: nil, shotAt: Date()) }
+        let second = Task { try await lib.save(photo: b, raw: nil, shotAt: Date()) }
+        let ids = [try await first.value, try await second.value]
+        XCTAssertEqual(lib.saved.map(\.photo), [Data([1]), Data([2])])
+        XCTAssertEqual(lib.saved.map(\.id), ids)
+    }
 }
