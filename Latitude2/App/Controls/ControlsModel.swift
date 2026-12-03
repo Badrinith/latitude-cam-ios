@@ -131,6 +131,17 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     func tick(seconds: Double) { play(dial.coast(seconds: seconds)) }
     func step(_ by: Int) { play(dial.step(by)) }
 
+    /// Turns the lit key to `index` a stop at a time, as the dial would: a refused stop is passed over and an end is a wall.
+    func select(index target: Int) {
+        var feels: [ControlFeel] = []
+        while let here = dial.index[dial.lit], here != target {
+            let direction = target > here ? 1 : -1
+            feels += dial.step(direction)
+            guard let now = dial.index[dial.lit], now != here, (target - now) * direction > 0 else { break }
+        }
+        play(feels)
+    }
+
     func lensRested() {
         guard !isLocked else { return }
         guard lensIsRefusing == nil else { return feel.play(.refused) }

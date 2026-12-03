@@ -66,6 +66,11 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     func setWhiteBalance(kelvin: Double?) { capture.order(.whiteBalance) { $0.kelvin = kelvin } }
     func setLocked(_ locked: Bool) { capture.order(.lock) { $0.locked = locked } }
 
+    /// Puts the ladder on the Camera Control button, if this phone has one; a slide on it reports the stop it reached, on the main actor.
+    func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
+        capture.showOnButton(ladder, onSelect: onSelect)
+    }
+
     func start() {
         wanted = true
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -120,7 +125,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
 /// The capture session and its sample-buffer delegate, kept off the main actor.
 // @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
-private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
     struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var colour = FrameColour.sRGB }
     enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock }
     /// The last command of each kind, and the kinds given since they were last carried out.
@@ -149,6 +154,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var restarting = false
     private var watches: [NSKeyValueObservation] = []
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
+    private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
+    private var picker: (ladder: ButtonLadder, control: AVCaptureIndexPicker)?                    // what it offers now
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
@@ -193,6 +200,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             restarting = false
             session?.stopRunning()
             emit.yield(.stopped)
+        }
+    }
+
+    func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
+        sessionQueue.async { [self] in
+            button = (ladder, onSelect)
+            showButton()
         }
     }
 
@@ -241,10 +255,41 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         self.device = camera
         self.output = output
         orient()
+        showButton()
         observe(session)
         watch(camera)
         return session
     }
+
+    /// One picker on the Camera Control, made again only when the key or its stops change; otherwise only its stop moves.
+    /// The action queue is set before the stop: a picker asserts against its queue, and the other order crashes.
+    private func showButton() {
+        guard let session, session.supportsControls, let (ladder, onSelect) = button else { return }
+        let index = min(max(ladder.selected, 0), ladder.labels.count - 1)
+        if let picker, picker.ladder.title == ladder.title, picker.ladder.labels == ladder.labels {
+            if picker.control.selectedIndex != index { picker.control.selectedIndex = index }
+            return
+        }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if let old = picker?.control { session.removeControl(old) }
+        picker = nil
+        guard session.maxControlsCount > 0, !ladder.labels.isEmpty else { return }
+        let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
+                                           localizedTitleTransform: { ladder.pickerTitle($0) })
+        control.setActionQueue(sessionQueue) { index in Task { @MainActor in onSelect(index) } }
+        control.selectedIndex = index
+        guard session.canAddControl(control) else { return log.notice("The Camera Control refused the picker") }
+        session.setControlsDelegate(self, queue: sessionQueue)
+        session.addControl(control)
+        picker = (ladder, control)
+    }
+
+    // The system's own overlay needs nothing from the screen.
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
+    func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) {}
+    func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) {}
+    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {}
 
     /// Horizon-level for the preview layer, at the rotation coordinator's angle.
     /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.

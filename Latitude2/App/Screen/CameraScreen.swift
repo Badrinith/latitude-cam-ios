@@ -133,8 +133,9 @@ struct CameraScreen: View {
             if let controls {
                 DialView(model: controls, layout: layout, screen: size)
                 KeysLayer(model: controls, layout: layout)
+                CameraControlButton(model: controls, feed: source as? CameraFeed)
+                LensView(model: controls, renderer: renderer, layout: layout)
             }
-            LensPlaceholder().place(layout.lens)
             if let swap = layout.swap {
                 Button {
                     hand = hand == .right ? .left : .right
@@ -239,17 +240,6 @@ private struct KeysLayer: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-/// Where the lens release goes, outlined and dimmed until it is drawn. It takes no touches and is hidden from accessibility.
-private struct LensPlaceholder: View {
-    var body: some View {
-        Circle().strokeBorder(.white.opacity(0.44), lineWidth: 1)
-            .glassEffect(.smoked, in: .circle)
-            .opacity(0.45)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 
