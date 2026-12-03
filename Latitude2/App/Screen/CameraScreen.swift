@@ -35,7 +35,7 @@ enum HandPreference {
     }
 }
 
-/// The camera screen: the live picture at the layout's frame, with the meter, the reading, the status and the places of the controls.
+/// The camera screen: the live picture at the layout's frame, with the meter, the reading, the status, the dial and the keys.
 struct CameraScreen: View {
     private let source: FrameSource
     private let renderer: ViewfinderRenderer
@@ -44,6 +44,7 @@ struct CameraScreen: View {
     @State private var ambient: CGImage?
     @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
     @State private var hand = HandPreference.current
+    @State private var controls: ControlsModel?      // made once, on first appearance
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -82,6 +83,15 @@ struct CameraScreen: View {
             // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
             let made = AmbientTap(source, device: (try? GPU.shared())?.device)
             tap = made
+            if let camera = source as? CameraControl {
+                let haptics = ControlHaptics()
+                haptics.prepare()
+                let model = ControlsModel(camera: camera, feel: haptics, reduceMotion: { UIAccessibility.isReduceMotionEnabled })
+                #if DEBUG
+                Self.demo(model)
+                #endif
+                controls = model
+            }
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -117,12 +127,19 @@ struct CameraScreen: View {
                 let live = status == .running
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
-                    MeterView(reading: reading).place(layout.meter)
+                    if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
                     if live { ReadingBlock(lost: reading.lost, trailing: away).place(layout.reading) }
                 }
             }
             statusPill.place(layout.status)
-            ControlPlaceholders(layout: layout, screen: size)
+            if let controls {
+                DialView(model: controls, layout: layout, screen: size)
+                let faces = controls.keys
+                ForEach(ControlKey.allCases, id: \.self) { key in
+                    KeyView(face: faces[key.rawValue]) { controls.light(key) }.place(layout.keys[key.rawValue])
+                }
+            }
+            LensPlaceholder().place(layout.lens)
             if let swap = layout.swap {
                 Button {
                     hand = hand == .right ? .left : .right
@@ -196,11 +213,32 @@ struct CameraScreen: View {
         .accessibilityShowsLargeContentViewer { Text(ScreenText.look(live: live)) }
     }
 
+    #if DEBUG
+    /// LAT2_DEMO_CONTROLS=n (0 shutter … 4 white balance) lights that key and steps its dial three stops off automatic, for screenshots.
+    private static func demo(_ model: ControlsModel) {
+        guard let n = ProcessInfo.processInfo.environment["LAT2_DEMO_CONTROLS"].flatMap(Int.init), let key = ControlKey(rawValue: n) else { return }
+        model.light(key)
+        let ladder = model.dial.ladders[key]
+        model.step(ladder?.autoIndex == (ladder?.stops.count ?? 0) - 1 ? -3 : 3)   // away from an automatic stop at the end
+    }
+    #endif
+
     private func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
         if #available(iOS 27.1, *) {
             return (geo.reservedRegions(kind: .division).first?.frame, geo.reservedRegions(kind: .occlusion).map(\.frame))
         }
         return (nil, [])
+    }
+}
+
+/// Where the lens release goes, outlined and dimmed until it is drawn. It takes no touches and is hidden from accessibility.
+private struct LensPlaceholder: View {
+    var body: some View {
+        Circle().strokeBorder(.white.opacity(0.44), lineWidth: 1)
+            .glassEffect(.smoked, in: .circle)
+            .opacity(0.45)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
