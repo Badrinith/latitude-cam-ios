@@ -38,7 +38,8 @@ actor FrameImages {
             return await self.load(id, longEdge, k)
         }
         tail = Task { _ = await work.value }
-        return await work.value
+        // A cell scrolled away cancels its wait; its develop is then skipped if it has not started.
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
     func forget(_ id: UUID) {
@@ -55,7 +56,7 @@ actor FrameImages {
         if let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
             remember(img, k); return img
         }
-        guard let n = try? await store.negative(id) else { return nil }
+        guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
         let source: Source = n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
         developsRun += 1
         guard let texture = try? await developer.preview(id, source: source, longEdge: longEdge),

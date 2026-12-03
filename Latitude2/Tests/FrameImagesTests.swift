@@ -1,4 +1,6 @@
 import XCTest
+import UniformTypeIdentifiers
+import ImageIO
 import CoreGraphics
 import LatitudeKit
 @testable import Latitude2
@@ -31,6 +33,37 @@ final class FrameImagesTests: XCTestCase {
                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
         for c in 0..<3 { XCTAssertEqual(Double(px[c]), 119, accuracy: 6, "channel \(c)") }   // a gamma error would make this foggy or dark
+    }
+    /// Top half white, bottom half black: the picture must not come back upside down.
+    func testThePictureComesBackTheRightWayUp() async throws {
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!, w = 64, h = 48
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.setFillColor(gray: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: h / 2, width: w, height: h / 2))   // CG's origin is bottom-left
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("halves-\(UUID().uuidString).heic")
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil); XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let id = try await add(url)
+        let got = await images().image(id, longEdge: 64)
+        let img = try XCTUnwrap(got)
+        let out = try XCTUnwrap(CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8,
+                                          bytesPerRow: img.width * 4, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        out.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        let px = try XCTUnwrap(out.data).assumingMemoryBound(to: UInt8.self)   // rows top first in memory
+        XCTAssertGreaterThan(px[(2 * img.width + img.width / 2) * 4], 200, "top row should be white")
+        XCTAssertLessThan(px[((img.height - 3) * img.width + img.width / 2) * 4], 40, "bottom row should be black")
+    }
+    func testACancelledWaitSkipsItsDevelop() async throws {
+        let fi = images(), a = try await add(try grey(60)), b = try await add(try grey(180))
+        let first = Task { await fi.image(a, longEdge: 512) }
+        let second = Task { await fi.image(b, longEdge: 512) }
+        second.cancel()
+        _ = await first.value; _ = await second.value
+        let runs = await fi.developsRun
+        XCTAssertEqual(runs, 1)                                // the cancelled one never developed
+        let later = await fi.image(b, longEdge: 512)
+        XCTAssertNotNil(later)                                 // asked again later, it develops
     }
     func testSecondCallIsCachedAndANewInstanceReadsTheDisk() async throws {
         let id = try await add(try grey(80)), fi = images()
