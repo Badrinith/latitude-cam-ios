@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class SmokeTests: XCTestCase {
     func testThePackageIsLinkedAndMetalIsThere() throws {
-        XCTAssertEqual(RecipeFormat.version, 1)
+        XCTAssertEqual(RecipeFormat.version, 2)
         XCTAssertNoThrow(try GPU.shared())
     }
     func testTheSharedExposureRulesCompileIntoThisApp() {
