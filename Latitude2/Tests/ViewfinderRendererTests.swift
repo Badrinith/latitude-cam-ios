@@ -54,6 +54,7 @@ final class ViewfinderRendererTests: XCTestCase {
         var px = [UInt8](repeating: 0, count: 32 * 32 * 4)
         loupe.getBytes(&px, bytesPerRow: 32 * 4, from: MTLRegionMake2D(0, 0, 32, 32), mipmapLevel: 0)
         XCTAssertGreaterThan(px[(16 * 32 + 16) * 4 + 1], 200); XCTAssertGreaterThan(px[(2 * 32 + 2) * 4 + 1], 200)      // the whole loupe is inside the lit centre
+        XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("no new frame since the last loupe") })                          // nothing new: skipped
     }
     func testTheLoupeBeforeAnyFrameDrawsNothing() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), loupe = try target(gpu, 32, 32)

@@ -22,7 +22,6 @@ struct LensView: View {
 
     @GestureState private var isDown = false
     @State private var resting = false     // a finger is on the lens and has not been lifted or cancelled
-    @State private var shots = 0           // each firing runs the flash once
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -47,7 +46,15 @@ struct LensView: View {
         .coordinateSpace(.named(Self.space))
         .onChange(of: isDown) { _, down in
             // The system took the touch (no onEnded): lift without firing, or the camera would stay locked.
-            if !down, resting { resting = false; model.lensLifted(fired: false) }
+            // A turn later, so a normal lift's onEnded always comes first and this finds nothing to do.
+            guard !down else { return }
+            Task { @MainActor in if resting { resting = false; model.lensLifted(fired: false) } }
+        }
+        .onDisappear { if resting { resting = false; model.lensLifted(fired: false) } }
+        // 4× on screen: the loupe shows a crop a quarter of its own diameter, measured on the picture.
+        .onChange(of: layout, initial: true) { _, layout in
+            let side = min(layout.frame.width, layout.frame.height)
+            if side > 0 { renderer.loupeShare = layout.lens.width / (4 * side) }
         }
         #if DEBUG
         .task { await demo() }
@@ -77,14 +84,8 @@ struct LensView: View {
             .onEnded { value in
                 guard resting else { return }
                 resting = false
-                let fired = LensTouch.phase(start: value.startLocation, now: value.location, lens: layout.lens) == .resting
-                fire(fired)
+                model.lensLifted(fired: LensTouch.phase(start: value.startLocation, now: value.location, lens: layout.lens) == .resting)
             }
-    }
-
-    private func fire(_ fired: Bool) {
-        if fired, model.isLocked { shots += 1 }     // a refused rest does not fire, so it does not flash
-        model.lensLifted(fired: fired)
     }
 
     // MARK: - Drawing
@@ -124,9 +125,13 @@ struct LensView: View {
                 if !strong {
                     Circle().fill(.black.opacity(0.55)).blur(radius: resting ? 6 : 15).offset(y: resting ? 4 : 14)
                 }
-                if resting { Circle().strokeBorder(Color.amber, lineWidth: 1.5).padding(-5.5) }   // the thin amber ring, just outside the rims
-                Circle().fill(strong ? rim : rim.opacity(refused ? 0.4 : 0.22)).padding(-4)
-                Circle().fill(strong || resting ? rim : rim.opacity(0.9)).padding(-2.5)
+                if resting, model.isLocked { Circle().strokeBorder(Color.amber, lineWidth: 1.5).padding(-5.5) }   // the thin amber ring, just outside the rims
+                if strong {
+                    Circle().strokeBorder(rim, lineWidth: 1).padding(-1)                 // Increase Contrast: one 1 pt full rim
+                } else {
+                    Circle().fill(rim.opacity(refused ? 0.4 : 0.22)).padding(-4)
+                    Circle().fill(resting ? rim : rim.opacity(0.9)).padding(-2.5)
+                }
             }
         }
         .scaleEffect(resting ? 0.9 : 1)
@@ -140,7 +145,7 @@ struct LensView: View {
         .accessibilityValue(model.isLocked ? "locked" : "")
         .accessibilityAction {
             model.lensRested()
-            fire(true)
+            model.lensLifted(fired: true)
         }
     }
 
@@ -168,7 +173,7 @@ struct LensView: View {
     /// Black over the picture as the shutter fires: full between 15% and 55% of 0.3 s; with Reduce Motion a single 0.1 s dim to 40%.
     private var flash: some View {
         Rectangle().fill(.black)
-            .keyframeAnimator(initialValue: 0.0, trigger: shots) { view, opacity in
+            .keyframeAnimator(initialValue: 0.0, trigger: model.shots) { view, opacity in
                 view.opacity(opacity)
             } keyframes: { _ in
                 if reduceMotion {

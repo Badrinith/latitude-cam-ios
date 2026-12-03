@@ -52,7 +52,7 @@ struct DialView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             DialIndexLayer(value: automatic ? model.dial.stop.label : face.value,
-                           mark: automatic ? (face.value == model.dial.stop.label ? nil : face.value) : ControlStyle.markText(for: face),
+                           mark: automatic ? Self.automaticLine(face, stopLabel: model.dial.stop.label) : ControlStyle.markText(for: face),
                            layout: layout, scale: scale)
                 .equatable()
                 .frame(width: screen.width, height: screen.height)
@@ -94,6 +94,12 @@ struct DialView: View {
             guard now == nil else { return }
             abandon()
         }
+    }
+
+    /// The small line under "A": the camera's live value, led by HELD while the lens rest holds it, so the dial never hides a hold.
+    static func automaticLine(_ face: KeyFace, stopLabel: String) -> String? {
+        if face.mark == .held { return "HELD · \(face.value)" }
+        return face.value == stopLabel ? nil : face.value
     }
 
     private struct Rim: Equatable { let lit: ControlKey; let rotation: Double }

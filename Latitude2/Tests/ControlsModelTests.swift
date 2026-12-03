@@ -51,6 +51,21 @@ import LatitudeKit
         XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played, [.lockBump, .shutterSnap]); XCTAssertEqual(m.notice, "NOT SAVED · CAPTURE COMES NEXT")
         try await Task.sleep(for: .milliseconds(2100)); XCTAssertNil(m.notice)
     }
+    func testOnlyALiftThatFiresCountsAShot() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        m.lensRested(); m.lensLifted(fired: true); XCTAssertEqual(m.shots, 1)
+        m.lensRested(); m.lensLifted(fired: false); XCTAssertEqual(m.shots, 1)        // slid off
+        m.lensLifted(fired: true); XCTAssertEqual(m.shots, 1)                          // a lift with no rest before it
+    }
+    func testTheDialSaysHeldUnderAnAutomaticStopWhileTheLensRests() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        XCTAssertFalse(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label)?.hasPrefix("HELD") ?? false)
+        m.lensRested(); XCTAssertEqual(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label), "HELD · 1/60")
+    }
+    func testARefusedRestDoesNotCountAShot() {
+        let (m, _, _) = spied()                                                          // the camera has not reported: it refuses
+        m.lensRested(); m.lensLifted(fired: true); XCTAssertEqual(m.shots, 0)
+    }
     func testSlidingOffTheLensDoesNotFire() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
         m.lensRested(); m.lensLifted(fired: false)

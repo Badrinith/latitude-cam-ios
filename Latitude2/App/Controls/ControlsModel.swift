@@ -13,6 +13,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private(set) var dial: DialModel
     private(set) var isLocked = false
     private(set) var notice: String?
+    /// Counts firings: the lens, the Camera Control button and VoiceOver all fire through `lensLifted`, and the flash follows this.
+    private(set) var shots = 0
 
     private var limits: CameraLimits
     private var readback: CameraReadback?      // nil until the camera first reports
@@ -153,6 +155,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     func lensLifted(fired: Bool) {
         guard isLocked else { return }
         if fired {
+            shots += 1
             feel.play(.shutterSnap)
             show("NOT SAVED · CAPTURE COMES NEXT")
         }

@@ -144,7 +144,7 @@ private final class Painter: @unchecked Sendable {
     }
 
     let sink = Mutex(Sink())
-    let queue = DispatchQueue(label: "Latitude2.synthetic.frames")
+    let queue = DispatchQueue(label: "Latitude2.synthetic.frames", qos: .userInitiated)   // the main actor waits on `sink`: no inversion
     private let width: Int, height: Int
     private let started = Date()
     private var pool: CVPixelBufferPool?

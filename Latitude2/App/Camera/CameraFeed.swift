@@ -156,6 +156,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
     private var picker: (ladder: ButtonLadder, control: AVCaptureIndexPicker)?                    // what it offers now
+    private var pickerShows: Int?          // the stop the picker last reported or was given, so a slide's own echo is not pushed back
+    private var refused: ButtonLadder?     // a picker the session would not take: not asked for again until the key or its stops change
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
@@ -266,23 +268,35 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private func showButton() {
         guard let session, session.supportsControls, let (ladder, onSelect) = button else { return }
         let index = min(max(ladder.selected, 0), ladder.labels.count - 1)
-        if let picker, picker.ladder.title == ladder.title, picker.ladder.labels == ladder.labels {
-            if picker.control.selectedIndex != index { picker.control.selectedIndex = index }
+        func same(_ other: ButtonLadder?) -> Bool { other?.title == ladder.title && other?.labels == ladder.labels }
+        if let picker, same(picker.ladder) {
+            // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back.
+            if index != pickerShows { picker.control.selectedIndex = index; pickerShows = index }
             return
         }
+        let offered = ladder.labels.count > 1       // one stop (a fixed aperture) is nothing to choose
+        if same(refused) || (picker == nil && !offered) { return }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         if let old = picker?.control { session.removeControl(old) }
         picker = nil
-        guard session.maxControlsCount > 0, !ladder.labels.isEmpty else { return }
+        refused = nil
+        guard session.maxControlsCount > 0, offered else { return }
         let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
                                            localizedTitleTransform: { ladder.pickerTitle($0) })
-        control.setActionQueue(sessionQueue) { index in Task { @MainActor in onSelect(index) } }
+        control.setActionQueue(sessionQueue) { [weak self] index in
+            self?.pickerShows = index         // on the session queue, like everything else here
+            Task { @MainActor in onSelect(index) }
+        }
         control.selectedIndex = index
-        guard session.canAddControl(control) else { return log.notice("The Camera Control refused the picker") }
+        guard session.canAddControl(control) else {
+            refused = ladder
+            return log.notice("The Camera Control refused the picker")
+        }
         session.setControlsDelegate(self, queue: sessionQueue)
         session.addControl(control)
         picker = (ladder, control)
+        pickerShows = index
     }
 
     // The system's own overlay needs nothing from the screen.
