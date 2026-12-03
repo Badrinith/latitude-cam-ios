@@ -4,7 +4,7 @@ import CoreGraphics
 
 final class CameraLayoutTests: XCTestCase {
     struct Screen { let name: String, size: CGSize, safe: Insets, fold: CGRect?, cutouts: [CGRect], homeBar: Bool; var pictureIsWide: Bool? = nil }
-    let screens: [Screen] = [
+    static let screens: [Screen] = [
         .init(name: "small 375x667", size: .init(width: 375, height: 667), safe: .init(top: 20), fold: nil, cutouts: [], homeBar: false),
         .init(name: "393x852", size: .init(width: 393, height: 852), safe: .init(top: 59, bottom: 34), fold: nil, cutouts: [], homeBar: true),
         .init(name: "402x874", size: .init(width: 402, height: 874), safe: .init(top: 62, bottom: 34), fold: nil, cutouts: [], homeBar: true),
@@ -93,9 +93,9 @@ final class CameraLayoutTests: XCTestCase {
         let m = L.meter
         XCTAssertTrue(f.insetBy(dx: 5.5, dy: 5.5).contains(m) || !f.insetBy(dx: -5.5, dy: -5.5).intersects(m), "\(tag): meter straddles the picture's edge", file: file, line: line)
     }
-    func testEveryScreenAndHand() { for s in screens { for h in [Hand.right, .left] { check(s, h) } } }
+    func testEveryScreenAndHand() { for s in Self.screens { for h in [Hand.right, .left] { check(s, h) } } }
     func testHandMovesTheDialOnlyOnAWideScreen() {
-        let phone = screens[2], open = screens[5]
+        let phone = Self.screens[2], open = Self.screens[5]
         XCTAssertEqual(CameraLayout.resolve(size: phone.size, safe: phone.safe, hand: .right), CameraLayout.resolve(size: phone.size, safe: phone.safe, hand: .left))
         let r = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, hand: .right)
         let l = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, hand: .left)
@@ -103,23 +103,23 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertLessThan(r.meter.midX, open.size.width / 2); XCTAssertGreaterThan(l.meter.midX, open.size.width / 2)
     }
     func testAStandardPhoneMatchesTheMockup() {
-        let s = screens[2], L = CameraLayout.resolve(size: s.size, safe: s.safe)
+        let s = Self.screens[2], L = CameraLayout.resolve(size: s.size, safe: s.safe)
         XCTAssertEqual(L.dialRadius, 196, accuracy: 0.5); XCTAssertEqual(L.dialCentre.y, 874 - 34, accuracy: 0.5)
         XCTAssertEqual(L.frame, CGRect(x: -126.75, y: 0, width: 655.5, height: 874))
         XCTAssertEqual(L.keys[0].size, CGSize(width: 52, height: 44))
         XCTAssertEqual(L.tools[0], CGRect(x: 346, y: 74, width: 44, height: 44))   // the safe area's top-right corner
     }
     func testTheDuoKeepsItsToolsInTheStripBelowTheStatusIcons() {
-        let s = screens.first { $0.name == "Duo folded, real 461x678" }!, L = CameraLayout.resolve(size: s.size, safe: s.safe, cutouts: s.cutouts)
+        let s = Self.screens.first { $0.name == "Duo folded, real 461x678" }!, L = CameraLayout.resolve(size: s.size, safe: s.safe, cutouts: s.cutouts)
         for (t, y) in zip(L.tools, [203.67, 255.67, 307.67, 359.67]) { XCTAssertEqual(t.minX, 397); XCTAssertEqual(t.minY, y, accuracy: 0.01) }
     }
     func testThePictureKeepsItsOwnShapeWhenItDiffersFromTheScreen() {
         // Unfolded and upright-shaped, the rear camera's level picture is wide; a wide screen can show a tall one.
-        let up = screens[12], u = CameraLayout.resolve(size: up.size, safe: up.safe, fold: up.fold, cutouts: up.cutouts, pictureIsWide: true)
+        let up = Self.screens[12], u = CameraLayout.resolve(size: up.size, safe: up.safe, fold: up.fold, cutouts: up.cutouts, pictureIsWide: true)
         XCTAssertEqual(u.frame.width / u.frame.height, 4.0 / 3.0, accuracy: 0.002)
         assertThePictureCoversTheScreen(u, up.size, "upright screen, wide picture")
         assertTheReadingAndMeterDoNotStraddleThePicture(u, "upright screen, wide picture")
-        let open = screens[5], o = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, pictureIsWide: false)
+        let open = Self.screens[5], o = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, pictureIsWide: false)
         XCTAssertEqual(o.frame.width / o.frame.height, 3.0 / 4.0, accuracy: 0.002)
         assertThePictureCoversTheScreen(o, open.size, "wide screen, tall picture")
         assertTheReadingAndMeterDoNotStraddleThePicture(o, "wide screen, tall picture")
@@ -153,7 +153,7 @@ final class CameraLayoutTests: XCTestCase {
     }
     func testStatusReadingMeterAndSwapPositions() {
         func layout(_ name: String, _ hand: Hand) -> CameraLayout {
-            let s = screens.first { $0.name == name }!
+            let s = Self.screens.first { $0.name == name }!
             return CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: hand)
         }
         for h in [Hand.right, .left] {
