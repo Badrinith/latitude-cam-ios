@@ -31,7 +31,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// The roll's label for a frame number ("07", or "07/36" on a roll with a length).
     @ObservationIgnored var frameLabel: @MainActor (Int) -> String = { String(format: "%02d", $0) }
     /// Why the camera cannot shoot now (storage is full), or nil; the lens refuses with it.
-    @ObservationIgnored var shootingRefusal: @MainActor () -> String? = { nil }
+    /// Observed, so the lens redraws when it is replaced (as when capture becomes ready).
+    var shootingRefusal: @MainActor () -> String? = { nil }
 
     /// What the camera was last told. Each part is sent again only when it changes: the camera resolves `.held` against its live value
     /// when told, so re-sending an unchanged exposure would freeze a held value somewhere new.
@@ -250,7 +251,11 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
     }
 
-    private func show(_ text: String) {
+    /// A result that arrives later, from the develop queue.
+    func show(_ result: CaptureResult) { show(words(for: result)) }
+
+    /// Replaces the pill's text for two seconds.
+    func show(_ text: String) {
         notice = text
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in

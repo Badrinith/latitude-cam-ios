@@ -22,6 +22,14 @@ final class CameraScreenTests: XCTestCase {
         for z in [MeterZone.crushed, .deepShadow, .shadow, .midGrey, .light, .oneOver, .nearLimit, .lost] { _ = z.colour }
         XCTAssertNotEqual(MeterZone.lost.colour, MeterZone.midGrey.colour)
     }
+    func testThePillSaysFilmFrameSizeAndSaving() {
+        let roll = Roll(stockID: "neutral-200", startedAt: Date())
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .sensor12, developing: 0, live: true), "NEUTRAL 200 · 07 · RAW 12")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 2, live: true), "NEUTRAL 200 · 07 · RAW 48 · SAVING 2")
+        XCTAssertEqual(ScreenText.pill(roll: nil, frame: 0, size: .sensor12, developing: 0, live: false), "NEUTRAL 200")
+        XCTAssertEqual(ScreenText.pill(roll: Roll(stockID: "neutral-200", startedAt: Date(), length: 36), frame: 7, size: .sensor12, developing: 0, live: true),
+                       "NEUTRAL 200 · 07/36 · RAW 12")
+    }
     func testHandPreferenceIsRememberedAndDefaultsToRight() {
         UserDefaults.standard.removeObject(forKey: "latitude2.hand")
         XCTAssertEqual(HandPreference.current, .right)
