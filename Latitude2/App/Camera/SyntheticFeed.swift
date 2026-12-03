@@ -45,9 +45,15 @@ import Synchronization
             apertureStops: [1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true)
     }
 
-    func setExposure(_ command: ExposureCommand) { exposure = command; land() }
-    func setFocus(lensPosition: Double?) { focus = lensPosition; land() }
-    func setWhiteBalance(kelvin: Double?) { self.kelvin = kelvin; land() }
+    /// A value that is not finite and above zero is dropped, as the camera feed drops it.
+    func setExposure(_ command: ExposureCommand) {
+        if case let .manual(shutter, iso, aperture) = command {
+            for case let .value(v) in [shutter, iso, aperture] where !(v.isFinite && v > 0) { return }
+        }
+        exposure = command; land()
+    }
+    func setFocus(lensPosition: Double?) { guard lensPosition?.isFinite != false else { return }; focus = lensPosition; land() }
+    func setWhiteBalance(kelvin: Double?) { guard kelvin.map({ $0.isFinite && $0 > 0 }) != false else { return }; self.kelvin = kelvin; land() }
     func setLocked(_ locked: Bool) { self.locked = locked; land() }
 
     private func land() {
@@ -66,10 +72,12 @@ import Synchronization
                 (r.shutter, r.iso) = (Self.autoShutter, Self.autoISO)
             case let .manual(shutter, iso, _):   // a fixed lens: the aperture is always where it is
                 if case let .value(s) = shutter { r.shutter = min(max(s, limits.shutterFastest), limits.shutterSlowest) }
+                // An automatic ISO (and a locked one the camera refuses) brings the meter back to zero as far as its range allows.
+                let automatic = min(max(Self.autoISO * Self.autoShutter / r.shutter, limits.isoLowest), limits.isoHighest)
                 switch iso {
-                case .automatic: r.iso = Self.autoISO
+                case .automatic: r.iso = automatic
                 case .held: break
-                case let .value(i): r.iso = refusesLockedISO ? Self.autoISO : min(max(i, limits.isoLowest), limits.isoHighest)
+                case let .value(i): r.iso = refusesLockedISO ? automatic : min(max(i, limits.isoLowest), limits.isoHighest)
                 }
             }
             r.lensPosition = focus.map { min(max($0, 0), 1) } ?? Self.autoFocus

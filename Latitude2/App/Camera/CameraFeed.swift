@@ -350,17 +350,20 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// Inside the configuration lock. `.held` reads the live value now; values are clamped to the active format,
-    /// and the shutter is never longer than 1/30 so the viewfinder keeps its 30 frames a second.
+    /// and a set shutter is never longer than 1/30 so the viewfinder keeps its 30 frames a second.
+    /// A value that is not finite and above zero drops the command: min and max would pass a NaN through to the camera.
     private func setExposure(_ command: ExposureCommand, on device: AVCaptureDevice) {
         guard case let .manual(shutter, iso, aperture) = command else {
             if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
             return
         }
+        func usable(_ setting: ExposureSetting) -> Bool { if case let .value(v) = setting { v.isFinite && v > 0 } else { true } }
+        guard usable(shutter), usable(iso), usable(aperture) else { return log.notice("An exposure value that is not a number was dropped") }
         guard device.isExposureModeSupported(.custom) else { return log.notice("The camera takes no custom exposure") }
         let format = device.activeFormat
         let slowest = CMTimeMinimum(format.maxExposureDuration, CMTime(value: 1, timescale: 30))
-        let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // automatic only comes with an automatic ISO
-        let duration = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
+        let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
+        let set = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
                                           range: CMTimeRange(start: format.minExposureDuration, end: slowest))
         let fixed: Float = switch iso {
         case let .value(i): min(max(Float(i), format.minISO), format.maxISO)
@@ -372,6 +375,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             case .held: AVCaptureDevice.currentLensAperture
             case let .value(a): min(max(Float(a), format.minLensAperture), format.maxLensAperture)
             }
+            // An automatic shutter stays automatic: the system keeps it, and keeps it within the 1/30 frame.
+            let duration = shutter == .automatic ? AVCaptureDevice.autoExposureDuration : set
             let capability = DeviceApertureCapability(format: format)
             let asked: Float? = if case .automatic = iso {
                 capability.sensorISO(aperture: lens, duration: duration, iso: AVCaptureDevice.autoISO) ?? capability.sensorISO(aperture: lens, duration: duration, iso: fixed)
@@ -381,12 +386,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             guard let sensorISO = asked else { return log.notice("The camera refused that exposure") }
             device.setExposureModeCustom(lensAperture: lens, duration: duration, iso: sensorISO) { [self] _ in landed() }
         } else {
-            device.setExposureModeCustom(duration: duration, iso: fixed) { [self] _ in landed() }
+            device.setExposureModeCustom(duration: set, iso: fixed) { [self] _ in landed() }
         }
     }
 
     private func setFocus(_ lensPosition: Double?, on device: AVCaptureDevice) {
         if let lensPosition {
+            guard lensPosition.isFinite else { return log.notice("A lens position that is not a number was dropped") }
             guard device.isLockingFocusWithCustomLensPositionSupported else { return }
             device.setFocusModeLocked(lensPosition: Float(min(max(lensPosition, 0), 1))) { [self] _ in landed() }
         } else if device.isFocusModeSupported(.continuousAutoFocus) {
@@ -397,6 +403,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// Gains outside 1...maxWhiteBalanceGain throw, and the temperature conversion can return them.
     private func setWhiteBalance(_ kelvin: Double?, on device: AVCaptureDevice) {
         if let kelvin {
+            guard kelvin.isFinite, kelvin > 0 else { return log.notice("A white balance that is not a number was dropped") }
             guard device.isWhiteBalanceModeSupported(.locked) else { return }
             let gains = Self.clamped(device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: 0)), max: device.maxWhiteBalanceGain)
             device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
@@ -426,7 +433,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 hasVariableAperture: capability.isVariable)
             if capability.isVariable { stops = capability.recommendedStops.map(Double.init) }
         }
-        let max = device.maxWhiteBalanceGain
+        let max = Swift.max(1, device.maxWhiteBalanceGain)
         let kelvins = stride(from: 2800.0, through: 8400, by: 100).filter { k in
             let g = device.deviceWhiteBalanceGains(for: .init(temperature: Float(k), tint: 0))
             return [g.redGain, g.greenGain, g.blueGain].allSatisfy { (1...max).contains($0) }
@@ -436,7 +443,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1.0 / 30, CMTimeGetSeconds(format.maxExposureDuration))),
             isoLowest: Double(format.minISO), isoHighest: Double(format.maxISO),
             apertureStops: stops,
-            kelvinCoolest: kelvins.first ?? 2800, kelvinWarmest: kelvins.last ?? 8400,
+            kelvinCoolest: kelvins.first ?? 5500, kelvinWarmest: kelvins.last ?? 5500,   // no temperature in range: none to choose from
             canSetFocus: device.isLockingFocusWithCustomLensPositionSupported)))
     }
 
@@ -449,6 +456,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             device.observe(\.lensPosition) { [weak self] _, _ in self?.paceReadback() },
             device.observe(\.deviceWhiteBalanceGains) { [weak self] _, _ in self?.paceReadback() },
             device.observe(\.exposureTargetOffset) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.exposureMode) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.focusMode) { [weak self] _, _ in self?.paceReadback() },
         ]
     }
 
@@ -470,7 +479,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private func publish() {
         pacing.withLock { $0 = (false, .now()) }
         guard let device else { return }
-        let locked = orders.withLock { $0.locked }
+        // What the camera holds, not what was asked: exposure locked, and focus too where it can be.
+        let locked = device.exposureMode == .locked && (!device.isFocusModeSupported(.locked) || device.focusMode == .locked)
         report.yield(.readback(CameraReadback(
             shutter: CMTimeGetSeconds(device.exposureDuration),
             iso: Double(device.iso),

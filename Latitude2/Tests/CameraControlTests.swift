@@ -47,6 +47,25 @@ import LatitudeKit
         XCTAssertFalse(f.limits.abilities.canLockISO)
         f.setExposure(.manual(shutter: .value(1.0 / 125), iso: .value(800), aperture: .held))
         let r = try await settle(f)
-        XCTAssertEqual(r.shutter, 1.0 / 125, accuracy: 1e-7); XCTAssertEqual(r.iso, 100, accuracy: 0.5)
+        XCTAssertEqual(r.shutter, 1.0 / 125, accuracy: 1e-7)
+        XCTAssertNotEqual(r.iso, 800, accuracy: 0.5); XCTAssertEqual(r.meterOffset, 0, accuracy: 0.05)   // the camera's automatic ISO, not the asked one
+    }
+    func testValuesThatAreNotNumbersAreIgnored() async throws {
+        let f = SyntheticFeed(); f.start(); defer { f.stop() }
+        f.setFocus(lensPosition: 0.3); f.setWhiteBalance(kelvin: 4000)
+        let before = try await settle(f)
+        f.setFocus(lensPosition: .nan); f.setWhiteBalance(kelvin: .nan)
+        let after = try await settle(f)
+        XCTAssertEqual(after, before); XCTAssertEqual(after.lensPosition, 0.3, accuracy: 1e-9); XCTAssertEqual(after.kelvin, 4000, accuracy: 1e-9)
+    }
+    func testAnExposureGivenWhileLockedWaitsForTheUnlock() async throws {
+        let f = SyntheticFeed(); f.start(); defer { f.stop() }
+        f.setLocked(true); _ = try await settle(f)
+        f.setExposure(.manual(shutter: .value(1.0 / 500), iso: .value(200), aperture: .held))
+        let held = try await settle(f)
+        XCTAssertEqual(held.shutter, 1.0 / 60, accuracy: 1e-7); XCTAssertEqual(held.iso, 100, accuracy: 0.5)
+        f.setLocked(false)
+        let freed = try await settle(f)
+        XCTAssertEqual(freed.shutter, 1.0 / 500, accuracy: 1e-7); XCTAssertEqual(freed.iso, 200, accuracy: 0.5)
     }
 }
