@@ -3,6 +3,7 @@ import MetalKit
 import SwiftUI
 
 /// The editor's picture: a Metal view set up as the viewfinder's, drawn only by `EditorRenderer`.
+/// The caller must give it the picture's aspect ratio: the render graph stretches to fill the drawable.
 struct EditorCanvas: UIViewRepresentable {
     let renderer: EditorRenderer
 
@@ -45,4 +46,9 @@ struct EditorCanvas: UIViewRepresentable {
     }
 
     func updateUIView(_ view: MTKView, context: Context) {}
+
+    static func dismantleUIView(_ view: MTKView, coordinator: ()) {
+        guard let layer = view.layer as? CAMetalLayer else { return }
+        (view as? SizedMTKView)?.renderer?.detach(layer)
+    }
 }

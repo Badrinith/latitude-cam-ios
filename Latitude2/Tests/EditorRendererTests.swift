@@ -1,4 +1,5 @@
 import XCTest
+import QuartzCore
 import LatitudeKit
 @testable import Latitude2
 
@@ -58,5 +59,72 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertEqual(r.state, .opening)
         await r.open(id, source: .processed, longEdge: 256)
         XCTAssertEqual(r.state, .ready(asShot: .d65))
+    }
+
+    private func layer(_ w: Int, _ h: Int) throws -> CAMetalLayer {
+        let l = CAMetalLayer()
+        l.device = try GPU.shared().device
+        l.pixelFormat = .rgba16Float
+        l.framebufferOnly = false
+        l.drawableSize = CGSize(width: w, height: h)
+        return l
+    }
+
+    func testAttachDuringARenderEndsOnTheNewest() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        r.show(exposure(0.1)); await r.idle()
+        r.show(exposure(0.2))                       // on the GPU now
+        r.attach(try layer(64, 48))
+        await r.idle()
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.2)
+    }
+
+    func testALayerWithASizeIsDrawn() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        r.attach(try layer(64, 48))
+        r.show(exposure(0.3)); await r.idle()
+        XCTAssertEqual(r.renders, 1)
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.3)
+    }
+
+    func testAZeroSizeLayerWaitsThenDrawsOnceSized() async throws {
+        let id = try await grey(), r = try renderer(), l = try layer(0, 0)
+        await r.open(id, source: .processed, longEdge: 256)
+        r.attach(l)
+        r.show(exposure(0.4))
+        XCTAssertEqual(r.renders, 0)
+        l.drawableSize = CGSize(width: 64, height: 48)    // no attach: the renderer must retry by itself
+        await r.idle()
+        XCTAssertEqual(r.renders, 1)
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.4)
+    }
+
+    func testASecondOpenIgnoresTheFirstsLateResult() async throws {
+        let good = try await grey(), r = try renderer()
+        let junk = FileManager.default.temporaryDirectory.appendingPathComponent("junk-\(UUID()).heic")
+        try Data("not an image".utf8).write(to: junk)
+        let bad = try await add(junk)
+        let first = Task { await r.open(good, source: .processed, longEdge: 512) }
+        await Task.yield()                                 // the first open is decoding
+        await r.open(bad, source: .processed, longEdge: 256)
+        await first.value
+        await r.idle()
+        XCTAssertEqual(r.state, .failed)
+        XCTAssertNil(r.lastDrawn)
+    }
+
+    func testExposureChangesTheOffscreenPicture() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
+        await r.open(id, source: .processed, longEdge: 64)
+        func centre() throws -> Float {
+            let t = try XCTUnwrap(r.offscreen), px = gpu.read(t)
+            return px[((t.height / 2) * t.width + t.width / 2) * 4]
+        }
+        r.show(exposure(0)); await r.idle()
+        let flat = try centre()
+        r.show(exposure(1)); await r.idle()
+        XCTAssertGreaterThan(try centre(), flat + 0.05)
     }
 }

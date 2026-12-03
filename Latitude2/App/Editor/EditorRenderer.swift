@@ -20,9 +20,16 @@ import QuartzCore
     @ObservationIgnored private let gpu: GPU
     @ObservationIgnored private var negative: OpenNegative?
     @ObservationIgnored private var layer: CAMetalLayer?
-    @ObservationIgnored private var offscreen: MTLTexture?
-    @ObservationIgnored private var waiting: Recipe?
+    /// Test hook: the picture drawn with no layer attached.
+    @ObservationIgnored private(set) var offscreen: MTLTexture?
+    @ObservationIgnored private var waiting: Recipe?       // shown, not yet started
+    @ObservationIgnored private var current: Recipe?       // the newest shown: what the picture must end on
     @ObservationIgnored private var inFlight = false
+    @ObservationIgnored private var retryPending = false
+    @ObservationIgnored private var retries = 0            // since the last render started; bounded so a dead layer stops trying
+    @ObservationIgnored private var generation = 0         // bumped by each open; a stale decode or render writes nothing
+    @ObservationIgnored private var opened = false
+    private static let retryLimit = 60                     // × 16 ms: about a second
     @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "editor")
 
@@ -31,16 +38,25 @@ import QuartzCore
         self.gpu = gpu
     }
 
-    /// Decodes the negative; a recipe shown before this finishes is drawn when it does.
+    /// Decodes the negative; a recipe shown before this finishes is drawn when it does. A later open wins: this one's late
+    /// result is dropped. Opening another negative forgets the last one's recipes; the first open keeps a recipe shown before it.
     func open(_ id: UUID, source: Source, longEdge: Int) async {
+        generation += 1
+        let mine = generation
+        if opened { waiting = nil; current = nil }
+        opened = true
         state = .opening
         negative = nil
         offscreen = nil
-        do {
-            let opened = try await developer.open(id, source: source, longEdge: longEdge)
-            negative = opened
-            state = .ready(asShot: opened.asShot)
-        } catch {
+        lastDrawn = nil
+        let result: Result<OpenNegative, Error>
+        do { result = .success(try await developer.open(id, source: source, longEdge: longEdge)) } catch { result = .failure(error) }
+        guard mine == generation else { return }
+        switch result {
+        case .success(let o):
+            negative = o
+            state = .ready(asShot: o.asShot)
+        case .failure(let error):
             log.error("editor could not open the negative: \(error, privacy: .public)")
             state = .failed
         }
@@ -50,25 +66,33 @@ import QuartzCore
     /// The layer to draw into from now on. Called again when its size changes: the last picture is drawn again at the new size.
     func attach(_ layer: CAMetalLayer) {
         self.layer = layer
-        if waiting == nil { waiting = lastDrawn }
+        waiting = waiting ?? current
+        retries = 0
         drawNext()
     }
+
+    /// Drops the layer (its view is going away), unless another view's layer has replaced it already; later pictures go
+    /// offscreen until a layer is attached.
+    func detach(_ layer: CAMetalLayer) { if self.layer === layer { self.layer = nil } }
 
     /// Latest wins: replaces any recipe still waiting.
     func show(_ recipe: Recipe) {
         waiting = recipe
+        current = recipe
+        retries = 0
         drawNext()
     }
 
     /// Returns once no render is on the GPU and none can start now.
     func idle() async {
-        guard inFlight else { return }
+        guard inFlight || retryPending else { return }
         await withCheckedContinuation { idlers.append($0) }
     }
 
     private func drawNext() {
-        guard !inFlight else { return }
-        guard let negative, let recipe = waiting, let target = nextTarget(for: negative) else { return settle() }
+        guard !inFlight, !retryPending else { return }
+        guard let negative, let recipe = waiting else { return settle() }
+        guard let target = nextTarget(for: negative) else { return retryLater() }
         guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
         do {
             try developer.encode(negative, recipe: recipe, into: target.texture, on: cb)
@@ -81,17 +105,37 @@ import QuartzCore
         waiting = nil
         inFlight = true
         renders += 1
+        let mine = generation
         cb.addCompletedHandler { @Sendable [weak self] cb in
             let ok = cb.status == .completed
-            Task { @MainActor in self?.finished(recipe, ok: ok) }
+            Task { @MainActor in self?.finished(recipe, ok: ok, generation: mine) }
         }
         cb.commit()
     }
 
-    private func finished(_ recipe: Recipe, ok: Bool) {
+    private func finished(_ recipe: Recipe, ok: Bool, generation: Int) {
         inFlight = false
-        if ok { lastDrawn = recipe } else { log.error("editor GPU work failed") }
+        if ok {
+            retries = 0
+            if generation == self.generation { lastDrawn = recipe }
+        } else {
+            log.error("editor GPU work failed")
+            // Try again, unless something newer waits or the failures go on.
+            if generation == self.generation, waiting == nil, retries < Self.retryLimit { retries += 1; waiting = recipe }
+        }
         drawNext()
+    }
+
+    /// No drawable now (zero size, or none free): try again on a later main-actor turn, a bounded number of times.
+    private func retryLater() {
+        guard layer != nil, retries < Self.retryLimit else { return settle() }
+        retries += 1
+        retryPending = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(16))
+            self?.retryPending = false
+            self?.drawNext()
+        }
     }
 
     /// The layer's next drawable, or the offscreen texture with no layer. Nil for a zero-size layer: draw nothing and wait.
