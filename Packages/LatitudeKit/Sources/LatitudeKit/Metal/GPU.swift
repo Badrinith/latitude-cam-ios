@@ -3,7 +3,7 @@ import Synchronization
 
 public enum GPUError: Error { case noMetal, outOfMemory }
 
-/// The one Metal device and queue for the process, and the only place working textures are made.
+/// The one Metal device for the process, its queues, and the only place working textures are made.
 public final class GPU: Sendable {
     private static let instance: GPU? = MTLCreateSystemDefaultDevice().flatMap(GPU.init)
 
@@ -13,13 +13,17 @@ public final class GPU: Sendable {
     }
 
     public let device: MTLDevice
+    /// The live viewfinder's queue: nothing slow may be committed here.
     public let queue: MTLCommandQueue
+    /// Developing and exporting stills, so a 48 MP develop never makes a viewfinder frame wait behind its tiles.
+    public let developQueue: MTLCommandQueue
     private let largestEdge = Mutex(0)
 
     private init?(device: MTLDevice) {
-        guard let queue = device.makeCommandQueue() else { return nil }
+        guard let queue = device.makeCommandQueue(), let developQueue = device.makeCommandQueue() else { return nil }
         self.device = device
         self.queue = queue
+        self.developQueue = developQueue
     }
 
     /// rgba16Float, shared storage (free on unified memory, and lets the CPU fill and read it), shader read and write, render target.

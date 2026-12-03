@@ -29,7 +29,7 @@ public struct RawDecoder: Sendable {
 
     public init(gpu: GPU) {
         self.gpu = gpu
-        context = CIContext(mtlCommandQueue: gpu.queue, options: [
+        context = CIContext(mtlCommandQueue: gpu.developQueue, options: [
             .workingColorSpace: Self.space, .outputColorSpace: Self.space,
             .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false,
         ])

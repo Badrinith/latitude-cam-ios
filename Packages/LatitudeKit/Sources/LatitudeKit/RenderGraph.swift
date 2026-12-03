@@ -48,7 +48,7 @@ public struct RenderGraph: Sendable {
     func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, display: Display = .sdr,
                 frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
         let output = try gpu.texture(width: image.width, height: image.height)
-        guard let cb = gpu.queue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
+        guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
         try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, into: output, on: cb, frame: frame, grain: grain, seed: seed)
         cb.commit()
         cb.waitUntilCompleted()
