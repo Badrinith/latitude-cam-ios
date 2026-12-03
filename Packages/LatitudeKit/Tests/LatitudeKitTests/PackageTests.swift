@@ -2,8 +2,8 @@ import XCTest
 @testable import LatitudeKit
 
 final class PackageTests: XCTestCase {
-    func testRecipeFormatVersionIsOne() {
-        XCTAssertEqual(RecipeFormat.version, 1)
+    func testRecipeFormatVersionIsTwo() {
+        XCTAssertEqual(RecipeFormat.version, 2)
     }
     func testMissingFixtureSkips() {
         XCTAssertThrowsError(try fixture("no-such-file.dng")) { XCTAssertTrue($0 is XCTSkip) }
