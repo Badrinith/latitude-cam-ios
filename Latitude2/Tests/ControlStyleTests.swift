@@ -29,8 +29,32 @@ final class ControlStyleTests: XCTestCase {
             ("1/3", false, "one 3rd of a second"), ("1/111", false, "one 111th of a second"), ("1/8000", false, "one 8000th of a second"),
             ("2s", false, "2 seconds"), ("1s", false, "1 second"), ("5200K", false, "5200 kelvin"), ("ƒ1.8", false, "f 1.8"),
             ("400", true, "ISO 400"), ("400", false, "400"), ("AF", false, "autofocus"), ("A", false, "automatic"),
-            ("NEAR", false, "near"), ("45%", false, "45%"), ("—", false, "not known yet"),
+            ("NEAR", false, "near"), ("45%", false, "45%"), ("·MID", false, "middle distance"), ("—", false, "not known yet"),
         ]
         for (shown, iso, said) in table { XCTAssertEqual(ControlStyle.spoken(shown, iso: iso), said, shown) }
+    }
+    /// The amber index never crosses the picture, on the eleven layout screens and both hands.
+    func testTheIndexStaysOffThePicture() {
+        let screens: [(CGSize, Insets, CGRect?, [CGRect])] = [
+            (.init(width: 375, height: 667), .init(top: 20), nil, []),
+            (.init(width: 393, height: 852), .init(top: 59, bottom: 34), nil, []),
+            (.init(width: 402, height: 874), .init(top: 62, bottom: 34), nil, []),
+            (.init(width: 440, height: 956), .init(top: 62, bottom: 34), nil, []),
+            (.init(width: 457, height: 951), .init(bottom: 34, right: 84), nil,
+             [CGRect(x: 390.67, y: 29.33, width: 37, height: 37), CGRect(x: 373, y: 0, width: 84, height: 195.67)]),
+            (.init(width: 951, height: 669), .init(bottom: 34, right: 84), CGRect(x: 455.5, y: 0, width: 40, height: 669),
+             [CGRect(x: 867, y: 0, width: 84, height: 124)]),
+            (.init(width: 874, height: 402), .init(left: 62, bottom: 21, right: 62), nil, []),
+            (.init(width: 667, height: 375), .init(), nil, []),
+            (.init(width: 844, height: 390), .init(left: 47, bottom: 21, right: 47), nil, []),
+            (.init(width: 852, height: 393), .init(left: 59, bottom: 21, right: 59), nil, []),
+            (.init(width: 932, height: 430), .init(left: 59, bottom: 21, right: 59), nil, []),
+        ]
+        for (size, safe, fold, cutouts) in screens { for hand in [Hand.right, .left] {
+            let L = CameraLayout.resolve(size: size, safe: safe, fold: fold, cutouts: cutouts, hand: hand)
+            let mark = ControlStyle.indexMark(L).boundingRect
+            XCTAssertFalse(mark.isEmpty, "\(size) \(hand)")
+            XCTAssertFalse(mark.intersects(L.frame), "\(size) \(hand): \(mark) crosses \(L.frame)")
+        } }
     }
 }

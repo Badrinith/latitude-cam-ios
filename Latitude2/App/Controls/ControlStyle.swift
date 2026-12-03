@@ -43,6 +43,9 @@ enum ControlStyle {
         case "A": return "automatic"
         case "AF": return "autofocus"
         case "NEAR", "FAR": return value.lowercased()
+        case "·NEAR": return "toward near"
+        case "·MID": return "middle distance"
+        case "·FAR": return "toward far"
         case "—", "": return "not known yet"
         default: break
         }
@@ -71,6 +74,34 @@ enum ControlStyle {
     }
 
     static let plate = Color(hex: 0x15171C)          // Reduce Transparency: solid plates instead of glass
+
+    /// A value set in the monospaced face, with two exceptions so every glyph matches the digits: the aperture's "ƒ" in SF Pro at 90%
+    /// (the monospaced ƒ is a wide hooked glyph), and white balance's "K" at 70%, so the key and the dial can both keep it.
+    static func valueText(_ value: String, size: CGFloat, weight: Font.Weight) -> Text {
+        let mono = Font.system(size: size, weight: weight, design: .monospaced).monospacedDigit()
+        if value.hasPrefix("ƒ") {
+            return Text("\(Text("ƒ").font(.system(size: size * 0.9, weight: weight)))\(Text(value.dropFirst()).font(mono))")
+        }
+        if value.hasSuffix("K"), Int(value.dropLast()) != nil {
+            return Text("\(Text(value.dropLast()).font(mono))\(Text("K").font(.system(size: size * 0.7, weight: weight, design: .monospaced)))")
+        }
+        return Text(value).font(mono)
+    }
+
+    /// The dial's scale: everything radial (ticks, numerals, the index, type) grows with the dial; the 196 pt half dial is the reference.
+    static func dialScale(_ layout: CameraLayout) -> CGFloat { min(max(layout.dialRadius / 196, 0.9), 1.3) }
+
+    /// The amber index, in screen coordinates: its base on the rim, its tip pointing in over the collar, so it never reaches the picture.
+    static func indexMark(_ layout: CameraLayout) -> Path {
+        let c = layout.dialCentre, R = layout.dialRadius, k = dialScale(layout), a = Double(layout.dialIndex)
+        var tri = Path()
+        tri.move(to: CGPoint(x: -6 * k, y: 0))
+        tri.addLine(to: CGPoint(x: 6 * k, y: 0))
+        tri.addLine(to: CGPoint(x: 0, y: 10 * k))
+        tri.closeSubpath()
+        return tri.applying(CGAffineTransform(rotationAngle: a + .pi / 2)
+            .concatenating(CGAffineTransform(translationX: c.x + (R - 0.5) * cos(a), y: c.y + (R - 0.5) * sin(a))))
+    }
 }
 
 extension View {

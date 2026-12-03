@@ -29,4 +29,8 @@ extension Color {
 extension Glass {
     /// Dark smoked glass with the system's bright rim, so the zone colours, not the glass, carry the information.
     static var smoked: Glass { .clear.tint(.black.opacity(0.6)) }
+
+    /// The instrument's glass: clear system glass under a lighter neutral dark tint than the meter's, so it reads as glass over a dark scene
+    /// and stays grey whatever the white balance does to the picture.
+    static var instrument: Glass { .clear.tint(.black.opacity(0.35)) }
 }
