@@ -38,7 +38,7 @@ struct FrameViewer: View {
     var body: some View {
         TabView(selection: $current) {
             ForEach(frames) { n in
-                FramePage(id: n.id, images: images, animates: !reduceMotion) {
+                FramePage(negative: n, images: images, animates: !reduceMotion) {
                     withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
                 }
                 .tag(Optional(n.id))
@@ -119,8 +119,7 @@ struct FrameViewer: View {
 
     private func share() {
         guard let n = negative else { return }
-        let source: Source = n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
-        let layer: Layer = switch source { case .sensorRAW: .sensorRAW; case .proRAW: .proRAW; case .processed: .processed }
+        let source = Source.best(for: n)
         let name = "\(model.rolls.first { $0.id == rollID }?.title ?? "Latitude") Frame \(String(format: "%02d", (index ?? 0) + 1)).heic"
         let folder = URL.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
         let url = folder.appendingPathComponent(name)
@@ -129,7 +128,7 @@ struct FrameViewer: View {
             defer { sharing = nil }
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = try? await darkroom.store.url(for: layer, of: n.id)
+                let file = try? await darkroom.store.url(for: source.layer, of: n.id)
                 let metadata = file.flatMap { CaptureModel.metadata(of: $0, shotAt: n.shotAt) }
                 try await darkroom.exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: url, metadata: metadata)
                 shareFile = ShareFile(url: url)
@@ -166,7 +165,7 @@ private struct ShareSheet: UIViewControllerRepresentable {
 
 /// One frame developed for the screen, zoomable.
 private struct FramePage: View {
-    let id: UUID, images: FrameImages, animates: Bool
+    let negative: Negative, images: FrameImages, animates: Bool
     let onTap: () -> Void
     @Environment(\.displayScale) private var scale
     @State private var size: CGSize = .zero
@@ -175,10 +174,11 @@ private struct FramePage: View {
     @State private var deep = false
     @State private var failed = false
 
-    private struct Key: Hashable { let id: UUID, edge: Int }
+    private struct Key: Hashable { let id: UUID, edge: Int, look: String }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
+        let n = negative, key = Key(id: negative.id, edge: edge, look: FrameImages.digest(negative.recipe))
         ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true },
                      onShallow: { if deep || sharp != nil { deep = false; sharp = nil } })
             .overlay {
@@ -189,21 +189,23 @@ private struct FramePage: View {
                 }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            .task(id: Key(id: id, edge: edge)) {
+            // The recipe's digest is in the key, so a saved edit redraws the picture when the gallery reloads.
+            .task(id: key) {
                 guard edge > 0 else { return }
-                let developed = await images.image(id, longEdge: edge)
+                let developed = await images.image(n.id, recipe: n.recipe, longEdge: edge)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
                     image = developed.map { UIImage(cgImage: $0) }
                     failed = developed == nil
                 }
             }
-            .task(id: deep ? Key(id: id, edge: edge) : nil) {
-                guard deep, edge > 0, sharp == nil else { return }
+            .task(id: deep ? key : nil) {
+                // No `sharp == nil` guard: a new look must replace the sharp picture of the old one.
+                guard deep, edge > 0 else { return }
                 // At most 4096 px (about 64 MB as RGBA8), and no more pixels than the picture has: a 48 MP develop would risk jetsam.
                 var big = min(GalleryStyle.longEdge(points: CGFloat(edge) * 2.5, scale: 1), 4096)
-                if let full = await images.fullLongEdge(id) { big = min(big, full) }
-                guard big > edge, let developed = await images.image(id, longEdge: big, inMemory: false), !Task.isCancelled else { return }
+                if let full = await images.fullLongEdge(n.id) { big = min(big, full) }
+                guard big > edge, let developed = await images.image(n.id, recipe: n.recipe, longEdge: big, inMemory: false), !Task.isCancelled else { return }
                 sharp = UIImage(cgImage: developed)
             }
             .accessibilityElement()

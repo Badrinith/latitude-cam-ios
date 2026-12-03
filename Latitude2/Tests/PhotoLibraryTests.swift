@@ -35,4 +35,18 @@ import XCTest
         XCTAssertEqual(lib.saved.map(\.photo), [Data([1]), Data([2])])
         XCTAssertEqual(lib.saved.map(\.id), ids)
     }
+    func testReplacingAnUnknownOrForgottenAssetThrowsAssetGone() async throws {
+        let p = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".heic")
+        try Data([1]).write(to: p)
+        let lib = MemoryPhotoLibrary()
+        do { try await lib.replace("nope", photo: p, adjustment: Data([7]), version: "2"); XCTFail() }
+        catch { XCTAssertEqual(error as? LibraryError, .assetGone) }
+        let id = try await lib.save(photo: p, raw: nil, shotAt: Date())
+        try await lib.replace(id, photo: p, adjustment: Data([7]), version: "2")
+        XCTAssertEqual(lib.edits[id]?.adjustment, Data([7])); XCTAssertEqual(lib.edits[id]?.photo, Data([1]))
+        lib.forgetInPhotos(id)
+        do { try await lib.replace(id, photo: p, adjustment: Data([8]), version: "2"); XCTFail() }
+        catch { XCTAssertEqual(error as? LibraryError, .assetGone) }
+        XCTAssertEqual(lib.edits[id]?.adjustment, Data([7]))
+    }
 }

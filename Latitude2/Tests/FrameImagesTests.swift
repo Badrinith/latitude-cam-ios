@@ -25,7 +25,7 @@ final class FrameImagesTests: XCTestCase {
 
     func testDevelopsToDisplayP3AtTheLongEdgeAndKeepsTheBrightness() async throws {
         let id = try await add(try grey(119)), fi = images()
-        let got = await fi.image(id, longEdge: 256); let img = try XCTUnwrap(got)
+        let got = await fi.image(id, recipe: .neutral, longEdge: 256); let img = try XCTUnwrap(got)
         XCTAssertEqual(max(img.width, img.height), 256)
         XCTAssertEqual(img.colorSpace?.name as String?, CGColorSpace.displayP3 as String)
         var px = [UInt8](repeating: 0, count: 4)
@@ -45,7 +45,7 @@ final class FrameImagesTests: XCTestCase {
         let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil); XCTAssertTrue(CGImageDestinationFinalize(dest))
         let id = try await add(url)
-        let got = await images().image(id, longEdge: 64)
+        let got = await images().image(id, recipe: .neutral, longEdge: 64)
         let img = try XCTUnwrap(got)
         let out = try XCTUnwrap(CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8,
                                           bytesPerRow: img.width * 4, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -56,32 +56,32 @@ final class FrameImagesTests: XCTestCase {
     }
     func testACancelledWaitSkipsItsDevelop() async throws {
         let fi = images(), a = try await add(try grey(60)), b = try await add(try grey(180))
-        let first = Task { await fi.image(a, longEdge: 512) }
-        let second = Task { await fi.image(b, longEdge: 512) }
+        let first = Task { await fi.image(a, recipe: .neutral, longEdge: 512) }
+        let second = Task { await fi.image(b, recipe: .neutral, longEdge: 512) }
         second.cancel()
         _ = await first.value; _ = await second.value
         let runs = await fi.developsRun
         XCTAssertEqual(runs, 1)                                // the cancelled one never developed
-        let later = await fi.image(b, longEdge: 512)
+        let later = await fi.image(b, recipe: .neutral, longEdge: 512)
         XCTAssertNotNil(later)                                 // asked again later, it develops
     }
     func testSecondCallIsCachedAndANewInstanceReadsTheDisk() async throws {
         let id = try await add(try grey(80)), fi = images()
-        let first = await fi.image(id, longEdge: 128); XCTAssertNotNil(first); _ = await fi.image(id, longEdge: 128)
+        let first = await fi.image(id, recipe: .neutral, longEdge: 128); XCTAssertNotNil(first); _ = await fi.image(id, recipe: .neutral, longEdge: 128)
         let runs = await fi.developsRun; XCTAssertEqual(runs, 1)
-        let fresh = images(); let again = await fresh.image(id, longEdge: 128)
+        let fresh = images(); let again = await fresh.image(id, recipe: .neutral, longEdge: 128)
         XCTAssertNotNil(again); let freshRuns = await fresh.developsRun; XCTAssertEqual(freshRuns, 0)
     }
     func testUnknownAndGarbageGiveNilAndTheNextGoodOneLoads() async throws {
         let junk = FileManager.default.temporaryDirectory.appendingPathComponent("junk-\(UUID()).heic")
         try Data("not an image".utf8).write(to: junk)
         let bad = try await add(junk), good = try await add(try grey(90)), fi = images()
-        let a = await fi.image(UUID(), longEdge: 128), b = await fi.image(bad, longEdge: 128), c = await fi.image(good, longEdge: 128)
+        let a = await fi.image(UUID(), recipe: .neutral, longEdge: 128), b = await fi.image(bad, recipe: .neutral, longEdge: 128), c = await fi.image(good, recipe: .neutral, longEdge: 128)
         XCTAssertNil(a); XCTAssertNil(b); XCTAssertNotNil(c)
     }
     func testForgetRemovesTheDiskFile() async throws {
         let id = try await add(try grey(60)), fi = images()
-        _ = await fi.image(id, longEdge: 128)
+        _ = await fi.image(id, recipe: .neutral, longEdge: 128)
         XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
         await fi.forget(id)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
@@ -89,19 +89,57 @@ final class FrameImagesTests: XCTestCase {
     func testMemoryIsBoundedByBytesAndDropsTheOldest() async throws {
         let id = try await add(try grey(100)), limit = 2 << 20
         let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, memoryLimit: limit)
-        for edge in stride(from: 256, through: 640, by: 64) { _ = await fi.image(id, longEdge: edge) }   // about 4.5 MB in all; the 640 alone is 1.2 MB
+        for edge in stride(from: 256, through: 640, by: 64) { _ = await fi.image(id, recipe: .neutral, longEdge: edge) }   // about 4.5 MB in all; the 640 alone is 1.2 MB
         let bytes = await fi.memoryBytes, count = await fi.memoryCount
         XCTAssertLessThanOrEqual(bytes, limit); XCTAssertGreaterThan(count, 0); XCTAssertLessThan(count, 7)
         let runs = await fi.developsRun
-        _ = await fi.image(id, longEdge: 640)                  // the newest is still held
+        _ = await fi.image(id, recipe: .neutral, longEdge: 640)                  // the newest is still held
         let after = await fi.developsRun; XCTAssertEqual(after, runs)
     }
     func testAZoomDevelopStaysOutOfMemoryAndTheFullEdgeIsRead() async throws {
         let id = try await add(try grey(100)), fi = images()
-        let big = await fi.image(id, longEdge: 1024, inMemory: false)
+        let big = await fi.image(id, recipe: .neutral, longEdge: 1024, inMemory: false)
         XCTAssertNotNil(big)
         let held = await fi.memoryCount; XCTAssertEqual(held, 0)
         let full = await fi.fullLongEdge(id); XCTAssertEqual(full, 640)
         let none = await fi.fullLongEdge(UUID()); XCTAssertNil(none)
+    }
+    private func warm() -> Recipe { var r = Recipe.neutral; r.exposure = 1; return r }
+
+    func testEachRecipeHasItsOwnPictureAndTheFirstIsReadBackFromDisk() async throws {
+        let id = try await add(try grey(100)), fi = images()
+        _ = await fi.image(id, recipe: .neutral, longEdge: 128)
+        _ = await fi.image(id, recipe: warm(), longEdge: 128)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+        let fresh = images()
+        let again = await fresh.image(id, recipe: .neutral, longEdge: 128)
+        XCTAssertNotNil(again); let freshRuns = await fresh.developsRun; XCTAssertEqual(freshRuns, 0)
+    }
+    func testTheDevelopFollowsTheRecipe() async throws {
+        let id = try await add(try grey(100)), fi = images()
+        let plain = await fi.image(id, recipe: .neutral, longEdge: 64), bright = await fi.image(id, recipe: warm(), longEdge: 64)
+        XCTAssertGreaterThan(centre(try XCTUnwrap(bright)), centre(try XCTUnwrap(plain)) + 20)
+    }
+    private func centre(_ img: CGImage) -> Double {
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
+        return Double(px[1])
+    }
+    func testRecipesDifferingOnlyInTheRedCurveHaveDifferentDigests() {
+        var red = Recipe.neutral; red.curve.red = [0, 0.3, 0.5, 0.75, 1]
+        let a = FrameImages.digest(.neutral), b = FrameImages.digest(red)
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a.count, 16); XCTAssertTrue(a.allSatisfy(\.isHexDigit))
+        XCTAssertEqual(a, FrameImages.digest(.neutral))
+    }
+    func testForgetRemovesEveryRecipesCopy() async throws {
+        let id = try await add(try grey(60)), fi = images()
+        _ = await fi.image(id, recipe: .neutral, longEdge: 128); _ = await fi.image(id, recipe: warm(), longEdge: 128)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 2)
+        await fi.forget(id)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0)
     }
 }

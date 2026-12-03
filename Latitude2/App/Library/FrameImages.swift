@@ -26,19 +26,26 @@ actor FrameImages {
         try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
     }
 
-    // shortcut: the disk cache has no size cap and its key leaves out the recipe; cap it and add the recipe when the editor lands.
-    private func key(_ id: UUID, _ longEdge: Int) -> String { "\(id.uuidString)-\(longEdge)" }
+    // shortcut: the disk cache has no size cap; cap it if old looks pile up.
+    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe) -> String { "\(id.uuidString)-\(longEdge)-\(Self.digest(recipe))" }
+
+    /// FNV-1a 64 of the recipe's encoded bytes, as 16 hex digits: a picture is kept per look.
+    static func digest(_ r: Recipe) -> String {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in (try? r.encoded()) ?? Data() { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return String(format: "%016llx", h)
+    }
     private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".heic") }
 
-    /// The developed picture, or nil when it cannot be developed. Never throws.
+    /// The picture developed with `recipe`, or nil when it cannot be developed. Never throws.
     /// `inMemory: false` (a zoomed frame's large develop) keeps it on disk only, so a few of them cannot fill the memory cache.
-    func image(_ id: UUID, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
-        let k = key(id, longEdge)
+    func image(_ id: UUID, recipe: Recipe, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
+        let k = key(id, longEdge, recipe)
         if let hit = memory[k] { return hit }
         let previous = tail
         let work = Task { () -> CGImage? in
             await previous?.value
-            return await self.load(id, longEdge, k, inMemory)
+            return await self.load(id, recipe, longEdge, k, inMemory)
         }
         tail = Task { _ = await work.value }
         // A cell scrolled away cancels its wait; its develop is then skipped if it has not started.
@@ -55,15 +62,11 @@ actor FrameImages {
 
     /// The long edge, in pixels, of the picture the frame is developed from; nil when it cannot be read.
     func fullLongEdge(_ id: UUID) async -> Int? {
-        guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Self.source(n)) else { return nil }
+        guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Source.best(for: n)) else { return nil }
         return Int(max(size.width, size.height))
     }
 
-    private static func source(_ n: Negative) -> Source {
-        n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
-    }
-
-    private func load(_ id: UUID, _ longEdge: Int, _ k: String, _ inMemory: Bool) async -> CGImage? {
+    private func load(_ id: UUID, _ recipe: Recipe, _ longEdge: Int, _ k: String, _ inMemory: Bool) async -> CGImage? {
         if let hit = memory[k] { return hit }
         if let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
             if inMemory { remember(img, k) }
@@ -71,7 +74,7 @@ actor FrameImages {
         }
         guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
         developsRun += 1
-        guard let texture = try? await developer.preview(id, source: Self.source(n), longEdge: longEdge),
+        guard let texture = try? await developer.preview(id, recipe: recipe, source: Source.best(for: n), longEdge: longEdge),
               let img = cgImage(texture) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
         guard (try? await store.negative(id)) != nil else { return img }

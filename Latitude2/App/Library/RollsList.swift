@@ -52,7 +52,7 @@ struct RollsList: View {
     private func row(_ roll: GalleryRoll) -> some View {
         HStack(spacing: 14) {
             if let last = roll.frames.last {
-                FrameThumb(id: last.id, images: images, corner: 4).frame(width: 44)
+                FrameThumb(negative: last, images: images, corner: 4).frame(width: 44)
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {

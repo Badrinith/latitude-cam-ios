@@ -67,7 +67,7 @@ struct RollView: View {
     private func cell(_ n: Negative, number: Int) -> some View {
         let inPhotos = model.inPhotos(n)
         return VStack(alignment: .leading, spacing: 5) {
-            FrameThumb(id: n.id, images: images)
+            FrameThumb(negative: n, images: images)
                 .shadow(color: .black.opacity(0.5), radius: 4, y: 3)
             Text(String(format: "%02d", number)).galleryLabel()
             if !inPhotos {

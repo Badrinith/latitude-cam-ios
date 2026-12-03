@@ -8,6 +8,8 @@ import LatitudeKit
     let shelf: RecipeShelf
     /// The one recipe Copy holds, for this launch only.
     var copied: Recipe?
+    /// Every write to Apple Photos, the shutter's develops and the editor's saves alike, one at a time in call order.
+    let photos = OneAtATime()
 
     init(root: URL, library: PhotoLibrary) throws {
         let gpu = try GPU.shared()

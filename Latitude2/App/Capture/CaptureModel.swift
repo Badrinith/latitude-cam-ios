@@ -185,15 +185,21 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// A develop or library failure takes the shot off the queue's list, so `resume()` or the next launch tries it again;
     /// a shot whose develop fails twice stays off until the next `resume()`.
-    private func developNow(_ n: Negative, frame: Int, metadata: CaptureMetadata?) async {
+    private func developNow(_ shot: Negative, frame: Int, metadata: CaptureMetadata?) async {
         guard library.access != .refused else {
-            queued.remove(n.id)
+            queued.remove(shot.id)
             return reportPhotosOff(frame: frame)
         }
-        let source: Source = n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
-        let layer: Layer = switch source { case .sensorRAW: .sensorRAW; case .proRAW: .proRAW; case .processed: .processed }
+        // In the queue the editor's saves share, so a frame edited before its develop ends up as one photo carrying the edit.
+        _ = try? await darkroom.photos.run { await self.developQueued(shot, frame: frame, metadata: metadata) }
+    }
+
+    private func developQueued(_ shot: Negative, frame: Int, metadata: CaptureMetadata?) async {
+        // Read again: an edit saved while this waited changed the recipe, or already put the frame in Photos.
+        guard let n = try? await store.negative(shot.id), n.photosAssetID == nil else { return }
+        let source = Source.best(for: n)
         // Nil if the file cannot be found or read; the export below then fails and is logged.
-        let file = try? await store.url(for: layer, of: n.id)
+        let file = try? await store.url(for: source.layer, of: n.id)
         let metadata = metadata ?? file.flatMap { Self.metadata(of: $0, shotAt: n.shotAt) }
         let heif = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-develop-\(UUID().uuidString).heic")
         defer { try? FileManager.default.removeItem(at: heif) }
@@ -227,7 +233,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         switch error as? LibraryError {
         case .refused?: Self.photosOff
         case .couldNotSave?: library.access == .limited ? Self.photosOff : Self.photosFailed
-        case nil: Self.photosFailed
+        case .assetGone?, nil: Self.photosFailed
         }
     }
 

@@ -3,7 +3,7 @@ import Photos
 import os
 
 enum LibraryAccess: Sendable, Equatable { case full, limited, refused, notAsked }
-enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
+enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetGone }
 
 @MainActor protocol PhotoLibrary: AnyObject {
     var access: LibraryAccess { get }
@@ -13,11 +13,15 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String
     /// Which of these asset identifiers are still in the library.
     func existing(_ ids: [String]) async -> Set<String>
+    /// Replaces the asset's photo in place with `photo` (a HEIF), keeping `adjustment` as its edit's data.
+    /// Throws `assetGone` when the asset is no longer in the library.
+    func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws
 }
 
 /// Apple Photos. Files are read, never moved or deleted: the caller owns them.
 @MainActor final class SystemPhotoLibrary: PhotoLibrary {
     nonisolated static let albumName = "Latitude"
+    nonisolated static let recipeFormat = "com.latitude.cam.two.recipe"
     private let queue = OneAtATime()
 
     init() {}
@@ -41,10 +45,46 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
         try await queue.run { try await self.store(photo: photo, raw: raw, shotAt: shotAt) }
     }
 
-    private func store(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+    func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
+        try await queue.run { try await self.edit(assetID, photo: photo, adjustment: adjustment, version: version) }
+    }
+
+    private func allowed() async throws {
         var granted = access
         if granted == .notAsked { granted = await requestAccess() }
         guard granted == .full || granted == .limited else { throw LibraryError.refused }
+    }
+
+    private func edit(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
+        try await allowed()
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject else { throw LibraryError.assetGone }
+        do {
+            // Not Sendable, but handed to PhotoKit's queue only after this task is done with it.
+            nonisolated(unsafe) let output = PHContentEditingOutput(contentEditingInput: try await Self.editingInput(asset))
+            output.adjustmentData = PHAdjustmentData(formatIdentifier: Self.recipeFormat, formatVersion: version, data: adjustment)
+            try FileManager.default.copyItem(at: photo, to: try output.renderedContentURL(for: .heic))
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                PHAssetChangeRequest(for: asset).contentEditingOutput = output
+            }
+        } catch {
+            throw LibraryError.couldNotSave(Self.describe(error))
+        }
+    }
+
+    private nonisolated static func editingInput(_ asset: PHAsset) async throws -> PHContentEditingInput {
+        let options = PHContentEditingInputRequestOptions()
+        options.isNetworkAccessAllowed = true
+        return try await withCheckedThrowingContinuation { (done: CheckedContinuation<Unchecked<PHContentEditingInput>, Error>) in
+            asset.requestContentEditingInput(with: options) { @Sendable input, info in
+                if let input { return done.resume(returning: Unchecked(value: input)) }
+                let error = info[PHContentEditingInputErrorKey] as? Error
+                done.resume(throwing: error ?? LibraryError.couldNotSave("Photos gave no editing input"))
+            }
+        }.value
+    }
+
+    private func store(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        try await allowed()
 
         // Photos wants RAW on disk under a .dng extension; added as data with a UTI it refused
         // the change with PHPhotosErrorDomain 3300. A copy under that name is ours to remove.
@@ -136,11 +176,15 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
     }
 }
 
+/// Carries a PhotoKit object across one hand-off from its callback.
+private struct Unchecked<T>: @unchecked Sendable { let value: T }
+
 #if DEBUG
 /// In memory, for tests and the DEBUG synthetic feed.
 @MainActor final class MemoryPhotoLibrary: PhotoLibrary {
     var access: LibraryAccess                        // settable: a test turns access on as Settings would
     private(set) var saved: [(id: String, photo: Data, raw: Data?)] = []
+    private(set) var edits: [String: (photo: Data, adjustment: Data)] = [:]
     var failNextSave: LibraryError?
     /// Holds the next save this long before it reads its files, to test that saves run one at a time.
     var holdNextSave: Duration?
@@ -162,6 +206,16 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
     func forgetInPhotos(_ id: String) { forgotten.insert(id) }
     func existing(_ ids: [String]) async -> Set<String> {
         Set(saved.map(\.id)).subtracting(forgotten).intersection(ids)
+    }
+
+    func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
+        try await queue.run {
+            if self.access == .notAsked { _ = await self.requestAccess() }
+            guard self.access == .full || self.access == .limited else { throw LibraryError.refused }
+            guard self.saved.contains(where: { $0.id == assetID }), !self.forgotten.contains(assetID) else { throw LibraryError.assetGone }
+            do { self.edits[assetID] = (try Data(contentsOf: photo), adjustment) }
+            catch { throw LibraryError.couldNotSave(error.localizedDescription) }
+        }
     }
 
     private func store(photo: URL, raw: URL?, shotAt: Date) async throws -> String {

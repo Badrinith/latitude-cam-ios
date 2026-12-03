@@ -207,4 +207,18 @@ enum ProcessedHEIF {
         XCTAssertNil(exif[kCGImagePropertyExifLensModel])
         XCTAssertEqual(tiff[kCGImagePropertyTIFFModel] as? String, "iPhone Duo")
     }
+    func testAnEditDuringTheFirstDevelopGivesOnePhotoWithTheEdit() async throws {
+        let lib = MemoryPhotoLibrary(); lib.holdNextSave = .milliseconds(800)    // the develop's save waits while the edit is saved
+        let (m, feed, store, _) = try await make(library: lib); defer { feed.stop() }
+        let fired = await m.fire(); XCTAssertEqual(fired, .saved(frame: 1))
+        let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id), n = try XCTUnwrap(kept.first)
+        var recipe = n.recipe; recipe.exposure = 0.5; recipe.saturation = -0.4; recipe.version = max(recipe.version, 2)
+        let saved = try await m.darkroom.saveEdit(n.id, recipe: recipe)
+        try await drain(m)
+        XCTAssertEqual(saved, .inPhotos)
+        XCTAssertEqual(lib.saved.count, 1)
+        let back = try await store.negative(n.id), asset = try XCTUnwrap(back.photosAssetID)
+        XCTAssertEqual(asset, lib.saved[0].id)
+        XCTAssertEqual(lib.edits[asset]?.adjustment, try recipe.encoded())
+    }
 }

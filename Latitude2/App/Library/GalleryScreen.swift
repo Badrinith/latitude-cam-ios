@@ -1,3 +1,4 @@
+import LatitudeKit
 import SwiftUI
 import UIKit
 
@@ -103,17 +104,18 @@ struct GalleryBar<Centre: View, Trailing: View>: View {
 
 /// A developed frame on a dark plate in the frame's own 3:4 shape; a frame that cannot be developed shows a plain symbol.
 struct FrameThumb: View {
-    let id: UUID, images: FrameImages
+    let negative: Negative, images: FrameImages
     var corner: CGFloat = 6
     @Environment(\.displayScale) private var scale
     @State private var height: CGFloat = 0
     @State private var image: CGImage?
     @State private var failed = false
 
-    private struct Key: Hashable { let id: UUID, edge: Int }
+    private struct Key: Hashable { let id: UUID, edge: Int, look: String }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: height, scale: scale)
+        let n = negative
         Rectangle()
             .fill(GalleryStyle.plate)
             .aspectRatio(3 / 4, contentMode: .fit)
@@ -126,9 +128,10 @@ struct FrameThumb: View {
             }
             .clipShape(.rect(cornerRadius: corner))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            .task(id: Key(id: id, edge: edge)) {
+            // The recipe's digest is in the key, so a saved edit redraws the picture when the gallery reloads.
+            .task(id: Key(id: n.id, edge: edge, look: FrameImages.digest(n.recipe))) {
                 guard edge > 0 else { return }
-                let developed = await images.image(id, longEdge: edge)
+                let developed = await images.image(n.id, recipe: n.recipe, longEdge: edge)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = developed; failed = developed == nil }
             }
