@@ -15,14 +15,17 @@ enum ShelfError: Error { case noName, cannotWrite }
     private let file: URL
     private(set) var recipes: [NamedRecipe] = []
 
+    /// True when the file exists but could not be read or moved aside; nothing is written then.
+    private var unwritable = false
+
     init(file: URL) {
         self.file = file
-        guard let data = try? Data(contentsOf: file) else { return }
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        guard let data = try? Data(contentsOf: file) else { unwritable = true; return }
         if let list = try? JSONDecoder().decode([NamedRecipe].self, from: data) { recipes = list; return }
-        // Unreadable: keep it for the owner instead of overwriting it.
-        let aside = file.appendingPathExtension("damaged")
-        try? FileManager.default.removeItem(at: aside)
-        try? FileManager.default.moveItem(at: file, to: aside)
+        // Unreadable content: keep it for the owner, under a name no earlier copy has.
+        let aside = file.appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6))")
+        do { try FileManager.default.moveItem(at: file, to: aside) } catch { unwritable = true }
     }
 
     func has(_ name: String) -> Bool { recipes.contains { $0.id == name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() } }
@@ -42,6 +45,7 @@ enum ShelfError: Error { case noName, cannotWrite }
     }
 
     private func write(_ list: [NamedRecipe]) throws {
+        if unwritable { throw ShelfError.cannotWrite }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(list).write(to: file, options: .atomic)

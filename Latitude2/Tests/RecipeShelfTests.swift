@@ -36,7 +36,7 @@ import LatitudeKit
         try Data("not json".utf8).write(to: f)
         let s = RecipeShelf(file: f)
         XCTAssertTrue(s.recipes.isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: f.appendingPathExtension("damaged").path))
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: f.deletingLastPathComponent().path).contains { $0.hasPrefix("recipes.json.damaged") })
         try s.save("A", .neutral)
         XCTAssertEqual(RecipeShelf(file: f).recipes.count, 1)
     }
@@ -46,5 +46,24 @@ import LatitudeKit
         try s.save("A", .neutral); try s.save("B", .neutral)
         try s.remove("a")
         XCTAssertEqual(s.recipes.map(\.name), ["B"]); XCTAssertEqual(RecipeShelf(file: f).recipes.count, 1)
+    }
+
+    func testAFileThatCannotBeReadIsNeverOverwritten() throws {
+        let f = file()
+        try FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)   // exists, cannot be read as a file
+        let s = RecipeShelf(file: f)
+        XCTAssertThrowsError(try s.save("A", .neutral)) { XCTAssertEqual($0 as? ShelfError, .cannotWrite) }
+        XCTAssertThrowsError(try s.remove("A")) { XCTAssertEqual($0 as? ShelfError, .cannotWrite) }
+        var isDir: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: f.path, isDirectory: &isDir)); XCTAssertTrue(isDir.boolValue)
+    }
+
+    func testAnEarlierDamagedCopyIsKept() throws {
+        let f = file()
+        try Data("first".utf8).write(to: f.appendingPathExtension("damaged"))
+        try Data("not json".utf8).write(to: f)
+        _ = RecipeShelf(file: f)
+        let names = try FileManager.default.contentsOfDirectory(atPath: f.deletingLastPathComponent().path)
+        XCTAssertEqual(names.filter { $0.hasPrefix("recipes.json.damaged") }.count, 2)
     }
 }

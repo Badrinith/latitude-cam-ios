@@ -44,11 +44,13 @@ import LatitudeKit
 
     func testResetGoesToUneditedKeepingStockAndUnknown() throws {
         var r = Recipe.neutral
-        r.film.stockID = "other-400"; r.unknown["dehaze"] = .number(0.3); r.exposure = 1; r.contrast = 0.4
+        r.film.stockID = "other-400"; r.unknown["dehaze"] = .number(0.3); r.film.unknown["x"] = .number(1); r.curve.unknown["y"] = .number(2); r.exposure = 1; r.contrast = 0.4
         let (m, _) = try make(r)
         m.reset()
         XCTAssertEqual(m.recipe.film.stockID, "other-400")
         XCTAssertEqual(m.recipe.unknown["dehaze"], .number(0.3))
+        XCTAssertEqual(m.recipe.film.unknown["x"], .number(1)); XCTAssertEqual(m.recipe.curve.unknown["y"], .number(2))
+        XCTAssertEqual(m.unedited.film.unknown["x"], .number(1))
         XCTAssertEqual(m.recipe.exposure, 0); XCTAssertEqual(m.recipe.contrast, 0)
         m.undo(); XCTAssertEqual(m.recipe, r); XCTAssertFalse(m.canUndo)
     }
@@ -96,5 +98,23 @@ import LatitudeKit
         XCTAssertFalse(m.changed)
         m.change { $0.exposure = 1 }; XCTAssertTrue(m.changed)
         m.undo(); XCTAssertFalse(m.changed)
+    }
+
+    func testASecondBeginKeepsTheFirstStart() throws {
+        let (m, _) = try make()
+        m.beginGesture(); m.change { $0.exposure = 0.3 }; m.beginGesture(); m.change { $0.exposure = 0.6 }; m.endGesture()
+        m.undo(); XCTAssertEqual(m.recipe, m.opened); XCTAssertFalse(m.canUndo)
+    }
+
+    func testUndoInTheMiddleOfAGestureLosesNoStep() throws {
+        let (m, _) = try make()
+        m.change { $0.exposure = 0.5 }
+        m.beginGesture(); m.change { $0.exposure = 0.9 }
+        m.undo()                       // closes the gesture first, then steps back over it
+        XCTAssertEqual(m.recipe.exposure, 0.5, accuracy: 1e-9)
+        m.endGesture()                 // nothing open now
+        XCTAssertTrue(m.canRedo); XCTAssertTrue(m.canUndo)
+        m.redo(); XCTAssertEqual(m.recipe.exposure, 0.9, accuracy: 1e-9)
+        m.undo(); m.undo(); XCTAssertEqual(m.recipe, m.opened)
     }
 }
