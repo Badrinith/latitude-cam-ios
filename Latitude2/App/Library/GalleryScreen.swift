@@ -4,6 +4,7 @@ import SwiftUI
 enum GalleryRoute: Hashable {
     case rolls
     case roll(UUID)
+    case frame(roll: UUID, frame: UUID)
 }
 
 /// The gallery: the newest roll as a contact sheet, older rolls one tap away.
@@ -23,6 +24,8 @@ struct GalleryScreen: View {
                     switch route {
                     case .rolls: RollsList(model: model, images: images, onBack: back)
                     case .roll(let id): RollView(model: model, images: images, rollID: id, onBack: back)
+                    case .frame(let roll, let frame):
+                        FrameViewer(model: model, images: images, darkroom: darkroom, rollID: roll, start: frame)
                     }
                 }
         }

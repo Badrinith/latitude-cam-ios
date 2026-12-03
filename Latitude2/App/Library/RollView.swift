@@ -54,7 +54,8 @@ struct RollView: View {
             .padding(.bottom, 24)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                 ForEach(Array(roll.frames.enumerated()), id: \.element.id) { i, n in
-                    cell(n, number: i + 1)
+                    NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }
+                        .buttonStyle(.plain)
                 }
             }
         }
