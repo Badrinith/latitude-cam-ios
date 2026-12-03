@@ -57,8 +57,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         return ControlKey.allCases.map { key in
             let stop = dial.stop(for: key)
             var mark = marks[key] ?? (stop.value == nil ? .auto : .none)
-            // The lens rest holds exposure and focus where they are: no dial value is in use until it lifts.
-            if isLocked, key != .whiteBalance, mark != .fixed { mark = .held }
+            // The lens rest holds an automatic exposure or focus where it is. A set value is held already, so it says nothing more.
+            if isLocked, key != .whiteBalance, mark == .auto { mark = .held }
             // Until the camera first reports, a set value is asked for but not yet known to be in use.
             let unconfirmed = readback == nil && mark == .none
             if unconfirmed { mark = .held }
@@ -117,10 +117,16 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// Rounded and held within a million, so an absurd report cannot trap the conversion.
     private static func whole(_ x: Double) -> Int { Int(min(max(x, -1e6), 1e6).rounded()) }
 
-    /// NEAR, FAR, or the nearest five per cent between.
-    private static func focus(_ position: Double) -> String {
-        let twentieths = Int((min(max(position, 0), 1) * 20).rounded())
-        return twentieths == 0 ? "NEAR" : twentieths == 20 ? "FAR" : "\(twentieths * 5)%"
+    /// NEAR or FAR at the ends; between them, with no distance known, which third the lens is in: "·NEAR", "·MID", "·FAR".
+    static func focus(_ position: Double) -> String {
+        let twentieths = Int((min(max(position.isFinite ? position : 0, 0), 1) * 20).rounded())
+        switch twentieths {
+        case 0: return "NEAR"
+        case 20: return "FAR"
+        case ..<7: return "·NEAR"
+        case ..<14: return "·MID"
+        default: return "·FAR"
+        }
     }
 
     // MARK: - Hand

@@ -62,6 +62,19 @@ import LatitudeKit
         XCTAssertFalse(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label)?.hasPrefix("HELD") ?? false)
         m.lensRested(); XCTAssertEqual(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label), "HELD · 1/60")
     }
+    func testTheLensRestMarksOnlyAutomaticValuesHeld() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        m.step(3); try await wait()
+        m.lensRested()
+        XCTAssertEqual(m.keys[0].mark, .none)                                           // a set shutter is held already: no word for it
+        XCTAssertEqual(m.keys[3].mark, .held)                                           // autofocus, held where it is
+        XCTAssertEqual(m.keys[4].mark, .auto)                                           // white balance is not locked by the rest
+    }
+    func testFocusBetweenItsEndsSaysWhichThirdNotAPercentage() {
+        XCTAssertEqual(ControlsModel.focus(0), "NEAR"); XCTAssertEqual(ControlsModel.focus(1), "FAR")
+        XCTAssertEqual(ControlsModel.focus(0.2), "·NEAR"); XCTAssertEqual(ControlsModel.focus(0.5), "·MID"); XCTAssertEqual(ControlsModel.focus(0.9), "·FAR")
+        XCTAssertEqual(ControlsModel.focus(.nan), "NEAR")
+    }
     func testARefusedRestDoesNotCountAShot() {
         let (m, _, _) = spied()                                                          // the camera has not reported: it refuses
         m.lensRested(); m.lensLifted(fired: true); XCTAssertEqual(m.shots, 0)
