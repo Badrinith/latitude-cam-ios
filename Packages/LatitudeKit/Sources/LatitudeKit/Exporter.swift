@@ -5,6 +5,44 @@ import UniformTypeIdentifiers
 
 public enum ExportFormat: Sendable { case heif10, jpeg }
 
+/// What the camera knew when the frame was taken, written into the exported file's EXIF and TIFF tags.
+/// A nil value is left out of the file, never written as 0.
+public struct CaptureMetadata: Sendable, Equatable {
+    public var shotAt: Date
+    public var timeZone: TimeZone
+    public var exposureSeconds: Double?
+    public var iso: Double?
+    public var fNumber: Double?
+    public var focalLengthMM: Double?
+    public var lensModel: String?
+    public var make: String          // "Apple"
+    public var model: String         // e.g. "iPhone Duo"
+    public init(shotAt: Date, timeZone: TimeZone = .current, exposureSeconds: Double? = nil, iso: Double? = nil, fNumber: Double? = nil,
+                focalLengthMM: Double? = nil, lensModel: String? = nil, make: String = "Apple", model: String) {
+        self.shotAt = shotAt; self.timeZone = timeZone; self.exposureSeconds = exposureSeconds; self.iso = iso
+        self.fNumber = fNumber; self.focalLengthMM = focalLengthMM; self.lensModel = lensModel; self.make = make; self.model = model
+    }
+
+    /// The ImageIO property dictionaries: EXIF and TIFF, with the shot's local time and its offset from UTC.
+    var properties: [CFString: Any] {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = timeZone; f.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let date = f.string(from: shotAt)
+        let offset = timeZone.secondsFromGMT(for: shotAt)
+        let offsetText = String(format: "%@%02d:%02d", offset < 0 ? "-" : "+", abs(offset) / 3600, abs(offset) % 3600 / 60)
+        var exif: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: date, kCGImagePropertyExifOffsetTimeOriginal: offsetText]
+        exif[kCGImagePropertyExifExposureTime] = exposureSeconds
+        exif[kCGImagePropertyExifISOSpeedRatings] = iso.map { [Int($0.rounded())] }
+        exif[kCGImagePropertyExifFNumber] = fNumber
+        exif[kCGImagePropertyExifFocalLength] = focalLengthMM
+        exif[kCGImagePropertyExifLensModel] = lensModel
+        let tiff: [CFString: Any] = [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: model,
+                                     kCGImagePropertyTIFFSoftware: "Latitude", kCGImagePropertyTIFFDateTime: date]
+        return [kCGImagePropertyExifDictionary: exif, kCGImagePropertyTIFFDictionary: tiff]
+    }
+}
+
 /// Why an export could not happen: no room for the output raster, or ImageIO would not write the file.
 public enum ExportError: Error { case noScratchSpace, couldNotWrite }
 
@@ -20,10 +58,10 @@ public struct Exporter: Sendable {
 
     public static let tileEdge = 1024
 
-    /// Writes a Display P3 file with its colour profile embedded. Returns the file's pixel size.
+    /// Writes a Display P3 file with its colour profile embedded, and `metadata` when given. Returns the file's pixel size.
     @discardableResult
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, format: ExportFormat = .heif10,
-                       to url: URL, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
+                       to url: URL, metadata: CaptureMetadata? = nil, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
         let full: CGSize, raster: MappedRaster, bytesPerRow: Int
         do {
             // One session for the whole export: the file is opened and the recipe read once, so a recipe saved
@@ -56,7 +94,9 @@ public struct Exporter: Sendable {
         else { throw ExportError.couldNotWrite }
 
         let type: UTType = format == .heif10 ? .heic : .jpeg
-        let options: [CFString: Any] = format == .heif10 ? [kCGImagePropertyDepth: 10] : [kCGImageDestinationLossyCompressionQuality: 0.95]
+        var options: [CFString: Any] = format == .heif10 ? [kCGImagePropertyDepth: 10] : [kCGImageDestinationLossyCompressionQuality: 0.95]
+        options[kCGImagePropertyOrientation] = 1           // the pixels are already upright
+        if let metadata { options.merge(metadata.properties) { $1 } }
         // Write beside the destination, then swap it in, so a failed write never touches a file already at `url`.
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".export-\(UUID().uuidString).\(url.pathExtension)")
         defer { try? FileManager.default.removeItem(at: temporary) }     // gone already after a successful move
