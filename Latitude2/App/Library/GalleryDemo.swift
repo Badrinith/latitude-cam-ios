@@ -7,13 +7,18 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// LAT2_SCREEN=gallery (debug builds): the gallery over a temporary darkroom of drawn test cards, for simulator screenshots.
+/// LAT2_SCREEN=settings: the settings over the same darkroom, as an iPhone without ProRAW.
 struct GalleryDemo: View {
+    var settings = false
     @State private var parts: (GalleryModel, FrameImages, Darkroom)?
+    @State private var hand = Preferences.hand
 
     var body: some View {
         ZStack {
             GalleryStyle.background.ignoresSafeArea()
-            if let (model, images, darkroom) = parts {
+            if let (model, _, _) = parts, settings {
+                SettingsScreen(gallery: model, capture: nil, abilities: StillAbilities(sensorRAW: true, proRAW: false), hand: $hand, onClose: {})
+            } else if let (model, images, darkroom) = parts {
                 GalleryScreen(model: model, images: images, darkroom: darkroom, onClose: {})
             }
         }

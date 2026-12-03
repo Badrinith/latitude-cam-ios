@@ -15,7 +15,11 @@ struct Latitude2App: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if ProcessInfo.processInfo.environment["LAT2_SCREEN"] == "gallery" { GalleryDemo() } else { camera }
+            switch ProcessInfo.processInfo.environment["LAT2_SCREEN"] {
+            case "gallery": GalleryDemo()
+            case "settings": GalleryDemo(settings: true)
+            default: camera
+            }
             #else
             camera
             #endif
