@@ -8,6 +8,7 @@ struct Latitude2App: App {
     @State private var source: FrameSource = Self.makeSource()
     @State private var renderer: ViewfinderRenderer? = Self.makeRenderer()
     @State private var capture: CaptureModel?        // set once started; until then the lens says "Getting ready."
+    @State private var gallery: (model: GalleryModel, images: FrameImages)?   // made with capture, from its darkroom
     @State private var captureFailed = false         // the store or GPU could not be opened; tried again on the next activation
     @State private var opening = false
     @Environment(\.scenePhase) private var scenePhase
@@ -28,7 +29,8 @@ struct Latitude2App: App {
 
     @ViewBuilder private var camera: some View {
         if let renderer {
-            CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed)
+            CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed,
+                         gallery: gallery?.model, images: gallery?.images)
                 .task { await openCapture() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active, captureFailed { Task { await openCapture() } }
@@ -49,6 +51,10 @@ struct Latitude2App: App {
         do {
             guard let made = try await Self.makeCapture(source) else { return }   // nil: cancelled while waiting
             await made.start()
+            // Developed pictures are a cache: iOS may clear them, and they are made again from the negatives.
+            let images = FrameImages(developer: made.darkroom.developer, store: made.darkroom.store,
+                                     cacheFolder: URL.cachesDirectory.appendingPathComponent("Frames", isDirectory: true))
+            gallery = (GalleryModel(darkroom: made.darkroom, images: images), images)
             capture = made
             captureFailed = false
         } catch {

@@ -45,6 +45,8 @@ struct CameraScreen: View {
     private let renderer: ViewfinderRenderer
     private let capture: CaptureModel?               // nil until the store is open and started: the lens refuses until then
     private let captureFailed: Bool                  // the store or GPU could not be opened
+    private let gallery: GalleryModel?, images: FrameImages?   // nil until capture is open
+    @State private var cover: Cover?                 // the gallery or settings, over the camera
     @State private var tap: AmbientTap?             // made once, on first appearance
     @State private var status: FeedStatus
     @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
@@ -56,11 +58,16 @@ struct CameraScreen: View {
     @Environment(\.openURL) private var openURL
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
-    init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false) {
+    private enum Cover: Identifiable { case gallery, settings; var id: Self { self } }
+
+    init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
+         gallery: GalleryModel? = nil, images: FrameImages? = nil) {
         self.source = source
         self.renderer = renderer
         self.capture = capture
         self.captureFailed = captureFailed
+        self.gallery = gallery
+        self.images = images
         _status = State(initialValue: source.status)
     }
 
@@ -102,6 +109,18 @@ struct CameraScreen: View {
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onDisappear { tilt.stop() }
+        .fullScreenCover(item: $cover, onDismiss: reopen) { c in
+            if let gallery, let images, let capture {
+                switch c {
+                case .gallery: GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom) { cover = nil }
+                case .settings: SettingsScreen(gallery: gallery, capture: capture, abilities: abilities, hand: $hand) { cover = nil }
+                }
+            }
+        }
+        // The camera stops while the gallery or settings is up.
+        .onChange(of: cover != nil) { _, up in
+            if up { tap?.stop(); tilt.stop() }
+        }
         .onChange(of: captureFailed) { wire() }
         .onChange(of: controls?.noticeSentence) { _, sentence in
             if let sentence { AccessibilityNotification.Announcement(sentence).post() }
@@ -119,6 +138,7 @@ struct CameraScreen: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
+                guard cover == nil else { break }         // the camera starts again when the cover closes
                 if let tap { begin(tap) }
                 if !reduceMotion { tilt.start() }
                 if let capture {
@@ -131,6 +151,25 @@ struct CameraScreen: View {
             default: break
             }
         }
+    }
+
+    /// The gallery or settings closed: the camera starts again. Tilt reads its setting on start, so turning it off in settings
+    /// takes effect here. A delete in the gallery may have taken a shot still waiting to develop, so the queue is looked at again.
+    private func reopen() {
+        guard scenePhase == .active else { return }       // coming back to the app starts it instead
+        if let tap { begin(tap) }
+        if !reduceMotion { tilt.start() }
+        if let capture { Task { await capture.resume() } }
+    }
+
+    /// Before capture is open the gallery and settings refuse, as the lens does.
+    private func open(_ c: Cover) {
+        guard gallery != nil, images != nil, capture != nil else {
+            let sentence = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
+            controls?.show(captureFailed ? "CANNOT KEEP" : "GETTING READY", saying: sentence)
+            return
+        }
+        cover = c
     }
 
     /// Callbacks first, then start, then read the status, so a status the source reports inside start() is not missed.
@@ -212,9 +251,7 @@ struct CameraScreen: View {
     /// The right-hand panel, in the layout's slots top first: settings, pro (RAW 48), the gallery, and on a wide screen the hand swap.
     @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
         let pro = takenSize == .proRAW48
-        toolButton("gearshape", label: "Settings") {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        }
+        toolButton("gearshape", label: "Settings") { open(.settings) }
         .place(layout.tools[0])
         Button(action: switchSize) {
             Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
@@ -227,9 +264,7 @@ struct CameraScreen: View {
         .accessibilityValue(pro ? "on" : "off")
         .accessibilityHint(abilities.proRAW ? "" : ScreenText.needsProRAWSentence)
         .place(layout.tools[1])
-        toolButton("photo.on.rectangle", label: "Photos") {
-            if let url = URL(string: "photos-redirect://") { openURL(url) }   // the shots are saved to Photos
-        }
+        toolButton("photo.on.rectangle", label: "Photos") { open(.gallery) }
         .place(layout.tools[2])
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
