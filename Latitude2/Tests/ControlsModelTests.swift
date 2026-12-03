@@ -44,12 +44,12 @@ import LatitudeKit
         m.light(.aperture); m.step(3)
         XCTAssertEqual(m.keys[2].value, "ƒ1.8"); XCTAssertEqual(feels.played, [.keyClick, .wall])
     }
-    func testRestingOnTheLensLocksAndLiftingSnapsAndSaysNothingWasSaved() async throws {
+    func testRestingOnTheLensLocksAndLiftingSnaps() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
         m.lensRested(); try await wait(); XCTAssertTrue(m.isLocked); XCTAssertTrue(cam.readback.isLocked)
         m.lensLifted(fired: true); try await wait()
-        XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played, [.lockBump, .shutterSnap]); XCTAssertEqual(m.notice, "NOT SAVED · CAPTURE COMES NEXT")
-        try await Task.sleep(for: .milliseconds(2100)); XCTAssertNil(m.notice)
+        XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played, [.lockBump, .shutterSnap]); XCTAssertNil(m.notice)
+        XCTAssertFalse(cam.readback.isLocked)
     }
     func testAFiredLiftShowsWhatTheCaptureSays() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
@@ -63,6 +63,16 @@ import LatitudeKit
         m.onFire = { .saved(frame: 7) }; m.lensRested(); m.lensLifted(fired: true); try await wait()
         XCTAssertEqual(m.notice, "SAVED · 07/36")
         XCTAssertFalse(cam.readback.isLocked)
+    }
+    func testACaptureStillBeingTakenKeepsTheCameraHeld() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        m.onFire = { try? await Task.sleep(for: .milliseconds(600)); return .saved(frame: 1) }
+        m.lensRested(); m.lensLifted(fired: true)                                  // the first capture takes 600 ms
+        m.onFire = { .saved(frame: 2) }
+        m.lensRested(); m.lensLifted(fired: true); try await wait()                // the second returns at once
+        XCTAssertEqual(m.notice, "SAVED · 02"); XCTAssertTrue(cam.readback.isLocked)   // the first is still being taken
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(m.notice, "SAVED · 01"); XCTAssertFalse(cam.readback.isLocked)
     }
     func testASlidOffLiftDoesNotCallTheCapture() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()

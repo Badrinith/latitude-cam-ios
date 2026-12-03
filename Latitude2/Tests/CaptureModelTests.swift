@@ -1,4 +1,5 @@
 import XCTest
+import os
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -7,7 +8,7 @@ import LatitudeKit
 
 /// A flat sRGB HEIF of one grey, written to a new file in `dir`: a processed negative's layer.
 enum ProcessedHEIF {
-    static func grey(_ v: UInt8, w: Int = 64, h: Int = 48, in dir: URL) throws -> URL {
+    static func grey(_ v: UInt8, w: Int = 64, h: Int = 48, in dir: URL, properties: [CFString: Any]? = nil) throws -> URL {
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -15,20 +16,21 @@ enum ProcessedHEIF {
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         let url = dir.appendingPathComponent("grey-\(v)-\(UUID().uuidString).heic")
         let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil)
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), properties as CFDictionary?)
         XCTAssertTrue(CGImageDestinationFinalize(dest))
         return url
     }
 }
 
 @MainActor final class CaptureModelTests: XCTestCase {
-    private func make(library: MemoryPhotoLibrary = MemoryPhotoLibrary(), space: Int64 = 10_000_000_000) async throws
+    private func make(library: MemoryPhotoLibrary = MemoryPhotoLibrary(), space: Int64 = 10_000_000_000,
+                      freeSpace: (@Sendable () -> Int64)? = nil) async throws
         -> (CaptureModel, SyntheticFeed, NegativeStore, MemoryPhotoLibrary) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = try NegativeStore(root: root), gpu = try GPU.shared()
         let feed = SyntheticFeed(); feed.start(); try await Task.sleep(for: .milliseconds(300))
         let m = CaptureModel(camera: feed, store: store, rolls: try RollBook(root: root), library: library,
-                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: { space })
+                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: freeSpace ?? { space })
         await m.start()
         return (m, feed, store, library)
     }
@@ -89,5 +91,68 @@ enum ProcessedHEIF {
         await m.start()
         try await drain(m)
         XCTAssertEqual(lib.saved.count, 1); XCTAssertEqual(m.frame, 1)
+    }
+
+    // Fix round 1
+
+    func testAFullDiskRefusalClearsWhenSpaceIsFreedWithoutFiring() async throws {
+        let space = OSAllocatedUnfairLock<Int64>(initialState: 100_000_000)
+        let (m, feed, _, _) = try await make(freeSpace: { space.withLock { $0 } }); defer { feed.stop() }
+        let controls = ControlsModel(camera: feed, feel: ControlsModelTests.Feels(), reduceMotion: { false })
+        controls.shootingRefusal = { m.checkSpace() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(controls.lensIsRefusing, "Storage is full."); XCTAssertFalse(m.canShoot)
+        space.withLock { $0 = 10_000_000_000 }
+        XCTAssertNil(controls.lensIsRefusing); XCTAssertTrue(m.canShoot); XCTAssertNil(m.refusal); XCTAssertEqual(m.frame, 0)
+    }
+    func testADevelopThatFailsIsTriedAgainOnResume() async throws {
+        let (m, feed, store, lib) = try await make(); defer { feed.stop() }
+        m.failNextDevelop = true
+        let r = await m.fire(); XCTAssertEqual(r, .saved(frame: 1))
+        try await drain(m)
+        XCTAssertTrue(lib.saved.isEmpty)
+        await m.resume(); try await drain(m)
+        XCTAssertEqual(lib.saved.count, 1)
+        let all = await store.allNegatives(); XCTAssertEqual(all.first?.photosAssetID, lib.saved.first?.id)
+        await m.resume(); XCTAssertEqual(m.developing, 0)                          // nothing left to queue
+    }
+    func testABackgroundRefusalReachesOnResult() async throws {
+        let (m, feed, _, _) = try await make(library: MemoryPhotoLibrary(access: .refused)); defer { feed.stop() }
+        var seen: [CaptureResult] = []
+        m.onResult = { seen.append($0) }
+        _ = await m.fire(); try await drain(m)
+        XCTAssertEqual(seen, [.saved(frame: 1), .savedNotInPhotos(frame: 1, why: "Photos access is off.")])
+    }
+    func testAShotQueuedAgainCarriesTheMetadataOfItsFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = try NegativeStore(root: root), gpu = try GPU.shared(), rolls = try RollBook(root: root)
+        let roll = try await rolls.current(startingWith: "neutral-200", at: Date())
+        let file = try ProcessedHEIF.grey(119, in: FileManager.default.temporaryDirectory, properties: [
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:12:01 09:30:00", kCGImagePropertyExifOffsetTimeOriginal: "+05:30",
+                                             kCGImagePropertyExifISOSpeedRatings: [400], kCGImagePropertyExifFNumber: 1.8,
+                                             kCGImagePropertyExifExposureTime: 1.0 / 125] as [CFString: Any],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "Apple", kCGImagePropertyTIFFModel: "iPhone Duo"] as [CFString: Any]])
+        let n = Negative(id: UUID(), rollID: roll.id, shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: file])
+
+        let kept = try await store.url(for: .processed, of: n.id)
+        let read = try XCTUnwrap(CaptureModel.metadata(of: kept, shotAt: n.shotAt))
+        XCTAssertEqual(read.timeZone.secondsFromGMT(), 19_800); XCTAssertEqual(read.shotAt, Date(timeIntervalSince1970: 1_796_097_600))
+        XCTAssertEqual(read.iso, 400); XCTAssertEqual(read.fNumber, 1.8); XCTAssertEqual(read.exposureSeconds ?? 0, 1.0 / 125, accuracy: 1e-9)
+        XCTAssertEqual(read.model, "iPhone Duo"); XCTAssertNil(read.lensModel); XCTAssertNil(read.focalLengthMM)
+
+        let lib = MemoryPhotoLibrary(), feed = SyntheticFeed()
+        let m = CaptureModel(camera: feed, store: store, rolls: rolls, library: lib,
+                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: { 10_000_000_000 })
+        await m.start(); try await drain(m)
+        let photo = try XCTUnwrap(lib.saved.first?.photo)
+        let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(photo as CFData, nil)), 0, nil) as? [CFString: Any])
+        let exif = try XCTUnwrap(props[kCGImagePropertyExifDictionary] as? [CFString: Any])
+        let tiff = try XCTUnwrap(props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])
+        XCTAssertEqual(exif[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:12:01 09:30:00")
+        XCTAssertEqual(exif[kCGImagePropertyExifOffsetTimeOriginal] as? String, "+05:30")
+        XCTAssertEqual(exif[kCGImagePropertyExifISOSpeedRatings] as? [Int], [400])
+        XCTAssertNil(exif[kCGImagePropertyExifLensModel])
+        XCTAssertEqual(tiff[kCGImagePropertyTIFFModel] as? String, "iPhone Duo")
     }
 }

@@ -25,7 +25,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var refusalFelt = false   // the lens rest's refusal is felt once per gesture
 
-    /// Takes the photograph when the lens fires; nil until capture is wired, and then the lift says nothing was saved.
+    @ObservationIgnored private var capturing = 0         // captures asked for and not yet returned
+    /// Takes the photograph when the lens fires; nil until capture is wired.
     @ObservationIgnored var onFire: (@MainActor () async -> CaptureResult)?
     /// The roll's label for a frame number ("07", or "07/36" on a roll with a length).
     @ObservationIgnored var frameLabel: @MainActor (Int) -> String = { String(format: "%02d", $0) }
@@ -174,24 +175,25 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     func lensLifted(fired: Bool) {
         guard isLocked else { return }
-        if fired {
-            shots += 1
-            feel.play(.shutterSnap)
-            if let onFire {
-                isLocked = false
-                // The camera stays held until the photograph is taken, so it is taken at the exposure the rest held.
-                Task { [weak self] in
-                    let result = await onFire()
-                    guard let self else { return }
-                    if !isLocked { camera.setLocked(false) }      // unless the lens is resting again
-                    show(words(for: result))
-                }
-                return
-            }
-            show("NOT SAVED · CAPTURE COMES NEXT")
-        }
-        camera.setLocked(false)
         isLocked = false
+        guard fired else { return unlockIfIdle() }
+        shots += 1
+        feel.play(.shutterSnap)
+        guard let onFire else { return unlockIfIdle() }
+        // The camera stays held until the photograph is taken, so it is taken at the exposure the rest held.
+        capturing += 1
+        Task { [weak self] in
+            let result = await onFire()
+            guard let self else { return }
+            capturing -= 1
+            unlockIfIdle()
+            show(words(for: result))
+        }
+    }
+
+    /// Releases the camera unless a capture is still being taken or the lens is resting again.
+    private func unlockIfIdle() {
+        if capturing == 0 && !isLocked { camera.setLocked(false) }
     }
 
     // MARK: - Camera
