@@ -22,6 +22,7 @@ public struct CameraLayout: Sendable, Equatable {
     public let dialIndex: CGFloat       // radians, the direction of the index mark from the centre (y grows downward)
     public let keys: [CGRect]           // five: shutter, ISO, aperture, focus, white balance
     public let lens: CGRect
+    /// Zero height when no clean place gives it at least 120 pt; the view hides a zero-height meter.
     public let meter: CGRect
     public let reading: CGRect
     public let status: CGRect
@@ -157,7 +158,7 @@ public struct CameraLayout: Sendable, Equatable {
             frame = fit(area)
             frame.origin.x = max(area.minX, min(area.maxX - frame.width, safeRect.midX - frame.width / 2))
         } else {
-            // Wide: the largest frame that fits, as high as it goes, then as far from the dial as it goes; clear of the meter's
+            // Wide: the largest frame that fits, as high as it goes, then as far from the dial as it goes; 6 pt clear of the meter's
             // column too if that costs no size. A frame's highest spot is at the top or just under a blocker, and its spot
             // farthest from the dial is at the far edge or just past a blocker (the disc only limits it toward the dial).
             let blockers = cutouts + [status] + (swap.map { [$0] } ?? [])
@@ -167,12 +168,12 @@ public struct CameraLayout: Sendable, Equatable {
             func place(_ height: CGFloat, clearOfMeter: Bool) -> CGRect? {
                 let fw = height * aspect
                 let tops = ([0] + blockers.map { $0.maxY + 2 }).filter { $0 + height <= h }.sorted()
-                let sides = dialLeft ? ([w - fw] + (blockers + [meter]).map { $0.minX - 2 - fw }).filter { $0 >= 0 }.sorted(by: >)
-                                     : ([0] + (blockers + [meter]).map { $0.maxX + 2 }).filter { $0 + fw <= w }.sorted()
+                let past: [CGFloat] = dialLeft ? blockers.map { $0.minX - 2 - fw } + [meter.minX - 6 - fw] : blockers.map { $0.maxX + 2 } + [meter.maxX + 6]
+                let sides = dialLeft ? ([w - fw] + past).filter { $0 >= 0 }.sorted(by: >) : ([0] + past).filter { $0 + fw <= w }.sorted()
                 for y in tops { for x in sides {
                     let f = CGRect(x: x, y: y, width: fw, height: height)
                     if clearOfDial(f) && !blockers.contains(where: { f.intersects($0) })
-                        && (!clearOfMeter || f.maxX <= meter.minX || f.minX >= meter.maxX) { return f }
+                        && (!clearOfMeter || f.maxX <= meter.minX - 6 || f.minX >= meter.maxX + 6) { return f }
                 } }
                 return nil
             }
@@ -188,10 +189,11 @@ public struct CameraLayout: Sendable, Equatable {
             frame = place(height, clearOfMeter: true) ?? best ?? CGRect(x: 0, y: 0, width: 0, height: 0)
         }
 
-        // The reading and the meter sit wholly on the picture or wholly off it, never across its edge. The reading goes 12 pt inside
-        // the picture's top corner on the meter's side when the picture is at least 2.2 readings wide and 3 high; otherwise it stays
-        // off the picture, slid 6 pt clear of its side. The meter sits 6 pt inside (trimmed to the picture) or 6 pt off it, whichever
-        // moves it less; where reading and meter share a column, the meter stays 8 pt below the reading.
+        // The reading and the meter sit wholly on the picture or wholly off it, never across its edge. When the picture is at least
+        // 2.2 readings wide and 3 high, the reading goes 12 pt inside its top corner on the meter's side (kept in the safe area,
+        // dropped below any cut-out it meets); otherwise it stays in the meter's column, under the status pill and at least 6 pt off
+        // the picture. If its first place is not free it takes the other. The meter stays in its column 8 pt below the reading, or
+        // moves 6 pt inside the picture (trimmed to it) or 6 pt off it, whichever moves it less; under 120 pt it is not worth showing.
         let columnLeft = !dialLeft, fixed = keyRects + [lens(R), status] + (swap.map { [$0] } ?? [])
         func free(_ q: CGRect, _ others: [CGRect]) -> Bool {
             q.width > 0 && q.height > 0 && safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !others.contains { q.intersects($0) }
@@ -200,30 +202,36 @@ public struct CameraLayout: Sendable, Equatable {
             frame.insetBy(dx: inset, dy: inset).contains(q) || !frame.insetBy(dx: -6, dy: -6).intersects(q)
         }
         let inner = frame.insetBy(dx: 12, dy: 12)
-        let onPicture = CGRect(x: max(inner.minX, min(reading.minX, inner.maxX - reading.width)),
-                               y: max(inner.minY, min(reading.minY, inner.maxY - reading.height)), width: reading.width, height: reading.height)
-        let offPicture = CGRect(x: columnLeft ? frame.minX - 6 - reading.width : frame.maxX + 6, y: reading.minY, width: reading.width, height: reading.height)
-        if frame.width >= 2.2 * reading.width && frame.height >= 3 * reading.height && free(onPicture, fixed) {
-            reading = onPicture
-        } else if !wholly(reading, inset: 12) && free(offPicture, fixed) {
-            // shortcut: off the picture the reading only slides sideways; a picture across the whole column leaves it straddling. No supported screen has one; upgrade if one does.
-            reading = offPicture
+        var inside = CGRect(x: columnLeft ? inner.minX : inner.maxX - reading.width, y: inner.minY, width: reading.width, height: reading.height)
+        inside.origin = CGPoint(x: max(safeRect.minX, min(inside.minX, safeRect.maxX - inside.width)),
+                                y: max(safeRect.minY, min(inside.minY, safeRect.maxY - inside.height)))
+        for _ in 0...cutouts.count {
+            guard let c = cutouts.first(where: { inside.intersects($0) }) else { break }
+            inside.origin.y = c.maxY + 8
         }
+        let outside = reading.offsetBy(dx: columnLeft ? min(0, frame.minX - 6 - reading.maxX) : max(0, frame.maxX + 6 - reading.minX), dy: 0)
+        let places = frame.width >= 2.2 * reading.width && frame.height >= 3 * reading.height ? [inside, outside] : [outside, inside]
+        // shortcut: with neither place free (no real screen) the reading takes the first place that at least does not straddle.
+        reading = places.first { free($0, fixed) && wholly($0, inset: 12) } ?? places.first { wholly($0, inset: 12) } ?? reading
         func underReading(_ q: CGRect) -> CGRect {
             guard q.maxX > reading.minX && q.minX < reading.maxX && q.minY < reading.maxY + 8 else { return q }
             return q.offsetBy(dx: 0, dy: reading.maxY + 8 - q.minY)
         }
-        let column = underReading(meter)
-        if !(wholly(column, inset: 6) && free(column, fixed + [reading])) {
-            func trimmed(_ q: CGRect, to bottom: CGFloat) -> CGRect {
-                CGRect(x: q.minX, y: q.minY, width: q.width, height: floor(min(q.maxY, bottom)) - q.minY)
-            }
+        func trimmed(_ q: CGRect, to bottom: CGFloat) -> CGRect {
+            q.maxY <= bottom ? q : CGRect(x: q.minX, y: q.minY, width: q.width, height: floor(bottom) - q.minY)
+        }
+        func usable(_ q: CGRect) -> Bool { q.height >= 120 && free(q, fixed + [reading]) && wholly(q, inset: 6) }
+        let column = trimmed(underReading(meter), to: safeRect.maxY)
+        if !usable(column) {
             var on = underReading(CGRect(x: max(frame.minX + 6, min(meter.minX, frame.maxX - 6 - meter.width)), y: meter.minY, width: meter.width, height: meter.height))
             on = trimmed(on.offsetBy(dx: 0, dy: max(0, frame.minY + 6 - on.minY)), to: min(frame.maxY - 6, safeRect.maxY))
             let off = trimmed(underReading(CGRect(x: columnLeft ? frame.minX - 6 - meter.width : frame.maxX + 6, y: meter.minY,
                                                   width: meter.width, height: meter.height)), to: safeRect.maxY)
-            func change(_ q: CGRect) -> CGFloat { abs(q.minX - meter.minX) + abs(q.height - meter.height) }
-            meter = [on, off].filter { free($0, fixed + [reading]) && wholly($0, inset: 6) }.min { change($0) < change($1) } ?? column
+            func change(_ q: CGRect) -> CGFloat { abs(q.minX - meter.minX) + abs(q.minY - meter.minY) + abs(q.height - meter.height) }
+            meter = [on, off].filter(usable).min { change($0) < change($1) }
+                ?? CGRect(x: column.minX, y: min(column.minY, safeRect.maxY), width: column.width, height: 0)
+        } else {
+            meter = column
         }
 
         return CameraLayout(frame: frame, dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,

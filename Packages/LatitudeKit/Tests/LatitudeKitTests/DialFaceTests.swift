@@ -31,6 +31,14 @@ final class DialFaceTests: XCTestCase {
         let b = DialFace.ticks(ladder: l, rotation: -(6 * 6 + 3), index: up, shape: .half)
         XCTAssertEqual(b.first { $0.isSelected }!.angle, a.first { $0.isSelected }!.angle - 3 * .pi / 180, accuracy: 1e-9)
     }
+    func testAnExactHalfStepSelectsTheStopTheTurnHeadsFor() {
+        let l = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1), d = l.degreesPerStop             // resting on stop 4 (1/60)
+        let ahead = DialFace.ticks(ladder: l, rotation: -(4 * d + d / 2), index: up, shape: .half, turn: d / 2)
+        XCTAssertEqual(ahead.first { $0.isSelected }!.angle, up + d / 2 * .pi / 180, accuracy: 1e-9)   // stop 5, where DialModel settles
+        let back = DialFace.ticks(ladder: l, rotation: -(4 * d - d / 2), index: up, shape: .half, turn: -d / 2)
+        XCTAssertEqual(back.first { $0.isSelected }!.angle, up - d / 2 * .pi / 180, accuracy: 1e-9)    // stop 3
+        XCTAssertEqual(ahead.filter(\.isSelected).count, 1); XCTAssertEqual(back.filter(\.isSelected).count, 1)
+    }
     func testAFixedLadderAndAnEmptyOneAreSafe() {
         XCTAssertEqual(DialFace.ticks(ladder: .aperture(stops: [1.78]), rotation: 0, index: up, shape: .half).count, 1)
         XCTAssertTrue(DialFace.ticks(ladder: .aperture(stops: []), rotation: .nan, index: up, shape: .half).isEmpty)

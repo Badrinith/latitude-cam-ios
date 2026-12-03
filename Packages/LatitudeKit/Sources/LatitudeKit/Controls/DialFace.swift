@@ -17,11 +17,14 @@ public enum DialFace {
     public static func visibleSpan(_ shape: DialShape) -> Double { shape == .half ? 78 : 40 }
 
     /// The ticks to draw for a ladder whose rim is turned by `rotation` degrees (DialModel.rotation), about an index at `index` radians.
-    public static func ticks(ladder: Ladder, rotation: Double, index: Double, shape: DialShape) -> [DialTick] {
+    /// `turn` (DialModel.turn) settles an exact half-step tie toward the stop the finger is heading for, where DialModel will come to rest;
+    /// the rotation alone cannot tell, since half a step past one stop is half a step short of the next.
+    public static func ticks(ladder: Ladder, rotation: Double, index: Double, shape: DialShape, turn: Double = 0) -> [DialTick] {
         guard rotation.isFinite, index.isFinite else { return [] }
         let span = visibleSpan(shape)
         let offsets = ladder.stops.indices.map { Double($0) * ladder.degreesPerStop + rotation }   // degrees from the index
-        guard let selected = offsets.indices.min(by: { abs(offsets[$0]) < abs(offsets[$1]) }) else { return [] }
+        func rank(_ i: Int) -> (Double, Int) { (abs(offsets[i]), offsets[i] * turn > 0 ? 0 : 1) }
+        guard let selected = offsets.indices.min(by: { rank($0) < rank($1) }) else { return [] }
         return ladder.stops.indices.compactMap { i in
             let o = offsets[i], stop = ladder.stops[i]
             guard abs(o) <= span else { return nil }
