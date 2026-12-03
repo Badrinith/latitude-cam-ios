@@ -22,6 +22,13 @@ struct DevelopParams {
     float saturation;
     float vibrance;
     uint curveOn;          // 0 skips the curve stage, so no bit changes
+    // Film, plan 3B, each already mixed by strength. Each is skipped at its identity, so Neutral stays bit-exact.
+    float filmSaturation;  // around luminance, 1 = none
+    float fade;            // 0...1, stock and recipe together
+    float pivot;           // the film contrast's pivot: mid grey moved by push, so a push brightens mid grey like exposure
+    float4 mono;           // rgb: tint for black and white; w: its weight, 0 = colour
+    float4 shadowTint;     // already times 0.4
+    float4 highlightTint;  // already times 0.4
 };
 
 static float srgbEncode(float x) {
@@ -71,10 +78,15 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // Stage 4b. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
     // (Halation in linear light and the separate print stage of section 9 belong here too, when they come.)
     rgb = max(rgb * p.gains.rgb, 0.0);
-    rgb = 0.18 * pow(rgb / 0.18, p.contrast);
+    rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
 
     // Cap at the largest finite half so a blown pixel goes white and stage 5 never sees infinity.
     rgb = min(max(rgb, 0.0), 65504.0);
+    // Film saturation around luminance, after the cap so infinity never meets itself.
+    if (p.filmSaturation != 1.0) {
+        float y = dot(rgb, luma);
+        rgb = max(y + (rgb - y) * p.filmSaturation, 0.0);
+    }
 
     // Stage 5, Light: global per-pixel tone moves in stops, by the pixel's distance from mid grey in stops.
     float s = log2(max(dot(rgb, luma), 1e-6) / 0.18);
@@ -90,6 +102,9 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     }
     rgb = min(rgb, 65504.0);
 
+    // Black and white: after the Colour tools, so the stock stays grey when they are turned up.
+    if (p.mono.w != 0.0) rgb += (dot(rgb, luma) * p.mono.rgb - rgb) * p.mono.w;
+
     // Stage 6. SDR display transform: a log-logistic S-curve, x^c / (x^c + k), scaled so the shoulder's white point lands on
     //    exactly 1 and k solved so mid grey stays mid grey. c > 1 gives a toe that sets real blacks and a slope above one
     //    through the mid tones; the old Reinhard shoulder (slope below one, no toe) left pictures grey and foggy.
@@ -99,6 +114,12 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float3 xc = pow(rgb, c);
     float3 d = xc / (xc + k) * ((b + k) / b);
     d = clamp(d, 0.0, 1.0);
+    // Print stage on display values: shadow and highlight tints, then a fade that lifts black and lowers white.
+    if (any(p.shadowTint.rgb != 0.0) || any(p.highlightTint.rgb != 0.0)) {
+        float l = dot(d, luma);
+        d = clamp(d + p.shadowTint.rgb * (1.0 - l) * (1.0 - l) + p.highlightTint.rgb * l * l, 0.0, 1.0);
+    }
+    if (p.fade != 0.0) d = d * (1.0 - 0.16 * p.fade) + 0.08 * p.fade;
     // Blacks: lift black to b, or press the toe down by b, keeping white at 1.
     float bl = 0.04 * p.blacks;
     d = bl >= 0.0 ? bl + d * (1.0 - bl) : saturate((d + bl) / (1.0 + bl));

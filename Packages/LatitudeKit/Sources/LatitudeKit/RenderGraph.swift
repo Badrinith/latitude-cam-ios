@@ -28,6 +28,12 @@ private struct DevelopParams {
     var saturation: Float
     var vibrance: Float
     var curveOn: UInt32
+    var filmSaturation: Float
+    var fade: Float
+    var pivot: Float
+    var mono: SIMD4<Float>
+    var shadowTint: SIMD4<Float>
+    var highlightTint: SIMD4<Float>
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -82,6 +88,7 @@ public struct RenderGraph: Sendable {
         let film = recipe.film
         let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
         let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
+        let push = min(max(film.push, -2), 2), fade = min(max(stock.fade * strength + film.fade, 0), 1)
         let frame = frame ?? CGRect(origin: .zero, size: fullSize)
         let gains = (1 - strength) + stock.gains * strength
         func tool(_ v: Double) -> Float { Float(min(max(v, -1), 1)) }
@@ -91,16 +98,20 @@ public struct RenderGraph: Sendable {
             origin: SIMD2(Float(frame.minX), Float(frame.minY)),
             // Per target pixel, so a scaled preview lands each pixel where it sits in the full frame and shows the same grain field.
             step: SIMD2(Float(frame.width) / Float(target.width), Float(frame.height) / Float(target.height)),
-            exposure: Float(pow(2, exposure)),
-            contrast: Float(1 + (stock.contrast - 1) * strength),
+            exposure: Float(pow(2, exposure + push)),
+            contrast: Float((1 + (stock.contrast - 1) * strength) * (1 + push * 0.08)),
             // At least 0.6: below that the S-curve's constant k is not positive.
             white: Float(max(stock.shoulder * 0.18 * pow(2, -Double(tool(recipe.whites))), 0.6)),
-            grainAmount: grain ? Float(grainAmount * 0.08) : 0,
+            grainAmount: grain ? Float(grainAmount * 0.08 * (1 + max(0, push) * 0.3)) : 0,
             grainFrequency: Float(48 + 400 * (1 - grainSize)),
             longEdge: Float(max(fullSize.width, fullSize.height)),
             seed: seed,
             toneContrast: tool(recipe.contrast), highlights: tool(recipe.highlights), shadows: tool(recipe.shadows),
-            blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance), curveOn: recipe.curve.isIdentity ? 0 : 1)
+            blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance), curveOn: recipe.curve.isIdentity ? 0 : 1,
+            filmSaturation: Float(1 + (stock.saturation - 1) * strength), fade: Float(fade), pivot: Float(0.18 * pow(2, push)),
+            mono: stock.mono.map { SIMD4(SIMD3<Float>($0), Float(strength)) } ?? .zero,
+            shadowTint: SIMD4(SIMD3<Float>(stock.shadowTint * strength * 0.4), 0),
+            highlightTint: SIMD4(SIMD3<Float>(stock.highlightTint * strength * 0.4), 0))
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
