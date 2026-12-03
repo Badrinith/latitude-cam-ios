@@ -7,11 +7,15 @@ import os
 import Synchronization
 
 /// Turns frames into pictures. Owns the lineariser, the render graph and the meter. Not tied to a view, so it can be tested.
-// @unchecked: the texture cache is thread-safe; `linear` is touched only while holding `busy`; the rest is in the `state` Mutex.
+/// Each frame also copies its centre seventh into a small texture the loupe develops later, so the loupe never races the next frame.
+// @unchecked: the texture cache is thread-safe; `linear` is touched only while holding `busy`; `centre` only by a frame that claimed
+// it (holding `busy` while `loupeBusy` is clear) or by the loupe (holding `loupeBusy` while `busy` is clear); the rest is in `state`.
 final class ViewfinderRenderer: @unchecked Sendable {
     private struct State {
         var recipe = Recipe.neutral
         var busy = false
+        var loupeBusy = false
+        var centre: (fullSize: CGSize, crop: CGRect)?   // where the last finished frame's centre copy sits in it; nil before one
         var drawn = 0, dropped = 0
         var milliseconds = 0.0
         var wallTime = false             // the last time was measured on the CPU, because the GPU reported none
@@ -28,6 +32,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let cache: CVMetalTextureCache
     private let state = Mutex(State())
     private var linear: MTLTexture?        // the frame's size, reused until the size changes; owned by whoever set `busy`
+    private var centre: MTLTexture?        // the last frame's centre, a seventh of its width and height, for the loupe
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "viewfinder")
 
@@ -73,11 +78,13 @@ final class ViewfinderRenderer: @unchecked Sendable {
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool)? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool)? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
-            return (s.recipe, s.drawn % 4 == 0)
+            // While the loupe reads the centre copy this frame leaves it alone; the loupe shows the frame before.
+            if !s.loupeBusy { s.centre = nil }
+            return (s.recipe, s.drawn % 4 == 0, !s.loupeBusy)
         }
         guard let claim else { return false }
 
@@ -99,6 +106,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
             try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb)
+            if claim.copiesCentre { try copyCentre(of: linear, on: cb) }
             commandBuffer = cb
             held = (cvTexture, linear)
         } catch {
@@ -108,6 +116,9 @@ final class ViewfinderRenderer: @unchecked Sendable {
         }
 
         let committed = CACurrentMediaTime()
+        let cw = max(1, width / 7), ch = max(1, height / 7), scale = CGSize(width: frame.size.width / CGFloat(width), height: frame.size.height / CGFloat(height))
+        let centreFrame = CGRect(x: CGFloat((width - cw) / 2) * scale.width, y: CGFloat((height - ch) / 2) * scale.height,
+                                 width: CGFloat(cw) * scale.width, height: CGFloat(ch) * scale.height)
         // The handler holds the frame (its pool buffer) and the cache's texture until the GPU is done; both go when it returns.
         nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
         commandBuffer.addCompletedHandler { [self] cb in
@@ -122,6 +133,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             state.withLock {
                 $0.wallTime = gpuTime <= 0
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
+                if claim.copiesCentre { $0.centre = (frame.size, centreFrame) }
             }
             // Free before presenting, so a frame drawn as soon as this one shows is not dropped; a metered frame stays busy for the read.
             if !claim.metered { state.withLock { $0.busy = false } }
@@ -133,6 +145,52 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 let reading = meter.read(linear, limit: LiveMeter.limit)
                 state.withLock { $0.reading = reading; $0.busy = false }
             }
+        }
+        commandBuffer.commit()
+        return true
+    }
+
+    /// Copies the middle seventh of `linear` (in each direction) into `centre`, made or remade to fit. Only by a frame that claimed it.
+    private func copyCentre(of linear: MTLTexture, on cb: MTLCommandBuffer) throws {
+        let cw = max(1, linear.width / 7), ch = max(1, linear.height / 7)
+        if let c = centre, c.width != cw || c.height != ch { centre = nil }
+        let centre = try centre ?? gpu.texture(width: cw, height: ch)
+        self.centre = centre
+        guard let blit = cb.makeBlitCommandEncoder() else { throw DrawError.noCommandBuffer }
+        blit.copy(from: linear, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: (linear.width - cw) / 2, y: (linear.height - ch) / 2, z: 0),
+                  sourceSize: MTLSize(width: cw, height: ch, depth: 1), to: centre, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        blit.endEncoding()
+    }
+
+    /// Develops the centre of the last finished frame, a seventh of its width and height, into `target` (the loupe's drawable) through
+    /// the same render graph and calls `present` once the GPU has finished. Returns false, doing nothing, before any frame has finished,
+    /// while the main picture is being drawn or metered, or while the last loupe is still drawing: a loupe frame is skipped, never waited for.
+    @discardableResult func drawLoupe(into target: MTLTexture, present: @escaping @Sendable () -> Void) -> Bool {
+        let claim: (recipe: Recipe, fullSize: CGSize, crop: CGRect)? = state.withLock { s in
+            guard !s.busy, !s.loupeBusy, let c = s.centre else { return nil }
+            s.loupeBusy = true
+            return (s.recipe, c.fullSize, c.crop)
+        }
+        guard let claim else { return false }
+        let commandBuffer: MTLCommandBuffer, source: MTLTexture
+        do {
+            guard let centre, let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
+            try graph.encode(centre, fullSize: claim.fullSize, recipe: claim.recipe, into: target, on: cb, frame: claim.crop)
+            commandBuffer = cb
+            source = centre
+        } catch {
+            state.withLock { $0.loupeBusy = false }
+            logError("viewfinder could not draw the loupe: \(error)")
+            return false
+        }
+        nonisolated(unsafe) let held = source   // not Sendable; kept until the GPU is done with it
+        commandBuffer.addCompletedHandler { [self] cb in
+            withExtendedLifetime(held) {}
+            state.withLock { $0.loupeBusy = false }
+            guard cb.status == .completed else {
+                return logError("viewfinder loupe GPU work failed: \(cb.error.map { "\($0)" } ?? "status \(cb.status.rawValue)")")
+            }
+            present()
         }
         commandBuffer.commit()
         return true

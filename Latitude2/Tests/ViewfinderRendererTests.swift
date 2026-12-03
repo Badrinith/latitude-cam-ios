@@ -13,6 +13,17 @@ final class ViewfinderRendererTests: XCTestCase {
         memset(CVPixelBufferGetBaseAddress(b), Int32(v), CVPixelBufferGetDataSize(b)); CVPixelBufferUnlockBaseAddress(b, [])
         return CameraFrame(buffer: b, colour: .sRGB, size: CGSize(width: w, height: h))
     }
+    private func centreLitFrame(_ w: Int, _ h: Int) throws -> CameraFrame {
+        var pb: CVPixelBuffer?
+        let attrs = [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs, &pb), kCVReturnSuccess)
+        let b = try XCTUnwrap(pb); CVPixelBufferLockBaseAddress(b, [])
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(b)).assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(b)
+        memset(base, 0, CVPixelBufferGetDataSize(b))
+        for y in h / 3..<2 * h / 3 { memset(base + y * row + w / 3 * 4, 255, (2 * w / 3 - w / 3) * 4) }   // the middle third lit, alpha included
+        CVPixelBufferUnlockBaseAddress(b, [])
+        return CameraFrame(buffer: b, colour: .sRGB, size: CGSize(width: w, height: h))
+    }
     private func target(_ gpu: GPU, _ w: Int, _ h: Int) throws -> MTLTexture {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
@@ -33,6 +44,20 @@ final class ViewfinderRendererTests: XCTestCase {
         XCTAssertEqual(r.reading.bins[32], 1, accuracy: 0.05)
         XCTAssertEqual(r.framesDrawn, 4); XCTAssertEqual(r.framesDropped, 0)
         XCTAssertGreaterThan(r.lastFrameMilliseconds, 0)
+    }
+    func testTheLoupeShowsTheCentreOfTheLastFrame() throws {
+        // A frame that is black except for a white centre ninth: the loupe must come out bright, the corners of the main picture dark.
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), main = try target(gpu, 126, 126), loupe = try target(gpu, 32, 32)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        let drawn = expectation(description: "main"); XCTAssertTrue(r.draw(try centreLitFrame(126, 126), into: main) { drawn.fulfill() }); wait(for: [drawn], timeout: 5)
+        let done = expectation(description: "loupe"); XCTAssertTrue(r.drawLoupe(into: loupe) { done.fulfill() }); wait(for: [done], timeout: 5)
+        var px = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        loupe.getBytes(&px, bytesPerRow: 32 * 4, from: MTLRegionMake2D(0, 0, 32, 32), mipmapLevel: 0)
+        XCTAssertGreaterThan(px[(16 * 32 + 16) * 4 + 1], 200); XCTAssertGreaterThan(px[(2 * 32 + 2) * 4 + 1], 200)      // the whole loupe is inside the lit centre
+    }
+    func testTheLoupeBeforeAnyFrameDrawsNothing() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), loupe = try target(gpu, 32, 32)
+        XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("nothing to present") })
     }
     func testAFrameThatArrivesWhileOneIsDrawingIsDropped() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
