@@ -60,6 +60,9 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     /// True while a frame is being drawn or metered; a caller may skip work for a frame that would be dropped.
     var isBusy: Bool { state.withLock { $0.busy } }
+    /// True when the loupe could draw now: a finished frame's centre it has not shown, and nothing drawing. Checked before the loupe
+    /// takes a drawable, so it never takes one only to give it back; `drawLoupe` checks again under the lock.
+    var hasNewCentre: Bool { state.withLock { !$0.busy && !$0.loupeBusy && !$0.centreShown && $0.centre != nil } }
 
     /// The share of each side of the frame the loupe shows, from the next frame on: the loupe's diameter over 4 × the picture's
     /// shorter side on screen gives 4× magnification. The crop is held to at least 8 pixels and at most the frame.

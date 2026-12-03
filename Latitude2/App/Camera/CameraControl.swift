@@ -31,6 +31,8 @@ struct CameraLimits: Sendable, Equatable {
     var limits: CameraLimits { get }
     var onLimits: (@MainActor (CameraLimits) -> Void)? { get set }
     var onReadback: (@MainActor (CameraReadback) -> Void)? { get set }
+    /// The camera would not take the value it was given for this key, and kept on as it was.
+    var onRefused: (@MainActor (ControlKey) -> Void)? { get set }
     func setExposure(_ command: ExposureCommand)
     func setFocus(lensPosition: Double?)          // nil is autofocus
     func setWhiteBalance(kelvin: Double?)         // nil is automatic

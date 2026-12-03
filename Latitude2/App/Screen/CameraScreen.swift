@@ -93,11 +93,15 @@ struct CameraScreen: View {
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onDisappear { tilt.stop() }
+        // No motion updates at all under Reduce Motion: started and stopped as the setting changes.
+        .onChange(of: reduceMotion) { _, reduce in
+            if reduce { tilt.stop() } else if scenePhase == .active { tilt.start() }
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
                 if let tap { begin(tap) }
-                tilt.start()
+                if !reduceMotion { tilt.start() }
             case .background:
                 tap?.stop()
                 tilt.stop()
@@ -119,12 +123,7 @@ struct CameraScreen: View {
 
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap) -> some View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
-        // Nearer layers shift more; none with Reduce Motion. Touchable ones are held to 6 pt so the layout's no-overlap rules still hold.
-        func shift(_ depth: Double, touchable: Bool = false) -> CGSize {
-            guard !reduceMotion else { return .zero }
-            let o = Tilt.offset(roll: tilt.roll, pitch: tilt.pitch, depth: depth)
-            return touchable ? CGSize(width: min(max(o.width, -6), 6), height: min(max(o.height, -6), 6)) : o
-        }
+        // Nearer layers shift more (TiltShift).
         return ZStack(alignment: .topLeading) {
             ambientLayer(size)
             ViewfinderView(renderer: renderer, source: tap)
@@ -139,14 +138,14 @@ struct CameraScreen: View {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
                     if live, let controls { ReadingBlock(model: controls, lost: reading.lost, trailing: away).place(layout.reading) }
                 }
-                .offset(shift(40))
+                .tilted(tilt, depth: 40)
             }
-            statusPill.place(layout.status).offset(shift(70))
+            statusPill.place(layout.status).tilted(tilt, depth: 70)
             if let controls {
-                DialView(model: controls, layout: layout, screen: size).offset(shift(100, touchable: true))
-                KeysLayer(model: controls, layout: layout).offset(shift(140, touchable: true))
+                DialView(model: controls, layout: layout, screen: size).tilted(tilt, depth: 100, touchable: true)
+                KeysLayer(model: controls, layout: layout).tilted(tilt, depth: 140, touchable: true)
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
-                LensView(model: controls, renderer: renderer, layout: layout).offset(shift(190, touchable: true))
+                LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 190, touchable: true)
             }
             if let swap = layout.swap {
                 Button {
@@ -159,7 +158,7 @@ struct CameraScreen: View {
                 .glassEffect(.instrument.interactive(), in: .circle)
                 .accessibilityLabel("Move the controls to the other side")
                 .place(swap)
-                .offset(shift(140, touchable: true))
+                .tilted(tilt, depth: 140, touchable: true)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

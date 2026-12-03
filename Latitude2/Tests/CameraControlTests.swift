@@ -42,13 +42,17 @@ import LatitudeKit
         let r = try await settle(f)
         XCTAssertEqual(r.shutter, 1.0 / 500, accuracy: 1e-7); XCTAssertEqual(r.iso, 200, accuracy: 0.5)
     }
-    func testACameraThatRefusesALockedISOKeepsItAutomatic() async throws {
+    func testACameraThatRefusesALockedISORefusesAndKeepsOnAutomatic() async throws {
         let f = SyntheticFeed(refusesLockedISO: true); f.start(); defer { f.stop() }
-        XCTAssertFalse(f.limits.abilities.canLockISO)
+        XCTAssertFalse(f.limits.abilities.canLockISO); XCTAssertFalse(f.limits.abilities.canSetShutterWithAutoISO)
+        var refused: [ControlKey] = []
+        f.onRefused = { refused.append($0) }
         f.setExposure(.manual(shutter: .value(1.0 / 125), iso: .value(800), aperture: .held))
-        let r = try await settle(f)
-        XCTAssertEqual(r.shutter, 1.0 / 125, accuracy: 1e-7)
-        XCTAssertNotEqual(r.iso, 800, accuracy: 0.5); XCTAssertEqual(r.meterOffset, 0, accuracy: 0.05)   // the camera's automatic ISO, not the asked one
+        var r = try await settle(f)
+        XCTAssertEqual(refused, [.iso]); XCTAssertEqual(r.shutter, 1.0 / 60, accuracy: 1e-7); XCTAssertEqual(r.iso, 100, accuracy: 0.5)
+        f.setExposure(.manual(shutter: .value(1.0 / 125), iso: .automatic, aperture: .held))   // nor a set shutter beside an automatic ISO
+        r = try await settle(f)
+        XCTAssertEqual(refused, [.iso, .shutter]); XCTAssertEqual(r.shutter, 1.0 / 60, accuracy: 1e-7); XCTAssertEqual(r.meterOffset, 0, accuracy: 0.05)
     }
     func testValuesThatAreNotNumbersAreIgnored() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }

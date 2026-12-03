@@ -1,6 +1,7 @@
 import CoreMotion
 import Foundation
 import Observation
+import SwiftUI
 
 /// Depth for the screen's layers: each one slides a little against the hand's tilt, the nearer ones further.
 enum Tilt {
@@ -17,6 +18,31 @@ enum Tilt {
     }
 }
 
+/// Shifts a layer by the hand's tilt. Its own modifier, so a change of tilt redraws only the offsets, not the layers' contents.
+/// Nothing moves with Reduce Motion. Touchable layers are held to 6 pt so the layout's no-overlap rules still hold.
+struct TiltShift: ViewModifier {
+    let tilt: TiltSource
+    let depth: Double
+    var touchable = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.offset(shift)
+    }
+
+    private var shift: CGSize {
+        guard !reduceMotion else { return .zero }
+        let o = Tilt.offset(roll: tilt.roll, pitch: tilt.pitch, depth: depth)
+        return touchable ? CGSize(width: min(max(o.width, -6), 6), height: min(max(o.height, -6), 6)) : o
+    }
+}
+
+extension View {
+    func tilted(_ tilt: TiltSource, depth: Double, touchable: Bool = false) -> some View {
+        modifier(TiltShift(tilt: tilt, depth: depth, touchable: touchable))
+    }
+}
+
 /// The hand's tilt in radians from the pose when `start()` was called, sampled at 60 Hz and low-passed so the layers glide.
 /// Silent where there is no motion hardware.
 @MainActor @Observable final class TiltSource {
@@ -25,6 +51,7 @@ enum Tilt {
 
     @ObservationIgnored private let motion = CMMotionManager()
     @ObservationIgnored private var reference: CMAttitude?
+    @ObservationIgnored private var smooth = (roll: 0.0, pitch: 0.0)   // the filter's state; published only when it moves enough to see
 
     func start() {
         guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
@@ -39,6 +66,7 @@ enum Tilt {
     func stop() {
         motion.stopDeviceMotionUpdates()
         reference = nil
+        smooth = (0, 0)
         roll = 0
         pitch = 0
     }
@@ -48,7 +76,9 @@ enum Tilt {
         attitude.multiply(byInverseOf: reference)   // now the turn since the reference pose
         guard attitude.roll.isFinite, attitude.pitch.isFinite else { return }   // one bad sample must not stick in the filter
         // A short low-pass (α 0.15 a sample, about 0.1 s): the 60 Hz samples step on a 120 Hz screen without it.
-        roll += 0.15 * (attitude.roll - roll)
-        pitch += 0.15 * (attitude.pitch - pitch)
+        smooth.roll += 0.15 * (attitude.roll - smooth.roll)
+        smooth.pitch += 0.15 * (attitude.pitch - smooth.pitch)
+        // Under 0.002 rad (under 0.1 pt of shift) is not worth redrawing the layers for.
+        if abs(smooth.roll - roll) >= 0.002 || abs(smooth.pitch - pitch) >= 0.002 { (roll, pitch) = smooth }
     }
 }

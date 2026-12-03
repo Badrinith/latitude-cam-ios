@@ -60,15 +60,45 @@ import LatitudeKit
     func testTheDialSaysHeldUnderAnAutomaticStopWhileTheLensRests() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
         XCTAssertFalse(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label)?.hasPrefix("HELD") ?? false)
-        m.lensRested(); XCTAssertEqual(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label), "HELD · 1/60")
+        m.lensRested(); try await wait()                                                // HELD once the camera reports the hold
+        XCTAssertEqual(DialView.automaticLine(m.keys[0], stopLabel: m.dial.stop.label), "HELD · 1/60")
     }
     func testTheLensRestMarksOnlyAutomaticValuesHeld() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
         m.step(3); try await wait()
         m.lensRested()
+        XCTAssertEqual(m.keys[3].mark, .auto)                                           // asked, not yet reported held
+        try await wait()
         XCTAssertEqual(m.keys[0].mark, .none)                                           // a set shutter is held already: no word for it
         XCTAssertEqual(m.keys[3].mark, .held)                                           // autofocus, held where it is
         XCTAssertEqual(m.keys[4].mark, .auto)                                           // white balance is not locked by the rest
+    }
+    func testWhileTheLensRestsExposureAndFocusRefuseToTurnButWhiteBalanceTurns() async throws {
+        let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
+        m.lensRested(); try await wait(); feels.played = []
+        m.step(3)
+        XCTAssertEqual(m.dial.stop.label, "A"); XCTAssertEqual(feels.played, [.refused])
+        m.dragBegan(); m.dragged(byDegrees: 30); m.dragged(byDegrees: 30); m.dragEnded(velocity: 0)
+        XCTAssertEqual(m.dial.stop.label, "A"); XCTAssertEqual(feels.played, [.refused, .refused])   // once per gesture
+        m.light(.whiteBalance); m.step(-1)
+        XCTAssertEqual(m.dial.stop.label, "8400K"); XCTAssertEqual(feels.played.last == .refused, false)
+    }
+    func testRestingStopsACoastInProgress() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        m.dragBegan(); m.dragged(byDegrees: 2); m.dragEnded(velocity: 1500); XCTAssertTrue(m.dial.isCoasting)
+        m.lensRested(); XCTAssertFalse(m.dial.isCoasting)
+        let label = m.dial.stop.label; m.tick(seconds: 1.0 / 60); XCTAssertEqual(m.dial.stop.label, label)
+    }
+    func testACameraThatCannotSetAShutterKeepsTheShutterOnAuto() async throws {
+        let (m, cam, feels) = make(refuseISO: true); defer { cam.stop() }; try await wait()
+        m.step(3)
+        XCTAssertEqual(m.dial.stop.label, "A"); XCTAssertEqual(m.keys[0].mark, .auto); XCTAssertEqual(feels.played, [.wall])
+    }
+    func testAValueTheCameraRefusesGoesBackToAutomatic() {
+        let (m, spy, feels) = spied()
+        m.step(3); XCTAssertNotEqual(m.dial.stop.label, "A")
+        spy.onRefused?(.shutter)
+        XCTAssertEqual(m.dial.stop.label, "A"); XCTAssertEqual(feels.played.last, .refused); XCTAssertEqual(spy.exposures.last, .automatic)
     }
     func testFocusBetweenItsEndsIsAPositionFromOneToNineteen() {
         XCTAssertEqual(ControlsModel.focus(0), "NEAR"); XCTAssertEqual(ControlsModel.focus(1), "FAR")
@@ -97,6 +127,7 @@ import LatitudeKit
                                   apertureStops: [1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true)
         var onLimits: (@MainActor (CameraLimits) -> Void)?
         var onReadback: (@MainActor (CameraReadback) -> Void)?
+        var onRefused: (@MainActor (ControlKey) -> Void)?
         var exposures: [ExposureCommand] = [], focuses: [Double?] = [], kelvins: [Double?] = []
         func setExposure(_ command: ExposureCommand) { exposures.append(command) }
         func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }

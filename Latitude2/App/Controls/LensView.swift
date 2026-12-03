@@ -268,7 +268,7 @@ final class LoupeLayerView: UIView {
     @objc private func tick(_ link: CADisplayLink) {
         guard link.timestamp - last >= 1.0 / 15 - 0.002 else { return }   // the frame rate range is a hint; this is the cap
         last = link.timestamp
-        guard !bounds.isEmpty, !renderer.isBusy, let layer = layer as? CAMetalLayer, layer.device != nil,
+        guard !bounds.isEmpty, renderer.hasNewCentre, let layer = layer as? CAMetalLayer, layer.device != nil,
               let drawable = layer.nextDrawable() else { return }
         nonisolated(unsafe) let presenting = drawable   // presented once, from the GPU completion handler
         renderer.drawLoupe(into: drawable.texture) { presenting.present() }

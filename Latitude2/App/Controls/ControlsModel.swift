@@ -23,6 +23,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private let reduceMotion: @MainActor () -> Bool
     @ObservationIgnored private var sent: Orders?      // nil until the first send
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var refusalFelt = false   // the lens rest's refusal is felt once per gesture
 
     /// What the camera was last told. Each part is sent again only when it changes: the camera resolves `.held` against its live value
     /// when told, so re-sending an unchanged exposure would freeze a held value somewhere new.
@@ -41,6 +42,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         restrict()
         camera.onLimits = { [weak self] in self?.limitsChanged($0) }
         camera.onReadback = { [weak self] in self?.readback = $0 }
+        camera.onRefused = { [weak self] in self?.refused($0) }
         send()
     }
 
@@ -57,8 +59,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         return ControlKey.allCases.map { key in
             let stop = dial.stop(for: key)
             var mark = marks[key] ?? (stop.value == nil ? .auto : .none)
-            // The lens rest holds an automatic exposure or focus where it is. A set value is held already, so it says nothing more.
-            if isLocked, key != .whiteBalance, mark == .auto { mark = .held }
+            // The lens rest holds an automatic exposure or focus where it is, once the camera says it does. A set value is held already.
+            if isLocked, readback?.isLocked == true, key != .whiteBalance, mark == .auto { mark = .held }
             // Until the camera first reports, a set value is asked for but not yet known to be in use.
             let unconfirmed = readback == nil && mark == .none
             if unconfirmed { mark = .held }
@@ -126,15 +128,25 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     // MARK: - Hand
 
     func light(_ key: ControlKey) { play(dial.light(key)) }
-    func dragBegan() { play(dial.beginDrag()) }
-    func dragged(byDegrees degrees: Double) { play(dial.drag(byDegrees: degrees)) }
+    func dragBegan() { guard turns(newGesture: true) else { return }; play(dial.beginDrag()) }
+    func dragged(byDegrees degrees: Double) { guard turns() else { return }; play(dial.drag(byDegrees: degrees)) }
     func dragEnded(velocity: Double) { play(dial.endDrag(velocity: velocity, reduceMotion: reduceMotion())) }
     func dragCancelled() { play(dial.cancel()) }
-    func tick(seconds: Double) { play(dial.coast(seconds: seconds)) }
-    func step(_ by: Int) { play(dial.step(by)) }
+    func tick(seconds: Double) { guard turns() else { return }; play(dial.coast(seconds: seconds)) }
+    func step(_ by: Int) { guard turns(newGesture: true) else { return }; play(dial.step(by)) }
+
+    /// While the lens rest holds the camera, exposure and focus do not turn: the hand feels one refusal per gesture and nothing changes.
+    /// White balance is not held, so it still turns.
+    private func turns(newGesture: Bool = false) -> Bool {
+        if newGesture { refusalFelt = false }
+        guard isLocked, dial.lit != .whiteBalance else { return true }
+        if !refusalFelt { refusalFelt = true; feel.play(.refused) }
+        return false
+    }
 
     /// Turns the lit key to `index` a stop at a time, as the dial would: a refused stop is passed over and an end is a wall.
     func select(index target: Int) {
+        guard turns(newGesture: true) else { return }
         var feels: [ControlFeel] = []
         while let here = dial.index[dial.lit], here != target {
             let direction = target > here ? 1 : -1
@@ -147,6 +159,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     func lensRested() {
         guard !isLocked else { return }
         guard lensIsRefusing == nil else { return feel.play(.refused) }
+        play(dial.cancel())                       // a drag or coast in progress stops where it is, before the hold
         camera.setLocked(true)
         isLocked = true
         feel.play(.lockBump)
@@ -190,10 +203,18 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// The stops the camera accepts. Re-sent after every ladder change, since `setLadder` clears them.
     @discardableResult private func restrict() -> [ControlFeel] {
-        let iso = dial.ladders[.iso]?.autoIndex
-        let focus = dial.ladders[.focus]?.autoIndex
-        return dial.setAllowed(limits.abilities.canLockISO ? nil : Set([iso].compactMap { $0 }), for: .iso)
-            + dial.setAllowed(limits.canSetFocus ? nil : Set([focus].compactMap { $0 }), for: .focus)
+        let a = limits.abilities
+        // A camera that can neither lock ISO nor choose it beside a set shutter cannot take a set shutter either.
+        return dial.setAllowed(a.canLockISO || a.canSetShutterWithAutoISO ? nil : automaticOnly(.shutter), for: .shutter)
+            + dial.setAllowed(a.canLockISO ? nil : automaticOnly(.iso), for: .iso)
+            + dial.setAllowed(limits.canSetFocus ? nil : automaticOnly(.focus), for: .focus)
+    }
+
+    private func automaticOnly(_ key: ControlKey) -> Set<Int> { Set([dial.ladders[key]?.autoIndex].compactMap { $0 }) }
+
+    /// The camera would not take a value it was given for `key`: that key goes back to automatic, and the hand feels the refusal.
+    private func refused(_ key: ControlKey) {
+        play(dial.setAllowed(automaticOnly(key), for: key) + [.refused])
     }
 
     private static func ladders(for l: CameraLimits) -> [Ladder] {

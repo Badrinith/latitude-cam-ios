@@ -138,7 +138,7 @@ struct DialView: View {
             .onEnded { value in
                 defer { drag = .idle; moves = [] }
                 guard case .turning(let key, let start, _) = drag, key == model.dial.lit, start == value.startLocation else { return }
-                model.dragEnded(velocity: velocity(at: value.time))
+                model.dragEnded(velocity: ControlStyle.releaseVelocity(velocity(at: value.time), degreesPerStop: model.dial.ladders[key]?.degreesPerStop ?? 6))
             }
     }
 
@@ -154,7 +154,7 @@ struct DialView: View {
         guard case .turning(let key, let start, let last) = drag else { return }
         // A key lit by another finger ends this drag: its movement must not turn the new key.
         guard key == model.dial.lit else { drag = .ignored(start: start); return }
-        let degrees = -ControlStyle.turn(from: last, to: point, about: layout.dialCentre)
+        let degrees = -ControlStyle.dragTurn(from: last, to: point, layout: layout)
         drag = .turning(key, start: start, last: point)
         guard degrees != 0 else { return }
         model.dragged(byDegrees: degrees)

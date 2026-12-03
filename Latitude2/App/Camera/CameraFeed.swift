@@ -42,6 +42,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     }
     var onLimits: (@MainActor (CameraLimits) -> Void)?
     var onReadback: (@MainActor (CameraReadback) -> Void)?
+    var onRefused: (@MainActor (ControlKey) -> Void)?
     private(set) var readback: CameraReadback?    // nil until the camera has reported
 
     init() {
@@ -56,6 +57,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
                 switch report {
                 case let .limits(limits): self.limits = limits
                 case let .readback(readback): self.readback = readback; onReadback?(readback)
+                case let .refused(key): onRefused?(key)
                 }
             }
         }
@@ -133,7 +135,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, locked = false
         var waiting: Set<Part> = []
     }
-    enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback) }
+    enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
 
     let sink = Mutex(Sink())
     let events: AsyncStream<FeedEvent>
@@ -156,7 +158,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
     private var picker: (ladder: ButtonLadder, control: AVCaptureIndexPicker)?                    // what it offers now
-    private var pickerShows: Int?          // the stop the picker last reported or was given, so a slide's own echo is not pushed back
+    private var pickerShows: Int?          // the stop the picker last reported or was given
+    private var pickerSaid: Int?           // the stop the picker itself last reported: never pushed back to it
     private var refused: ButtonLadder?     // a picker the session would not take: not asked for again until the key or its stops change
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
@@ -257,6 +260,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         self.device = camera
         self.output = output
         orient()
+        // The controls delegate is set once, before any control is offered.
+        if session.supportsControls { session.setControlsDelegate(self, queue: sessionQueue) }
         showButton()
         observe(session)
         watch(camera)
@@ -270,8 +275,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let index = min(max(ladder.selected, 0), ladder.labels.count - 1)
         func same(_ other: ButtonLadder?) -> Bool { other?.title == ladder.title && other?.labels == ladder.labels }
         if let picker, same(picker.ladder) {
-            // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back.
-            if index != pickerShows { picker.control.selectedIndex = index; pickerShows = index }
+            // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back; never the slide's own echo.
+            if index != pickerSaid, index != pickerShows { picker.control.selectedIndex = index; pickerShows = index }
             return
         }
         let offered = ladder.labels.count > 1       // one stop (a fixed aperture) is nothing to choose
@@ -280,12 +285,14 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         defer { session.commitConfiguration() }
         if let old = picker?.control { session.removeControl(old) }
         picker = nil
+        pickerSaid = nil
         refused = nil
         guard session.maxControlsCount > 0, offered else { return }
         let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
                                            localizedTitleTransform: { ladder.pickerTitle($0) })
         control.setActionQueue(sessionQueue) { [weak self] index in
             self?.pickerShows = index         // on the session queue, like everything else here
+            self?.pickerSaid = index
             Task { @MainActor in onSelect(index) }
         }
         control.selectedIndex = index
@@ -293,7 +300,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             refused = ladder
             return log.notice("The Camera Control refused the picker")
         }
-        session.setControlsDelegate(self, queue: sessionQueue)
         session.addControl(control)
         picker = (ladder, control)
         pickerShows = index
@@ -442,7 +448,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             } else {
                 capability.sensorISO(aperture: lens, duration: duration, iso: fixed)
             }
-            guard let sensorISO = asked else { return log.notice("The camera refused that exposure") }
+            guard let sensorISO = asked else {
+                // The part the camera could not take: a set ISO, else a set shutter, else a set aperture.
+                let part: ControlKey? = if case .value = iso { .iso } else if case .value = shutter { .shutter } else if case .value = aperture { .aperture } else { nil }
+                if let part { report.yield(.refused(part)) }
+                return log.notice("The camera refused that exposure")
+            }
             device.setExposureModeCustom(lensAperture: lens, duration: duration, iso: sensorISO) { [self] _ in landed() }
         } else {
             device.setExposureModeCustom(duration: set, iso: fixed) { [self] _ in landed() }
@@ -484,11 +495,15 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         var stops = [Double(device.lensAperture)]
         if #available(iOS 27.0, *) {
             let capability = DeviceApertureCapability(format: format)
-            let probe = CMTime(value: 1, timescale: 60)
+            // Probed at two shutters, and compared with a tolerance: the capability may round the ISO it would use.
+            let probes = [CMTime(value: 1, timescale: 60), CMTime(value: 1, timescale: 250)]
             let middle = (format.minISO * format.maxISO).squareRoot()
+            func gives(_ iso: Float) -> Bool {
+                probes.allSatisfy { d in capability.sensorISO(aperture: nil, duration: d, iso: iso).map { abs($0 - iso) <= Swift.max(0.5, abs(iso) * 0.01) } ?? false }
+            }
             abilities = ExposureAbilities(
-                canLockISO: capability.sensorISO(aperture: nil, duration: probe, iso: middle) == middle,
-                canSetShutterWithAutoISO: capability.sensorISO(aperture: nil, duration: probe, iso: AVCaptureDevice.autoISO) == AVCaptureDevice.autoISO,
+                canLockISO: gives(middle),
+                canSetShutterWithAutoISO: gives(AVCaptureDevice.autoISO),
                 hasVariableAperture: capability.isVariable)
             if capability.isVariable { stops = capability.recommendedStops.map(Double.init) }
         }

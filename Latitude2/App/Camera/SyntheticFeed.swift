@@ -27,6 +27,7 @@ import Synchronization
     let limits: CameraLimits
     var onLimits: (@MainActor (CameraLimits) -> Void)?     // never called: this camera's limits do not change
     var onReadback: (@MainActor (CameraReadback) -> Void)?
+    var onRefused: (@MainActor (ControlKey) -> Void)?
     private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
                                                kelvin: SyntheticFeed.autoKelvin, meterOffset: 0, isLocked: false)
     private let refusesLockedISO: Bool
@@ -71,13 +72,20 @@ import Synchronization
             case .automatic:
                 (r.shutter, r.iso) = (Self.autoShutter, Self.autoISO)
             case let .manual(shutter, iso, _):   // a fixed lens: the aperture is always where it is
+                // Like a camera that can neither lock ISO nor choose it beside a set shutter: it refuses a set ISO, and then a set
+                // shutter, and keeps on as it was.
+                let refusedPart: ControlKey? = if case .value = iso { .iso } else if case .value = shutter { .shutter } else { nil }
+                if refusesLockedISO, let part = refusedPart {
+                    onRefused?(part)
+                    break
+                }
                 if case let .value(s) = shutter { r.shutter = min(max(s, limits.shutterFastest), limits.shutterSlowest) }
-                // An automatic ISO (and a locked one the camera refuses) brings the meter back to zero as far as its range allows.
+                // An automatic ISO brings the meter back to zero as far as its range allows.
                 let automatic = min(max(Self.autoISO * Self.autoShutter / r.shutter, limits.isoLowest), limits.isoHighest)
                 switch iso {
                 case .automatic: r.iso = automatic
                 case .held: break
-                case let .value(i): r.iso = refusesLockedISO ? automatic : min(max(i, limits.isoLowest), limits.isoHighest)
+                case let .value(i): r.iso = min(max(i, limits.isoLowest), limits.isoHighest)
                 }
             }
             r.lensPosition = focus.map { min(max($0, 0), 1) } ?? Self.autoFocus

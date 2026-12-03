@@ -51,6 +51,7 @@ private final class Player: @unchecked Sendable {
         do {
             if engine == nil {
                 let made = try CHHapticEngine()
+                made.isAutoShutdownEnabled = true   // the engine sleeps when idle; the next feel starts it again
                 // Either handler means the engine is no longer running; it is started again on the next feel.
                 made.stoppedHandler = { [weak self] _ in self?.stopped() }
                 made.resetHandler = { [weak self] in self?.stopped() }

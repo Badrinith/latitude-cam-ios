@@ -11,6 +11,19 @@ enum ControlStyle {
         return d.isFinite ? d * 180 / .pi : 0
     }
 
+    /// A drag's turn, damped as the finger nears the hub: inside the label band's inner edge a small movement sweeps a large angle,
+    /// so each event's turn is scaled by the finger's distance from the centre over that edge (never more than 1).
+    static func dragTurn(from: CGPoint, to: CGPoint, layout: CameraLayout) -> Double {
+        let c = layout.dialCentre, inner = layout.labelBandInner, r = hypot(to.x - c.x, to.y - c.y)
+        return turn(from: from, to: to, about: c) * (inner > 0 ? min(1, Double(r / inner)) : 1)
+    }
+
+    /// A release's speed, held to 1500 degrees a second on a 6-degree ladder (in proportion on others), so a flick cannot run away.
+    static func releaseVelocity(_ degreesPerSecond: Double, degreesPerStop: Double) -> Double {
+        let cap = 1500 * max(degreesPerStop, 0) / 6
+        return degreesPerSecond.isFinite ? min(max(degreesPerSecond, -cap), cap) : 0
+    }
+
     /// True when a touch at `point` is on the dial's ring (between the label band's inner edge and the rim + 12 pt) and not on a key or the lens.
     static func isOnRing(_ point: CGPoint, layout: CameraLayout) -> Bool {
         let c = layout.dialCentre, r = hypot(point.x - c.x, point.y - c.y)

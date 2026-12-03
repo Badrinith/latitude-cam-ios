@@ -10,6 +10,20 @@ final class ControlStyleTests: XCTestCase {
         XCTAssertEqual(ControlStyle.turn(from: CGPoint(x: 1, y: 801), to: CGPoint(x: 1, y: 799), about: c), 0.576, accuracy: 0.01)   // across the ±180 seam: small, not 359
         XCTAssertEqual(ControlStyle.turn(from: c, to: c, about: c), 0)
     }
+    func testADragNearTheHubTurnsLessAndAFlickIsCapped() {
+        let L = CameraLayout.resolve(size: CGSize(width: 402, height: 874), safe: Insets(top: 62, bottom: 34))
+        let c = L.dialCentre, inner = L.labelBandInner
+        func at(_ r: CGFloat, _ degrees: Double) -> CGPoint {
+            CGPoint(x: c.x + r * cos(degrees * .pi / 180), y: c.y + r * sin(degrees * .pi / 180))
+        }
+        XCTAssertEqual(ControlStyle.dragTurn(from: at(inner + 20, -100), to: at(inner + 20, -90), layout: L), 10, accuracy: 1e-6)   // on the ring: as is
+        XCTAssertEqual(ControlStyle.dragTurn(from: at(inner / 2, -100), to: at(inner / 2, -90), layout: L), 5, accuracy: 1e-6)      // halfway in: half
+        XCTAssertEqual(ControlStyle.dragTurn(from: at(10, -100), to: c, layout: L), 0, accuracy: 1e-9)                              // at the hub: none
+        XCTAssertEqual(ControlStyle.releaseVelocity(9000, degreesPerStop: 6), 1500)
+        XCTAssertEqual(ControlStyle.releaseVelocity(-9000, degreesPerStop: 12), -3000)
+        XCTAssertEqual(ControlStyle.releaseVelocity(800, degreesPerStop: 4.5), 800)
+        XCTAssertEqual(ControlStyle.releaseVelocity(.nan, degreesPerStop: 6), 0)
+    }
     func testOnlyTheRingTakesTheDrag() {
         let L = CameraLayout.resolve(size: CGSize(width: 402, height: 874), safe: Insets(top: 62, bottom: 34))
         let c = L.dialCentre, R = L.dialRadius
