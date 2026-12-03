@@ -11,7 +11,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     static let currentSchema = 1
 
     public let id: UUID
-    public let rollID: UUID
+    public var rollID: UUID
     public let shotAt: Date
     public var recipe: Recipe
     /// What was saved, whether or not the file is still there.

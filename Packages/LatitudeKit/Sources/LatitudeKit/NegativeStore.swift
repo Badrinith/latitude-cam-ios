@@ -1,9 +1,13 @@
 import Foundation
 
+public struct SweepResult: Sendable, Equatable { public let promoted: [UUID]; public let removed: Int }
+public enum StoreChange: Sendable, Equatable { case added(UUID), changed(UUID), removed(UUID) }
+
 /// Keeps negatives on disk: `root/<negative id>/record.json` plus one file per layer.
 public actor NegativeStore {
     private let root: URL
     private let fm = FileManager.default
+    private var listeners: [UUID: AsyncStream<StoreChange>.Continuation] = [:]
 
     public init(root: URL) throws {
         self.root = root
@@ -19,32 +23,97 @@ public actor NegativeStore {
         return folder(id).appendingPathComponent("\(layer.rawValue).\(ext)")
     }
 
+    /// Forces a file's or folder's contents to the disk itself, not just the drive's cache.
+    private func flush(_ url: URL) throws {
+        let fd = open(url.path, O_RDONLY)
+        guard fd >= 0 else { throw StoreError.cannotWrite }
+        defer { close(fd) }
+        if fcntl(fd, F_FULLFSYNC) == -1, fsync(fd) == -1 { throw StoreError.cannotWrite }
+    }
+
+    /// Writes the record and flushes it and its folder.
     private func encode(_ n: Negative, to dir: URL) throws {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]     // with the fixed layer order, an unchanged record writes the same bytes
-        try e.encode(n).write(to: dir.appendingPathComponent("record.json"), options: .atomic)
+        let url = dir.appendingPathComponent("record.json")
+        try e.encode(n).write(to: url, options: .atomic)
+        try flush(url); try flush(dir)
     }
 
     private func write(_ n: Negative) throws {
         do { try encode(n, to: folder(n.id)) } catch { throw StoreError.cannotWrite }
+        announce(.changed(n.id))
     }
 
     /// All-or-nothing: build the negative in a staging folder (ignored by listings), then rename it into place.
     public func add(_ negative: Negative, files: [Layer: URL]) throws {
+        try add(negative, files: files, moving: false)
+    }
+
+    /// As `add(_:files:)`, but moves the files in instead of copying them when `moving` is true (the camera's temporary files).
+    /// On failure, files already moved are put back where they came from.
+    public func add(_ negative: Negative, files: [Layer: URL], moving: Bool) throws {
         guard Set(files.keys) == negative.layers else { throw StoreError.mismatchedLayers }
         guard !fm.fileExists(atPath: folder(negative.id).path) else { throw StoreError.alreadyExists(negative.id) }
         let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+        var moved: [(from: URL, to: URL)] = []
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             for (layer, source) in files {
-                try fm.copyItem(at: source, to: staging.appendingPathComponent(fileURL(layer, negative.id).lastPathComponent))
+                let target = staging.appendingPathComponent(fileURL(layer, negative.id).lastPathComponent)
+                if moving { try fm.moveItem(at: source, to: target); moved.append((source, target)) }
+                else { try fm.copyItem(at: source, to: target) }
+                try flush(target)
             }
             try encode(negative, to: staging)
             try fm.moveItem(at: staging, to: folder(negative.id))
         } catch {
+            for m in moved { try? fm.moveItem(at: m.to, to: m.from) }
             try? fm.removeItem(at: staging)
             throw StoreError.cannotWrite
         }
+        announce(.added(negative.id))                  // in place from here on, even if the flush below fails
+        try flush(root)
+    }
+
+    /// Run once at launch. A `.staging-` folder holding a decodable record whose layer files are all present is moved into place
+    /// (it may be the only copy of a shot); any other `.staging-` or `.trash-` folder is removed. Folders already in place are untouched.
+    public func sweep() throws -> SweepResult {
+        let entries: [URL]
+        do { entries = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) } catch { throw StoreError.cannotWrite }
+        var promoted: [UUID] = [], removed = 0
+        for dir in entries {
+            let name = dir.lastPathComponent
+            guard name.hasPrefix(".staging-") || name.hasPrefix(".trash-") else { continue }
+            if name.hasPrefix(".staging-"),
+               let data = try? Data(contentsOf: dir.appendingPathComponent("record.json")),
+               let n = try? JSONDecoder().decode(Negative.self, from: data),
+               n.layers.allSatisfy({ fm.fileExists(atPath: dir.appendingPathComponent(fileURL($0, n.id).lastPathComponent).path) }),
+               !fm.fileExists(atPath: folder(n.id).path) {
+                do { try fm.moveItem(at: dir, to: folder(n.id)); try flush(root) } catch { throw StoreError.cannotWrite }
+                promoted.append(n.id)
+                announce(.added(n.id))
+                continue
+            }
+            do { try fm.removeItem(at: dir) } catch { throw StoreError.cannotWrite }
+            removed += 1
+        }
+        return SweepResult(promoted: promoted, removed: removed)
+    }
+
+    /// A new stream per call; every add, record change and delete after the call is delivered to every open stream.
+    public func changes() -> AsyncStream<StoreChange> {
+        let (stream, continuation) = AsyncStream<StoreChange>.makeStream()
+        let key = UUID()
+        listeners[key] = continuation
+        continuation.onTermination = { _ in Task { await self.dropListener(key) } }
+        return stream
+    }
+
+    private func dropListener(_ key: UUID) { listeners[key] = nil }
+
+    private func announce(_ change: StoreChange) {
+        for c in listeners.values { c.yield(change) }
     }
 
     public func negative(_ id: UUID) throws -> Negative {
@@ -102,11 +171,20 @@ public actor NegativeStore {
         var n = try negative(id); n.photosAssetID = assetID; try write(n)
     }
 
+    public func setProcessed(_ processed: Bool, of id: UUID) throws {
+        var n = try negative(id); n.processed = processed; try write(n)
+    }
+
+    public func move(_ id: UUID, toRoll roll: UUID) throws {
+        var n = try negative(id); n.rollID = roll; try write(n)
+    }
+
     /// Works on damaged negatives too. Renames first so an interruption cannot leave a half-deleted negative.
     public func delete(_ id: UUID) throws {
         guard fm.fileExists(atPath: folder(id).path) else { throw StoreError.unknownNegative(id) }
         let trash = root.appendingPathComponent(".trash-\(UUID().uuidString)", isDirectory: true)
         do { try fm.moveItem(at: folder(id), to: trash) } catch { throw StoreError.cannotWrite }
+        announce(.removed(id))
         try? fm.removeItem(at: trash)
     }
 
