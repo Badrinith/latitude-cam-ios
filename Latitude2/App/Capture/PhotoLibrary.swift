@@ -1,0 +1,146 @@
+import Foundation
+import Photos
+import os
+
+enum LibraryAccess: Sendable, Equatable { case full, limited, refused, notAsked }
+enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
+
+@MainActor protocol PhotoLibrary: AnyObject {
+    var access: LibraryAccess { get }
+    func requestAccess() async -> LibraryAccess
+    /// Adds one asset: the developed HEIF as the photo and the RAW, when given, as its alternate; into the "Latitude" album.
+    /// If the pair is refused, adds the two as separate assets and returns the photo's identifier.
+    func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String
+}
+
+/// Apple Photos. Files are read, never moved or deleted: the caller owns them.
+@MainActor final class SystemPhotoLibrary: PhotoLibrary {
+    nonisolated static let albumName = "Latitude"
+
+    init() {}
+
+    // .readWrite rather than .addOnly: the library is where the app reads its photographs back from.
+    var access: LibraryAccess { Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
+    func requestAccess() async -> LibraryAccess {
+        Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
+    }
+
+    func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        var granted = access
+        if granted == .notAsked { granted = await requestAccess() }
+        guard granted == .full || granted == .limited else { throw LibraryError.refused }
+
+        // Photos wants RAW on disk under a .dng extension; added as data with a UTI it refused
+        // the change with PHPhotosErrorDomain 3300. A copy under that name is ours to remove.
+        var dng = raw
+        var temporary: URL?
+        if let raw, raw.pathExtension.lowercased() != "dng" {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-\(UUID().uuidString).dng")
+            do { try FileManager.default.copyItem(at: raw, to: copy) } catch { throw LibraryError.couldNotSave(Self.describe(error)) }
+            dng = copy; temporary = copy
+        }
+        defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+
+        let album = Self.albumIdentifier()
+        let id = OSAllocatedUnfairLock<String?>(initialState: nil)
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = Self.add(photo, as: .photo, shotAt: shotAt)
+                if let dng { request.addResource(with: .alternatePhoto, fileURL: dng, options: Self.keepFile()) }
+                let placeholder = request.placeholderForCreatedAsset?.localIdentifier
+                id.withLock { $0 = placeholder }
+                Self.file([request], into: album)
+            }
+        } catch {
+            guard let dng else { throw LibraryError.couldNotSave(Self.describe(error)) }
+            // Photos refuses an alternate whose frame differs from the photo's (a cropped aspect).
+            // Two entries in the roll are better than a lost shot.
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    let request = Self.add(photo, as: .photo, shotAt: shotAt)
+                    let placeholder = request.placeholderForCreatedAsset?.localIdentifier
+                    id.withLock { $0 = placeholder }
+                    Self.file([request, Self.add(dng, as: .photo, shotAt: shotAt)], into: album)
+                }
+            } catch {
+                throw LibraryError.couldNotSave(Self.describe(error))
+            }
+        }
+        guard let identifier = id.withLock({ $0 }) else { throw LibraryError.couldNotSave("Photos returned no identifier") }
+        return identifier
+    }
+
+    private nonisolated static func access(_ status: PHAuthorizationStatus) -> LibraryAccess {
+        switch status {
+        case .authorized: .full
+        case .limited: .limited
+        case .notDetermined: .notAsked
+        default: .refused
+        }
+    }
+
+    private nonisolated static func keepFile() -> PHAssetResourceCreationOptions {
+        let options = PHAssetResourceCreationOptions()
+        options.shouldMoveFile = false
+        return options
+    }
+
+    private nonisolated static func add(_ file: URL, as type: PHAssetResourceType, shotAt: Date) -> PHAssetCreationRequest {
+        let request = PHAssetCreationRequest.forAsset()
+        request.creationDate = shotAt
+        request.addResource(with: type, fileURL: file, options: keepFile())
+        return request
+    }
+
+    private nonisolated static func albumIdentifier() -> String? {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "title = %@", albumName)
+        return PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options)
+            .firstObject?.localIdentifier
+    }
+
+    /// Files the new assets in the album, creating it in this same change if it is not there,
+    /// so a photograph is never in the library but outside the roll.
+    private nonisolated static func file(_ requests: [PHAssetCreationRequest], into album: String?) {
+        let placeholders = requests.compactMap(\.placeholderForCreatedAsset)
+        let change = album
+            .flatMap { PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [$0], options: nil).firstObject }
+            .flatMap { PHAssetCollectionChangeRequest(for: $0) }
+            ?? PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: albumName)
+        change.addAssets(placeholders as NSArray)
+    }
+
+    /// Carries the domain and code through; "could not save" alone gave nothing to work from.
+    private nonisolated static func describe(_ error: Error) -> String {
+        let error = error as NSError
+        return "Photos \(error.domain) \(error.code): \(error.localizedDescription)"
+    }
+}
+
+/// In memory, for tests and the DEBUG synthetic feed.
+@MainActor final class MemoryPhotoLibrary: PhotoLibrary {
+    private(set) var access: LibraryAccess
+    private(set) var saved: [(id: String, photo: Data, raw: Data?)] = []
+    var failNextSave: LibraryError?
+
+    init(access: LibraryAccess = .full) { self.access = access }
+
+    func requestAccess() async -> LibraryAccess {
+        if access == .notAsked { access = .full }
+        return access
+    }
+
+    func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        if access == .notAsked { _ = await requestAccess() }
+        guard access == .full || access == .limited else { throw LibraryError.refused }
+        if let failure = failNextSave { failNextSave = nil; throw failure }
+        do {
+            let id = UUID().uuidString
+            saved.append((id, try Data(contentsOf: photo), try raw.map { try Data(contentsOf: $0) }))
+            return id
+        } catch {
+            throw LibraryError.couldNotSave(error.localizedDescription)
+        }
+    }
+}
