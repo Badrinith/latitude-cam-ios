@@ -30,7 +30,9 @@ struct Tool {
         case .film:
             return [Tool(label: "Strength", key: \.film.strength, range: 0...1, step: 0.01),
                     Tool(label: "Grain", key: \.film.grain, range: 0...1, step: 0.01),
-                    Tool(label: "Grain size", key: \.film.grainSize, range: 0...1, step: 0.01)]
+                    Tool(label: "Grain size", key: \.film.grainSize, range: 0...1, step: 0.01),
+                    Tool(label: "Fade", key: \.film.fade, range: 0...1, step: 0.01),
+                    Tool(label: "Push", key: \.film.push, range: -2...2, step: 1.0 / 3)]
         case .light:
             return [Tool(label: "Exposure", key: \.exposure, range: -3...3, step: 0.05),
                     signed("Contrast", \.contrast), signed("Highlights", \.highlights), signed("Shadows", \.shadows),
@@ -42,14 +44,20 @@ struct Tool {
         }
     }
 
-    /// Exposure in stops ("+0.35"), strength in percent ("100%"), the rest out of 100 ("+12", "18").
+    /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of
+    /// 100 ("+12", "18").
     static func readout(_ v: Double, _ t: Tool) -> String {
         if t.key == \Recipe.exposure {
             let r = (v * 100).rounded() / 100
             return sign(r) + String(format: "%.2f", abs(r))
         }
+        if t.key == \Recipe.film.push {
+            let thirds = Int((v * 3).rounded()), whole = abs(thirds) / 3
+            let s = (whole > 0 ? "\(whole)" : "") + ["", "⅓", "⅔"][abs(thirds) % 3]
+            return thirds == 0 ? "0" : sign(Double(thirds)) + s
+        }
         let n = Int((v * 100).rounded())
-        if t.key == \Recipe.film.strength { return "\(n)%" }
+        if t.key == \Recipe.film.strength || t.key == \Recipe.film.fade { return "\(n)%" }
         return t.range.lowerBound < 0 ? sign(Double(n)) + "\(abs(n))" : "\(n)"
     }
 

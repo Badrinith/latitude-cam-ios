@@ -1,6 +1,6 @@
 import XCTest
 import QuartzCore
-import LatitudeKit
+@testable import LatitudeKit
 @testable import Latitude2
 
 @MainActor
@@ -126,5 +126,25 @@ final class EditorRendererTests: XCTestCase {
         let flat = try centre()
         r.show(exposure(1)); await r.idle()
         XCTAssertGreaterThan(try centre(), flat + 0.05)
+    }
+
+    func testThumbnailsComeFromTheOpenNegativeInOneDecode() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        try FileManager.default.removeItem(at: try await store.url(for: .processed, of: id))   // a second decode would fail
+        let opened = RawDecoder.filesOpened.withLock { $0 }
+        let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
+        let thumbs = await r.thumbnails(recipes, longEdge: 96)
+        XCTAssertEqual(RawDecoder.filesOpened.withLock { $0 } - opened, 0)
+        XCTAssertEqual(thumbs.count, 21)
+        XCTAssertTrue(thumbs.allSatisfy { $0 != nil })
+        XCTAssertEqual(thumbs.compactMap { $0.map { max($0.width, $0.height) } }, Array(repeating: 96, count: 21))
+    }
+
+    func testThumbnailsBeforeOpenAreNil() async throws {
+        let r = try renderer()
+        let thumbs = await r.thumbnails([.neutral, .neutral], longEdge: 64)
+        XCTAssertEqual(thumbs.count, 2)
+        XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
     }
 }

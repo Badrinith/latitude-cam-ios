@@ -8,7 +8,7 @@ final class EditorScreenTests: XCTestCase {
     }
 
     func testToolsOfEachGroup() {
-        XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Grain", "Grain size"])
+        XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Grain", "Grain size", "Fade", "Push"])
         XCTAssertEqual(Tool.tools(.light).map(\.label), ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
         XCTAssertEqual(Tool.tools(.colour).map(\.label), ["Tint", "Vibrance", "Saturation"])
         XCTAssertTrue(Tool.tools(.curve).isEmpty)
@@ -27,6 +27,14 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(Tool.readout(0.18, film[1]), "18")
         XCTAssertEqual(Tool.readout(0.18, film[2]), "18")
         XCTAssertEqual(Tool.readout(kelvin: 3150), "3150 K")
+    }
+
+    func testFadeReadsInPercentAndPushInThirds() {
+        let film = Tool.tools(.film), fade = film[3], push = film[4]
+        XCTAssertEqual(Tool.readout(0.25, fade), "25%")
+        XCTAssertEqual(push.range, -2...2)
+        let thirds = (-6...6).map { Tool.readout(Tool.snap(Double($0) / 3, push), push) }
+        XCTAssertEqual(thirds, ["−2", "−1⅔", "−1⅓", "−1", "−⅔", "−⅓", "0", "+⅓", "+⅔", "+1", "+1⅓", "+1⅔", "+2"])
     }
 
     func testTemperatureSliderIsLinearInMiredsFrom2000To12000() {

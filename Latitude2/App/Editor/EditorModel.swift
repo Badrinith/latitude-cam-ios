@@ -38,6 +38,23 @@ import LatitudeKit
     var canPaste: Bool { darkroom.copied != nil }
     var saving: Recipe { var r = recipe; r.version = max(r.version, RecipeFormat.version); return r }
 
+    var gesturing: Bool { gestureStart != nil }
+
+    /// `recipe` with `stock` set as picking it from the strip sets it: the user's fade, push and unknown film fields stay.
+    static func picking(_ stock: FilmStock, in recipe: Recipe) -> Recipe {
+        var r = recipe
+        r.film = .picking(stock)
+        r.film.fade = recipe.film.fade; r.film.push = recipe.film.push; r.film.unknown = recipe.film.unknown
+        return r
+    }
+
+    /// One undo step; the stock already chosen does nothing.
+    func pick(_ stock: FilmStock) {
+        guard stock.id != recipe.film.stockID else { return }
+        endGesture()
+        set(Self.picking(stock, in: recipe))
+    }
+
     func beginGesture() { gestureStart = gestureStart ?? recipe }
 
     func endGesture() {

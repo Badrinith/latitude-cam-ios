@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import LatitudeKit
 import Metal
@@ -81,6 +82,36 @@ import QuartzCore
         current = recipe
         retries = 0
         drawNext()
+    }
+
+    /// Small pictures of the open negative, one per recipe, all in one command buffer: no second decode. All nil before the
+    /// negative is open, or when another frame is opened before they finish.
+    func thumbnails(_ recipes: [Recipe], longEdge: Int) async -> [CGImage?] {
+        let none = [CGImage?](repeating: nil, count: recipes.count)
+        guard let negative, longEdge > 0, let cb = gpu.developQueue.makeCommandBuffer() else { return none }
+        let mine = generation
+        let w = negative.image.width, h = negative.image.height, k = Double(longEdge) / Double(max(w, h))
+        let targets = recipes.map { r -> MTLTexture? in
+            guard let t = try? gpu.texture(width: max(1, Int((Double(w) * k).rounded())), height: max(1, Int((Double(h) * k).rounded()))),
+                  (try? developer.encode(negative, recipe: r, into: t, on: cb)) != nil else { return nil }
+            return t
+        }
+        let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            cb.addCompletedHandler { @Sendable cb in c.resume(returning: cb.status == .completed) }
+            cb.commit()
+        }
+        guard ok, mine == generation else { return none }
+        return targets.map { $0.flatMap(Self.cgImage) }
+    }
+
+    // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it (as FrameImages).
+    private static let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    private static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+
+    private static func cgImage(_ texture: MTLTexture) -> CGImage? {
+        guard let ci = CIImage(mtlTexture: texture, options: [.colorSpace: displayP3]) else { return nil }
+        let upright = ci.oriented(.downMirrored)    // texture rows run top first, Core Image's run bottom first
+        return context.createCGImage(upright, from: upright.extent, format: .RGBA8, colorSpace: displayP3)
     }
 
     /// Returns once no render is on the GPU and none can start now.

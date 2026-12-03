@@ -21,6 +21,8 @@ struct EditorScreen: View {
     @State private var recipes = false
     @State private var notice: String?               // saved, but not in Photos: said before closing
     @State private var failure: String?
+    @State private var thumbnails: [CGImage?] = []   // one per stock, for the Film group's strip
+    @State private var thumbnailsFor: Recipe?        // the recipe, film aside, they were rendered for
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -71,6 +73,7 @@ struct EditorScreen: View {
         .tint(.amber)
         .task(id: longEdge) { await open() }
         .onChange(of: model.shown) { _, r in renderer?.show(r) }
+        .task(id: thumbnailKey) { await renderThumbnails() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", action: close)
         }
@@ -96,6 +99,30 @@ struct EditorScreen: View {
         }
         renderer.show(model.shown)
         await renderer.open(negative.id, source: source, longEdge: longEdge)
+    }
+
+    /// What the strip's pictures depend on: the recipe outside the Film group. Nil (wait) until the picture is open, while a
+    /// drag is on, or with another group shown.
+    private var thumbnailKey: Recipe? {
+        guard group == .film, asShot != nil, !model.gesturing else { return nil }
+        var r = model.recipe
+        r.film = .picking(FilmStock.all[0])
+        return r
+    }
+
+    private func renderThumbnails() async {
+        guard let key = thumbnailKey, key != thumbnailsFor, let renderer else { return }
+        try? await Task.sleep(for: .milliseconds(200))     // a tap run on the keys renders once
+        guard !Task.isCancelled else { return }
+        let recipes = FilmStock.all.map { s -> Recipe in
+            var r = EditorModel.picking(s, in: model.recipe)
+            r.film.grain = 0
+            return r
+        }
+        let images = await renderer.thumbnails(recipes, longEdge: Int((96 * scale).rounded()))
+        guard !Task.isCancelled, images.contains(where: { $0 != nil }) else { return }
+        thumbnails = images
+        thumbnailsFor = key
     }
 
     private func done() {
@@ -228,6 +255,7 @@ struct EditorScreen: View {
                             Text(FilmStock.stock(id: model.recipe.film.stockID).name.uppercased()).galleryLabel()
                                 .padding(.top, 8).padding(.bottom, 2)
                                 .accessibilityLabel("Film, \(FilmStock.stock(id: model.recipe.film.stockID).name)")
+                            StockStrip(chosen: model.recipe.film.stockID, thumbnails: thumbnails, pick: model.pick)
                         }
                         if group == .colour { temperature }
                         ForEach(Tool.tools(group), id: \.label) { slider($0) }

@@ -117,4 +117,27 @@ import LatitudeKit
         m.redo(); XCTAssertEqual(m.recipe.exposure, 0.9, accuracy: 1e-9)
         m.undo(); m.undo(); XCTAssertEqual(m.recipe, m.opened)
     }
+
+    func testPickingAStockIsOneUndoStepAndKeepsUnknownFilmFields() throws {
+        var r = Recipe.neutral
+        r.film.unknown["halationTint"] = .number(0.4); r.film.strength = 0.3; r.film.grain = 0.9
+        let (m, _) = try make(r)
+        let stock = try XCTUnwrap(FilmStock.all.first { $0.family == .slide })
+        m.pick(stock)
+        XCTAssertEqual(m.recipe.film.stockID, stock.id)
+        XCTAssertEqual(m.recipe.film.strength, 1)
+        XCTAssertEqual(m.recipe.film.grain, stock.grain)
+        XCTAssertEqual(m.recipe.film.unknown["halationTint"], .number(0.4))
+        m.pick(stock)                                   // already chosen: no second step
+        m.undo(); XCTAssertEqual(m.recipe, r); XCTAssertFalse(m.canUndo)
+    }
+
+    func testPickingKeepsFadeAndPush() throws {
+        var r = Recipe.neutral
+        r.film.fade = 0.3; r.film.push = -2.0 / 3
+        let (m, _) = try make(r)
+        m.pick(FilmStock.all[4])
+        XCTAssertEqual(m.recipe.film.fade, 0.3)
+        XCTAssertEqual(m.recipe.film.push, -2.0 / 3)
+    }
 }
