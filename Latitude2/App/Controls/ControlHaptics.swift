@@ -1,0 +1,77 @@
+import CoreHaptics
+import LatitudeKit
+
+/// Plays each ControlFeel as a Core Haptics pattern. The engine lives on its own queue, so a slow start never holds up the main thread;
+/// it is made on first use, started again after the system stops or resets it, and stays silent where there is no haptic hardware.
+@MainActor final class ControlHaptics: FeelPlayer {
+    private let player = Player()
+
+    init() {}
+
+    /// Starts the engine ahead of the first feel.
+    func prepare() { player.queue.async { [player] in _ = player.ready() } }
+
+    func play(_ feel: ControlFeel) { player.queue.async { [player] in player.play(feel) } }
+}
+
+// @unchecked: `engine` and `running` are touched only on `queue`.
+private final class Player: @unchecked Sendable {
+    let queue = DispatchQueue(label: "Latitude2.haptics", qos: .userInteractive)
+    private let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    private var engine: CHHapticEngine?
+    private var running = false
+
+    func play(_ feel: ControlFeel) {
+        guard let engine = ready() else { return }
+        do {
+            try engine.makePlayer(with: Self.pattern(for: feel)).start(atTime: CHHapticTimeImmediate)
+        } catch {
+            running = false   // a refused engine stays quiet, and is started again on the next feel
+        }
+    }
+
+    /// The running engine, made and started if need be; nil where there is none.
+    func ready() -> CHHapticEngine? {
+        guard supported else { return nil }
+        do {
+            if engine == nil {
+                let made = try CHHapticEngine()
+                // Either handler means the engine is no longer running; it is started again on the next feel.
+                made.stoppedHandler = { [weak self] _ in self?.stopped() }
+                made.resetHandler = { [weak self] in self?.stopped() }
+                engine = made
+            }
+            if !running, let engine { try engine.start(); running = true }
+            return engine
+        } catch {
+            running = false
+            return nil
+        }
+    }
+
+    private func stopped() { queue.async { [self] in running = false } }
+
+    /// Intensity and sharpness from the current app's tuned values.
+    private static func pattern(for feel: ControlFeel) throws -> CHHapticPattern {
+        func tap(_ i: Float, _ s: Float, at t: TimeInterval = 0) -> CHHapticEvent {
+            CHHapticEvent(eventType: .hapticTransient, parameters: [
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: i),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: s),
+            ], relativeTime: t)
+        }
+        let events: [CHHapticEvent] = switch feel {
+        case .tick: [tap(0.55, 0.85)]
+        case .fullStop: [tap(0.7, 0.95)]
+        case .autoStop: [tap(0.5, 0.7), tap(0.5, 0.7, at: 0.040)]
+        case .wall: [tap(0.8, 0.1)]
+        case .keyClick: [tap(0.6, 0.9)]
+        case .lockBump: [tap(0.4, 0.3)]
+        case .shutterSnap: [tap(0.9, 1.0), tap(0.6, 0.8, at: 0.055)]
+        case .refused: [tap(1.0, 0.0), CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.4),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.1),
+        ], relativeTime: 0, duration: 0.060)]
+        }
+        return try CHHapticPattern(events: events, parameters: [])
+    }
+}
