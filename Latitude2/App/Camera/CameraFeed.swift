@@ -70,6 +70,20 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     func setFocus(lensPosition: Double?) { pipeline.order(.focus) { $0.focus = lensPosition } }
     func setWhiteBalance(kelvin: Double?) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin } }
     func setLocked(_ locked: Bool) { pipeline.order(.lock) { $0.locked = locked } }
+    /// Where to focus and meter, in the upright picture (0...1, origin top-left); nil is the centre.
+    /// A set focus or a set exposure is left alone: the point steers only what is automatic.
+    func setPoint(_ point: CGPoint?) { pipeline.order(.point) { $0.point = point } }
+
+    /// An upright-picture point as the camera's point of interest, which is in the sensor's own landscape frame. `angle` is
+    /// the clockwise turn applied to the frames (the connection's videoRotationAngle).
+    nonisolated static func devicePoint(_ p: CGPoint, angle: CGFloat) -> CGPoint {
+        switch (Int(angle.rounded()) % 360 + 360) % 360 {
+        case 90: CGPoint(x: p.y, y: 1 - p.x)
+        case 180: CGPoint(x: 1 - p.x, y: 1 - p.y)
+        case 270: CGPoint(x: 1 - p.y, y: p.x)
+        default: p
+        }
+    }
 
     /// The rotation is the coordinator's horizon-level capture angle at the moment of the shot, not when it was asked for.
     func capture(_ size: StillSize) async throws -> CapturedStill {
@@ -139,10 +153,10 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 // @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
     struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var colour = FrameColour.sRGB }
-    enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock }
+    enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock, point }
     /// The last command of each kind, and the kinds given since they were last carried out.
     struct Orders: Sendable {
-        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, locked = false
+        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, locked = false, point: CGPoint?
         var waiting: Set<Part> = []
     }
     enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
@@ -450,14 +464,16 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             return publish()   // the readback shows what it is still doing
         }
         if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, on: device) }
+        // Before the modes: a new point of interest takes effect when a focus or exposure mode is next set.
+        if parts.contains(.point) { setPoint(o.point, on: device) }
         if o.locked {
             if parts.contains(.lock) {   // the lens rest: hold exposure and focus where they are
                 if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
                 if device.isFocusModeSupported(.locked) { device.focusMode = .locked }
             }
         } else {
-            if !parts.isDisjoint(with: [.exposure, .lock]) { setExposure(o.exposure, on: device) }
-            if !parts.isDisjoint(with: [.focus, .lock]) { setFocus(o.focus, on: device) }
+            if !parts.isDisjoint(with: [.exposure, .lock, .point]) { setExposure(o.exposure, on: device) }
+            if !parts.isDisjoint(with: [.focus, .lock, .point]) { setFocus(o.focus, on: device) }
         }
         device.unlockForConfiguration()
         publish()
@@ -507,6 +523,14 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         } else {
             device.setExposureModeCustom(duration: set, iso: fixed) { [self] _ in landed() }
         }
+    }
+
+    private func setPoint(_ point: CGPoint?, on device: AVCaptureDevice) {
+        let p = CameraFeed.devicePoint(point ?? CGPoint(x: 0.5, y: 0.5), angle: angle)
+        guard p.x.isFinite, p.y.isFinite else { return log.notice("A point that is not a number was dropped") }
+        let clamped = CGPoint(x: min(max(p.x, 0), 1), y: min(max(p.y, 0), 1))
+        if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = clamped }
+        if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = clamped }
     }
 
     private func setFocus(_ lensPosition: Double?, on device: AVCaptureDevice) {

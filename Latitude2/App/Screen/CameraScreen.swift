@@ -191,6 +191,7 @@ struct CameraScreen: View {
         // Nearer layers shift more (TiltShift).
         return ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap)
+                .overlay { FocusTap(feed: source as? CameraFeed) }
                 .place(layout.frame)
                 .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
             TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
