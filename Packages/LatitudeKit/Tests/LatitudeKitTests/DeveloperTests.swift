@@ -142,4 +142,14 @@ final class DeveloperTests: XCTestCase {
         XCTAssertEqual(best([.processed, .proRAW]), .proRAW)
         XCTAssertEqual(best([.processed]), .processed)
     }
+    func testExportGetsTheRawsAsShotWhite() async throws {
+        let (dev, _, id, gpu) = try await stored()
+        var r = Recipe.neutral; r.film.grain = 0; r.temperature = 3200; r.tint = 0.3
+        let url = try fixture("sensor.dng"), decoder = try RawDecoder(gpu: gpu), region = CGRect(x: 1024, y: 1024, width: 64, height: 64)
+        let tile = gpu.read(try await dev.session(id, recipe: r).tile(region))
+        let by = gpu.read(try RenderGraph(gpu: gpu).render(try decoder.decode(url, region: region), recipe: r, asShot: try decoder.asShot(url),
+                                                           frame: region, seed: Developer.seed(for: id)))
+        XCTAssertEqual(tile.count, by.count)
+        XCTAssertLessThanOrEqual(zip(tile, by).map { abs($0 - $1) }.max() ?? 1, 1 / 1023)
+    }
 }

@@ -21,6 +21,7 @@ struct DevelopParams {
     float blacks;
     float saturation;
     float vibrance;
+    uint curveOn;          // 0 skips the curve stage, so no bit changes
 };
 
 static float srgbEncode(float x) {
@@ -48,6 +49,7 @@ static float valueNoise(float2 p, uint seed) {
 kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     texture2d<float, access::write> target [[texture(1)]],
                     constant DevelopParams& p [[buffer(0)]],
+                    constant float4* curve [[buffer(1)]],
                     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
     // Same size: read the pixel itself, so the result is exact. Otherwise sample smoothly at the target pixel's centre.
@@ -101,6 +103,16 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float bl = 0.04 * p.blacks;
     d = bl >= 0.0 ? bl + d * (1.0 - bl) : saturate((d + bl) / (1.0 + bl));
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
+
+    // Curve: five-point tone curve on display values, all-channel first (already in the table), read with linear interpolation.
+    if (p.curveOn != 0) {
+        float3 pos = saturate(encoded) * 255.0;
+        float3 lo = floor(pos), f = pos - lo;
+        uint3 i0 = uint3(lo), i1 = min(i0 + 1, 255u);
+        encoded = float3(mix(curve[i0.r].r, curve[i1.r].r, f.r),
+                         mix(curve[i0.g].g, curve[i1.g].g, f.g),
+                         mix(curve[i0.b].b, curve[i1.b].b, f.b));
+    }
 
     // Stage 7. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
     //    strongest in the mid tones.

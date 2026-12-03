@@ -27,6 +27,7 @@ private struct DevelopParams {
     var blacks: Float
     var saturation: Float
     var vibrance: Float
+    var curveOn: UInt32
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -92,19 +93,22 @@ public struct RenderGraph: Sendable {
             step: SIMD2(Float(frame.width) / Float(target.width), Float(frame.height) / Float(target.height)),
             exposure: Float(pow(2, exposure)),
             contrast: Float(1 + (stock.contrast - 1) * strength),
-            white: Float(stock.shoulder * 0.18 * pow(2, -Double(tool(recipe.whites)))),
+            // At least 0.6: below that the S-curve's constant k is not positive.
+            white: Float(max(stock.shoulder * 0.18 * pow(2, -Double(tool(recipe.whites))), 0.6)),
             grainAmount: grain ? Float(grainAmount * 0.08) : 0,
             grainFrequency: Float(48 + 400 * (1 - grainSize)),
             longEdge: Float(max(fullSize.width, fullSize.height)),
             seed: seed,
             toneContrast: tool(recipe.contrast), highlights: tool(recipe.highlights), shadows: tool(recipe.shadows),
-            blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance))
+            blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance), curveOn: recipe.curve.isIdentity ? 0 : 1)
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(source, index: 0)
         encoder.setTexture(target, index: 1)
         encoder.setBytes(&params, length: MemoryLayout<DevelopParams>.stride, index: 0)
+        var table = ToneCurve.combined(recipe.curve)       // 256 entries, 4 KB: setBytes is fine
+        encoder.setBytes(&table, length: table.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
         let group = MTLSize(width: 16, height: 16, depth: 1)
         encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
         encoder.endEncoding()
