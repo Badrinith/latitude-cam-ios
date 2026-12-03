@@ -10,6 +10,7 @@ struct FrameViewer: View {
     @State private var sharing: UUID?
     @State private var shareFile: ShareFile?
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
+    @State private var editing: Negative?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -63,6 +64,9 @@ struct FrameViewer: View {
             ShareSheet(url: file.url).presentationDetents([.medium, .large]).ignoresSafeArea()
         }
         .onChange(of: shareFile) { old, _ in old?.remove() }     // the sheet closed: its file goes
+        .fullScreenCover(item: $editing) { n in
+            EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }
+        }
     }
 
     private var topBar: some View {
@@ -95,6 +99,8 @@ struct FrameViewer: View {
                     GlassSymbolButton(symbol: "square.and.arrow.up", label: "Share", action: share)
                 }
             }
+            Spacer()
+            GlassSymbolButton(symbol: "slider.horizontal.3", label: "Edit") { editing = negative }
             Spacer()
             GlassSymbolButton(symbol: "photo.on.rectangle", label: "Open in Photos",
                               hint: inPhotos ? "" : "This frame is not in Photos.") {
@@ -174,7 +180,7 @@ private struct FramePage: View {
     @State private var deep = false
     @State private var failed = false
 
-    private struct Key: Hashable { let id: UUID, edge: Int, look: String }
+    private struct Key: Hashable { let id: UUID, edge: Int, look: String? }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
@@ -208,6 +214,7 @@ private struct FramePage: View {
                 guard big > edge, let developed = await images.image(n.id, recipe: n.recipe, longEdge: big, inMemory: false), !Task.isCancelled else { return }
                 sharp = UIImage(cgImage: developed)
             }
+            .onChange(of: key.look) { sharp = nil }     // a saved edit: the zoomed picture of the old look goes at once
             .accessibilityElement()
             .accessibilityLabel(failed ? "This frame could not be developed." : "The frame")
             .accessibilityAddTraits(.isImage)

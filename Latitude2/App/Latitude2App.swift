@@ -82,7 +82,7 @@ struct Latitude2App: App {
 
     /// The store and roll book in Application Support/Negatives (backed up, never cleaned automatically), opened only once protected
     /// data is available: a locked device would make a good rolls.json unreadable, and the book would set it aside as damaged.
-    /// DEBUG with the synthetic feed: a temporary store and an in-memory library, so the simulator never touches the Mac's Photos.
+    /// DEBUG with the synthetic feed: a temporary store and an in-memory library (the system one with LAT2_PHOTOS=system).
     /// Nil if the wait was cancelled; throws if the store or the GPU cannot be opened.
     @MainActor private static func makeCapture(_ source: FrameSource) async throws -> CaptureModel? {
         guard let camera = source as? StillCamera else { return nil }
@@ -94,7 +94,9 @@ struct Latitude2App: App {
         guard !Task.isCancelled else { return nil }
         #if DEBUG
         let synthetic = source is SyntheticFeed
-        let library: PhotoLibrary = synthetic ? MemoryPhotoLibrary() : SystemPhotoLibrary()
+        // LAT2_PHOTOS=system: the synthetic feed writes to the simulator's own Photos, for the end-to-end check.
+        let memory = synthetic && ProcessInfo.processInfo.environment["LAT2_PHOTOS"] != "system"
+        let library: PhotoLibrary = memory ? MemoryPhotoLibrary() : SystemPhotoLibrary()
         #else
         let synthetic = false
         let library: PhotoLibrary = SystemPhotoLibrary()
