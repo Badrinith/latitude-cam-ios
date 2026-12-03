@@ -107,7 +107,8 @@ public struct RenderGraph: Sendable {
         encoder.setTexture(source, index: 0)
         encoder.setTexture(target, index: 1)
         encoder.setBytes(&params, length: MemoryLayout<DevelopParams>.stride, index: 0)
-        var table = ToneCurve.combined(recipe.curve)       // 256 entries, 4 KB: setBytes is fine
+        // 256 entries, 4 KB: setBytes is fine. An identity curve is skipped by the shader, so the viewfinder binds one unread entry.
+        var table = recipe.curve.isIdentity ? [SIMD4<Float>.zero] : ToneCurve.combined(recipe.curve)
         encoder.setBytes(&table, length: table.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
         let group = MTLSize(width: 16, height: 16, depth: 1)
         encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
