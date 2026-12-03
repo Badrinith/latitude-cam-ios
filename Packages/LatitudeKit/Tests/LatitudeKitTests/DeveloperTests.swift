@@ -1,6 +1,8 @@
 import XCTest
 import Metal
 import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
 @testable import LatitudeKit
 
 final class DeveloperTests: XCTestCase {
@@ -83,5 +85,61 @@ final class DeveloperTests: XCTestCase {
         let b = gpu.read(try await dev.tile(ids[1], region: CGRect(x: 512, y: 512, width: 128, height: 128)))
         XCTAssertTrue(a == again, "the same negative gave different grain")   // booleans: a failure must not print the photo's pixels
         XCTAssertTrue(a != b, "two negatives share one grain field")
+    }
+
+    // MARK: the editor's develop path (plan 3A, Task 3)
+
+    /// A small colourful processed negative (a HEIF the camera might have made), with every tool on and grain on.
+    private func storedHEIF(w: Int = 96, h: Int = 64) async throws -> (Developer, UUID, GPU) {
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        for y in 0..<h { for x in 0..<w {
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [CGFloat(x) / CGFloat(w), CGFloat(y) / CGFloat(h), CGFloat((x + y) % 17) / 16, 1])!)
+            ctx.fill(CGRect(x: x, y: y, width: 1, height: 1))
+        } }
+        let url = try temporaryDirectory().appendingPathComponent("ramp.heic")
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: url])
+        return (try Developer(gpu: gpu, store: store), n.id, gpu)
+    }
+    private var everyTool: Recipe {
+        var r = Recipe.neutral
+        r.contrast = 0.4; r.highlights = -0.6; r.shadows = 0.5; r.whites = 0.3; r.blacks = -0.2
+        r.temperature = 7500; r.tint = 0.2; r.vibrance = 0.5; r.saturation = -0.3; r.film.grain = 1
+        return r
+    }
+    func testOpenThenRenderEqualsPreview() async throws {
+        let (dev, id, gpu) = try await storedHEIF()
+        let open = try await dev.open(id, source: .processed, longEdge: 256)
+        let preview = try await dev.preview(id, recipe: everyTool, source: .processed, longEdge: 256)
+        XCTAssertEqual(gpu.read(try dev.render(open, recipe: everyTool)), gpu.read(preview))
+    }
+    func testEditorPathMatchesExportPath() async throws {
+        // Spec §15: one renderer. The editor's whole frame at full size must match the export's tile of the whole frame.
+        let (dev, id, gpu) = try await storedHEIF()
+        let full = try await dev.fullSize(id, source: .processed)
+        let editor = gpu.read(try dev.render(try await dev.open(id, source: .processed, longEdge: Int(max(full.width, full.height))), recipe: everyTool))
+        let export = gpu.read(try await dev.session(id, recipe: everyTool, source: .processed).tile(CGRect(origin: .zero, size: full)))
+        XCTAssertEqual(editor.count, export.count)
+        let worst = zip(editor, export).map { abs($0 - $1) }.max() ?? 1
+        XCTAssertLessThanOrEqual(worst, 1 / 1023)
+    }
+    func testOpenReadsTheAsShotWhite() async throws {
+        let (dev, _, id, gpu) = try await stored()
+        let open = try await dev.open(id, source: .sensorRAW, longEdge: 256)
+        XCTAssertEqual(open.asShot, try RawDecoder(gpu: gpu).asShot(try fixture("sensor.dng")))
+    }
+    func testBestSourceIsSensorRAWThenProRAWThenProcessed() {
+        func best(_ layers: Set<Layer>) -> Source {
+            .best(for: Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: layers, processed: false, photosAssetID: nil))
+        }
+        XCTAssertEqual(best([.processed, .proRAW, .sensorRAW]), .sensorRAW)
+        XCTAssertEqual(best([.processed, .proRAW]), .proRAW)
+        XCTAssertEqual(best([.processed]), .processed)
     }
 }

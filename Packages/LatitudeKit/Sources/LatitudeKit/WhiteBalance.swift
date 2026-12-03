@@ -35,6 +35,7 @@ public enum WhiteBalance {
 
     /// The white that becomes neutral: the as-shot white moved along the locus by locus(T) - locus(T as shot), then across it by tint.
     public static func target(asShot: WhitePoint, temperature: Double?, tint: Double) -> SIMD2<Double> {
+        let asShot = usable(asShot)
         let t = temperature ?? asShot.kelvin
         var xy = asShot.xy + locus(t) - locus(asShot.kelvin)
         let tint = min(max(tint, -1), 1)
@@ -52,6 +53,7 @@ public enum WhiteBalance {
     /// Linear Display P3 in and out. Exactly the identity, without arithmetic, when there is nothing to change.
     public static func matrix(asShot: WhitePoint, temperature: Double?, tint: Double) -> simd_float3x3 {
         if temperature == nil && tint == 0 { return matrix_identity_float3x3 }
+        let asShot = usable(asShot)
         let target = target(asShot: asShot, temperature: temperature, tint: tint)
         let m = rgbToXYZ.inverse * adapt(from: target, to: WhitePoint.d65.xy) * adapt(from: WhitePoint.d65.xy, to: asShot.xy) * rgbToXYZ
         // Keep a grey's luminance: Bradford alone moves it a little.
@@ -59,6 +61,11 @@ public enum WhiteBalance {
         let scale = 1 / simd_dot(luminanceWeights, grey)
         let n = m * scale
         return simd_float3x3(columns: (SIMD3<Float>(n.columns.0), SIMD3<Float>(n.columns.1), SIMD3<Float>(n.columns.2)))
+    }
+
+    /// A white the camera could not have measured (y near zero, or not a number) reads as D65, so the maths never divides by zero.
+    private static func usable(_ w: WhitePoint) -> WhitePoint {
+        w.xy.y > 1e-4 && w.xy.x.isFinite && w.xy.y.isFinite && w.kelvin.isFinite ? w : .d65
     }
 
     private static let rgbToXYZ = simd_double3x3(rows: [

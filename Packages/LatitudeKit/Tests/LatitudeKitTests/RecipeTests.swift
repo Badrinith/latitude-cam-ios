@@ -103,4 +103,8 @@ final class RecipeTests: XCTestCase {
         XCTAssertEqual(r.unknown["dehaze"], .number(0.4)); XCTAssertEqual(r.version, 3)
         XCTAssertEqual(try Recipe(data: r.encoded()).version, 3)
     }
+    func testVersionOneRecipeIsWrittenBackAsVersionTwo() throws {
+        let r = try Recipe(data: Data(#"{"version":1,\#(film),"exposure":0.5}"#.utf8))
+        XCTAssertEqual(try Recipe(data: r.encoded()).version, 2)
+    }
 }

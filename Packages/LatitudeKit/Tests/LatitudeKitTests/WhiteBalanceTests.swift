@@ -46,4 +46,11 @@ final class WhiteBalanceTests: XCTestCase {
         let url = try ProcessedNegativeTests.greyHEIF(119, in: try temporaryDirectory())
         XCTAssertEqual(try RawDecoder(gpu: try .shared()).asShot(url), .d65)
     }
+    func testADegenerateAsShotWhiteReadsAsD65() {
+        let d65 = WhiteBalance.matrix(asShot: .d65, temperature: 8000, tint: 0.3)
+        for bad in [WhitePoint(xy: [0.3, 0], kelvin: 5000), WhitePoint(xy: [0.3, 0.00005], kelvin: 5000),
+                    WhitePoint(xy: [.nan, 0.33], kelvin: 5000), WhitePoint(xy: [0.31, 0.33], kelvin: .infinity)] {
+            XCTAssertEqual(WhiteBalance.matrix(asShot: bad, temperature: 8000, tint: 0.3), d65, "\(bad)")
+        }
+    }
 }

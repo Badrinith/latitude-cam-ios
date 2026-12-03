@@ -3,6 +3,7 @@ using namespace metal;
 
 // Must match DevelopParams in RenderGraph.swift.
 struct DevelopParams {
+    float3x3 whiteBalance; // stage 3, linear Display P3 in and out; exactly the identity at the as-shot white
     float4 gains;          // film colour balance, already mixed by strength
     float2 origin;         // this image's top-left in full-frame pixels
     float2 step;           // full-frame pixels per target pixel
@@ -13,6 +14,13 @@ struct DevelopParams {
     float grainFrequency;  // grain cells across the frame's long edge
     float longEdge;        // the frame's long edge in full-frame pixels
     uint seed;             // grain seed: one per photograph, the same for every tile of it
+    // Stage 5 tools, each clamped to -1...1 on the CPU. (Whites moves `white`.)
+    float toneContrast;
+    float highlights;
+    float shadows;
+    float blacks;
+    float saturation;
+    float vibrance;
 };
 
 static float srgbEncode(float x) {
@@ -49,21 +57,35 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
         ? source.read(gid)
         : source.sample(smooth, (float2(gid) + 0.5) / float2(size));
 
-    // Stages in the order of spec section 8. Stage 1 (RAW to linear camera colour) is the decoder's work.
-    // Stages 2 and 3 go here, before exposure: the camera profile to the working space, then white balance as a
-    // chromatic adaptation. Until then the RAW decoder applies the camera's own profile and as-shot white balance.
+    // Stages in the order of spec section 8. Stages 1 and 2 (RAW to linear colour in the working space) are the decoder's work.
+    const float3 luma = float3(0.2290, 0.6917, 0.0793);   // Display P3 luminance weights
+
+    // Stage 3. White balance, a chromatic adaptation from the as-shot white. Infinite light is capped first: inf * 0 is NaN.
+    float3 rgb = p.whiteBalance * clamp(px.rgb, -65504.0, 65504.0);
 
     // Stage 4a. Exposure.
-    float3 rgb = px.rgb * p.exposure;
+    rgb *= p.exposure;
 
     // Stage 4b. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
     // (Halation in linear light and the separate print stage of section 9 belong here too, when they come.)
     rgb = max(rgb * p.gains.rgb, 0.0);
     rgb = 0.18 * pow(rgb / 0.18, p.contrast);
 
-    // Stage 5 goes here, after film and before the display transform: light and colour tools, mixer and grade.
+    // Cap at the largest finite half so a blown pixel goes white and stage 5 never sees infinity.
+    rgb = min(max(rgb, 0.0), 65504.0);
 
-    // Cap at the largest finite half so a blown (infinite) pixel goes white, not NaN.
+    // Stage 5, Light: global per-pixel tone moves in stops, by the pixel's distance from mid grey in stops.
+    float s = log2(max(dot(rgb, luma), 1e-6) / 0.18);
+    float stops = 1.5 * p.shadows * (1.0 - smoothstep(-4.0, 0.0, s)) + 1.5 * p.highlights * smoothstep(0.0, 3.0, s)
+                + 0.5 * p.toneContrast * s;
+    rgb *= exp2(stops);
+
+    // Stage 5, Colour: saturation and vibrance in linear light around luminance. Skipped at zero so the result stays exact.
+    if (p.saturation != 0.0 || p.vibrance != 0.0) {
+        float y = dot(rgb, luma), mx = max3(rgb.r, rgb.g, rgb.b);
+        float chroma = (mx - min3(rgb.r, rgb.g, rgb.b)) / max(mx, 1e-6);
+        rgb = max(y + (rgb - y) * (1.0 + p.saturation) * (1.0 + p.vibrance * (1.0 - chroma)), 0.0);
+    }
     rgb = min(rgb, 65504.0);
 
     // Stage 6. SDR display transform: a log-logistic S-curve, x^c / (x^c + k), scaled so the shoulder's white point lands on
@@ -75,13 +97,15 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float3 xc = pow(rgb, c);
     float3 d = xc / (xc + k) * ((b + k) / b);
     d = clamp(d, 0.0, 1.0);
+    // Blacks: lift black to b, or press the toe down by b, keeping white at 1.
+    float bl = 0.04 * p.blacks;
+    d = bl >= 0.0 ? bl + d * (1.0 - bl) : saturate((d + bl) / (1.0 + bl));
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
     // Stage 7. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
     //    strongest in the mid tones.
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
-    float luma = dot(encoded, float3(0.2290, 0.6917, 0.0793));   // Display P3 luminance weights
-    float weight = 1.0 - abs(2.0 * luma - 1.0) * 0.6;
+    float weight = 1.0 - abs(2.0 * dot(encoded, luma) - 1.0) * 0.6;
     encoded += valueNoise(framePos / p.longEdge * p.grainFrequency, p.seed) * p.grainAmount * weight;
 
     target.write(float4(saturate(encoded), px.a), gid);

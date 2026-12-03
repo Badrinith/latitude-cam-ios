@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import CoreGraphics
+import simd
 
 public enum Display: Sendable { case sdr }             // HDR is phase 8
 
@@ -9,6 +10,7 @@ public enum RenderGraphError: Error { case shaderMissing, couldNotStart }
 
 /// Must match DevelopParams in Develop.metal.
 private struct DevelopParams {
+    var whiteBalance: simd_float3x3
     var gains: SIMD4<Float>
     var origin: SIMD2<Float>
     var step: SIMD2<Float>
@@ -19,6 +21,12 @@ private struct DevelopParams {
     var grainFrequency: Float
     var longEdge: Float
     var seed: UInt32
+    var toneContrast: Float
+    var highlights: Float
+    var shadows: Float
+    var blacks: Float
+    var saturation: Float
+    var vibrance: Float
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -39,17 +47,19 @@ public struct RenderGraph: Sendable {
 
     /// `frame` says where this image sits in the full frame, so a tile gets the same grain as the whole.
     /// `seed` picks the grain field: give every render of one photograph the same seed.
-    public func render(_ image: LinearImage, recipe: Recipe, display: Display = .sdr,
+    /// `asShot` is the white the camera measured; the recipe's temperature and tint move away from it.
+    public func render(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint = .d65, display: Display = .sdr,
                        frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
-        try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), display: display, frame: frame, grain: grain, seed: seed)
+        try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot, display: display,
+                   frame: frame, grain: grain, seed: seed)
     }
 
     /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
-    func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, display: Display = .sdr,
+    func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, display: Display = .sdr,
                 frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
         let output = try gpu.texture(width: image.width, height: image.height)
         guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
-        try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, into: output, on: cb, frame: frame, grain: grain, seed: seed)
+        try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed)
         cb.commit()
         cb.waitUntilCompleted()
         if let error = cb.error { throw error }
@@ -60,31 +70,35 @@ public struct RenderGraph: Sendable {
     /// `source`: linear rgba16Float in the working space. `target`: any texture the device can write from a compute
     /// kernel, any size; the source is sampled smoothly when the sizes differ.
     /// `fullSize` and `frame` place the picture in the full frame for grain, as in `render`.
-    public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, into target: MTLTexture,
+    public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, asShot: WhitePoint = .d65, into target: MTLTexture,
                        on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws {
-        try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID),
+        try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot,
                    into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed)
     }
 
-    func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, into target: MTLTexture,
+    func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, into target: MTLTexture,
                 on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws {
         let film = recipe.film
         let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
         let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
         let frame = frame ?? CGRect(origin: .zero, size: fullSize)
         let gains = (1 - strength) + stock.gains * strength
+        func tool(_ v: Double) -> Float { Float(min(max(v, -1), 1)) }
         var params = DevelopParams(
+            whiteBalance: WhiteBalance.matrix(asShot: asShot, temperature: recipe.temperature, tint: recipe.tint),
             gains: SIMD4(SIMD3<Float>(gains), 1),
             origin: SIMD2(Float(frame.minX), Float(frame.minY)),
             // Per target pixel, so a scaled preview lands each pixel where it sits in the full frame and shows the same grain field.
             step: SIMD2(Float(frame.width) / Float(target.width), Float(frame.height) / Float(target.height)),
             exposure: Float(pow(2, exposure)),
             contrast: Float(1 + (stock.contrast - 1) * strength),
-            white: Float(stock.shoulder * 0.18),
+            white: Float(stock.shoulder * 0.18 * pow(2, -Double(tool(recipe.whites)))),
             grainAmount: grain ? Float(grainAmount * 0.08) : 0,
             grainFrequency: Float(48 + 400 * (1 - grainSize)),
             longEdge: Float(max(fullSize.width, fullSize.height)),
-            seed: seed)
+            seed: seed,
+            toneContrast: tool(recipe.contrast), highlights: tool(recipe.highlights), shadows: tool(recipe.shadows),
+            blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance))
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)

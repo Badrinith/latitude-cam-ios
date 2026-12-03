@@ -6,6 +6,20 @@ import Metal
 /// Which layer of a negative to develop: a RAW one, or the camera's own HEIF or JPEG.
 public enum Source: Sendable { case sensorRAW, proRAW, processed }
 
+extension Source {
+    /// The best layer a negative has: its sensor RAW, else its ProRAW, else the camera's processed picture.
+    public static func best(for n: Negative) -> Source {
+        n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
+    }
+}
+
+/// A negative decoded once, for the editor: each change of recipe re-runs only the render graph on `image`.
+public struct OpenNegative: @unchecked Sendable {     // LinearImage's texture is never written after creation
+    public let image: LinearImage
+    public let asShot: WhitePoint
+    public let seed: UInt32
+}
+
 /// Takes a stored negative through the decoder and the render graph: the whole frame for the screen, or one tile at full size.
 public struct Developer: Sendable {
     private let store: NegativeStore
@@ -20,10 +34,35 @@ public struct Developer: Sendable {
 
     /// For the screen: the long edge is at most `longEdge` points times the screen's scale.
     public func preview(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, longEdge: Int) async throws -> MTLTexture {
+        let open = try await open(id, source: source, longEdge: longEdge)
+        let recipe = if let recipe { recipe } else { try await store.negative(id).recipe }
+        return try render(open, recipe: recipe)
+    }
+
+    /// Decodes the negative once at the given long edge, with the white the camera measured, for many renders.
+    public func open(_ id: UUID, source: Source, longEdge: Int) async throws -> OpenNegative {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
-        let (url, recipe) = try await file(id, recipe, source)
+        let url = try await store.url(for: layer(source), of: id)
+        let options = RawDecoder.Options(longEdge: longEdge)
         // Core Image leaves ~27 MB per RAW until an autorelease pool drains, and async tasks never drain one.
-        return try autoreleasepool { try graph.render(decoder.decode(url, .init(longEdge: longEdge)), recipe: recipe, seed: Self.seed(for: id)) }
+        return try autoreleasepool {
+            if let image = try decoder.processed(url) {
+                return OpenNegative(image: try decoder.decode(image, options), asShot: .d65, seed: Self.seed(for: id))
+            }
+            let f = try decoder.open(url, options)
+            return OpenNegative(image: try decoder.decode(f, options), asShot: decoder.asShot(f), seed: Self.seed(for: id))
+        }
+    }
+
+    /// The whole opened picture through the render graph, at the size it was opened.
+    public func render(_ open: OpenNegative, recipe: Recipe, grain: Bool = true) throws -> MTLTexture {
+        try graph.render(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed)
+    }
+
+    /// As `render`, encoded into `target` (any size) on the caller's command buffer; the caller commits and presents.
+    public func encode(_ open: OpenNegative, recipe: Recipe, into target: MTLTexture, on commandBuffer: MTLCommandBuffer) throws {
+        try graph.encode(open.image.texture, fullSize: open.image.fullSize, recipe: recipe, asShot: open.asShot,
+                         into: target, on: commandBuffer, seed: open.seed)
     }
 
     /// The grain seed for a negative: it depends only on the id (FNV-1a of its bytes), so a photograph keeps its grain
@@ -47,11 +86,12 @@ public struct Developer: Sendable {
         return try autoreleasepool {
             if let image = try decoder.processed(url) {
                 if checkWholeFrame { _ = try decoder.decode(image, .init(longEdge: 256)) }
-                return DevelopSession(image: image, recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
+                return DevelopSession(image: image, recipe: recipe, asShot: .d65, seed: Self.seed(for: id), decoder: decoder, graph: graph)
             }
             let f = try decoder.open(url)
             if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
-            return DevelopSession(image: try decoder.upright(f), recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
+            return DevelopSession(image: try decoder.upright(f), recipe: recipe, asShot: decoder.asShot(f), seed: Self.seed(for: id),
+                                  decoder: decoder, graph: graph)
         }
     }
 
@@ -82,12 +122,13 @@ public struct Developer: Sendable {
 struct DevelopSession {
     private let image: CIImage
     private let recipe: Recipe
+    private let asShot: WhitePoint          // from the same filter, so export gets the editor's white balance
     private let seed: UInt32
     private let decoder: RawDecoder
     private let graph: RenderGraph
 
-    fileprivate init(image: CIImage, recipe: Recipe, seed: UInt32, decoder: RawDecoder, graph: RenderGraph) {
-        self.image = image; self.recipe = recipe; self.seed = seed; self.decoder = decoder; self.graph = graph
+    fileprivate init(image: CIImage, recipe: Recipe, asShot: WhitePoint, seed: UInt32, decoder: RawDecoder, graph: RenderGraph) {
+        self.image = image; self.recipe = recipe; self.asShot = asShot; self.seed = seed; self.decoder = decoder; self.graph = graph
     }
 
     /// The upright size of the full picture, in pixels.
@@ -96,6 +137,6 @@ struct DevelopSession {
     /// One region at full size, in full-size pixels with the origin top-left.
     func tile(_ region: CGRect) throws -> MTLTexture {
         // The region as `frame` puts the tile's grain where it falls in the whole picture.
-        try autoreleasepool { try graph.render(decoder.decode(image, region: region), recipe: recipe, frame: region, seed: seed) }
+        try autoreleasepool { try graph.render(decoder.decode(image, region: region), recipe: recipe, asShot: asShot, frame: region, seed: seed) }
     }
 }
