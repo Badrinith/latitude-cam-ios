@@ -11,6 +11,8 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
     /// Adds one asset: the developed HEIF as the photo and the RAW, when given, as its alternate; into the "Latitude" album.
     /// If the pair is refused, adds the two as separate assets and returns the photo's identifier.
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String
+    /// Which of these asset identifiers are still in the library.
+    func existing(_ ids: [String]) async -> Set<String>
 }
 
 /// Apple Photos. Files are read, never moved or deleted: the caller owns them.
@@ -25,6 +27,13 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
 
     func requestAccess() async -> LibraryAccess {
         Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
+    }
+
+    /// One fetch for all ids. Without read access nothing can be checked, so every id is taken as still there.
+    func existing(_ ids: [String]) async -> Set<String> {
+        guard !ids.isEmpty, access == .full || access == .limited else { return Set(ids) }
+        let found = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        return Set((0..<found.count).map { found.object(at: $0).localIdentifier })
     }
 
     /// One save at a time: two overlapping saves would each find no album and create one.
@@ -146,6 +155,13 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
 
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
         try await queue.run { try await self.store(photo: photo, raw: raw, shotAt: shotAt) }
+    }
+
+    private var forgotten: Set<String> = []
+    /// Test hook: the asset is gone from Photos.
+    func forgetInPhotos(_ id: String) { forgotten.insert(id) }
+    func existing(_ ids: [String]) async -> Set<String> {
+        Set(saved.map(\.id)).subtracting(forgotten).intersection(ids)
     }
 
     private func store(photo: URL, raw: URL?, shotAt: Date) async throws -> String {

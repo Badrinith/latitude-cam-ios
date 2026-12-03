@@ -1,0 +1,92 @@
+import Foundation
+import LatitudeKit
+import Observation
+
+/// One roll as the gallery shows it: its frames oldest first, and what they take up.
+struct GalleryRoll: Identifiable, Equatable {
+    let roll: Roll
+    /// Counts rolls from the first started, 1-based.
+    let number: Int
+    var frames: [Negative]
+    var bytes: Int64
+    /// The start date as "14 NOV", made by the model so the locale and time zone are its own.
+    let dateText: String
+
+    var id: UUID { roll.id }
+    var title: String { "Roll \(number)" }
+    var subtitle: String {
+        let n = frames.count
+        return "\(FilmStock.stock(id: roll.stockID).name.uppercased()) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
+    }
+}
+
+/// The rolls and frames of the store, kept in step with it while `follow()` runs.
+@MainActor @Observable final class GalleryModel {
+    private(set) var rolls: [GalleryRoll] = []
+    private(set) var loaded = false
+    private let darkroom: Darkroom, images: FrameImages
+    private let dates = DateFormatter()
+    private var inPhotosIDs: Set<String> = []
+    private var generation = 0
+
+    init(darkroom: Darkroom, images: FrameImages, locale: Locale = .current, timeZone: TimeZone = .current) {
+        self.darkroom = darkroom; self.images = images
+        dates.dateFormat = "d MMM"; dates.locale = locale; dates.timeZone = timeZone
+    }
+
+    func load() async {
+        generation += 1
+        let mine = generation
+        let negatives = await darkroom.store.allNegatives()
+        let known = await darkroom.rolls.all()
+        var built: [GalleryRoll] = []
+        let knownIDs = Set(known.map(\.id))
+        let byRoll = Dictionary(grouping: negatives, by: \.rollID)
+        // A negative whose roll the book has lost (a damaged rolls.json) is kept in a roll made from its frames.
+        let orphans: [Roll] = byRoll.filter { !knownIDs.contains($0.key) }.compactMap { id, frames in
+            guard let first = frames.first, let started = frames.map(\.shotAt).min() else { return nil }
+            return Roll(id: id, stockID: first.recipe.film.stockID, startedAt: started)
+        }
+        let ordered = known.sorted { $0.startedAt < $1.startedAt } + orphans.sorted { $0.startedAt < $1.startedAt }
+        for (i, roll) in ordered.enumerated() {
+            let frames = byRoll[roll.id] ?? []
+            guard !frames.isEmpty else { continue }
+            built.append(GalleryRoll(roll: roll, number: i + 1, frames: frames,
+                                     bytes: await darkroom.store.bytes(inRoll: roll.id),
+                                     dateText: dates.string(from: roll.startedAt).uppercased()))
+        }
+        let linked = negatives.compactMap(\.photosAssetID)
+        let present = await darkroom.library.existing(linked)
+        guard mine == generation else { return }     // a newer load is under way and wins
+        rolls = built.reversed()
+        inPhotosIDs = present
+        loaded = true
+    }
+
+    /// Loads, then reloads on each change of the store until the task is cancelled.
+    func follow() async {
+        let changes = await darkroom.store.changes()   // subscribed before the first load, so no change falls between
+        await load()
+        for await _ in changes {
+            if Task.isCancelled { break }
+            await load()
+        }
+    }
+
+    func inPhotos(_ n: Negative) -> Bool { n.photosAssetID.map(inPhotosIDs.contains) ?? false }
+
+    func delete(_ id: UUID) async throws {
+        try await darkroom.store.delete(id)
+        await images.forget(id)
+        await load()
+    }
+
+    /// Removes Latitude's copy of every negative of the roll. Apple Photos is not touched.
+    func deleteRAWs(inRoll id: UUID) async throws {
+        for n in await darkroom.store.negatives(inRoll: id) {
+            try await darkroom.store.delete(n.id)
+            await images.forget(n.id)
+        }
+        await load()
+    }
+}

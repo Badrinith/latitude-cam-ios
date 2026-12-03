@@ -1,0 +1,125 @@
+import XCTest
+import LatitudeKit
+@testable import Latitude2
+
+@MainActor final class GalleryModelTests: XCTestCase {
+    private let utc = TimeZone(identifier: "UTC")!
+    private let day = Date(timeIntervalSince1970: 1_700_000_000)    // 14 Nov 2023, UTC
+
+    private func make() throws -> (GalleryModel, Darkroom, MemoryPhotoLibrary, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = MemoryPhotoLibrary()
+        let darkroom = try Darkroom(root: root, library: library)
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let model = GalleryModel(darkroom: darkroom, images: images, locale: Locale(identifier: "en_US_POSIX"), timeZone: utc)
+        return (model, darkroom, library, root)
+    }
+
+    @discardableResult
+    private func shoot(_ d: Darkroom, roll: UUID, at: Date, asset: String? = nil, in dir: URL) async throws -> Negative {
+        let n = Negative(id: UUID(), rollID: roll, shotAt: at, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: asset)
+        try await d.store.add(n, files: [.processed: try ProcessedHEIF.grey(100, in: dir)])
+        return n
+    }
+
+    private func eventually(_ what: String, _ ok: () -> Bool) async throws {
+        for _ in 0..<40 where !ok() { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(ok(), what)
+    }
+
+    func testEmptyStoreIsLoadedAndEmpty() async throws {
+        let (m, _, _, _) = try make()
+        await m.load()
+        XCTAssertTrue(m.loaded); XCTAssertTrue(m.rolls.isEmpty)
+    }
+
+    func testRollsNewestFirstFramesOldestFirstWithBytesAndSubtitle() async throws {
+        let (m, d, _, root) = try make()
+        let first = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let second = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day.addingTimeInterval(86_400 * 3))
+        let a = try await shoot(d, roll: first.id, at: day.addingTimeInterval(20), in: root)
+        let b = try await shoot(d, roll: first.id, at: day.addingTimeInterval(10), in: root)
+        try await shoot(d, roll: second.id, at: day.addingTimeInterval(86_400 * 3), in: root)
+        await m.load()
+        XCTAssertEqual(m.rolls.map(\.number), [2, 1])
+        XCTAssertEqual(m.rolls[1].frames.map(\.id), [b.id, a.id])
+        let bytes = await d.store.bytes(inRoll: first.id)
+        XCTAssertEqual(m.rolls[1].bytes, bytes); XCTAssertGreaterThan(bytes, 0)
+        XCTAssertEqual(m.rolls[1].title, "Roll 1")
+        XCTAssertEqual(m.rolls[1].subtitle, "NEUTRAL 200 · 2 FRAMES · 14 NOV")
+        XCTAssertEqual(m.rolls[0].subtitle, "NEUTRAL 200 · 1 FRAME · 17 NOV")
+    }
+
+    func testFramesOfAnUnknownRollAreKeptAndNumberedAfterKnownRolls() async throws {
+        let (m, d, _, root) = try make()
+        let known = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        try await shoot(d, roll: known.id, at: day, in: root)
+        let lostRoll = UUID()      // started earlier than the known roll, yet numbered after it
+        let early = try await shoot(d, roll: lostRoll, at: day.addingTimeInterval(-86_400), in: root)
+        try await shoot(d, roll: lostRoll, at: day.addingTimeInterval(5), in: root)
+        await m.load()
+        XCTAssertEqual(m.rolls.count, 2)
+        let lost = try XCTUnwrap(m.rolls.first { $0.id == lostRoll })
+        XCTAssertEqual(lost.number, 2); XCTAssertEqual(lost.frames.count, 2)
+        XCTAssertEqual(lost.roll.startedAt, early.shotAt); XCTAssertEqual(lost.roll.stockID, "neutral-200")
+        XCTAssertEqual(lost.dateText, "13 NOV")
+        XCTAssertEqual(m.rolls.first { $0.id == known.id }?.number, 1)
+    }
+
+    func testANegativeAddedWhileFollowingAppears() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let task = Task { await m.follow() }; defer { task.cancel() }
+        try await eventually("loaded") { m.loaded }
+        try await shoot(d, roll: roll.id, at: day, in: root)
+        try await eventually("frame appears") { m.rolls.first?.frames.count == 1 }
+    }
+
+    func testPhotosLinkArrivingWhileFollowingFlipsInPhotos() async throws {
+        let (m, d, lib, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let n = try await shoot(d, roll: roll.id, at: day, in: root)
+        let id = try await lib.save(photo: try ProcessedHEIF.grey(50, in: root), raw: nil, shotAt: day)
+        let task = Task { await m.follow() }; defer { task.cancel() }
+        try await eventually("loaded") { m.loaded }
+        XCTAssertFalse(m.inPhotos(try XCTUnwrap(m.rolls.first?.frames.first)))
+        try await d.store.setPhotosAssetID(id, for: n.id)
+        try await eventually("in photos") { m.rolls.first?.frames.first.map(m.inPhotos) == true }
+    }
+
+    func testAnAssetForgottenInPhotosReadsFalseAfterLoad() async throws {
+        let (m, d, lib, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let id = try await lib.save(photo: try ProcessedHEIF.grey(50, in: root), raw: nil, shotAt: day)
+        try await shoot(d, roll: roll.id, at: day, asset: id, in: root)
+        await m.load()
+        XCTAssertTrue(m.inPhotos(m.rolls[0].frames[0]))
+        lib.forgetInPhotos(id)
+        await m.load()
+        XCTAssertFalse(m.inPhotos(m.rolls[0].frames[0]))
+    }
+
+    func testDeleteRemovesTheFrameAndAnEmptiedRollDisappears() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let a = try await shoot(d, roll: roll.id, at: day, in: root)
+        let b = try await shoot(d, roll: roll.id, at: day.addingTimeInterval(1), in: root)
+        await m.load()
+        try await m.delete(a.id)
+        XCTAssertEqual(m.rolls[0].frames.map(\.id), [b.id])
+        try await m.delete(b.id)
+        XCTAssertTrue(m.rolls.isEmpty)
+    }
+
+    func testDeleteRAWsEmptiesOnlyThatRoll() async throws {
+        let (m, d, _, root) = try make()
+        let one = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let two = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day.addingTimeInterval(100))
+        try await shoot(d, roll: one.id, at: day, in: root)
+        try await shoot(d, roll: two.id, at: day.addingTimeInterval(100), in: root)
+        await m.load()
+        try await m.deleteRAWs(inRoll: one.id)
+        XCTAssertEqual(m.rolls.map(\.id), [two.id])
+        XCTAssertEqual(m.rolls[0].frames.count, 1)
+    }
+}
