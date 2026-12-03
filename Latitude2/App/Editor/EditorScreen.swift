@@ -1,0 +1,289 @@
+import LatitudeKit
+import SwiftUI
+
+/// One frame in the editor, laid out as the mockup: keys, the live picture, the groups, the chosen group's tools, and the
+/// actions that are always there. Two panes on a screen wider than tall. Nothing is saved until Done.
+struct EditorScreen: View {
+    private let negative: Negative, darkroom: Darkroom, images: FrameImages, onClose: () -> Void
+    @State private var model: EditorModel
+    @State private var renderer: EditorRenderer?
+    @State private var group = EditorGroup.film
+    @State private var channel = 0
+    @State private var aspect: CGFloat = 3 / 4
+    @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
+    @State private var opened = false
+    @State private var saving = false
+    @State private var discarding = false
+    @State private var recipes = false
+    @State private var notice: String?               // saved, but not in Photos: said before closing
+    @State private var failure: String?
+    @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let channels: [(name: String, key: WritableKeyPath<Recipe, [Double]>, colour: Color)] = [
+        ("All", \.curve.all, .amber), ("Red", \.curve.red, Color(hex: 0xFF5A4A)),
+        ("Green", \.curve.green, Color(hex: 0x3FCF6A)), ("Blue", \.curve.blue, Color(hex: 0x4F8DFF)),
+    ]
+
+    init(negative: Negative, darkroom: Darkroom, images: FrameImages, onClose: @escaping () -> Void) {
+        self.negative = negative; self.darkroom = darkroom; self.images = images; self.onClose = onClose
+        let model = EditorModel(negative: negative, darkroom: darkroom)
+        _model = State(initialValue: model)
+        _renderer = State(initialValue: (try? GPU.shared()).map { EditorRenderer(developer: darkroom.developer, gpu: $0) })
+        #if DEBUG
+        // LAT2_EDITOR=curve (debug builds) opens on that group, for screenshots.
+        if let name = ProcessInfo.processInfo.environment["LAT2_EDITOR"],
+           let g = EditorGroup.allCases.first(where: { "\($0)" == name }) { _group = State(initialValue: g) }
+        // LAT2_COMPARE=1 opens with the picture before the edits shown, as if Compare were held.
+        if ProcessInfo.processInfo.environment["LAT2_COMPARE"] == "1" { model.comparing = true }
+        #endif
+    }
+
+    private var asShot: WhitePoint? {
+        if case .ready(let w) = renderer?.state { return w }
+        return nil
+    }
+    private var failed: Bool { renderer == nil || renderer?.state == .failed }
+
+    var body: some View {
+        // The insets come from a reader inside the safe area: one that ignores it reports zeros.
+        GeometryReader { outer in
+            let e = outer.safeAreaInsets
+            GeometryReader { geo in
+                let (fold, cutouts) = Self.reserved(geo)
+                let layout = EditorLayout.resolve(size: geo.size, safe: Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing),
+                                                  fold: fold, cutouts: cutouts, pictureAspect: aspect)
+                screen(layout)
+                    .animation(reduceMotion ? nil : .smooth, value: layout)
+                    .onChange(of: max(geo.size.width, geo.size.height), initial: true) { _, long in
+                        // Builder's call 12: decoded once, at most 2048 px or the screen's long edge in pixels.
+                        if longEdge == 0, long > 0 { longEdge = min(2048, Int((long * scale).rounded(.up))) }
+                    }
+            }
+            .ignoresSafeArea()
+        }
+        .background(.black)
+        .preferredColorScheme(.dark)
+        .tint(.amber)
+        .task(id: longEdge) { await open() }
+        .onChange(of: model.shown) { _, r in renderer?.show(r) }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK", action: onClose)
+        }
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
+        .sheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model) }
+    }
+
+    private static func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
+        if #available(iOS 27.1, *) {
+            return (geo.reservedRegions(kind: .division).first?.frame, geo.reservedRegions(kind: .occlusion).map(\.frame))
+        }
+        return (nil, [])
+    }
+
+    /// Shows the first recipe and decodes the negative, once; the picture keeps the negative's own shape.
+    private func open() async {
+        // Once: a second open would drop the recipe shown to the first.
+        guard longEdge > 0, !opened, let renderer else { return }
+        opened = true
+        let source = Source.best(for: negative)
+        if let s = try? await darkroom.developer.fullSize(negative.id, source: source), s.width > 0, s.height > 0 {
+            aspect = s.width / s.height
+        }
+        renderer.show(model.shown)
+        await renderer.open(negative.id, source: source, longEdge: longEdge)
+    }
+
+    private func done() {
+        guard model.changed else { return onClose() }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let saved = try await darkroom.saveEdit(model.id, recipe: model.saving)
+                await images.forget(model.id)
+                if case .inLatitudeOnly(let why) = saved { notice = why } else { onClose() }
+            } catch {
+                failure = "The edit could not be saved."
+            }
+        }
+    }
+
+    // MARK: Layout
+
+    private func screen(_ layout: EditorLayout) -> some View {
+        let ready = asShot != nil && !saving
+        return ZStack(alignment: .topLeading) {
+            picture.place(layout.picture)
+            GlassSymbolButton(symbol: "chevron.left", label: "Back") { if model.changed { discarding = true } else { onClose() } }
+                // On the key, so the question points at the key that asked it.
+                .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
+                    Button("Discard Edits", role: .destructive, action: onClose)
+                } message: {
+                    Text("The frame keeps its last saved look.")
+                }
+                .place(layout.back)
+            GlassSymbolButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
+                .opacity(model.canUndo ? 1 : 0.38).disabled(!model.canUndo || !ready)
+                .place(layout.undo)
+            GlassSymbolButton(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo)
+                .opacity(model.canRedo ? 1 : 0.38).disabled(!model.canRedo || !ready)
+                .place(layout.redo)
+            compareKey.disabled(!ready).place(layout.compare)
+            doneKey.disabled(saving || failed).place(layout.done)
+            HStack(spacing: 8) {
+                ForEach(EditorGroup.allCases, id: \.self) { g in
+                    GlassKey(title: g.title, on: g == group) { group = g }
+                }
+            }
+            .place(layout.groups)
+            panel.disabled(!ready).place(layout.panel)
+            HStack(spacing: 8) {
+                GlassKey(title: "Recipes") { recipes = true }
+                GlassKey(title: "Copy", action: model.copy)
+                GlassKey(title: "Paste", action: model.paste).opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
+                GlassKey(title: "Reset", action: model.reset)
+            }
+            .disabled(!ready)
+            .place(layout.actions)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var picture: some View {
+        ZStack {
+            Color.black
+            if let renderer { EditorCanvas(renderer: renderer) }
+            if failed {
+                Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
+                    .multilineTextAlignment(.center).padding(20)
+            } else if asShot == nil {
+                ProgressView().tint(.white)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.55), radius: 20, y: 14)
+    }
+
+    /// Held, the picture shows the frame before any edit; amber while held.
+    private var compareKey: some View {
+        let held = model.comparing
+        return Image(systemName: "circle.lefthalf.filled").font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(held ? SettingsStyle.onAmber : .white)
+            .frame(width: 44, height: 44)
+            .background { if held { SettingsStyle.lit(.circle) } }
+            .glassEffect(.instrument.interactive(), in: .circle)
+            .contentShape(.circle)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !model.comparing { model.comparing = true } }
+                .onEnded { _ in model.comparing = false })
+            .accessibilityElement()
+            .accessibilityLabel("Compare")
+            .accessibilityHint("Hold to see the picture before your edits.")
+            .accessibilityValue(held ? "Before your edits" : "")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.comparing.toggle() }   // VoiceOver cannot hold: a tap turns it on and off
+    }
+
+    private var doneKey: some View {
+        Button(action: done) {
+            ZStack {
+                if saving { ProgressView().tint(SettingsStyle.onAmber) } else { Text("Done").font(.system(size: 15, weight: .semibold)) }
+            }
+            .foregroundStyle(SettingsStyle.onAmber)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { SettingsStyle.lit(.capsule) }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.instrument.interactive(), in: .capsule)
+        .accessibilityLabel(saving ? "Saving" : "Done")
+    }
+
+    // MARK: Panel
+
+    @ViewBuilder private var panel: some View {
+        Group {
+            if group == .curve {
+                curve
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if group == .film {
+                            Text(FilmStock.stock(id: model.recipe.film.stockID).name.uppercased()).galleryLabel()
+                                .padding(.top, 8).padding(.bottom, 2)
+                                .accessibilityLabel("Film, \(FilmStock.stock(id: model.recipe.film.stockID).name)")
+                        }
+                        if group == .colour { temperature }
+                        ForEach(Tool.tools(group), id: \.label) { slider($0) }
+                    }
+                    .padding(.bottom, 8)
+                }
+                .scrollIndicators(.hidden)
+                // Rows fade at the panel's edges instead of being cut, so it reads as a list that scrolls.
+                .mask(VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 6)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                })
+            }
+        }
+        .id(group)
+        .transition(.opacity)
+        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.2), value: group)
+    }
+
+    private func slider(_ t: Tool) -> some View {
+        let lo = t.range.lowerBound, span = t.range.upperBound - lo
+        let v = model.recipe[keyPath: t.key]
+        func set(_ new: Double) {
+            let snapped = min(t.range.upperBound, max(lo, (new / t.step).rounded() * t.step))
+            if snapped != model.recipe[keyPath: t.key] { model.change { $0[keyPath: t.key] = snapped } }
+        }
+        return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: (v - lo) / span, origin: lo < 0 ? 0.5 : 0,
+                          begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
+                          reset: { model.resetTool(t.key) },
+                          adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) })
+    }
+
+    /// Absolute Kelvin; with none set the frame is as shot, which is also where the fill starts and where a double tap returns.
+    private var temperature: some View {
+        let shot = asShot?.kelvin ?? WhitePoint.d65.kelvin
+        let k = model.recipe.temperature ?? shot
+        func set(_ new: Double) { if new != model.recipe.temperature { model.change { $0.temperature = new } } }
+        return ToolSlider(label: "Temperature", readout: Tool.readout(kelvin: k), position: Tool.slider(kelvin: k),
+                          origin: Tool.slider(kelvin: shot),
+                          begin: model.beginGesture, move: { set(Tool.kelvin(slider: $0)) }, end: model.endGesture,
+                          reset: { model.resetTool(\.temperature) },
+                          adjust: { d in
+                              // Rounded to 50 K, a 1% move can land on the same figure near the warm end: move until it changes.
+                              var s = Tool.slider(kelvin: k)
+                              repeat { s += 0.01 * Double(d) } while Tool.kelvin(slider: s) == k && s > 0 && s < 1
+                              set(Tool.kelvin(slider: s))
+                          })
+    }
+
+    private var curve: some View {
+        let c = Self.channels[channel]
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(Self.channels.indices, id: \.self) { i in
+                    GlassKey(title: Self.channels[i].name, on: i == channel, size: 13) { channel = i }
+                }
+            }
+            CurvePlate(points: model.recipe[keyPath: c.key], colour: c.colour, channel: c.name,
+                       begin: model.beginGesture,
+                       move: { i, v in
+                           let v = (v * 100).rounded() / 100
+                           if model.recipe[keyPath: c.key][i] != v { model.change { $0[keyPath: c.key][i] = v } }
+                       },
+                       end: model.endGesture,
+                       reset: { model.resetTool(c.key) },
+                       adjust: { i, d in
+                           let v = min(1, max(0, ((model.recipe[keyPath: c.key][i] + 0.01 * Double(d)) * 100).rounded() / 100))
+                           model.change { $0[keyPath: c.key][i] = v }
+                       })
+        }
+        .padding(.bottom, 4)
+    }
+}

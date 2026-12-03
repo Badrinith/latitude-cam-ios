@@ -438,7 +438,7 @@ private struct SettingsGroup<Content: View>: View {
 }
 
 /// The amber the camera's keys light with, for the selected item.
-private enum SettingsStyle {
+enum SettingsStyle {
     static let onAmber = Color(hex: 0x1C1305)
 
     static func lit<S: Shape>(_ shape: S) -> some View {

@@ -8,29 +8,34 @@ import UniformTypeIdentifiers
 
 /// LAT2_SCREEN=gallery (debug builds): the gallery over a temporary darkroom of drawn test cards, for simulator screenshots.
 /// LAT2_SCREEN=settings: the settings over the same darkroom, as an iPhone without ProRAW.
+/// LAT2_SCREEN=editor: the editor on the darkroom's first frame.
 struct GalleryDemo: View {
     var settings = false
-    @State private var parts: (GalleryModel, FrameImages, Darkroom)?
+    var editor = false
+    @State private var parts: (GalleryModel, FrameImages, Darkroom, Negative)?
     @State private var hand = Preferences.hand
 
     var body: some View {
         ZStack {
             GalleryStyle.background.ignoresSafeArea()
-            if let (model, _, _) = parts, settings {
+            if let (_, images, darkroom, first) = parts, editor {
+                EditorScreen(negative: first, darkroom: darkroom, images: images, onClose: {})
+            } else if let (model, _, _, _) = parts, settings {
                 SettingsScreen(gallery: model, capture: nil, abilities: StillAbilities(sensorRAW: true, proRAW: false), hand: $hand, onClose: {})
-            } else if let (model, images, darkroom) = parts {
+            } else if let (model, images, darkroom, _) = parts {
                 GalleryScreen(model: model, images: images, darkroom: darkroom, onClose: {})
             }
         }
         .task { parts = try? await Self.make() }
     }
 
-    private static func make() async throws -> (GalleryModel, FrameImages, Darkroom) {
+    private static func make() async throws -> (GalleryModel, FrameImages, Darkroom, Negative) {
         let root = URL.temporaryDirectory.appendingPathComponent("GalleryDemo-\(UUID().uuidString)", isDirectory: true)
         let library = MemoryPhotoLibrary()
         let darkroom = try Darkroom(root: root, library: library)
         let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
         let now = Date()
+        var first: Negative?
         let older = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-86_400 * 9))
         let newer = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-3_600))
         for i in 0..<14 {
@@ -41,8 +46,10 @@ struct GalleryDemo: View {
             let n = Negative(id: UUID(), rollID: roll.id, shotAt: shotAt, recipe: .neutral, layers: [.processed],
                              processed: true, photosAssetID: asset)
             try await darkroom.store.add(n, files: [.processed: card], moving: true)
+            first = first ?? n
         }
-        return (GalleryModel(darkroom: darkroom, images: images), images, darkroom)
+        guard let first else { throw CocoaError(.fileNoSuchFile) }
+        return (GalleryModel(darkroom: darkroom, images: images), images, darkroom, first)
     }
 
     /// A gradient sky over a darker ground with a sun, its hue turned by `i`, so each frame is told apart at a glance.

@@ -19,6 +19,7 @@ struct Latitude2App: App {
             switch ProcessInfo.processInfo.environment["LAT2_SCREEN"] {
             case "gallery": GalleryDemo()
             case "settings": GalleryDemo(settings: true)
+            case "editor": GalleryDemo(editor: true)
             default: camera
             }
             #else
