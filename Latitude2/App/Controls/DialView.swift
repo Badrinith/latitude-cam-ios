@@ -356,7 +356,7 @@ private struct DialFaceLayer: View, Animatable {
                         let a = t.angle, cs = cos(a), sn = sin(a)
                         let long = t.isWhole || t.isSelected
                         // The tick under the index starts below the index's tip.
-                        let outer = R - (t.isSelected ? 11 : 7) * k, inner = R - (long ? 19 : 12) * k
+                        let outer = R - (t.isSelected ? 11 : 7) * k, inner = R - (t.isSelected ? 17 : long ? 19 : 12) * k
                         var line = Path()
                         line.move(to: CGPoint(x: c.x + outer * cs, y: c.y + outer * sn))
                         line.addLine(to: CGPoint(x: c.x + inner * cs, y: c.y + inner * sn))
@@ -408,7 +408,8 @@ private struct DialIndexLayer: View, Equatable {
         KeyframeAnimator(initialValue: 0.0, trigger: flashes) { glow in
             Canvas { g, _ in
                 var v = g
-                v.translateBy(x: c.x + (R - 32 * scale) * cos(index), y: c.y + (R - 32 * scale) * sin(index))
+                // The value's place does not scale: the index above it and the key below it bound it on the smallest quarter dial.
+                v.translateBy(x: c.x + (R - 31) * cos(index), y: c.y + (R - 31) * sin(index))
                 v.rotate(by: .radians(index + .pi / 2))
                 let text = ControlStyle.valueText(value, size: 17 * scale, weight: .bold)
                 v.draw(text.foregroundStyle(Color.amber), at: .zero, anchor: .center)

@@ -32,5 +32,5 @@ extension Glass {
 
     /// The instrument's glass: clear system glass under a lighter neutral dark tint than the meter's, so it reads as glass over a dark scene
     /// and stays grey whatever the white balance does to the picture.
-    static var instrument: Glass { .clear.tint(.black.opacity(0.35)) }
+    static var instrument: Glass { .clear.tint(.black.opacity(0.4)) }
 }
