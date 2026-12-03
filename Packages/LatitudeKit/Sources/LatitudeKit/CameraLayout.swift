@@ -83,8 +83,15 @@ public struct CameraLayout: Sendable, Equatable {
                 k.allSatisfy { r in safeRect.contains(r) && !r.intersects(socket) && !blocked.contains { r.intersects($0) } }
                     && k.indices.allSatisfy { i in k[(i + 1)...].allSatisfy { !k[i].insetBy(dx: -1, dy: -1).intersects($0) } }
             }
-            for width in stride(from: tableKeyWidth, through: 44, by: -2) {
-                let key = CGSize(width: width, height: 44), band = R - 43 - hypot(width / 2, 22)
+            // A dial larger than the 196 pt reference grows its keys with it (phones keep the table's): grown sizes first, largest first,
+            // the height shrinking with the width, down to the table's width; then the table's sizes as before. The first that fits is kept.
+            let grow = R > 196 ? R / 196 : 1
+            let widest = R > 196 ? min(max(52 * grow, 44), 64) : tableKeyWidth, tallest = R > 196 ? min(max(44 * grow, 44), 54) : 44
+            let grown = stride(from: widest, to: tableKeyWidth, by: -2).map { width in
+                CGSize(width: width, height: tallest - (tallest - 44) * (widest - width) / max(widest - 44, 1))
+            }
+            for key in grown + stride(from: tableKeyWidth, through: 44, by: -2).map({ CGSize(width: $0, height: 44) }) {
+                let width = key.width, band = R - 43 - hypot(width / 2, key.height / 2)
                 var radius = min(keyRadius(R), band)
                 while radius <= band {
                     let k = place(radius, key)

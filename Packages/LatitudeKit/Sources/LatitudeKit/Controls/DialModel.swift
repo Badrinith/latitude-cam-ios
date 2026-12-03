@@ -106,7 +106,7 @@ public struct DialModel: Sendable, Equatable {
         if pastEnd != 0 {
             _ = settle()
             if feels.last != .wall { feels.append(.wall) }
-        } else if abs(velocity) < 144 * scale {
+        } else if abs(velocity) < 20 * scale {          // about three stops a second: a flick runs down through its last detents
             feels += settle()
         }
         return feels
