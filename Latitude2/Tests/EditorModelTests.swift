@@ -1,0 +1,100 @@
+import XCTest
+import LatitudeKit
+@testable import Latitude2
+
+@MainActor final class EditorModelTests: XCTestCase {
+    private func make(_ recipe: Recipe = .neutral, on shared: Darkroom? = nil) throws -> (EditorModel, Darkroom) {
+        let d = try shared ?? Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+        return (EditorModel(negative: n, darkroom: d), d)
+    }
+
+    func testADragIsOneUndoStep() throws {
+        let (m, _) = try make()
+        let before = m.recipe
+        m.beginGesture()
+        for i in 1...30 { m.change { $0.exposure = Double(i) / 20 } }
+        m.endGesture()
+        let after = m.recipe
+        XCTAssertNotEqual(before, after)
+        m.undo(); XCTAssertEqual(m.recipe, before); XCTAssertFalse(m.canUndo)
+        m.redo(); XCTAssertEqual(m.recipe, after)
+    }
+
+    func testANewChangeClearsRedo() throws {
+        let (m, _) = try make()
+        m.change { $0.exposure = 1 }; m.undo(); XCTAssertTrue(m.canRedo)
+        m.change { $0.contrast = 0.5 }; XCTAssertFalse(m.canRedo)
+    }
+
+    func testHistoryKeepsSixtySteps() throws {
+        let (m, _) = try make()
+        for i in 1...61 { m.change { $0.exposure = Double(i) / 100 } }
+        var n = 0
+        while m.canUndo { m.undo(); n += 1 }
+        XCTAssertEqual(n, EditorModel.historyLimit)
+        XCTAssertEqual(m.recipe.exposure, 0.01, accuracy: 1e-9)    // the first tap fell off
+    }
+
+    func testAGestureThatChangesNothingAddsNoStep() throws {
+        let (m, _) = try make()
+        m.beginGesture(); m.change { $0.exposure = 0.5 }; m.change { $0.exposure = 0 }; m.endGesture()
+        XCTAssertFalse(m.canUndo)
+    }
+
+    func testResetGoesToUneditedKeepingStockAndUnknown() throws {
+        var r = Recipe.neutral
+        r.film.stockID = "other-400"; r.unknown["dehaze"] = .number(0.3); r.exposure = 1; r.contrast = 0.4
+        let (m, _) = try make(r)
+        m.reset()
+        XCTAssertEqual(m.recipe.film.stockID, "other-400")
+        XCTAssertEqual(m.recipe.unknown["dehaze"], .number(0.3))
+        XCTAssertEqual(m.recipe.exposure, 0); XCTAssertEqual(m.recipe.contrast, 0)
+        m.undo(); XCTAssertEqual(m.recipe, r); XCTAssertFalse(m.canUndo)
+    }
+
+    func testComparingShowsUneditedAndChangesNothing() throws {
+        let (m, _) = try make()
+        m.change { $0.exposure = 1 }
+        m.comparing = true
+        XCTAssertEqual(m.shown, m.unedited); XCTAssertEqual(m.recipe.exposure, 1)
+        m.comparing = false
+        XCTAssertEqual(m.shown.exposure, 1)
+        m.undo(); XCTAssertFalse(m.canUndo)
+    }
+
+    func testResetToolUsesNeutral() throws {
+        let (m, _) = try make()
+        m.change { $0.film.grain = 0.9; $0.temperature = 4000; $0.curve.red = [0, 0.1, 0.5, 0.9, 1] }
+        m.resetTool(\.film.grain); XCTAssertEqual(m.recipe.film.grain, 0.18)
+        m.resetTool(\.temperature); XCTAssertNil(m.recipe.temperature)
+        m.resetTool(\.curve.red); XCTAssertEqual(m.recipe.curve.red, ToneCurves.identity)
+    }
+
+    func testCopyThenPasteOnAnotherFrame() throws {
+        let (a, d) = try make()
+        let (b, _) = try make(on: d)
+        XCTAssertFalse(b.canPaste)
+        a.change { $0.exposure = 1; $0.temperature = 5000 }
+        a.copy()
+        XCTAssertTrue(b.canPaste)
+        b.paste()
+        XCTAssertEqual(b.recipe.exposure, 1); XCTAssertEqual(b.recipe.temperature, 5000)
+        b.undo(); XCTAssertFalse(b.canUndo); XCTAssertEqual(b.recipe, b.opened)
+    }
+
+    func testSavingRaisesOldVersionsButNeverLowers() throws {
+        var old = Recipe.neutral; old.version = 1
+        XCTAssertEqual(try make(old).0.saving.version, 2)
+        var future = Recipe.neutral; future.version = 3; future.unknown["bloom"] = .number(1)
+        let s = try make(future).0.saving
+        XCTAssertEqual(s.version, 3); XCTAssertEqual(s.unknown["bloom"], .number(1))
+    }
+
+    func testChangedFollowsUndo() throws {
+        let (m, _) = try make()
+        XCTAssertFalse(m.changed)
+        m.change { $0.exposure = 1 }; XCTAssertTrue(m.changed)
+        m.undo(); XCTAssertFalse(m.changed)
+    }
+}
