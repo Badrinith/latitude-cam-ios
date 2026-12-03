@@ -37,6 +37,20 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(Tool.slider(kelvin: 12000), 1, accuracy: 1e-9)
     }
 
+    func testSnapLandsOnTheStepsDecimals() {
+        let exposure = Tool.tools(.light)[0], contrast = Tool.tools(.light)[1]
+        XCTAssertEqual(Tool.snap(0.3512, exposure), 0.35)
+        XCTAssertEqual("\(Tool.snap(0.3512, exposure))", "0.35")
+        XCTAssertEqual("\(Tool.snap(0.0712, contrast))", "0.07")
+        XCTAssertEqual(Tool.snap(9, exposure), 3)
+        XCTAssertEqual(Tool.snap(-9, contrast), -1)
+    }
+
+    func testAsShotKelvinReadsRoundedTo50() {
+        XCTAssertEqual(Tool.readout(kelvin: 6504), "6500 K")
+        XCTAssertEqual(Tool.readout(kelvin: 6530), "6550 K")
+    }
+
     func testEveryRangeHoldsTheNeutralValue() {
         for g in EditorGroup.allCases {
             for t in Tool.tools(g) {

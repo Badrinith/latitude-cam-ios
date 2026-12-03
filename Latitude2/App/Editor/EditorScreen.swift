@@ -13,6 +13,8 @@ struct EditorScreen: View {
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
     @State private var saving = false
+    /// Resets on cancel as well as on lift, so Compare never sticks on.
+    @GestureState private var holdingCompare = false
     @State private var discarding = false
     @State private var recipes = false
     @State private var notice: String?               // saved, but not in Photos: said before closing
@@ -95,6 +97,7 @@ struct EditorScreen: View {
     }
 
     private func done() {
+        guard !saving else { return }
         guard model.changed else { return onClose() }
         saving = true
         Task {
@@ -122,6 +125,7 @@ struct EditorScreen: View {
                 } message: {
                     Text("The frame keeps its last saved look.")
                 }
+                .disabled(saving)
                 .place(layout.back)
             GlassSymbolButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
                 .opacity(model.canUndo ? 1 : 0.38).disabled(!model.canUndo || !ready)
@@ -174,9 +178,8 @@ struct EditorScreen: View {
             .background { if held { SettingsStyle.lit(.circle) } }
             .glassEffect(.instrument.interactive(), in: .circle)
             .contentShape(.circle)
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !model.comparing { model.comparing = true } }
-                .onEnded { _ in model.comparing = false })
+            .gesture(DragGesture(minimumDistance: 0).updating($holdingCompare) { _, h, _ in h = true })
+            .onChange(of: holdingCompare) { _, h in model.comparing = h }
             .accessibilityElement()
             .accessibilityLabel("Compare")
             .accessibilityHint("Hold to see the picture before your edits.")
@@ -237,7 +240,7 @@ struct EditorScreen: View {
         let lo = t.range.lowerBound, span = t.range.upperBound - lo
         let v = model.recipe[keyPath: t.key]
         func set(_ new: Double) {
-            let snapped = min(t.range.upperBound, max(lo, (new / t.step).rounded() * t.step))
+            let snapped = Tool.snap(new, t)
             if snapped != model.recipe[keyPath: t.key] { model.change { $0[keyPath: t.key] = snapped } }
         }
         return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: (v - lo) / span, origin: lo < 0 ? 0.5 : 0,

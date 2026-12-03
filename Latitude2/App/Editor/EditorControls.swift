@@ -53,7 +53,13 @@ struct Tool {
         return t.range.lowerBound < 0 ? sign(Double(n)) + "\(abs(n))" : "\(n)"
     }
 
-    static func readout(kelvin: Double) -> String { "\(Int(kelvin.rounded())) K" }
+    static func readout(kelvin: Double) -> String { "\(Int((kelvin / 50).rounded() * 50)) K" }
+
+    /// On the tool's step and within its range; divided by a whole count so 0.35 stays 0.35, not 0.35000000000000003.
+    static func snap(_ v: Double, _ t: Tool) -> Double {
+        let perUnit = (1 / t.step).rounded()
+        return min(t.range.upperBound, max(t.range.lowerBound, (v * perUnit).rounded() / perUnit))
+    }
 
     private static func sign(_ v: Double) -> String { v > 0 ? "+" : v < 0 ? "\u{2212}" : "" }
 
@@ -174,7 +180,7 @@ struct ToolSlider: View {
                     .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.5), radius: 5, y: 3)
                     .frame(width: 26, height: 26)
-                    .scaleEffect(dragging ? 1.22 : 1)
+                    .scaleEffect(dragging && !reduceMotion ? 1.22 : 1)
                     .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55), value: dragging)
                     .position(x: x, y: y)
             }
@@ -235,6 +241,8 @@ struct CurvePlate: View {
     let adjust: (Int, Int) -> Void
 
     @State private var held: Int?
+    /// Clears itself when the touch ends or is cancelled; onEnded is not called on cancel.
+    @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
 
@@ -270,13 +278,14 @@ struct CurvePlate: View {
                     Circle().fill(.white)
                         .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
                         .frame(width: 14, height: 14)
-                        .scaleEffect(held == i ? 1.3 : 1)
+                        .scaleEffect(held == i && !reduceMotion ? 1.3 : 1)
                         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: held)
                         .position(x: Self.x(i, w), y: Self.y(points[i], h))
                 }
             }
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 1)
+                .updating($touching) { _, t, _ in t = true }
                 .onChanged { g in
                     if held == nil {
                         held = (0..<5).min { abs(Self.x($0, w) - g.startLocation.x) < abs(Self.x($1, w) - g.startLocation.x) }
@@ -285,7 +294,8 @@ struct CurvePlate: View {
                     guard let i = held, h > 2 * Self.pad else { return }
                     move(i, min(1, max(0, Double((h - Self.pad - g.location.y) / (h - 2 * Self.pad)))))
                 }
-                .onEnded { _ in held = nil; end() })
+            )
+            .onChange(of: touching) { _, t in if !t, held != nil { held = nil; end() } }
             .onTapGesture(count: 2, perform: reset)
         }
         .background(RoundedRectangle(cornerRadius: 14).fill(GalleryStyle.plate))

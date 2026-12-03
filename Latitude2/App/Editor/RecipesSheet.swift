@@ -9,6 +9,8 @@ struct RecipesSheet: View {
     @State private var naming = false
     @State private var name = ""
     @State private var replacing: String?
+    /// A name that exists, held until the Name alert has gone, then asked about.
+    @State private var pendingReplace: String?
     @State private var failure: String?
 
     static func replaceTitle(_ name: String) -> String { "Replace \u{201C}\(name)\u{201D}?" }
@@ -58,8 +60,11 @@ struct RecipesSheet: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Save") {
                     let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if shelf.has(n) { replacing = n } else { save(n) }
+                    if shelf.has(n) { pendingReplace = n } else { save(n) }
                 }
+            }
+            .onChange(of: naming) { _, open in
+                if !open, let n = pendingReplace { pendingReplace = nil; replacing = n }
             }
             // The title names the recipe as it was saved; the new one takes the name as typed.
             .alert(replacing.map { n in Self.replaceTitle(shelf.recipes.first { $0.id == n.lowercased() }?.name ?? n) } ?? "",
