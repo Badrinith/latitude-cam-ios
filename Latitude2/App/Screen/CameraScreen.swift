@@ -255,7 +255,8 @@ private struct KeysLayer: View {
         let faces = model.keys
         ZStack(alignment: .topLeading) {
             ForEach(ControlKey.allCases, id: \.self) { key in
-                KeyView(face: faces[key.rawValue]) { model.light(key) }.place(layout.keys[key.rawValue])
+                let rect = layout.keys[key.rawValue]
+                KeyView(face: faces[key.rawValue], scale: max(1, rect.height / 44)) { model.light(key) }.place(rect)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

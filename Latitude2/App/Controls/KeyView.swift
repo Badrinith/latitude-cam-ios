@@ -5,6 +5,7 @@ import SwiftUI
 /// lit amber while the dial turns it. A tap lights it.
 struct KeyView: View {
     let face: KeyFace
+    var scale: CGFloat = 1                    // the key's height over 44 pt: on a large dial the key, and its type, grow with the dial
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,7 +29,7 @@ struct KeyView: View {
         let ink = face.isLit ? Self.ink : .white
         return VStack(spacing: 1) {
             Text(face.name)
-                .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                .font(.system(size: 8 * scale, weight: .semibold, design: .monospaced))
                 .tracking(0.4)
                 .opacity(0.8)
                 .minimumScaleFactor(0.75)
@@ -36,20 +37,20 @@ struct KeyView: View {
             // Shrinks to 80% rather than running edge to edge; white balance keeps its small "K", as the dial does.
             ViewThatFits(in: .horizontal) {
                 ForEach([13, 11.7, 10.4], id: \.self) { size in
-                    ControlStyle.valueText(face.value, size: size, weight: .semibold)
+                    ControlStyle.valueText(face.value, size: size * scale, weight: .semibold)
                 }
-                ControlStyle.valueText(face.value, size: 10.4, weight: .semibold).minimumScaleFactor(0.7)
+                ControlStyle.valueText(face.value, size: 10.4 * scale, weight: .semibold).minimumScaleFactor(0.7)
             }
         }
         .lineLimit(1)
         .padding(.horizontal, 6)
-        .offset(y: 3.5)                                // the same on every key, mark or none: 3 pt clear under a corner mark
+        .offset(y: 3.5 * scale)                                // the same on every key, mark or none: 3 pt clear under a corner mark
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             if let mark = ControlStyle.markText(for: face) {
                 Text(mark)
-                    .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: 6.5 * scale, weight: .bold, design: .monospaced))
                     .tracking(0.6)
                     .foregroundStyle(face.isLit ? Self.ink.opacity(0.6) : .white.opacity(0.55))   // amber belongs to the lit key alone
                     .padding(.top, 3)
