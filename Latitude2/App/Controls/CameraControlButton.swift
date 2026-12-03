@@ -6,10 +6,11 @@ import SwiftUI
 struct ButtonLadder: Equatable { var title: String; var symbol: String; var labels: [String]; var selected: Int }
 
 extension ButtonLadder {
-    /// The picker's name for a stop. Only focus leaves stops unnamed, and its stop i lies i × 5 per cent of the way from NEAR to FAR.
+    /// The picker's name for a stop. Only focus leaves stops unnamed; its stop i is position i on the 1–19 scale between NEAR and FAR,
+    /// as the key and the dial show it.
     func pickerTitle(_ i: Int) -> String {
         guard labels.indices.contains(i) else { return "" }
-        return labels[i].isEmpty ? "\(i * 5)%" : labels[i]
+        return labels[i].isEmpty ? "\(i)" : labels[i]
     }
 }
 

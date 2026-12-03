@@ -229,12 +229,14 @@ struct CameraScreen: View {
     }
 
     #if DEBUG
-    /// LAT2_DEMO_CONTROLS=n (0 shutter … 4 white balance) lights that key and steps its dial three stops off automatic, for screenshots.
+    /// LAT2_DEMO_CONTROLS=n (0 shutter … 4 white balance) lights that key and steps its dial three stops off automatic (LAT2_DEMO_STEPS
+    /// stops, if set), for screenshots.
     private static func demo(_ model: ControlsModel) {
-        guard let n = ProcessInfo.processInfo.environment["LAT2_DEMO_CONTROLS"].flatMap(Int.init), let key = ControlKey(rawValue: n) else { return }
+        let env = ProcessInfo.processInfo.environment
+        guard let n = env["LAT2_DEMO_CONTROLS"].flatMap(Int.init), let key = ControlKey(rawValue: n) else { return }
         model.light(key)
-        let ladder = model.dial.ladders[key]
-        model.step(ladder?.autoIndex == (ladder?.stops.count ?? 0) - 1 ? -3 : 3)   // away from an automatic stop at the end
+        let ladder = model.dial.ladders[key], steps = env["LAT2_DEMO_STEPS"].flatMap(Int.init) ?? 3
+        model.step(ladder?.autoIndex == (ladder?.stops.count ?? 0) - 1 ? -steps : steps)   // away from an automatic stop at the end
     }
     #endif
 

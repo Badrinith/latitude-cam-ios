@@ -20,7 +20,7 @@ struct KeyView: View {
             .buttonStyle(KeyPress())
             .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: face.isLit)
             .accessibilityLabel(ControlStyle.fullName(face.name))
-            .accessibilityValue([ControlStyle.spoken(face.value), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityValue([ControlStyle.spoken(face.value, focus: face.name == "FOCUS"), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(face.isLit ? .isSelected : [])
     }
 
@@ -48,11 +48,13 @@ struct KeyView: View {
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
-            if let mark = ControlStyle.markText(for: face) {
+            // A lit fixed key leaves FIXED to the dial, which says it under the value.
+            if let mark = ControlStyle.markText(for: face), !(face.isLit && face.mark == .fixed) {
                 Text(mark)
                     .font(.system(size: 6.5 * scale, weight: .bold, design: .monospaced))
                     .tracking(0.6)
-                    .foregroundStyle(face.isLit ? Self.ink.opacity(0.6) : .white.opacity(0.55))   // amber belongs to the lit key alone
+                    // Amber belongs to the lit key alone; under Increase Contrast the honesty marks go full strength.
+                    .foregroundStyle(face.isLit ? Self.ink.opacity(contrast == .increased ? 1 : 0.6) : .white.opacity(contrast == .increased ? 1 : 0.55))
                     .padding(.top, 3)
                     .padding(.trailing, 9)
             }

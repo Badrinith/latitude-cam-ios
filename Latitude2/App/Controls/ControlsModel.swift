@@ -117,16 +117,10 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// Rounded and held within a million, so an absurd report cannot trap the conversion.
     private static func whole(_ x: Double) -> Int { Int(min(max(x, -1e6), 1e6).rounded()) }
 
-    /// NEAR or FAR at the ends; between them, with no distance known, which third the lens is in: "·NEAR", "·MID", "·FAR".
+    /// NEAR or FAR at the ends; between them, with no distance known, the lens's position on a 1–19 scale ("10" is the middle).
     static func focus(_ position: Double) -> String {
         let twentieths = Int((min(max(position.isFinite ? position : 0, 0), 1) * 20).rounded())
-        switch twentieths {
-        case 0: return "NEAR"
-        case 20: return "FAR"
-        case ..<7: return "·NEAR"
-        case ..<14: return "·MID"
-        default: return "·FAR"
-        }
+        return twentieths == 0 ? "NEAR" : twentieths == 20 ? "FAR" : "\(twentieths)"
     }
 
     // MARK: - Hand

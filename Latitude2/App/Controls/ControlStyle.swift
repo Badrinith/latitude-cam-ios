@@ -38,14 +38,13 @@ enum ControlStyle {
     }
 
     /// A value as it is shown ("1/60", "400", "5200K", "ƒ1.8", "AF", "45%") in the words VoiceOver should say.
-    static func spoken(_ value: String, iso: Bool = false) -> String {
+    /// Focus between its ends is a position, said "12 of 20".
+    static func spoken(_ value: String, iso: Bool = false, focus: Bool = false) -> String {
+        if focus, let n = Int(value) { return "\(n) of 20" }
         switch value {
         case "A": return "automatic"
         case "AF": return "autofocus"
         case "NEAR", "FAR": return value.lowercased()
-        case "·NEAR": return "toward near"
-        case "·MID": return "middle distance"
-        case "·FAR": return "toward far"
         case "—", "": return "not known yet"
         default: break
         }

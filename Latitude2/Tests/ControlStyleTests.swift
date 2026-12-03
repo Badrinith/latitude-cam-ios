@@ -29,7 +29,7 @@ final class ControlStyleTests: XCTestCase {
             ("1/3", false, "one 3rd of a second"), ("1/111", false, "one 111th of a second"), ("1/8000", false, "one 8000th of a second"),
             ("2s", false, "2 seconds"), ("1s", false, "1 second"), ("5200K", false, "5200 kelvin"), ("ƒ1.8", false, "f 1.8"),
             ("400", true, "ISO 400"), ("400", false, "400"), ("AF", false, "autofocus"), ("A", false, "automatic"),
-            ("NEAR", false, "near"), ("45%", false, "45%"), ("·MID", false, "middle distance"), ("—", false, "not known yet"),
+            ("NEAR", false, "near"), ("45%", false, "45%"), ("—", false, "not known yet"),
         ]
         for (shown, iso, said) in table { XCTAssertEqual(ControlStyle.spoken(shown, iso: iso), said, shown) }
     }

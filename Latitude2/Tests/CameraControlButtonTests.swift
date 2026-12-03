@@ -22,6 +22,6 @@ import LatitudeKit
         m.select(index: 4); XCTAssertEqual(m.buttonLadder.selected, 4)
         m.select(index: 999); XCTAssertEqual(m.buttonLadder.selected, m.buttonLadder.labels.count - 1)   // an end is a wall
         m.select(index: 0); XCTAssertEqual(m.buttonLadder.selected, 0)
-        m.light(.focus); XCTAssertEqual(m.buttonLadder.pickerTitle(5), "25%"); XCTAssertEqual(m.buttonLadder.pickerTitle(0), "NEAR")
+        m.light(.focus); XCTAssertEqual(m.buttonLadder.pickerTitle(5), "5"); XCTAssertEqual(m.buttonLadder.pickerTitle(0), "NEAR")
     }
 }

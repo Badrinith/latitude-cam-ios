@@ -70,10 +70,11 @@ import LatitudeKit
         XCTAssertEqual(m.keys[3].mark, .held)                                           // autofocus, held where it is
         XCTAssertEqual(m.keys[4].mark, .auto)                                           // white balance is not locked by the rest
     }
-    func testFocusBetweenItsEndsSaysWhichThirdNotAPercentage() {
+    func testFocusBetweenItsEndsIsAPositionFromOneToNineteen() {
         XCTAssertEqual(ControlsModel.focus(0), "NEAR"); XCTAssertEqual(ControlsModel.focus(1), "FAR")
-        XCTAssertEqual(ControlsModel.focus(0.2), "·NEAR"); XCTAssertEqual(ControlsModel.focus(0.5), "·MID"); XCTAssertEqual(ControlsModel.focus(0.9), "·FAR")
+        XCTAssertEqual(ControlsModel.focus(0.05), "1"); XCTAssertEqual(ControlsModel.focus(0.5), "10"); XCTAssertEqual(ControlsModel.focus(0.95), "19")
         XCTAssertEqual(ControlsModel.focus(.nan), "NEAR")
+        XCTAssertEqual(ControlStyle.spoken("12", focus: true), "12 of 20"); XCTAssertEqual(ControlStyle.spoken("FAR", focus: true), "far")
     }
     func testARefusedRestDoesNotCountAShot() {
         let (m, _, _) = spied()                                                          // the camera has not reported: it refuses

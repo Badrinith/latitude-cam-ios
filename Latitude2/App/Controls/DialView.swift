@@ -39,7 +39,7 @@ struct DialView: View {
                 .place(drawn)
                 .accessibilityElement()
                 .accessibilityLabel("\(ControlStyle.fullName(face.name)) dial")
-                .accessibilityValue([ControlStyle.spoken(face.value, iso: lit == .iso), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityValue([ControlStyle.spoken(face.value, iso: lit == .iso, focus: lit == .focus), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
                     case .increment: model.step(1)
@@ -58,7 +58,7 @@ struct DialView: View {
                 .accessibilityHidden(true)
             DialIndexLayer(value: automatic ? model.dial.stop.label : face.value,
                            mark: automatic ? Self.automaticLine(face, stopLabel: model.dial.stop.label) : ControlStyle.markText(for: face),
-                           layout: layout, scale: scale, flashes: flashes)
+                           layout: layout, scale: scale, flashes: flashes, strong: strong)
                 .equatable()
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
@@ -190,7 +190,8 @@ struct DialView: View {
             if reduceTransparency {
                 shape.fill(ControlStyle.plate)
             } else {
-                Color.clear.glassEffect(.instrument, in: shape)
+                // The quarter dial sits over the brightest part of the ambient: a darker tint keeps it from showing through as a patch.
+                Color.clear.glassEffect(layout.dial == .quarter ? .clear.tint(.black.opacity(0.5)) : .instrument, in: shape)
                 shape.fill(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom))
                 if !strong {
                     // The deep shade at the foot: the outside, moved up into the collar, blurred, kept inside.
@@ -310,15 +311,16 @@ private struct DialFaceLayer: View, Animatable {
     }
 
     /// One label per tick that shows one. The automatic stop gives way near the index (17 degrees for shutter and white balance,
-    /// 12 for the rest) unless it is the stop in use. Focus's whole stops between NEAR and FAR are ticks only: no distance is known.
+    /// 12 for the rest) unless it is the stop in use. Between NEAR and FAR focus prints only its middle, 10; the rest are ticks.
     private func labelled(_ ticks: [DialTick], _ ladder: Ladder, index: Double) -> [(DialTick, String)] {
         let near = ladder.key == .shutter || ladder.key == .whiteBalance ? 17.0 : 12
         return ticks.compactMap { t in
-            guard !t.isSelected, let label = t.label else { return nil }
+            guard !t.isSelected, var label = t.label else { return nil }
             let off = (t.angle - index) * 180 / .pi
             let i = Int(((off - rotation) / ladder.degreesPerStop).rounded())
             guard ladder.stops.indices.contains(i) else { return nil }
             if i == ladder.autoIndex, abs(off) < near { return nil }
+            if label.isEmpty, ladder.key == .focus, i == 10 { label = "10" }
             return label.isEmpty ? nil : (t, label)
         }
     }
@@ -401,6 +403,7 @@ private struct DialIndexLayer: View, Equatable {
     let layout: CameraLayout
     let scale: CGFloat
     let flashes: Int
+    let strong: Bool                // Increase Contrast: the mark line at full white
 
     var body: some View {
         let c = layout.dialCentre, R = layout.dialRadius, index = Double(layout.dialIndex), scale = scale
@@ -419,7 +422,7 @@ private struct DialIndexLayer: View, Equatable {
                     w.draw(text.foregroundStyle(.white), at: .zero, anchor: .center)
                 }
                 if let mark {
-                    v.draw(Text(mark).font(.system(size: 8 * scale, weight: .semibold, design: .monospaced)).foregroundStyle(.white.opacity(0.6)),
+                    v.draw(Text(mark).font(.system(size: 8 * scale, weight: .semibold, design: .monospaced)).foregroundStyle(.white.opacity(strong ? 1 : 0.6)),
                            at: CGPoint(x: 0, y: 15 * scale), anchor: .center)
                 }
                 g.fill(tri, with: .color(.amber))
