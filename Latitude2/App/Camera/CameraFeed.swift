@@ -276,7 +276,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         func same(_ other: ButtonLadder?) -> Bool { other?.title == ladder.title && other?.labels == ladder.labels }
         if let picker, same(picker.ladder) {
             // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back; never the slide's own echo.
-            if index != pickerSaid, index != pickerShows { picker.control.selectedIndex = index; pickerShows = index }
+            // Once the model has moved away from what the picker said, that echo is spent: a return to it must be pushed.
+            if index != pickerSaid, index != pickerShows { picker.control.selectedIndex = index; pickerShows = index; pickerSaid = nil }
             return
         }
         let offered = ladder.labels.count > 1       // one stop (a fixed aperture) is nothing to choose
