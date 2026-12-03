@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import LatitudeKit
 import os
 import Synchronization
@@ -44,6 +45,8 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     var onReadback: (@MainActor (CameraReadback) -> Void)?
     var onRefused: (@MainActor (ControlKey) -> Void)?
     private(set) var readback: CameraReadback?    // nil until the camera has reported
+    private let stills = OneShotAtATime()
+    var stillAbilities: StillAbilities { capture.stillAbilities.withLock { $0 } }
 
     init() {
         let events = capture.events
@@ -67,6 +70,13 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     func setFocus(lensPosition: Double?) { capture.order(.focus) { $0.focus = lensPosition } }
     func setWhiteBalance(kelvin: Double?) { capture.order(.whiteBalance) { $0.kelvin = kelvin } }
     func setLocked(_ locked: Bool) { capture.order(.lock) { $0.locked = locked } }
+
+    /// The rotation is the coordinator's horizon-level capture angle at the moment of the shot, not when it was asked for.
+    func capture(_ size: StillSize) async throws -> CapturedStill {
+        try await stills.run { [self] in
+            try await capture.still(size, angle: rotation?.coordinator.videoRotationAngleForHorizonLevelCapture)
+        }
+    }
 
     /// Puts the ladder on the Camera Control button, if this phone has one; a slide on it reports the stop it reached, on the main actor.
     func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
@@ -138,6 +148,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
 
     let sink = Mutex(Sink())
+    let stillAbilities = Mutex(StillAbilities(sensorRAW: false, proRAW: false))
     let events: AsyncStream<FeedEvent>
     private let emit: AsyncStream<FeedEvent>.Continuation
     let reports: AsyncStream<Report>
@@ -151,6 +162,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var session: AVCaptureSession?
     private var device: AVCaptureDevice?
     private var output: AVCaptureVideoDataOutput?
+    private var photo: AVCapturePhotoOutput?          // nil when the session would not take one
+    private var stills: [Int64: StillDelegate] = [:]  // AVFoundation holds its delegate weakly: each is kept until its shot finishes
     private var observers: [NSObjectProtocol] = []
     private var wantsRunning = false
     private var restarting = false
@@ -235,6 +248,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.setSampleBufferDelegate(self, queue: frameQueue)
 
+        let photo = AVCapturePhotoOutput()
+
         let input: AVCaptureDeviceInput
         do {
             input = try AVCaptureDeviceInput(device: camera)
@@ -253,12 +268,24 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         session.addInput(input)
         session.addOutput(output)
+        // The photo output must not cost the viewfinder: it stays only if the preset and the video output survive it.
+        if session.canAddOutput(photo) {
+            session.addOutput(photo)
+            if session.sessionPreset != .photo || !session.outputs.contains(output) {
+                session.removeOutput(photo)
+                session.sessionPreset = .photo
+            }
+        }
+        let takesPhotos = session.outputs.contains(photo)
         session.commitConfiguration()
+        if !takesPhotos { log.error("The photo output could not be added: the camera will not take photographs") }
         lockThirtyFramesASecond(camera)
 
         self.session = session
         self.device = camera
         self.output = output
+        self.photo = takesPhotos ? photo : nil
+        configurePhoto()
         orient()
         // The controls delegate is set once, before any control is offered.
         if session.supportsControls { session.setControlsDelegate(self, queue: sessionQueue) }
@@ -319,6 +346,23 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         if let angle = [angle, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
             connection.videoRotationAngle = angle
         }
+    }
+
+    /// The quality ceiling is raised first: a shot that asks above it raises an exception Swift cannot catch.
+    /// The quick-shutter modes are off: a still here takes the time it needs. No depth in this plan.
+    private func configurePhoto() {
+        guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false) } }
+        photo.maxPhotoQualityPrioritization = .quality
+        photo.isAppleProRAWEnabled = photo.isAppleProRAWSupported
+        photo.isZeroShutterLagEnabled = false
+        photo.isResponsiveCaptureEnabled = false
+        photo.isFastCapturePrioritizationEnabled = false
+        if let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
+            photo.maxPhotoDimensions = largest
+        }
+        let abilities = StillAbilities(sensorRAW: photo.availableRawPhotoPixelFormatTypes.contains { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) },
+                                       proRAW: photo.isAppleProRAWSupported)
+        stillAbilities.withLock { $0 = abilities }
     }
 
     /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
@@ -383,7 +427,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// Running again: read what the camera can do and give it the last four commands again.
+    /// The photo output is set up again too: ProRAW is offered only once the session's connection is live.
     private func resume() {
+        configurePhoto()
         readLimits()
         carryOut(also: Set(Part.allCases))
     }
@@ -566,6 +612,56 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             isLocked: locked)))
     }
 
+    // MARK: stills
+
+    func still(_ size: StillSize, angle: CGFloat?) async throws -> CapturedStill {
+        try await withCheckedThrowingContinuation { done in
+            sessionQueue.async { [self] in shoot(size, angle: angle, done) }
+        }
+    }
+
+    /// On the session queue. The RAW asked for where the camera offers it, otherwise the processed photograph:
+    /// never a refusal for want of RAW.
+    private func shoot(_ size: StillSize, angle: CGFloat?, _ done: CheckedContinuation<CapturedStill, Error>) {
+        guard let session, session.isRunning, let device else { return done.resume(throwing: StillError.notReady) }
+        guard let photo else { return done.resume(throwing: StillError.failed("The camera cannot take photographs.")) }
+        let formats = photo.availableRawPhotoPixelFormatTypes
+        let settings: AVCapturePhotoSettings, layer: Layer, pathExtension: String
+        // A zoomed Bayer RAW request raises an exception Swift cannot catch: Bayer only at the sensor's own field.
+        if size == .sensor12, device.videoZoomFactor == 1, let bayer = formats.first(where: { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }) {
+            settings = AVCapturePhotoSettings(rawPixelFormatType: bayer)   // no quality prioritization or dimensions: RAW throws on them
+            (layer, pathExtension) = (.sensorRAW, "dng")
+        } else if size == .proRAW48, let proRAW = formats.first(where: AVCapturePhotoOutput.isAppleProRAWPixelFormat) {
+            settings = AVCapturePhotoSettings(rawPixelFormatType: proRAW)
+            settings.maxPhotoDimensions = photo.maxPhotoDimensions        // the largest; a ProRAW shot is 12 MP without it
+            (layer, pathExtension) = (.proRAW, "dng")
+        } else {
+            let heif = photo.availablePhotoCodecTypes.contains(.hevc)
+            settings = heif ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
+            settings.photoQualityPrioritization = .quality
+            settings.maxPhotoDimensions = photo.maxPhotoDimensions
+            (layer, pathExtension) = (.processed, heif ? "heic" : "jpg")
+        }
+        let file: URL
+        do { file = try StillFiles.make(pathExtension) } catch {
+            log.error("No file for the photograph: \(error.localizedDescription, privacy: .public)")
+            return done.resume(throwing: StillError.failed("The photograph could not be written."))
+        }
+        // Horizon-level at the moment of the shot; the file carries it as its orientation tag.
+        if let connection = photo.connection(with: .video) {
+            let turn = angle ?? self.angle
+            if connection.isVideoRotationAngleSupported(turn) { connection.videoRotationAngle = turn }
+        }
+        let known = StillDelegate.Known(shotAt: Date(), exposureSeconds: CMTimeGetSeconds(device.exposureDuration), iso: Double(device.iso),
+                                        fNumber: Double(device.lensAperture), lens: device.localizedName)
+        let id = settings.uniqueID
+        let delegate = StillDelegate(layer: layer, file: file, known: known, log: log, done: done) { [self] in
+            sessionQueue.async { self.stills[id] = nil }
+        }
+        stills[id] = delegate
+        photo.capturePhoto(with: settings, delegate: delegate)
+    }
+
     private static func sentence(for note: Notification) -> String {
         let raw = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int ?? -1
         switch AVCaptureSession.InterruptionReason(rawValue: raw) {
@@ -589,5 +685,67 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         #else
         onFrame(CameraFrame(buffer: buffer, colour: colour, size: size))
         #endif
+    }
+}
+
+/// One shot's delegate. Writes the photograph to its file and finishes the waiting call exactly once.
+// @unchecked: AVFoundation calls it on one queue, one callback at a time; `written` is touched only there, and `done` is in a Mutex.
+private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
+    /// What the device said at the shot, for what the photograph's own metadata leaves out.
+    struct Known { var shotAt: Date, exposureSeconds: Double, iso: Double, fNumber: Double, lens: String }
+
+    private let layer: Layer, file: URL, known: Known, log: Logger
+    private let done: Mutex<CheckedContinuation<CapturedStill, Error>?>
+    private let finished: @Sendable () -> Void
+    private var written: Result<CaptureMetadata, StillError>?
+
+    init(layer: Layer, file: URL, known: Known, log: Logger, done: CheckedContinuation<CapturedStill, Error>, finished: @escaping @Sendable () -> Void) {
+        self.layer = layer; self.file = file; self.known = known; self.log = log
+        self.done = Mutex(done)
+        self.finished = finished
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        guard written == nil else { return }   // one photograph per shot
+        if let error { return written = .failure(stillError(error)) }
+        guard let data = photo.fileDataRepresentation() else { return written = .failure(.failed("The camera returned no photograph.")) }
+        do {
+            try data.write(to: file)
+            written = .success(metadata(photo.metadata))
+        } catch {
+            log.error("The photograph could not be written: \(error.localizedDescription, privacy: .public)")
+            written = .failure(.failed("The photograph could not be written."))
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        let outcome: Result<CapturedStill, Error> = switch (error, written) {
+        case let (error?, _): .failure(stillError(error))
+        case let (nil, .success(metadata)?): .success(CapturedStill(layer: layer, file: file, metadata: metadata))
+        case let (nil, .failure(failure)?): .failure(failure)
+        case (nil, nil): .failure(StillError.failed("The camera returned no photograph."))
+        }
+        if case .failure = outcome { try? FileManager.default.removeItem(at: file) }
+        done.withLock { d in d.take() }?.resume(with: outcome)
+        finished()
+    }
+
+    private func stillError(_ error: Error) -> StillError {
+        log.error("The shot failed: \(error.localizedDescription, privacy: .public)")
+        return (error as? AVError)?.code == .sessionWasInterrupted ? .interrupted("The camera was interrupted.") : .failed("The camera could not take the photograph.")
+    }
+
+    private func metadata(_ m: [String: Any]) -> CaptureMetadata {
+        let exif = m[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+        let tiff = m[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+        return CaptureMetadata(
+            shotAt: known.shotAt, timeZone: .current,
+            exposureSeconds: exif[kCGImagePropertyExifExposureTime as String] as? Double ?? known.exposureSeconds,
+            iso: (exif[kCGImagePropertyExifISOSpeedRatings as String] as? [Double])?.first ?? known.iso,
+            fNumber: exif[kCGImagePropertyExifFNumber as String] as? Double ?? known.fNumber,
+            focalLengthMM: exif[kCGImagePropertyExifFocalLength as String] as? Double,
+            lensModel: exif[kCGImagePropertyExifLensModel as String] as? String ?? known.lens,
+            make: tiff[kCGImagePropertyTIFFMake as String] as? String ?? "Apple",
+            model: tiff[kCGImagePropertyTIFFModel as String] as? String ?? "iPhone")
     }
 }

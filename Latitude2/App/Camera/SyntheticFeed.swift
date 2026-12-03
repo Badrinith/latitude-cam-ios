@@ -1,3 +1,4 @@
+import CoreImage
 import CoreVideo
 import QuartzCore
 import Foundation
@@ -36,6 +37,10 @@ import Synchronization
 
     private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
 
+    let stillAbilities = StillAbilities(sensorRAW: false, proRAW: false)   // no RAW here: every still is the processed HEIF
+    var failNextCapture: StillError?                                         // the next capture throws this, once
+    private let stills = OneShotAtATime()
+
     init(size: CGSize = CGSize(width: 1440, height: 1920), framesPerSecond: Int = 30, refusesLockedISO: Bool = false) {
         painter = Painter(width: Int(size.width), height: Int(size.height))
         interval = .nanoseconds(1_000_000_000 / max(framesPerSecond, 1))
@@ -44,6 +49,20 @@ import Synchronization
             abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: false),
             shutterFastest: 1.0 / 8000, shutterSlowest: 1.0 / 30, isoLowest: 32, isoHighest: 6400,
             apertureStops: [1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true)
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LAT2_FAIL_CAPTURE"] == "1" { failNextCapture = .interrupted("A call is using the camera.") }
+        #endif
+    }
+
+    /// The picture as it is now, as a HEIF, with the simulated exposure as its metadata.
+    func capture(_ size: StillSize) async throws -> CapturedStill {
+        try await stills.run { [self] in
+            guard timer != nil else { throw StillError.notReady }
+            if let failure = failNextCapture { failNextCapture = nil; throw failure }
+            let r = readback
+            let metadata = CaptureMetadata(shotAt: Date(), exposureSeconds: r.shutter, iso: r.iso, fNumber: r.aperture, model: "Simulator")
+            return CapturedStill(layer: .processed, file: try await painter.still(), metadata: metadata)
+        }
     }
 
     /// A value that is not finite and above zero is dropped, as the camera feed drops it.
@@ -102,7 +121,7 @@ import Synchronization
         guard timer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: painter.queue)
         timer.schedule(deadline: .now(), repeating: interval)
-        timer.setEventHandler { [painter] in painter.paint() }
+        timer.setEventHandler { @Sendable [painter] in painter.paint() }   // runs on the painter's queue, never the main actor
         timer.resume()
         self.timer = timer
         follow = Task { [weak self] in
@@ -142,7 +161,7 @@ import Synchronization
 }
 
 /// Paints frames on its own queue.
-// @unchecked: `pool` and `poolSize` are touched only on `queue`; what the main actor sets is in the `sink` Mutex.
+// @unchecked: `pool`, `poolSize` and `context` are touched only on `queue`; what the main actor sets is in the `sink` Mutex.
 private final class Painter: @unchecked Sendable {
     struct Sink {
         var onFrame: (@Sendable (CameraFrame) -> Void)?
@@ -158,6 +177,7 @@ private final class Painter: @unchecked Sendable {
     private var pool: CVPixelBufferPool?
     private var poolSize = (0, 0)
     private var failed = false          // the first failure is logged, later ones are not
+    private lazy var context = CIContext()
 
     init(width: Int, height: Int) {
         self.width = width
@@ -165,10 +185,34 @@ private final class Painter: @unchecked Sendable {
     }
 
     func paint() {
-        let (onFrame, wide, stops, warmth) = sink.withLock { ($0.onFrame, $0.wide, $0.stops, $0.warmth) }
-        guard let onFrame, let wide else { return }
+        let (onFrame, wide) = sink.withLock { ($0.onFrame, $0.wide) }
+        guard let onFrame, let wide, let buffer = draw(wide: wide) else { return }
+        onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))))
+    }
+
+    /// A frame painted now, written as a HEIF to a new temporary file. Painted even when no one is watching the frames.
+    func still() async throws -> URL {
+        try await withCheckedThrowingContinuation { done in
+            queue.async { [self] in
+                done.resume(with: Result {
+                    guard let buffer = draw(wide: sink.withLock { $0.wide } ?? false) else { throw StillError.failed("The camera could not take the photograph.") }
+                    let file = try StillFiles.make("heic")
+                    let colour = CGColorSpace(name: CGColorSpace.sRGB)!   // a named system space: always there
+                    do {
+                        try context.writeHEIFRepresentation(of: CIImage(cvPixelBuffer: buffer), to: file, format: .RGBA8, colorSpace: colour)
+                    } catch {
+                        throw StillError.failed("The photograph could not be written.")
+                    }
+                    return file
+                })
+            }
+        }
+    }
+
+    private func draw(wide: Bool) -> CVPixelBuffer? {
+        let (stops, warmth) = sink.withLock { ($0.stops, $0.warmth) }
         let (w, h) = wide ? (height, width) : (width, height)
-        guard let buffer = makeBuffer(w, h) else { return }
+        guard let buffer = makeBuffer(w, h) else { return nil }
 
         // A room shading from 1 stop under mid grey at the top to 6 under at the bottom, a soft-edged window that swings
         // between +0.5 and +2.5 stops over six seconds (8-bit sRGB tops out at +2.47), and five fixed patches below it at
@@ -184,9 +228,9 @@ private final class Painter: @unchecked Sendable {
         let (py0, py1) = (Int(Double(h) * 0.66), Int(Double(h) * 0.66 + side))
 
         let locked = CVPixelBufferLockBaseAddress(buffer, [])
-        guard locked == kCVReturnSuccess else { return fail("lock", locked) }
+        guard locked == kCVReturnSuccess else { fail("lock", locked); return nil }
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return fail("base address", kCVReturnError) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { fail("base address", kCVReturnError); return nil }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         func ramp(_ d: Double) -> Double { min(1, max(0, d / edge)) }   // 0 outside, 1 a full edge inside
         for y in 0..<h {
@@ -214,7 +258,7 @@ private final class Painter: @unchecked Sendable {
                 }
             }
         }
-        onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: w, height: h)))
+        return buffer
     }
 
     /// The sRGB code (0...255) of a grey `stop` stops from mid grey, clipped at white.
