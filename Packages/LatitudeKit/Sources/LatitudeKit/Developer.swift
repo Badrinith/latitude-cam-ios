@@ -3,8 +3,8 @@ import CoreImage
 import Foundation
 import Metal
 
-/// Which RAW layer of a negative to develop.
-public enum Source: Sendable { case sensorRAW, proRAW }
+/// Which layer of a negative to develop: a RAW one, or the camera's own HEIF or JPEG.
+public enum Source: Sendable { case sensorRAW, proRAW, processed }
 
 /// Takes a stored negative through the decoder and the render graph: the whole frame for the screen, or one tile at full size.
 public struct Developer: Sendable {
@@ -45,6 +45,10 @@ public struct Developer: Sendable {
     func session(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, checkWholeFrame: Bool = false) async throws -> DevelopSession {
         let (url, recipe) = try await file(id, recipe, source)
         return try autoreleasepool {
+            if let image = try decoder.processed(url) {
+                if checkWholeFrame { _ = try decoder.decode(image, .init(longEdge: 256)) }
+                return DevelopSession(image: image, recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
+            }
             let f = try decoder.open(url)
             if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
             return DevelopSession(image: try decoder.upright(f), recipe: recipe, seed: Self.seed(for: id), decoder: decoder, graph: graph)
@@ -60,6 +64,7 @@ public struct Developer: Sendable {
         switch source {
         case .sensorRAW: .sensorRAW
         case .proRAW: .proRAW
+        case .processed: .processed
         }
     }
 

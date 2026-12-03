@@ -2,6 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 import Metal
+import UniformTypeIdentifiers
 import Synchronization
 
 public enum RawError: Error, Equatable { case unreadable, outOfBounds }
@@ -35,7 +36,38 @@ public struct RawDecoder: Sendable {
     }
 
     public func decode(_ url: URL, _ options: Options = .init()) throws -> LinearImage {
-        try decode(open(url, options), options)
+        if let image = try processed(url) { return try decode(image, options) }
+        return try decode(open(url, options), options)
+    }
+
+    /// The whole frame of a processed (non-RAW) image, already upright with its extent at the origin.
+    /// Core Image scales it, since there is no decoder to do the work at the smaller size.
+    func decode(_ image: CIImage, _ options: Options) throws -> LinearImage {
+        let full = image.extent.size
+        guard let longEdge = options.longEdge, longEdge > 0 else {
+            return try render(image, size: full, fullSize: full, wholeFrame: true)
+        }
+        let scale = CGFloat(longEdge) / max(full.width, full.height)
+        let size = full.width >= full.height
+            ? CGSize(width: CGFloat(longEdge), height: max(1, (full.height * scale).rounded()))
+            : CGSize(width: max(1, (full.width * scale).rounded()), height: CGFloat(longEdge))
+        let fit = image.clampedToExtent()
+            .transformed(by: CGAffineTransform(scaleX: size.width / full.width, y: size.height / full.height))
+            .cropped(to: CGRect(origin: .zero, size: size))
+        return try render(fit, size: size, fullSize: full, wholeFrame: true)
+    }
+
+    /// A file that is not a RAW (the camera's own HEIF or JPEG), upright, with its extent at the origin; nil for a RAW file,
+    /// which takes the RAW path unchanged. Rendering through `context` colour-manages it from its embedded profile into the
+    /// working space, so it lands as linear light like a RAW does.
+    /// Told apart by the file's name (the store names the layers), not its bytes: CIRAWFilter opens HEIF and JPEG too, and a
+    /// file named as a RAW, or with no image type in its name, keeps the RAW path whatever it holds.
+    func processed(_ url: URL) throws -> CIImage? {
+        guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image), !type.conforms(to: .rawImage)
+        else { return nil }
+        guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
+              !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
+        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 
     /// The whole frame from a file already open. Leaves the filter at full scale, ready for `upright`.
@@ -60,7 +92,8 @@ public struct RawDecoder: Sendable {
 
     /// The upright full size `decode` reports as `fullSize`, from the same filter and orientation, without rendering.
     public func fullSize(_ url: URL, _ options: Options = .init()) throws -> CGSize {
-        try upright(open(url, options)).extent.size
+        if let image = try processed(url) { return image.extent.size }
+        return try upright(open(url, options)).extent.size
     }
 
     /// One tile of the full-size image, in full-size pixel coordinates with the origin top-left.
@@ -68,6 +101,7 @@ public struct RawDecoder: Sendable {
     /// Throws `RawError.outOfBounds` for a region that is empty, not finite, not on whole pixels, or not fully inside the image.
     public func decode(_ url: URL, region: CGRect, _ options: Options = .init()) throws -> LinearImage {
         let region = try Self.pixelAligned(region)     // checked before opening the file
+        if let image = try processed(url) { return try decode(image, region: region) }
         return try decode(upright(open(url, options)), region: region)
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Layer: String, Codable, CaseIterable, Sendable { case sensorRAW, proRAW, depth, gainMap }
+public enum Layer: String, Codable, CaseIterable, Sendable { case sensorRAW, proRAW, depth, gainMap, processed }
 
 /// One captured frame and what was saved for it.
 ///

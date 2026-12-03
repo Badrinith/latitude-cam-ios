@@ -18,8 +18,8 @@ public actor NegativeStore {
     private func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
     private func recordURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("record.json") }
     private func fileURL(_ layer: Layer, _ id: UUID) -> URL {
-        // shortcut: fixed extensions (.dng for RAW, .bin otherwise); the caller's extension is not kept.
-        let ext = (layer == .sensorRAW || layer == .proRAW) ? "dng" : "bin"
+        // shortcut: fixed extensions (.dng for RAW, .heic for the processed image, .bin otherwise); the caller's extension is not kept.
+        let ext = switch layer { case .sensorRAW, .proRAW: "dng"; case .processed: "heic"; default: "bin" }
         return folder(id).appendingPathComponent("\(layer.rawValue).\(ext)")
     }
 
