@@ -23,13 +23,7 @@ public actor NegativeStore {
         return folder(id).appendingPathComponent("\(layer.rawValue).\(ext)")
     }
 
-    /// Forces a file's or folder's contents to the disk itself, not just the drive's cache.
-    private func flush(_ url: URL) throws {
-        let fd = open(url.path, O_RDONLY)
-        guard fd >= 0 else { throw StoreError.cannotWrite }
-        defer { close(fd) }
-        if fcntl(fd, F_FULLFSYNC) == -1, fsync(fd) == -1 { throw StoreError.cannotWrite }
-    }
+    private func flush(_ url: URL) throws { try flushToDisk(url) }
 
     /// Writes the record's bytes; the caller flushes them with `flushRecord(in:)`.
     private func encode(_ n: Negative, to dir: URL) throws {
@@ -229,4 +223,12 @@ public actor NegativeStore {
         }
         return cleared
     }
+}
+
+/// Forces a file's or folder's contents to the disk itself, not just the drive's cache.
+func flushToDisk(_ url: URL) throws {
+    let fd = open(url.path, O_RDONLY)
+    guard fd >= 0 else { throw StoreError.cannotWrite }
+    defer { close(fd) }
+    if fcntl(fd, F_FULLFSYNC) == -1, fsync(fd) == -1 { throw StoreError.cannotWrite }
 }
