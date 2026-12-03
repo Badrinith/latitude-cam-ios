@@ -90,6 +90,17 @@ public struct RawDecoder: Sendable {
         return try render(fit, size: size, fullSize: full, wholeFrame: true)
     }
 
+    /// The white the camera measured for this frame; D65 (6504 K) for a processed file, which has no as-shot white.
+    public func asShot(_ url: URL) throws -> WhitePoint {
+        if try processed(url) != nil { return .d65 }
+        return asShot(try open(url))
+    }
+
+    func asShot(_ f: CIRAWFilter) -> WhitePoint {
+        let c = f.neutralChromaticity
+        return WhitePoint(xy: [Double(c.x), Double(c.y)], kelvin: Double(f.neutralTemperature))
+    }
+
     /// The upright full size `decode` reports as `fullSize`, from the same filter and orientation, without rendering.
     public func fullSize(_ url: URL, _ options: Options = .init()) throws -> CGSize {
         if let image = try processed(url) { return image.extent.size }
