@@ -31,6 +31,12 @@ final class RenderGraphTests: XCTestCase {
         let v6 = gpu.read(try g.render(try flat(0.18 * 64), recipe: noGrain()))[0]    // six stops over
         XCTAssertLessThan(v4, v6 + 0.0001); XCTAssertLessThanOrEqual(v6, 1); XCTAssertGreaterThan(v4, 0.9)
     }
+    /// Saved photos were foggy: the old shoulder lifted deep shadows to grey and kept whites off white.
+    func testShadowsGoDarkAndDiffuseWhiteNearlyWhite() throws {
+        let gpu = try GPU.shared(), g = try RenderGraph(gpu: gpu)
+        XCTAssertLessThan(gpu.read(try g.render(try flat(0.01), recipe: noGrain()))[0], 0.06)       // was 0.11
+        XCTAssertGreaterThan(gpu.read(try g.render(try flat(1.0), recipe: noGrain()))[0], 0.9)       // was 0.83
+    }
     func testNeutralFilmAddsNoColour() throws {
         let gpu = try GPU.shared(), px = gpu.read(try RenderGraph(gpu: gpu).render(try flat(0.3), recipe: noGrain()))
         XCTAssertEqual(px[0], px[1], accuracy: 0.001); XCTAssertEqual(px[1], px[2], accuracy: 0.001)

@@ -144,6 +144,9 @@ public struct RawDecoder: Sendable {
         f.localToneMapAmount = 0
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
+        // With Apple's boost off, a RAW lands about 0.7 stop darker than the camera's own rendering of the same shot, which
+        // is what the viewfinder showed. shortcut: measured on one iPhone 12 MP RAW; recheck with ProRAW and more scenes.
+        f.exposure = 0.7
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived
             // (OS 27) with the on-demand model download APIs. On an OS with no version 9 this option changes nothing.

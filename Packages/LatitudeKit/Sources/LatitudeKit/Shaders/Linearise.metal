@@ -4,10 +4,10 @@ using namespace metal;
 // Must match LineariseParams in FrameLineariser.swift.
 struct LineariseParams {
     float3x3 toWorking;    // the frame's linear primaries to linear Display P3 (identity for a P3 frame)
+    float white;           // the neutral stock's shoulder white point, scene linear, as Develop.metal gets it
 };
 
-// The sRGB curve, which Display P3 shares. Camera frames are already tone-mapped, so undoing only the encoding is
-// the approximate inverse: 119 of 255 (the encoding of 0.18) comes back as 0.1845.
+// The sRGB curve, which Display P3 shares.
 static float3 srgbDecode(float3 v) {
     return select(pow((v + 0.055) / 1.055, 2.4), v / 12.92, v <= 0.04045);
 }
@@ -25,6 +25,14 @@ kernel void linearise(texture2d<float, access::sample> source [[texture(0)]],
         ? source.read(gid).rgb
         : source.sample(smooth, (float2(gid) + 0.5) / float2(size)).rgb;
     // max returns the other operand for NaN, so nothing negative or NaN is written.
-    float3 rgb = max(p.toWorking * srgbDecode(clamp(v, 0.0, 1.0)), 0.0);
+    float3 d = clamp(p.toWorking * srgbDecode(clamp(v, 0.0, 1.0)), 0.0, 1.0);
+    // Camera frames are already developed, so undo Develop.metal's stage 6 curve as well as the encoding: the develop pass
+    // with the neutral recipe then shows the frame as the camera made it, instead of a second tone curve on top.
+    // Forward: d = x^c / (x^c + k) * (b + k) / b. Inverse: y = d * b / (b + k), x = (k y / (1 - y))^(1/c); y < 1 always.
+    const float c = 1.5;
+    float a = pow(0.18, c), b = pow(p.white, c);
+    float k = 0.82 * a * b / (0.18 * b - a);
+    float3 y = d * (b / (b + k));
+    float3 rgb = pow(k * y / (1.0 - y), 1.0 / c);
     target.write(float4(rgb, 1.0), gid);
 }

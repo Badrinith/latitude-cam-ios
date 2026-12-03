@@ -8,6 +8,7 @@ public enum FrameColour: Sendable { case sRGB, displayP3 }
 /// Must match LineariseParams in Linearise.metal.
 private struct LineariseParams {
     var toWorking: simd_float3x3
+    var white: Float
 }
 
 /// Turns 8-bit camera preview frames into linear light in the working space, so the viewfinder can run the develop pass.
@@ -35,7 +36,8 @@ public struct FrameLineariser: Sendable {
     /// Encodes onto `commandBuffer` and returns at once; the caller commits.
     public func encode(_ frame: MTLTexture, colour: FrameColour, into target: MTLTexture, on commandBuffer: MTLCommandBuffer) throws {
         guard frame.width > 0, frame.height > 0, target.width > 0, target.height > 0 else { throw RenderGraphError.couldNotStart }
-        var params = LineariseParams(toWorking: colour == .sRGB ? Self.sRGBToP3 : matrix_identity_float3x3)
+        var params = LineariseParams(toWorking: colour == .sRGB ? Self.sRGBToP3 : matrix_identity_float3x3,
+                                     white: Float(FilmStock.neutral200.shoulder * 0.18))
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(frame, index: 0)

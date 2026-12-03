@@ -1,5 +1,6 @@
 import XCTest
 import Metal
+import CoreGraphics
 @testable import LatitudeKit
 
 final class FrameLineariserTests: XCTestCase {
@@ -23,6 +24,19 @@ final class FrameLineariserTests: XCTestCase {
         let g = try lin(try bgra(119, 119, 119), .sRGB)
         XCTAssertEqual(g[0], 0.18, accuracy: 0.01); XCTAssertEqual(g[1], 0.18, accuracy: 0.01); XCTAssertEqual(g[2], 0.18, accuracy: 0.01)
     }
+    /// The live picture was foggy: a second tone curve flattened frames the camera had already developed.
+    func testANeutralDevelopShowsTheCameraFrameAsItCame() throws {
+        let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu)
+        var neutral = Recipe.neutral; neutral.film.grain = 0
+        for v in [8, 40, 119, 200, 250] as [UInt8] {
+            let src = try bgra(v, v, v), linear = try gpu.texture(width: src.width, height: src.height)
+            let cb = try XCTUnwrap(gpu.queue.makeCommandBuffer())
+            try FrameLineariser(gpu: gpu).encode(src, colour: .displayP3, into: linear, on: cb)
+            cb.commit(); cb.waitUntilCompleted()
+            let shown = gpu.read(try graph.render(LinearImage(texture: linear, fullSize: CGSize(width: 16, height: 16)), recipe: neutral))
+            XCTAssertEqual(shown[0], Float(v) / 255, accuracy: 0.006, "frame value \(v)")
+        }
+    }
     func testItRisesWithTheInput() throws {
         var last: Float = -1
         for v in stride(from: 0, through: 255, by: 15) {
@@ -32,7 +46,8 @@ final class FrameLineariserTests: XCTestCase {
     }
     func testSRGBRedLandsInsideP3AndP3RedStaysPure() throws {
         let s = try lin(try bgra(0, 0, 255), .sRGB)
-        XCTAssertEqual(s[0], 0.82, accuracy: 0.03); XCTAssertEqual(s[1], 0.03, accuracy: 0.02); XCTAssertEqual(s[2], 0.02, accuracy: 0.02)
+        // P3 display values 0.82, 0.03, 0.02, taken back through the inverse of the develop pass's display curve.
+        XCTAssertEqual(s[0], 0.90, accuracy: 0.03); XCTAssertEqual(s[1], 0.054, accuracy: 0.02); XCTAssertEqual(s[2], 0.034, accuracy: 0.02)
         let p = try lin(try bgra(0, 0, 255), .displayP3)
         XCTAssertGreaterThan(p[0], 0.9); XCTAssertEqual(p[1], 0, accuracy: 0.01); XCTAssertEqual(p[2], 0, accuracy: 0.01)
     }

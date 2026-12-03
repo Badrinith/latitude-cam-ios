@@ -66,10 +66,14 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // Cap at the largest finite half so a blown (infinite) pixel goes white, not NaN.
     rgb = min(rgb, 65504.0);
 
-    // Stage 6. SDR display transform: an extended Reinhard shoulder, rescaled so mid grey stays mid grey.
-    float w2 = p.white * p.white;
-    float3 d = rgb * (1.0 + rgb / w2) / (1.0 + rgb);
-    d *= 0.18 / (0.18 * (1.0 + 0.18 / w2) / 1.18);
+    // Stage 6. SDR display transform: a log-logistic S-curve, x^c / (x^c + k), scaled so the shoulder's white point lands on
+    //    exactly 1 and k solved so mid grey stays mid grey. c > 1 gives a toe that sets real blacks and a slope above one
+    //    through the mid tones; the old Reinhard shoulder (slope below one, no toe) left pictures grey and foggy.
+    const float c = 1.5;
+    float a = pow(0.18, c), b = pow(p.white, c);
+    float k = 0.82 * a * b / (0.18 * b - a);
+    float3 xc = pow(rgb, c);
+    float3 d = xc / (xc + k) * ((b + k) / b);
     d = clamp(d, 0.0, 1.0);
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
