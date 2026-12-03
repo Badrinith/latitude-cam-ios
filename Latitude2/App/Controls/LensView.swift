@@ -109,6 +109,7 @@ struct LensView: View {
     private var orb: some View {
         let d = layout.lens.width, refused = model.lensIsRefusing != nil
         let rim: Color = refused ? Self.refusedRed : .white
+        let locked = resting && model.isLocked
         let aspect = layout.frame.height > 0 ? layout.frame.width / layout.frame.height : 3.0 / 4
         return ZStack {
             // The picture's centre, at its own shape, filling the circle.
@@ -125,17 +126,25 @@ struct LensView: View {
                 if !strong {
                     Circle().fill(.black.opacity(0.55)).blur(radius: resting ? 6 : 15).offset(y: resting ? 4 : 14)
                 }
-                if resting, model.isLocked { Circle().strokeBorder(Color.amber, lineWidth: 1.5).padding(-5.5) }   // the thin amber ring, just outside the rims
+                // Locked: the state is said in colour, a 2 pt amber ring at the socket's inner edge with a soft glow.
+                if locked {
+                    Circle().strokeBorder(Color.amber, lineWidth: 2).padding(-6)
+                        .shadow(color: strong ? .clear : Color.amber.opacity(0.35), radius: 6)
+                }
                 if strong {
                     Circle().strokeBorder(rim, lineWidth: 1).padding(-1)                 // Increase Contrast: one 1 pt full rim
                 } else {
-                    Circle().fill(rim.opacity(refused ? 0.4 : 0.22)).padding(-4)
-                    Circle().fill(resting ? rim : rim.opacity(0.9)).padding(-2.5)
+                    Circle().fill(rim.opacity(refused ? 0.4 : 0.12)).padding(-4)
+                    // Lit from above: bright at the top, half as bright at the foot; dimmed while locked so the amber reads.
+                    Circle().fill(LinearGradient(colors: [rim.opacity(0.9), rim.opacity(0.45)], startPoint: .top, endPoint: .bottom))
+                        .opacity(locked ? 0.6 / 0.9 : 1)
+                        .padding(-2.5)
                 }
             }
         }
         .scaleEffect(resting ? 0.9 : 1)
-        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.55), value: resting)
+        .animation(reduceMotion ? nil : resting ? .spring(response: 0.28, dampingFraction: 0.72) : .spring(response: 0.22, dampingFraction: 0.8),
+                   value: resting)
         .contentShape(.circle)
         .gesture(touch)
         .accessibilityElement(children: .ignore)
@@ -149,14 +158,15 @@ struct LensView: View {
         }
     }
 
-    /// The glass: a cool highlight high on the left, a warm reflection low on the right.
+    /// The glass: a cool highlight high and a little left (the screen's one light), a warm reflection low on the right that lightens, never stains.
     private func glare(_ d: CGFloat) -> some View {
         ZStack {
             Circle().fill(RadialGradient(stops: [.init(color: .white.opacity(0.75), location: 0), .init(color: .white.opacity(0.08), location: 0.34),
                                                  .init(color: .clear, location: 0.52)],
-                                         center: UnitPoint(x: 0.32, y: 0.24), startRadius: 0, endRadius: d * 1.02))   // to the farthest corner
-            Circle().fill(RadialGradient(colors: [Color(hex: 0xFFAB4A).opacity(0.5), .clear],
+                                         center: UnitPoint(x: 0.45, y: 0.18), startRadius: 0, endRadius: d * 1.02))   // to the farthest corner
+            Circle().fill(RadialGradient(colors: [Color(hex: 0xFFAB4A).opacity(0.3), .clear],
                                          center: UnitPoint(x: 0.6, y: 1.1), startRadius: 0, endRadius: d * 1.253 * 0.55))
+                .blendMode(.screen)
         }
         .allowsHitTesting(false)
     }

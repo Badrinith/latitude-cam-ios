@@ -33,29 +33,27 @@ struct KeyView: View {
                 .opacity(0.8)
                 .minimumScaleFactor(0.75)
                 .padding(.horizontal, -2)              // the name may use 4 pt margins; "APERTURE" on a 44 pt key needs them
-            // Shrinks to 80%, then (white balance) loses its "K", rather than running edge to edge.
+            // Shrinks to 80% rather than running edge to edge; white balance keeps its small "K", as the dial does.
             ViewThatFits(in: .horizontal) {
                 ForEach([13, 11.7, 10.4], id: \.self) { size in
-                    Text(face.value).font(.system(size: size, weight: .semibold, design: .monospaced).monospacedDigit())
+                    ControlStyle.valueText(face.value, size: size, weight: .semibold)
                 }
-                Text(face.value.hasSuffix("K") ? String(face.value.dropLast()) : face.value)
-                    .font(.system(size: 10.4, weight: .semibold, design: .monospaced).monospacedDigit())
-                    .minimumScaleFactor(0.8)
+                ControlStyle.valueText(face.value, size: 10.4, weight: .semibold).minimumScaleFactor(0.7)
             }
         }
         .lineLimit(1)
         .padding(.horizontal, 6)
-        .offset(y: 2)
+        .offset(y: 3.5)                                // the same on every key, mark or none: 3 pt clear under a corner mark
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             if let mark = ControlStyle.markText(for: face) {
                 Text(mark)
-                    .font(.system(size: 6, weight: .bold, design: .monospaced))
-                    .tracking(0.3)
-                    .foregroundStyle(face.isLit ? Self.ink.opacity(0.75) : Color.amber)
-                    .padding(.top, 3.5)
-                    .padding(.trailing, 10)
+                    .font(.system(size: 6.5, weight: .bold, design: .monospaced))
+                    .tracking(0.6)
+                    .foregroundStyle(face.isLit ? Self.ink.opacity(0.6) : .white.opacity(0.55))   // amber belongs to the lit key alone
+                    .padding(.top, 3)
+                    .padding(.trailing, 9)
             }
         }
         .background { plate }
@@ -64,6 +62,8 @@ struct KeyView: View {
         .accessibilityShowsLargeContentViewer { Text("\(face.name) \(face.value)") }
     }
 
+    /// Lit from above: a bright top edge fading by mid-height, a dark lower bevel, and a tight contact shadow that shows on dark glass.
+    /// Under Reduce Transparency the glass becomes a solid plate but the edges and rims stay.
     @ViewBuilder private var plate: some View {
         let shape = Self.shape
         let strong = contrast == .increased
@@ -71,7 +71,7 @@ struct KeyView: View {
             if reduceTransparency {
                 shape.fill(ControlStyle.plate)
             } else {
-                Color.clear.glassEffect(.smoked, in: shape)
+                Color.clear.glassEffect(.instrument, in: shape)
             }
             if face.isLit {
                 shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),
@@ -79,25 +79,31 @@ struct KeyView: View {
             } else if !reduceTransparency {
                 shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
             }
-            if face.isLit || !reduceTransparency {
-                // The inner top highlight: a 1 pt line just inside the rim, fading out down the sides.
-                shape.inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(face.isLit ? 0.75 : 0.4), .clear],
-                                                         startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3)), lineWidth: 1)
+            // The inner top highlight, and the lower bevel with a half-point shade under it.
+            shape.inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(face.isLit ? 0.75 : 0.55), .clear],
+                                                     startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45)), lineWidth: 1)
+            if !strong {
+                shape.inset(by: 1).stroke(LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: UnitPoint(x: 0.5, y: 0.6),
+                                                         endPoint: .bottom), lineWidth: 1)
+                shape.inset(by: 1.75).stroke(LinearGradient(colors: [.clear, .black.opacity(0.2)], startPoint: UnitPoint(x: 0.5, y: 0.75),
+                                                            endPoint: .bottom), lineWidth: 0.5)
             }
             shape.strokeBorder(strong ? .white : face.isLit ? Color(hex: 0xFFE6C4).opacity(0.8) : .white.opacity(0.18), lineWidth: 1)
         }
-        .outerShadow(shape, color: strong ? nil : face.isLit ? Color.amberDeep.opacity(0.45) : .black.opacity(0.4),
-                     radius: face.isLit ? 13 : 10, y: 8)
+        .outerShadow(shape, color: strong ? nil : face.isLit ? Color.amberDeep.opacity(0.45) : .black.opacity(0.55),
+                     radius: face.isLit ? 13 : 6, y: face.isLit ? 8 : 3)
     }
 }
 
-/// Pressed: the key sinks to 92% on a lively spring; with Reduce Motion it sinks without the spring.
+/// Pressed: the key sinks to 92% on a firm spring, and comes back a little faster; with Reduce Motion it sinks without the spring.
 private struct KeyPress: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.55), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : configuration.isPressed ? .spring(response: 0.28, dampingFraction: 0.72)
+                                                                    : .spring(response: 0.22, dampingFraction: 0.8),
+                       value: configuration.isPressed)
     }
 }
