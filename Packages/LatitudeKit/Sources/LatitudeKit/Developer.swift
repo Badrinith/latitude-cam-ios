@@ -11,6 +11,11 @@ extension Source {
     public static func best(for n: Negative) -> Source {
         n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
     }
+
+    /// The store's layer this source is read from.
+    public var layer: Layer {
+        switch self { case .sensorRAW: .sensorRAW; case .proRAW: .proRAW; case .processed: .processed }
+    }
 }
 
 /// A negative decoded once, for the editor: each change of recipe re-runs only the render graph on `image`.
@@ -42,7 +47,7 @@ public struct Developer: Sendable {
     /// Decodes the negative once at the given long edge, with the white the camera measured, for many renders.
     public func open(_ id: UUID, source: Source, longEdge: Int) async throws -> OpenNegative {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
-        let url = try await store.url(for: layer(source), of: id)
+        let url = try await store.url(for: source.layer, of: id)
         let options = RawDecoder.Options(longEdge: longEdge)
         // Core Image leaves ~27 MB per RAW until an autorelease pool drains, and async tasks never drain one.
         return try autoreleasepool {
@@ -97,20 +102,12 @@ public struct Developer: Sendable {
 
     /// The upright size of the full picture, in pixels, without decoding it.
     public func fullSize(_ id: UUID, source: Source = .sensorRAW) async throws -> CGSize {
-        try decoder.fullSize(try await store.url(for: layer(source), of: id))
-    }
-
-    private func layer(_ source: Source) -> Layer {
-        switch source {
-        case .sensorRAW: .sensorRAW
-        case .proRAW: .proRAW
-        case .processed: .processed
-        }
+        try decoder.fullSize(try await store.url(for: source.layer, of: id))
     }
 
     /// The layer's file and the recipe to use (the given one, else the negative's saved one).
     private func file(_ id: UUID, _ recipe: Recipe?, _ source: Source) async throws -> (URL, Recipe) {
-        let url = try await store.url(for: layer(source), of: id)     // throws layerMissing, also for a layer never saved
+        let url = try await store.url(for: source.layer, of: id)     // throws layerMissing, also for a layer never saved
         if let recipe { return (url, recipe) }
         return (url, try await store.negative(id).recipe)
     }

@@ -27,12 +27,14 @@ actor FrameImages {
     }
 
     // shortcut: the disk cache has no size cap; cap it if old looks pile up.
-    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe) -> String { "\(id.uuidString)-\(longEdge)-\(Self.digest(recipe))" }
+    /// Nil when the recipe cannot be encoded: such a look is developed every time and never cached.
+    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe) -> String? { Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)" } }
 
-    /// FNV-1a 64 of the recipe's encoded bytes, as 16 hex digits: a picture is kept per look.
-    static func digest(_ r: Recipe) -> String {
+    /// FNV-1a 64 of the recipe's encoded bytes, as 16 hex digits: a picture is kept per look. Nil when the recipe cannot be encoded.
+    static func digest(_ r: Recipe) -> String? {
+        guard let bytes = try? r.encoded() else { return nil }
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in (try? r.encoded()) ?? Data() { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(format: "%016llx", h)
     }
     private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".heic") }
@@ -41,7 +43,7 @@ actor FrameImages {
     /// `inMemory: false` (a zoomed frame's large develop) keeps it on disk only, so a few of them cannot fill the memory cache.
     func image(_ id: UUID, recipe: Recipe, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
         let k = key(id, longEdge, recipe)
-        if let hit = memory[k] { return hit }
+        if let k, let hit = memory[k] { return hit }
         let previous = tail
         let work = Task { () -> CGImage? in
             await previous?.value
@@ -66,9 +68,9 @@ actor FrameImages {
         return Int(max(size.width, size.height))
     }
 
-    private func load(_ id: UUID, _ recipe: Recipe, _ longEdge: Int, _ k: String, _ inMemory: Bool) async -> CGImage? {
-        if let hit = memory[k] { return hit }
-        if let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+    private func load(_ id: UUID, _ recipe: Recipe, _ longEdge: Int, _ k: String?, _ inMemory: Bool) async -> CGImage? {
+        if let k, let hit = memory[k] { return hit }
+        if let k, let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
             if inMemory { remember(img, k) }
             return img
         }
@@ -77,7 +79,7 @@ actor FrameImages {
         guard let texture = try? await developer.preview(id, recipe: recipe, source: Source.best(for: n), longEdge: longEdge),
               let img = cgImage(texture) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
-        guard (try? await store.negative(id)) != nil else { return img }
+        guard let k, (try? await store.negative(id)) != nil else { return img }
         if let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) {
             CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
             if !CGImageDestinationFinalize(dest) { try? FileManager.default.removeItem(at: file(k)) }

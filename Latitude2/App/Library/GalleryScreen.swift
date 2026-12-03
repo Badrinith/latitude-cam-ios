@@ -111,7 +111,7 @@ struct FrameThumb: View {
     @State private var image: CGImage?
     @State private var failed = false
 
-    private struct Key: Hashable { let id: UUID, edge: Int, look: String }
+    private struct Key: Hashable { let id: UUID, edge: Int, look: String? }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: height, scale: scale)

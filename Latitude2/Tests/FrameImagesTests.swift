@@ -127,9 +127,9 @@ final class FrameImagesTests: XCTestCase {
         ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
         return Double(px[1])
     }
-    func testRecipesDifferingOnlyInTheRedCurveHaveDifferentDigests() {
+    func testRecipesDifferingOnlyInTheRedCurveHaveDifferentDigests() throws {
         var red = Recipe.neutral; red.curve.red = [0, 0.3, 0.5, 0.75, 1]
-        let a = FrameImages.digest(.neutral), b = FrameImages.digest(red)
+        let a = try XCTUnwrap(FrameImages.digest(.neutral)), b = FrameImages.digest(red)
         XCTAssertNotEqual(a, b)
         XCTAssertEqual(a.count, 16); XCTAssertTrue(a.allSatisfy(\.isHexDigit))
         XCTAssertEqual(a, FrameImages.digest(.neutral))
@@ -141,5 +141,15 @@ final class FrameImagesTests: XCTestCase {
         await fi.forget(id)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
         let held = await fi.memoryCount; XCTAssertEqual(held, 0)
+    }
+    func testARecipeThatCannotBeEncodedIsDevelopedEveryTimeAndNeverCached() async throws {
+        var odd = Recipe.neutral; odd.unknown["later"] = .number(.nan)    // JSON has no NaN, so encoding throws
+        XCTAssertNil(FrameImages.digest(odd))
+        let id = try await add(try grey(100)), fi = images()
+        let first = await fi.image(id, recipe: odd, longEdge: 64), second = await fi.image(id, recipe: odd, longEdge: 64)
+        XCTAssertNotNil(first); XCTAssertNotNil(second)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
     }
 }

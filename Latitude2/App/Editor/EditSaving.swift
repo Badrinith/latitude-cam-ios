@@ -41,13 +41,8 @@ extension Darkroom {
             } catch LibraryError.assetGone {}   // deleted in Photos: added again below, and the link moves to the new photo
         }
         let added = try await library.save(photo: heif, raw: source == .processed ? nil : file, shotAt: n.shotAt)
-        try await store.setPhotosAssetID(added, for: id)
-    }
-}
-
-extension Source {
-    /// The store's layer this source is read from.
-    var layer: Layer {
-        switch self { case .sensorRAW: .sensorRAW; case .proRAW: .proRAW; case .processed: .processed }
+        // The photo is in Photos either way; an unwritten link means a later save adds it again (a duplicate), as at the shutter.
+        do { try await store.setPhotosAssetID(added, for: id) }
+        catch { Logger(subsystem: "com.latitude.cam.two", category: "edit").error("the Photos link of \(id, privacy: .public) was not written: \(error, privacy: .public)") }
     }
 }
