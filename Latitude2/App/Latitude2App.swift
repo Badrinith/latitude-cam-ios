@@ -8,18 +8,17 @@ struct Latitude2App: App {
     @State private var source: FrameSource = Self.makeSource()
     @State private var renderer: ViewfinderRenderer? = Self.makeRenderer()
     @State private var capture: CaptureModel?        // set once started; until then the lens says "Getting ready."
+    @State private var captureFailed = false         // the store or GPU could not be opened; tried again on the next activation
     @State private var opening = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             if let renderer {
-                CameraScreen(source: source, renderer: renderer, capture: capture)
-                    .task {
-                        guard !opening, capture == nil else { return }
-                        opening = true
-                        guard let made = await Self.makeCapture(source) else { return }
-                        await made.start()
-                        capture = made
+                CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed)
+                    .task { await openCapture() }
+                    .onChange(of: scenePhase) { _, phase in
+                        if phase == .active, captureFailed { Task { await openCapture() } }
                     }
             } else {
                 Text("This device cannot draw the viewfinder.")
@@ -27,6 +26,22 @@ struct Latitude2App: App {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
             }
+        }
+    }
+
+    /// Opens the store and starts capture, once at a time; a failure is shown by the lens and tried again on the next activation.
+    @MainActor private func openCapture() async {
+        guard !opening, capture == nil else { return }
+        opening = true
+        defer { opening = false }
+        do {
+            guard let made = try await Self.makeCapture(source) else { return }   // nil: cancelled while waiting
+            await made.start()
+            capture = made
+            captureFailed = false
+        } catch {
+            Self.log.error("the store could not be opened: \(error, privacy: .public)")
+            captureFailed = true
         }
     }
 
@@ -49,34 +64,32 @@ struct Latitude2App: App {
     /// The store and roll book in Application Support/Negatives (backed up, never cleaned automatically), opened only once protected
     /// data is available: a locked device would make a good rolls.json unreadable, and the book would set it aside as damaged.
     /// DEBUG with the synthetic feed: a temporary store and an in-memory library, so the simulator never touches the Mac's Photos.
-    @MainActor private static func makeCapture(_ source: FrameSource) async -> CaptureModel? {
+    /// Nil if the wait was cancelled; throws if the store or the GPU cannot be opened.
+    @MainActor private static func makeCapture(_ source: FrameSource) async throws -> CaptureModel? {
         guard let camera = source as? StillCamera else { return nil }
         // Subscribed before the check, so an unlock between the two is not missed.
         let unlocked = NotificationCenter.default.notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification)
         if !UIApplication.shared.isProtectedDataAvailable {
             for await _ in unlocked where UIApplication.shared.isProtectedDataAvailable { break }
         }
+        guard !Task.isCancelled else { return nil }
         #if DEBUG
         let synthetic = source is SyntheticFeed
+        let library: PhotoLibrary = synthetic ? MemoryPhotoLibrary() : SystemPhotoLibrary()
         #else
         let synthetic = false
+        let library: PhotoLibrary = SystemPhotoLibrary()
         #endif
         let root = (synthetic ? URL.temporaryDirectory : URL.applicationSupportDirectory).appendingPathComponent("Negatives", isDirectory: true)
-        let library: PhotoLibrary = synthetic ? MemoryPhotoLibrary() : SystemPhotoLibrary()
-        do {
-            let store = try NegativeStore(root: root)
-            let gpu = try GPU.shared()
-            return CaptureModel(camera: camera, store: store, rolls: try RollBook(root: root), library: library,
-                                exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu),
-                                freeSpace: {
-                                    // shortcut: an unreadable figure does not refuse the shot; a full disk still fails the store's write.
-                                    (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                                        .volumeAvailableCapacityForImportantUsage ?? .max
-                                })
-        } catch {
-            log.error("the store could not be opened: \(error, privacy: .public)")
-            return nil
-        }
+        let store = try NegativeStore(root: root)
+        let gpu = try GPU.shared()
+        return CaptureModel(camera: camera, store: store, rolls: try RollBook(root: root), library: library,
+                            exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu),
+                            freeSpace: { [root] in
+                                // shortcut: an unreadable figure does not refuse the shot; a full disk still fails the store's write.
+                                (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                                    .volumeAvailableCapacityForImportantUsage ?? .max
+                            })
     }
 
     private static func makeRenderer() -> ViewfinderRenderer? {

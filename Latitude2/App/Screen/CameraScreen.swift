@@ -4,15 +4,21 @@ import SwiftUI
 
 /// Every sentence the screen can show, in one place, so they can be tested.
 enum ScreenText {
-    /// "NEUTRAL 200 · 07 · RAW 12 · SAVING 2": the film, then (while live, once there is a roll) the frame and the size, then shots still developing.
+    /// Two lines: the film; then (while live, once there is a roll) the frame and either "SAVING n" while shots are developing or the size.
     /// A nil size is the camera's processed photograph.
     static func pill(roll: Roll?, frame: Int, size: StillSize?, developing: Int, live: Bool) -> String {
-        var parts = [FilmStock.stock(id: roll?.stockID ?? CaptureModel.firstStock).name.uppercased()]
-        if live, let roll { parts += [roll.frameLabel(frame), size.map { $0 == .proRAW48 ? "RAW 48" : "RAW 12" } ?? "PROCESSED"] }
-        if developing > 0 { parts.append("SAVING \(developing)") }
-        return parts.joined(separator: " · ")
+        guard live, let roll else { return film(roll) }
+        let state = developing > 0 ? "SAVING \(developing)" : size.map { $0 == .proRAW48 ? "RAW 48" : "RAW 12" } ?? "PROCESSED"
+        return film(roll) + "\n" + roll.frameLabel(frame) + " · " + state
     }
-    static let needsProRAW = "RAW 48 NEEDS PRORAW"
+    /// A notice keeps the film on the first line and takes the second.
+    static func pill(roll: Roll?, notice: String) -> String { film(roll) + "\n" + notice }
+    static func film(_ roll: Roll?) -> String { FilmStock.stock(id: roll?.stockID ?? CaptureModel.firstStock).name.uppercased() }
+
+    static let needsProRAW = "NEEDS PRORAW"
+    static let needsProRAWSentence = "RAW 48 needs ProRAW, which this camera does not have."
+    static let gettingReady = "Getting ready."
+    static let cannotKeep = "Photographs cannot be kept. Restart Latitude."
     static let openSettings = "Open Settings"
 
     /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
@@ -47,9 +53,9 @@ struct CameraScreen: View {
     private let source: FrameSource
     private let renderer: ViewfinderRenderer
     private let capture: CaptureModel?               // nil until the store is open and started: the lens refuses until then
+    private let captureFailed: Bool                  // the store or GPU could not be opened
     @State private var tap: AmbientTap?             // made once, on first appearance
     @State private var status: FeedStatus
-    @State private var ambient: CGImage?
     @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
     @State private var hand = HandPreference.current
     @State private var controls: ControlsModel?      // made once, on first appearance
@@ -59,10 +65,11 @@ struct CameraScreen: View {
     @Environment(\.openURL) private var openURL
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
-    init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?) {
+    init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false) {
         self.source = source
         self.renderer = renderer
         self.capture = capture
+        self.captureFailed = captureFailed
         _status = State(initialValue: source.status)
     }
 
@@ -104,6 +111,10 @@ struct CameraScreen: View {
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onDisappear { tilt.stop() }
+        .onChange(of: captureFailed) { wire() }
+        .onChange(of: controls?.noticeSentence) { _, sentence in
+            if let sentence { AccessibilityNotification.Announcement(sentence).post() }
+        }
         .onChange(of: capture != nil) { _, ready in
             wire()
             #if DEBUG
@@ -136,27 +147,25 @@ struct CameraScreen: View {
     /// so allowing the camera in Settings takes effect when the app comes back.
     private func begin(_ tap: AmbientTap) {
         tap.onStatus = { status = $0 }
-        tap.onAmbient = { ambient = $0 }
         tap.onShape = { pictureIsWide = $0 }
         tap.start()
         status = tap.status
     }
 
-    /// Joins the lens to the capture model. Before it exists the lens refuses with "Getting ready.".
+    /// Joins the lens to the capture model. Before it exists the lens refuses with "Getting ready.", or says the store could not be opened.
     private func wire() {
         guard let controls else { return }
         guard let capture else {
+            let refusal = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
             controls.onFire = nil
-            controls.shootingRefusal = { "Getting ready." }
+            controls.shootingRefusal = { refusal }
             return
         }
         controls.onFire = { await capture.fire() }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
-        controls.shootingRefusal = { capture.checkSpace() }   // free space read again; returns the refusal
-        // fire() returns its own result, which ControlsModel shows; only a Photos refusal arrives later, from the develop queue.
-        capture.onResult = { [weak controls] result in
-            if case .savedNotInPhotos = result { controls?.show(result) }
-        }
+        controls.shootingRefusal = { capture.checkSpace() }   // the free space at most every 3 s; returns the refusal
+        // fire() returns its own result, which ControlsModel shows; onResult carries only the develop queue's.
+        capture.onResult = { [weak controls] in controls?.show($0) }
     }
 
     private var abilities: StillAbilities { (source as? StillCamera)?.stillAbilities ?? StillAbilities(sensorRAW: false, proRAW: false) }
@@ -171,7 +180,7 @@ struct CameraScreen: View {
         guard let capture else { return }
         guard abilities.proRAW else {
             capture.size = .sensor12
-            controls?.show(ScreenText.needsProRAW)
+            controls?.show(ScreenText.needsProRAW, saying: ScreenText.needsProRAWSentence)
             return
         }
         capture.size = capture.size == .proRAW48 ? .sensor12 : .proRAW48
@@ -181,10 +190,7 @@ struct CameraScreen: View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
         // Nearer layers shift more (TiltShift).
         return ZStack(alignment: .topLeading) {
-            ambientLayer(size)
             ViewfinderView(renderer: renderer, source: tap)
-                .overlay { message }
-                .clipShape(.rect(cornerRadius: layout.dial == .half ? 8 : 0))
                 .place(layout.frame)
                 .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
             TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
@@ -196,6 +202,7 @@ struct CameraScreen: View {
                 }
                 .tilted(tilt, depth: 40)
             }
+            message.frame(width: size.width, height: size.height)   // centred on the screen: the frame runs off its edges
             statusPill.place(layout.status).tilted(tilt, depth: 70, touchable: true)
             if let controls {
                 DialView(model: controls, layout: layout, screen: size).tilted(tilt, depth: 100, touchable: true)
@@ -203,40 +210,54 @@ struct CameraScreen: View {
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
                 LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 190, touchable: true)
             }
-            if let swap = layout.swap {
-                Button {
-                    hand = hand == .right ? .left : .right
-                    HandPreference.current = hand
-                } label: {
-                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
-                }
-                .foregroundStyle(.white)
-                .glassEffect(.instrument.interactive(), in: .circle)
-                .accessibilityLabel("Move the controls to the other side")
-                .place(swap)
+            ZStack(alignment: .topLeading) { tools(layout) }
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
-            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    /// A dimmed, heavily blurred copy of the picture behind everything, refreshed twice a second.
-    @ViewBuilder private func ambientLayer(_ size: CGSize) -> some View {
-        if let ambient {
-            Image(decorative: ambient, scale: 1)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size.width, height: size.height)
-                .blur(radius: 26)
-                .saturation(1.2)
-                .colorMultiply(Color(white: 0.45))
-                .scaleEffect(1.25)
-                .clipped()
-                .accessibilityHidden(true)
+    /// The right-hand panel, in the layout's slots top first: settings, pro (RAW 48), the gallery, and on a wide screen the hand swap.
+    @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
+        let pro = takenSize == .proRAW48
+        toolButton("gearshape", label: "Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        }
+        .place(layout.tools[0])
+        Button(action: switchSize) {
+            Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
+                .foregroundStyle(pro ? Color.black : .white)
+                .frame(width: 44, height: 44)
+                .background { if pro { Circle().fill(.white) } }
+        }
+        .glassEffect(.instrument.interactive(), in: .circle)
+        .accessibilityLabel("Pro RAW, 48 megapixels")
+        .accessibilityValue(pro ? "on" : "off")
+        .accessibilityHint(abilities.proRAW ? "" : ScreenText.needsProRAWSentence)
+        .place(layout.tools[1])
+        toolButton("photo.on.rectangle", label: "Photos") {
+            if let url = URL(string: "photos-redirect://") { openURL(url) }   // the shots are saved to Photos
+        }
+        .place(layout.tools[2])
+        if let swap = layout.swap {
+            toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
+                hand = hand == .right ? .left : .right
+                HandPreference.current = hand
+            }
+            .place(swap)
         }
     }
 
-    /// What the camera is doing, in the frame's centre, while it is not running.
+    private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+        }
+        .foregroundStyle(.white)
+        .glassEffect(.instrument.interactive(), in: .circle)
+        .accessibilityLabel(label)
+    }
+
+    /// What the camera is doing, in the screen's centre, while it is not running.
     @ViewBuilder private var message: some View {
         if let text = ScreenText.status(status) {
             VStack(spacing: 16) {
@@ -259,22 +280,20 @@ struct CameraScreen: View {
 
     private var statusPill: some View {
         let live = status == .running
-        let text = controls?.notice
+        let text = controls?.notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) }
             ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, size: takenSize, developing: capture?.developing ?? 0, live: live)
+        let spoken = controls?.noticeSentence ?? text.replacingOccurrences(of: "\n", with: ", ")
         return Button(action: switchSize) {
-            HStack(spacing: 6) {
-                Circle().fill(.white.opacity(0.85)).frame(width: 7, height: 7)   // amber is kept for the dial
-                // Two lines in the 120 x 44 pill: the film (or the notice's head) above, the rest below.
-                Text(text.replacingOccurrences(of: " · ", with: "\n", options: [], range: text.range(of: " · ")))
-                    .font(.caption2.weight(.semibold).monospaced())
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.5)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the pill is 120 pt wide: larger sizes would clip
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Two lines of at most 17 characters fit the 120 x 44 pill at 0.85 or more of caption 2.
+            Text(text)
+                .font(.caption2.weight(.semibold).monospaced())
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .dynamicTypeSize(...DynamicTypeSize.large)   // the pill is 120 pt wide: larger sizes would clip; the large content viewer has the text
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minHeight: 44)
             .contentShape(.capsule)
         }
@@ -289,17 +308,24 @@ struct CameraScreen: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Film and frame")
-        .accessibilityValue(text)
-        .accessibilityHint(abilities.proRAW ? "Double-tap to switch between 12 and 48 megapixels" : ScreenText.needsProRAW)
+        .accessibilityValue(spoken)
+        .accessibilityHint(abilities.proRAW ? "Double-tap to switch between 12 and 48 megapixels" : ScreenText.needsProRAWSentence)
         .accessibilityAction { switchSize() }
-        .accessibilityShowsLargeContentViewer { Text(text) }
+        .accessibilityShowsLargeContentViewer { Text(spoken) }
     }
 
     #if DEBUG
     /// LAT2_DEMO_SHOTS=n fires n shots as soon as capture is ready, one after another, for screenshots of the pill while saving.
+    /// Only a shot that was not simply saved shows its notice, so the SAVING count shows (LAT2_FAIL_CAPTURE=1 makes the first fail).
     private static func demo(_ capture: CaptureModel, _ controls: ControlsModel) {
         guard let n = ProcessInfo.processInfo.environment["LAT2_DEMO_SHOTS"].flatMap(Int.init), n > 0 else { return }
-        Task { for _ in 0..<n { _ = await capture.fire() } }   // no notices, so the pill's SAVING count shows
+        Task {
+            for _ in 0..<n {
+                let result = await capture.fire()
+                if case .saved = result { continue }
+                controls.show(result)
+            }
+        }
     }
 
     /// LAT2_DEMO_CONTROLS=n (0 shutter … 4 white balance) lights that key and steps its dial three stops off automatic (LAT2_DEMO_STEPS

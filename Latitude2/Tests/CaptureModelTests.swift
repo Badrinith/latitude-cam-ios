@@ -24,13 +24,13 @@ enum ProcessedHEIF {
 
 @MainActor final class CaptureModelTests: XCTestCase {
     private func make(library: MemoryPhotoLibrary = MemoryPhotoLibrary(), space: Int64 = 10_000_000_000,
-                      freeSpace: (@Sendable () -> Int64)? = nil) async throws
+                      freeSpace: (@Sendable () -> Int64)? = nil, now: @escaping @Sendable () -> Date = Date.init) async throws
         -> (CaptureModel, SyntheticFeed, NegativeStore, MemoryPhotoLibrary) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = try NegativeStore(root: root), gpu = try GPU.shared()
         let feed = SyntheticFeed(); feed.start(); try await Task.sleep(for: .milliseconds(300))
         let m = CaptureModel(camera: feed, store: store, rolls: try RollBook(root: root), library: library,
-                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: freeSpace ?? { space })
+                             exporter: Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), freeSpace: freeSpace ?? { space }, now: now)
         await m.start()
         return (m, feed, store, library)
     }
@@ -61,7 +61,7 @@ enum ProcessedHEIF {
     }
     func testRefusedPhotosStillKeepsTheShot() async throws {
         let (m, feed, store, _) = try await make(library: MemoryPhotoLibrary(access: .refused)); defer { feed.stop() }
-        let r = await m.fire(); XCTAssertEqual(r, .saved(frame: 1))
+        let r = await m.fire(); XCTAssertEqual(r, .savedNotInPhotos(frame: 1, why: "Photos access is off."))
         try await drain(m)
         XCTAssertEqual(m.lastResult, .savedNotInPhotos(frame: 1, why: "Photos access is off."))
         let rollID = try XCTUnwrap(m.roll).id; let kept = await store.negatives(inRoll: rollID); XCTAssertEqual(kept.count, 1); XCTAssertNil(kept[0].photosAssetID)
@@ -98,12 +98,15 @@ enum ProcessedHEIF {
 
     func testAFullDiskRefusalClearsWhenSpaceIsFreedWithoutFiring() async throws {
         let space = OSAllocatedUnfairLock<Int64>(initialState: 100_000_000)
-        let (m, feed, _, _) = try await make(freeSpace: { space.withLock { $0 } }); defer { feed.stop() }
+        let clock = OSAllocatedUnfairLock(initialState: Date())
+        let (m, feed, _, _) = try await make(freeSpace: { space.withLock { $0 } }, now: { clock.withLock { $0 } }); defer { feed.stop() }
         let controls = ControlsModel(camera: feed, feel: ControlsModelTests.Feels(), reduceMotion: { false })
         controls.shootingRefusal = { m.checkSpace() }
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(controls.lensIsRefusing, "Storage is full."); XCTAssertFalse(m.canShoot)
         space.withLock { $0 = 10_000_000_000 }
+        XCTAssertEqual(controls.lensIsRefusing, "Storage is full.")                // the figure is read again only after 3 s
+        clock.withLock { $0 += CaptureModel.spaceInterval }
         XCTAssertNil(controls.lensIsRefusing); XCTAssertTrue(m.canShoot); XCTAssertNil(m.refusal); XCTAssertEqual(m.frame, 0)
     }
     func testADevelopThatFailsIsTriedAgainOnResume() async throws {
@@ -117,12 +120,61 @@ enum ProcessedHEIF {
         let all = await store.allNegatives(); XCTAssertEqual(all.first?.photosAssetID, lib.saved.first?.id)
         await m.resume(); XCTAssertEqual(m.developing, 0)                          // nothing left to queue
     }
-    func testABackgroundRefusalReachesOnResult() async throws {
-        let (m, feed, _, _) = try await make(library: MemoryPhotoLibrary(access: .refused)); defer { feed.stop() }
+    func testABackgroundRefusalReachesOnResultAndAShotsOwnResultDoesNot() async throws {
+        let lib = MemoryPhotoLibrary(); lib.failNextSave = .couldNotSave("test")
+        let (m, feed, _, _) = try await make(library: lib); defer { feed.stop() }
         var seen: [CaptureResult] = []
         m.onResult = { seen.append($0) }
+        let r = await m.fire(); try await drain(m)
+        XCTAssertEqual(r, .saved(frame: 1))
+        XCTAssertEqual(seen, [.savedNotInPhotos(frame: 1, why: "Photos could not take the photograph.")])
+    }
+
+    // Final review fixes
+
+    func testTheFreeSpaceIsReadAtMostOnceInThreeSeconds() async throws {
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let (m, feed, _, _) = try await make(freeSpace: { reads.withLock { $0 += 1 }; return 10_000_000_000 }); defer { feed.stop() }
+        reads.withLock { $0 = 0 }
+        for _ in 0..<100 { _ = m.checkSpace() }
+        XCTAssertLessThanOrEqual(reads.withLock { $0 }, 1)
+    }
+    func testRefusedPhotosSaysSoOnceCountsNothingAndResumeSendsAllOnceAllowed() async throws {
+        let lib = MemoryPhotoLibrary(access: .refused)
+        let (m, feed, _, _) = try await make(library: lib); defer { feed.stop() }
+        var later: [CaptureResult] = []
+        m.onResult = { later.append($0) }
+        var results: [CaptureResult] = []
+        for _ in 0..<3 { results.append(await m.fire()); XCTAssertEqual(m.developing, 0) }
+        XCTAssertEqual(results, [.savedNotInPhotos(frame: 1, why: "Photos access is off."), .saved(frame: 2), .saved(frame: 3)])
+        XCTAssertTrue(later.isEmpty)                                                  // one notice in all
+        lib.access = .full
+        await m.resume(); try await drain(m)
+        XCTAssertEqual(lib.saved.count, 3)
+    }
+    func testADevelopThatFailsTwiceSaysSoAndWaitsForTheNextLaunch() async throws {
+        let (m, feed, _, lib) = try await make(); defer { feed.stop() }
+        var seen: [CaptureResult] = []
+        m.onResult = { seen.append($0) }
+        m.failNextDevelop = true
         _ = await m.fire(); try await drain(m)
-        XCTAssertEqual(seen, [.saved(frame: 1), .savedNotInPhotos(frame: 1, why: "Photos access is off.")])
+        XCTAssertTrue(seen.isEmpty)                                                   // the first failure is tried again
+        m.failNextDevelop = true
+        await m.resume(); try await drain(m)
+        XCTAssertEqual(seen, [.savedNotInPhotos(frame: 1, why: "The photograph could not be developed.")])
+        await m.resume(); XCTAssertEqual(m.developing, 0); XCTAssertTrue(lib.saved.isEmpty)
+    }
+    func testLeftoverTemporaryFilesAreCleared() throws {
+        let fm = FileManager.default, tmp = fm.temporaryDirectory, id = UUID().uuidString
+        let captures = tmp.appendingPathComponent("Captures", isDirectory: true)
+        try fm.createDirectory(at: captures, withIntermediateDirectories: true)
+        let gone = [captures.appendingPathComponent("\(id).heic"), tmp.appendingPathComponent("latitude-develop-\(id).heic"),
+                    tmp.appendingPathComponent(".export-\(id).heic")]
+        let kept = tmp.appendingPathComponent("grey-\(id).heic")
+        for url in gone + [kept] { try Data([1]).write(to: url) }
+        CaptureModel.clearTemporaryFiles()
+        for url in gone { XCTAssertFalse(fm.fileExists(atPath: url.path), url.lastPathComponent) }
+        XCTAssertTrue(fm.fileExists(atPath: kept.path)); try fm.removeItem(at: kept)
     }
     func testAShotQueuedAgainCarriesTheMetadataOfItsFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

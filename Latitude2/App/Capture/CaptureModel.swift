@@ -14,6 +14,18 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     nonisolated static let firstStock = "neutral-200"
     /// Enough for a 48 MP develop's scratch raster (about 290 MB) and its output, plus the RAW: about 365 MB.
     nonisolated static let leastFreeSpace: Int64 = 400_000_000
+    /// The free-space figure is read at most this often: the lens asks many times a second, and the query can take 400 ms.
+    nonisolated static let spaceInterval: TimeInterval = 3
+
+    nonisolated static let storageFull = "Storage is full."
+    nonisolated static let notKept = "The photograph could not be kept."
+    nonisolated static let photosOff = "Photos access is off."
+    nonisolated static let photosFailed = "Photos could not take the photograph."
+    nonisolated static let notDeveloped = "The photograph could not be developed."
+    /// The sentences CameraFeed and SyntheticFeed throw as StillError.failed, and this model's own for an unknown error.
+    /// Every other refusal from the camera (not ready, interrupted) is the camera being busy.
+    nonisolated static let cameraFailures: Set<String> = ["The camera cannot take photographs.", "The photograph could not be written.",
+                                                          "The camera returned no photograph.", "The camera could not take the photograph."]
 
     var size: StillSize {
         didSet { UserDefaults.standard.set(size == .proRAW48 ? "48" : "12", forKey: Self.sizeKey) }
@@ -21,16 +33,17 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private(set) var roll: Roll?
     private(set) var frame = 0
     private(set) var developing = 0
-    /// Every new result is passed to `onResult`, including one from a background save to Photos.
-    private(set) var lastResult: CaptureResult? {
-        didSet { if let lastResult { onResult?(lastResult) } }
-    }
+    /// The last result, from a shot or from the develop queue.
+    private(set) var lastResult: CaptureResult?
     private(set) var refusal: String?
     var canShoot: Bool { refusal == nil }
 
+    /// Only results that arrive later, from the develop queue: `fire()` returns its own.
     @ObservationIgnored var onResult: (@MainActor (CaptureResult) -> Void)?
+    #if DEBUG
     /// Test hook: the next develop fails, once, as one refused by iOS in the background would.
     @ObservationIgnored var failNextDevelop = false
+    #endif
 
     @ObservationIgnored private let camera: StillCamera
     @ObservationIgnored private let store: NegativeStore
@@ -43,6 +56,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private var worker: Task<Void, Never>?
     /// Queued or finished this launch, so none is queued twice. A failed develop is taken out, so `resume()` can queue it again.
     @ObservationIgnored private var queued: Set<UUID> = []
+    @ObservationIgnored private var developFailures: [UUID: Int] = [:]   // a shot that fails twice waits for the next launch
+    @ObservationIgnored private var toldPhotosOff = false                 // "Photos access is off." is said once a launch
+    @ObservationIgnored private var spaceReadAt: Date?
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "capture")
 
     init(camera: StillCamera, store: NegativeStore, rolls: RollBook, library: PhotoLibrary, exporter: Exporter,
@@ -54,6 +70,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// At launch: finish interrupted adds, find the current roll and its count, and queue every shot not yet in Photos again.
     func start() async {
+        Self.clearTemporaryFiles()
         do { _ = try await store.sweep() } catch { log.error("store sweep failed: \(error, privacy: .public)") }
         if let roll = try? await currentRoll() { frame = await store.negatives(inRoll: roll.id).count }
         checkSpace()
@@ -69,9 +86,23 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
     }
 
-    /// Reads the free space again; returns the refusal, if any. Writes only on a change, so it is safe to call while a view reads it.
+    /// Leftovers of an earlier launch: the camera's temporary files and unfinished develops. Called before the camera can shoot.
+    nonisolated static func clearTemporaryFiles() {
+        let fm = FileManager.default, tmp = fm.temporaryDirectory
+        try? fm.removeItem(at: tmp.appendingPathComponent("Captures", isDirectory: true))
+        for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? []
+        where (name.hasPrefix("latitude-develop-") || name.hasPrefix(".export-")) && name.hasSuffix(".heic") {
+            try? fm.removeItem(at: tmp.appendingPathComponent(name))
+        }
+    }
+
+    /// Returns the refusal, if any, reading the free space again at most every `spaceInterval` seconds.
+    /// Writes only on a change, so it is safe to call while a view reads it.
     @discardableResult func checkSpace() -> String? {
-        let new: String? = freeSpace() < Self.leastFreeSpace ? "Storage is full." : nil
+        let t = now()
+        if let at = spaceReadAt, t >= at, t.timeIntervalSince(at) < Self.spaceInterval { return refusal }
+        spaceReadAt = t
+        let new: String? = freeSpace() < Self.leastFreeSpace ? Self.storageFull : nil
         if new != refusal { refusal = new }
         return new
     }
@@ -93,18 +124,34 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         } catch {
             // The camera's temporary file is left where it is: it may be the only copy of the shot.
             log.error("the shot could not be kept: \(error, privacy: .public)")
-            return finish(.notSaved("The photograph could not be kept."))
+            return finish(.notSaved(Self.notKept))
         }
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
+        // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
+        if library.access == .refused, !toldPhotosOff {
+            toldPhotosOff = true
+            return finish(.savedNotInPhotos(frame: shot, why: Self.photosOff))
+        }
         develop(n, frame: shot, metadata: still.metadata)
         return finish(.saved(frame: shot))
     }
 
     private func finish(_ result: CaptureResult) -> CaptureResult {
         lastResult = result
-        checkSpace()
         return result
+    }
+
+    /// A result from the develop queue, passed on to `onResult`.
+    private func report(_ result: CaptureResult) {
+        lastResult = result
+        onResult?(result)
+    }
+
+    private func reportPhotosOff(frame: Int) {
+        guard !toldPhotosOff else { return }
+        toldPhotosOff = true
+        report(.savedNotInPhotos(frame: frame, why: Self.photosOff))
     }
 
     private func currentRoll() async throws -> Roll {
@@ -115,8 +162,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// Queues one shot behind the others. Never waited on by `fire()`.
+    /// Not while Photos is refused, so SAVING counts only shots that can reach Photos.
     private func develop(_ n: Negative, frame: Int, metadata: CaptureMetadata?) {
-        guard queued.insert(n.id).inserted else { return }
+        guard library.access != .refused, queued.insert(n.id).inserted else { return }
         developing += 1
         pending.append((n, frame, metadata))
         guard worker == nil else { return }
@@ -132,9 +180,13 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
     }
 
-    /// A develop failure takes the shot off the queue's list, so `resume()` or the next launch tries it again;
-    /// a library failure sets `lastResult` and is not tried again this launch.
+    /// A develop or library failure takes the shot off the queue's list, so `resume()` or the next launch tries it again;
+    /// a shot whose develop fails twice stays off until the next launch.
     private func developNow(_ n: Negative, frame: Int, metadata: CaptureMetadata?) async {
+        guard library.access != .refused else {
+            queued.remove(n.id)
+            return reportPhotosOff(frame: frame)
+        }
         let source: Source = n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
         let layer: Layer = switch source { case .sensorRAW: .sensorRAW; case .proRAW: .proRAW; case .processed: .processed }
         // Nil if the file cannot be found or read; the export below then fails and is logged.
@@ -143,11 +195,15 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         let heif = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-develop-\(UUID().uuidString).heic")
         defer { try? FileManager.default.removeItem(at: heif) }
         do {
+            #if DEBUG
             if failNextDevelop { failNextDevelop = false; throw ExportError.couldNotWrite }
+            #endif
             try await exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: heif, metadata: metadata)
         } catch {
-            queued.remove(n.id)
-            return log.error("develop failed for \(n.id, privacy: .public): \(error, privacy: .public)")
+            log.error("develop failed for \(n.id, privacy: .public): \(error, privacy: .public)")
+            developFailures[n.id, default: 0] += 1
+            guard developFailures[n.id, default: 0] >= 2 else { queued.remove(n.id); return }
+            return report(.savedNotInPhotos(frame: frame, why: Self.notDeveloped))   // left in `queued`: not tried again this launch
         }
         // The store's own RAW, which the library only reads. Had its URL not been found (nil), the photo would go in without it.
         let raw = source == .processed ? nil : file
@@ -155,7 +211,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         do { asset = try await library.save(photo: heif, raw: raw, shotAt: n.shotAt) }
         catch {
             log.error("Photos did not take \(n.id, privacy: .public): \(error, privacy: .public)")
-            return lastResult = .savedNotInPhotos(frame: frame, why: whyNotInPhotos(error))
+            queued.remove(n.id)
+            let why = whyNotInPhotos(error)
+            return why == Self.photosOff ? reportPhotosOff(frame: frame) : report(.savedNotInPhotos(frame: frame, why: why))
         }
         // If this write fails the asset is in Photos but the record does not say so: the next launch saves it again (a duplicate).
         do { try await store.setPhotosAssetID(asset, for: n.id) }
@@ -164,9 +222,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     private func whyNotInPhotos(_ error: Error) -> String {
         switch error as? LibraryError {
-        case .refused?: "Photos access is off."
-        case .couldNotSave?: library.access == .limited ? "Photos access is off." : "Photos could not take the photograph."
-        case nil: "Photos could not take the photograph."
+        case .refused?: Self.photosOff
+        case .couldNotSave?: library.access == .limited ? Self.photosOff : Self.photosFailed
+        case nil: Self.photosFailed
         }
     }
 

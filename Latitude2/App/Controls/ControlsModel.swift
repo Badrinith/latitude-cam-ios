@@ -12,7 +12,10 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 @MainActor @Observable final class ControlsModel {
     private(set) var dial: DialModel
     private(set) var isLocked = false
+    /// The pill's second line for two seconds: a short word, at most 14 characters.
     private(set) var notice: String?
+    /// The notice as a full sentence, for VoiceOver.
+    private(set) var noticeSentence: String?
     /// Counts firings: the lens, the Camera Control button and VoiceOver all fire through `lensLifted`, and the flash follows this.
     private(set) var shots = 0
 
@@ -188,7 +191,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             guard let self else { return }
             capturing -= 1
             unlockIfIdle()
-            show(words(for: result))
+            show(result)
         }
     }
 
@@ -243,25 +246,40 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
          .aperture(stops: l.apertureStops), .focus, .whiteBalance(coolest: l.kelvinCoolest, warmest: l.kelvinWarmest)]
     }
 
-    private func words(for result: CaptureResult) -> String {
+    /// The pill's word for a result and the sentence VoiceOver says. The result's own sentences are kept whole in the latter.
+    nonisolated static func notice(for result: CaptureResult, frameLabel: (Int) -> String) -> (word: String, sentence: String) {
         switch result {
-        case .saved(let frame): "SAVED · " + frameLabel(frame)
-        case .savedNotInPhotos: "SAVED · NOT IN PHOTOS"
-        case .notSaved(let why): "NOT SAVED · " + why
+        case .saved(let frame):
+            return ("SAVED · " + frameLabel(frame), "Saved, frame \(frameLabel(frame)).")
+        case .savedNotInPhotos(_, let why):
+            let word = switch why { case CaptureModel.photosOff: "PHOTOS OFF"; case CaptureModel.notDeveloped: "NOT DEVELOPED"; default: "NOT IN PHOTOS" }
+            return (word, "Saved, not in Photos. " + why)
+        case .notSaved(let why):
+            let word = switch why {
+            case CaptureModel.storageFull: "STORAGE FULL"
+            case CaptureModel.notKept: "NOT KEPT"
+            case _ where CaptureModel.cameraFailures.contains(why): "CAMERA FAILED"
+            default: "CAMERA BUSY"
+            }
+            return (word, "Not saved. " + why)
         }
     }
 
-    /// A result that arrives later, from the develop queue.
-    func show(_ result: CaptureResult) { show(words(for: result)) }
+    func show(_ result: CaptureResult) {
+        let (word, sentence) = Self.notice(for: result, frameLabel: frameLabel)
+        show(word, saying: sentence)
+    }
 
-    /// Replaces the pill's text for two seconds.
-    func show(_ text: String) {
-        notice = text
+    /// Replaces the pill's second line for two seconds.
+    func show(_ word: String, saying sentence: String) {
+        notice = word
+        noticeSentence = sentence
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             self?.notice = nil
+            self?.noticeSentence = nil
         }
     }
 }

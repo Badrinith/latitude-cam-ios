@@ -127,9 +127,10 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
     }
 }
 
+#if DEBUG
 /// In memory, for tests and the DEBUG synthetic feed.
 @MainActor final class MemoryPhotoLibrary: PhotoLibrary {
-    private(set) var access: LibraryAccess
+    var access: LibraryAccess                        // settable: a test turns access on as Settings would
     private(set) var saved: [(id: String, photo: Data, raw: Data?)] = []
     var failNextSave: LibraryError?
     /// Holds the next save this long before it reads its files, to test that saves run one at a time.
@@ -161,3 +162,4 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String) }
         }
     }
 }
+#endif

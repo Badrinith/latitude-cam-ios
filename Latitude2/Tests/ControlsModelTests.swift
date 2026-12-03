@@ -55,7 +55,7 @@ import LatitudeKit
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
         var results: [CaptureResult] = [.saved(frame: 7), .savedNotInPhotos(frame: 8, why: "Photos access is off."), .notSaved("Storage is full.")]
         m.onFire = { results.removeFirst() }
-        for expected in ["SAVED · 07", "SAVED · NOT IN PHOTOS", "NOT SAVED · Storage is full."] {
+        for expected in ["SAVED · 07", "PHOTOS OFF", "STORAGE FULL"] {
             m.lensRested(); m.lensLifted(fired: true); try await wait()
             XCTAssertEqual(m.notice, expected)
         }
