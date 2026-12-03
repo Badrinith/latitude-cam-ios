@@ -1,0 +1,48 @@
+import LatitudeKit
+import MetalKit
+import SwiftUI
+
+/// The editor's picture: a Metal view set up as the viewfinder's, drawn only by `EditorRenderer`.
+struct EditorCanvas: UIViewRepresentable {
+    let renderer: EditorRenderer
+
+    init(renderer: EditorRenderer) { self.renderer = renderer }
+
+    /// The drawable follows the bounds (MTKView resizes it only when `currentDrawable` is read, which this view never does);
+    /// each new size hands the layer to the renderer again, which redraws the last picture at that size.
+    final class SizedMTKView: MTKView {
+        var renderer: EditorRenderer?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard !bounds.isEmpty, let layer = layer as? CAMetalLayer else { return }   // a zero drawable size is refused
+            let size = CGSize(width: bounds.width * contentScaleFactor, height: bounds.height * contentScaleFactor)
+            guard layer.drawableSize != size else { return }
+            layer.drawableSize = size
+            renderer?.attach(layer)
+        }
+        override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }   // a new screen can change the scale, not the bounds
+    }
+
+    func makeUIView(context: Context) -> MTKView {
+        let view = SizedMTKView(frame: .zero)
+        view.backgroundColor = .black
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "The picture"
+        view.accessibilityTraits = .image
+        guard let gpu = try? GPU.shared(), let layer = view.layer as? CAMetalLayer else { return view }   // no Metal: stays black
+        view.device = gpu.device
+        view.framebufferOnly = false                  // the render graph writes the drawable from a compute kernel
+        view.colorPixelFormat = .rgba16Float
+        view.isPaused = true                          // drawn only when the recipe changes
+        view.enableSetNeedsDisplay = false
+        view.isOpaque = true
+        view.autoResizeDrawable = false               // layoutSubviews alone sets the drawable's size
+        // Develop.metal writes Display P3 primaries with the sRGB transfer curve: that is the displayP3 colour space.
+        layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
+        view.renderer = renderer
+        renderer.attach(layer)
+        return view
+    }
+
+    func updateUIView(_ view: MTKView, context: Context) {}
+}
