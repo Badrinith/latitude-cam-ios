@@ -99,6 +99,48 @@ final class RenderGraphMixerGradeTests: XCTestCase {
         XCTAssertLessThan(spread(up), 1.0 / 255); XCTAssertLessThan(spread(plain), 1.0 / 255)
     }
 
+    /// The five shipped black and white stocks, by id, so a renamed id fails here instead of falling back to Neutral 200.
+    private func monoStocks() -> [FilmStock] {
+        ["trio-400", "hamp-400", "tab-100", "across-100", "sepia-100"].map { id in
+            let s = FilmStock.stock(id: id)
+            XCTAssertEqual(s.id, id); XCTAssertNotNil(s.mono); XCTAssertEqual(s.saturation, 0)
+            return s
+        }
+    }
+
+    /// Their film saturation is 0, which greys the picture before the Mixer; the Mixer must still filter by colour.
+    func testRedBrightnessLightensRedOnEveryBlackAndWhiteStock() throws {
+        let patches = [red, grey(0.18)]
+        for stock in monoStocks() {
+            var r = with { _ in }; r.film.stockID = stock.id
+            let plain = try develop(patches, r, stock: stock)
+            r.mixer[.red].brightness = 1
+            let up = try develop(patches, r, stock: stock)
+            XCTAssertGreaterThan(up[0].y - plain[0].y, 0.05, stock.id)          // the red patch is visibly lighter
+            XCTAssertLessThan(diff(up[1], plain[1]), 1.0 / 255, stock.id)      // the grey patch does not move
+        }
+    }
+
+    /// A tiny Mixer move is a tiny change on every stock, black and white included: no jump as the Mixer comes on.
+    func testATinyMixerMoveIsATinyChangeOnEveryStock() throws {
+        let patches = [red, blue, SIMD3<Float>(0.1, 0.4, 0.08), SIMD3(0.4, 0.3, 0.05), grey(0.18), grey(2)]
+        for stock in FilmStock.all {
+            var r = with { _ in }; r.film.stockID = stock.id
+            let plain = try develop(patches, r, stock: stock)
+            for b in MixerBand.allCases { r.mixer[b] = MixerShift(hue: 0.001, saturation: 0.001, brightness: 0.001) }
+            let nudged = try develop(patches, r, stock: stock)
+            for i in patches.indices { XCTAssertLessThan(diff(nudged[i], plain[i]), 2.0 / 255, "\(stock.id) \(patches[i])") }
+        }
+        // And the change grows with the move on black and white: 0.001, 0.01, 0.1 of red brightness on Hamp 400.
+        let hamp = FilmStock.stock(id: "hamp-400")
+        let steps = try [0.0, 0.001, 0.01, 0.1].map { v -> Float in
+            try develop([red], with { $0.film.stockID = hamp.id; $0.mixer[.red].brightness = v }, stock: hamp)[0].y
+        }
+        XCTAssertLessThan(steps[1] - steps[0], 1.0 / 255)
+        for i in 1..<steps.count { XCTAssertGreaterThanOrEqual(steps[i], steps[i - 1]) }
+        XCTAssertGreaterThan(steps[3], steps[0])
+    }
+
     func testShadowWheelTintsShadowsNotHighlights() throws {
         let r = with { $0.grade.shadows = GradeWheel(hue: 264, amount: 1) }
         let out = try develop([stops(-4), stops(2)], r), plain = try develop([stops(-4), stops(2)], with { _ in })

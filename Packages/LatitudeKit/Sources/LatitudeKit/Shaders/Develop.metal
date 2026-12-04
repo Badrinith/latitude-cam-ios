@@ -96,6 +96,8 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
 
     // Stage 4b. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
     // (Halation in linear light and the separate print stage of section 9 belong here too, when they come.)
+    // The scene's colour before the film's balance and saturation: on black and white the Mixer reads its bands from it.
+    float3 scene = min(max(rgb, 0.0), 65504.0);
     rgb = max(rgb * p.gains.rgb, 0.0);
     rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
 
@@ -116,7 +118,9 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float s = log2(max(dot(rgb, luma), 1e-6) / 0.18);
     float stops = 1.5 * p.shadows * (1.0 - smoothstep(-4.0, 0.0, s)) + 1.5 * p.highlights * smoothstep(0.0, 3.0, s)
                 + 0.5 * p.toneContrast * s;
-    rgb *= exp2(stops);
+    float lift = exp2(stops);
+    rgb *= lift;
+    scene *= lift;
 
     // Stage 5, Colour: saturation and vibrance in linear light around luminance. Skipped at zero so the result stays exact.
     if (p.saturation != 0.0 || p.vibrance != 0.0) {
@@ -131,7 +135,12 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     if (p.mixerOn != 0) {
         float3 lab = toOKLab(p, rgb);
         float C = length(lab.yz), h = atan2(lab.z, lab.y);
-        float c0 = bands[0].x, c7 = bands[7].x, hh = h < c0 ? h + 2.0 * M_PI_F : h;   // c0 is the lowest centre
+        // Black and white: the film has already greyed the pixel, so the bands and the grey guard read the scene's colour
+        // from before the film, by the stock's weight. The shifts still act on the pixel itself: on a grey pixel
+        // only brightness moves it, which makes the Mixer a black-and-white colour filter. Colour stocks (w = 0) are as before.
+        float2 ab = p.mono.w != 0.0 ? mix(lab.yz, toOKLab(p, scene).yz, p.mono.w) : lab.yz;
+        float hb = atan2(ab.y, ab.x);
+        float c0 = bands[0].x, hh = hb < c0 ? hb + 2.0 * M_PI_F : hb;   // c0 is the lowest centre
         float3 shift = 0.0;
         for (uint i = 0; i < 8; i++) {
             float lo = bands[i].x, hi = i == 7 ? c0 + 2.0 * M_PI_F : bands[i + 1].x;
@@ -140,7 +149,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                 shift = (1.0 - w) * bands[i].yzw + w * bands[(i + 1) & 7].yzw;
             }
         }
-        float g = smoothstep(0.0, 0.04, C);
+        float g = smoothstep(0.0, 0.04, length(ab));
         h += g * shift.x * (30.0 * M_PI_F / 180.0);
         C *= max(0.0, 1.0 + g * shift.y);
         lab = float3(lab.x * exp2(g * shift.z * 0.5), C * cos(h), C * sin(h));
