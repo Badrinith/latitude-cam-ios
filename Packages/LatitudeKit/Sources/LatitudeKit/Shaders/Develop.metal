@@ -29,7 +29,25 @@ struct DevelopParams {
     float4 mono;           // rgb: tint for black and white; w: its weight, 0 = colour
     float4 shadowTint;     // already times 0.4
     float4 highlightTint;  // already times 0.4
+    // Mixer and Grade, plan 6A. OKLab on linear Display P3; each stage is skipped at its identity so Neutral stays bit-exact.
+    float3x3 toLMS;        // linear P3 to LMS
+    float3x3 toLab;        // cube-rooted LMS to OKLab
+    float3x3 fromLab;
+    float3x3 fromLMS;
+    uint mixerOn;
+    uint gradeOn;
+    float gradeBalance;    // -1...1
+    float4 gradeShadows;   // OKLab a, b offset in xy
+    float4 gradeMidtones;
+    float4 gradeHighlights;
 };
+
+static float3 cbrtSigned(float3 v) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
+static float3 toOKLab(constant DevelopParams& p, float3 rgb) { return p.toLab * cbrtSigned(p.toLMS * rgb); }
+static float3 fromOKLab(constant DevelopParams& p, float3 lab) {
+    float3 c = p.fromLab * lab;
+    return min(max(p.fromLMS * (c * c * c), 0.0), 65504.0);
+}
 
 static float srgbEncode(float x) {
     // 1.055 * x^(1/2.4) - 0.055, written so x = 1 gives exactly 1 (the half-float write rounds toward zero).
@@ -57,6 +75,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     texture2d<float, access::write> target [[texture(1)]],
                     constant DevelopParams& p [[buffer(0)]],
                     constant float4* curve [[buffer(1)]],
+                    constant float4* bands [[buffer(2)]],   // mixer: x centre in radians; y, z, w hue, saturation, brightness shifts
                     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
     // Same size: read the pixel itself, so the result is exact. Otherwise sample smoothly at the target pixel's centre.
@@ -107,8 +126,38 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     }
     rgb = min(rgb, 65504.0);
 
-    // Black and white: after the Colour tools, so the stock stays grey when they are turned up.
+    // Mixer: OKLCH, each of eight bands moves hue, chroma and lightness. The weight is a smoothstep between the two
+    // nearest band centres round the circle, and fades out towards grey where hue means nothing.
+    if (p.mixerOn != 0) {
+        float3 lab = toOKLab(p, rgb);
+        float C = length(lab.yz), h = atan2(lab.z, lab.y);
+        float c0 = bands[0].x, c7 = bands[7].x, hh = h < c0 ? h + 2.0 * M_PI_F : h;   // c0 is the lowest centre
+        float3 shift = 0.0;
+        for (uint i = 0; i < 8; i++) {
+            float lo = bands[i].x, hi = i == 7 ? c0 + 2.0 * M_PI_F : bands[i + 1].x;
+            if (hh >= lo && hh < hi) {
+                float w = smoothstep(0.0, 1.0, (hh - lo) / (hi - lo));
+                shift = (1.0 - w) * bands[i].yzw + w * bands[(i + 1) & 7].yzw;
+            }
+        }
+        float g = smoothstep(0.0, 0.04, C);
+        h += g * shift.x * (30.0 * M_PI_F / 180.0);
+        C *= max(0.0, 1.0 + g * shift.y);
+        lab = float3(lab.x * exp2(g * shift.z * 0.5), C * cos(h), C * sin(h));
+        rgb = fromOKLab(p, lab);
+    }
+
+    // Black and white: after the Mixer so the stock stays grey, and before the Grade so the grade can tone it.
     if (p.mono.w != 0.0) rgb += (dot(rgb, luma) * p.mono.rgb - rgb) * p.mono.w;
+
+    // Grade: a colour wheel each for shadows, mid tones and highlights, as an OKLab a/b offset; balance moves the split.
+    if (p.gradeOn != 0) {
+        float gs = log2(max(dot(rgb, luma), 1e-6) / 0.18) + 2.0 * p.gradeBalance;   // + balance: more of the picture counts as highlights
+        float wS = 1.0 - smoothstep(-4.0, 0.0, gs), wH = smoothstep(0.0, 3.0, gs), wM = max(0.0, 1.0 - wS - wH);
+        float3 lab = toOKLab(p, rgb);
+        lab.yz += wS * p.gradeShadows.xy + wM * p.gradeMidtones.xy + wH * p.gradeHighlights.xy;
+        rgb = fromOKLab(p, lab);
+    }
 
     // Stage 6. SDR display transform: a log-logistic S-curve, x^c / (x^c + k), scaled so the shoulder's white point lands on
     //    exactly 1 and k solved so mid grey stays mid grey. c > 1 gives a toe that sets real blacks and a slope above one

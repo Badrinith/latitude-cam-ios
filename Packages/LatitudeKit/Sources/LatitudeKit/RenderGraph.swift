@@ -34,6 +34,13 @@ private struct DevelopParams {
     var mono: SIMD4<Float>
     var shadowTint: SIMD4<Float>
     var highlightTint: SIMD4<Float>
+    var toLMS: simd_float3x3, toLab: simd_float3x3, fromLab: simd_float3x3, fromLMS: simd_float3x3
+    var mixerOn: UInt32
+    var gradeOn: UInt32
+    var gradeBalance: Float
+    var gradeShadows: SIMD4<Float>
+    var gradeMidtones: SIMD4<Float>
+    var gradeHighlights: SIMD4<Float>
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -92,6 +99,11 @@ public struct RenderGraph: Sendable {
         let frame = frame ?? CGRect(origin: .zero, size: fullSize)
         let gains = (1 - strength) + stock.gains * strength
         func tool(_ v: Double) -> Float { Float(min(max(v, -1), 1)) }
+        // A wheel is an OKLab a/b offset: amount * 0.06 along its hue.
+        func wheel(_ w: GradeWheel) -> SIMD4<Float> {
+            let h = w.hue * .pi / 180, a = min(max(w.amount, 0), 1) * 0.06
+            return SIMD4(Float(a * cos(h)), Float(a * sin(h)), 0, 0)
+        }
         var params = DevelopParams(
             whiteBalance: WhiteBalance.matrix(asShot: asShot, temperature: recipe.temperature, tint: recipe.tint),
             gains: SIMD4(SIMD3<Float>(gains), 1),
@@ -111,7 +123,11 @@ public struct RenderGraph: Sendable {
             filmSaturation: Float(1 + (stock.saturation - 1) * strength), fade: Float(fade), pivot: Float(0.18 * pow(2, push)),
             mono: stock.mono.map { SIMD4(SIMD3<Float>($0), Float(strength)) } ?? .zero,
             shadowTint: SIMD4(SIMD3<Float>(stock.shadowTint * strength * 0.4), 0),
-            highlightTint: SIMD4(SIMD3<Float>(stock.highlightTint * strength * 0.4), 0))
+            highlightTint: SIMD4(SIMD3<Float>(stock.highlightTint * strength * 0.4), 0),
+            toLMS: OKLab.fromLinearP3, toLab: OKLab.toLab, fromLab: OKLab.fromLab, fromLMS: OKLab.fromLMS,
+            mixerOn: recipe.mixer.isNeutral ? 0 : 1, gradeOn: recipe.grade.isNeutral ? 0 : 1,
+            gradeBalance: Float(min(max(recipe.grade.balance, -1), 1)),
+            gradeShadows: wheel(recipe.grade.shadows), gradeMidtones: wheel(recipe.grade.midtones), gradeHighlights: wheel(recipe.grade.highlights))
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
@@ -121,6 +137,12 @@ public struct RenderGraph: Sendable {
         // 256 entries, 4 KB: setBytes is fine. An identity curve is skipped by the shader, so the viewfinder binds one unread entry.
         var table = recipe.curve.isIdentity ? [SIMD4<Float>.zero] : ToneCurve.combined(recipe.curve)
         encoder.setBytes(&table, length: table.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+        // Per band: centre in radians, then hue, saturation and brightness shifts. An off mixer is skipped, so one unread entry is bound.
+        var bands = recipe.mixer.isNeutral ? [SIMD4<Float>.zero] : MixerBand.allCases.map { b -> SIMD4<Float> in
+            let m = recipe.mixer[b]
+            return SIMD4(Float(b.hue * .pi / 180), tool(m.hue), tool(m.saturation), tool(m.brightness))
+        }
+        encoder.setBytes(&bands, length: bands.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
         let group = MTLSize(width: 16, height: 16, depth: 1)
         encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
         encoder.endEncoding()
