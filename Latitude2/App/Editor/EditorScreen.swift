@@ -78,7 +78,7 @@ struct EditorScreen: View {
             Button("OK", action: close)
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
-        .sheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model) }
+        .sheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model).recipeNotice() }
     }
 
     private static func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {

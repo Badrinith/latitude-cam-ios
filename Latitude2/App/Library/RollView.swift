@@ -59,12 +59,13 @@ struct RollView: View {
                     let n = try await model.changeFilm(of: roll.id, to: $0)
                     if n > 0, model.photosAccess != .refused { updating = n }    // with Photos off nothing there is updated
                 }) { choosingFilm = false }
+                .recipeNotice()
             }
         }
         .onChange(of: roll?.id) { selecting = false; selected = [] }
         .onChange(of: roll?.frames.isEmpty ?? true) { _, none in if none { selecting = false; selected = [] } }
         .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }
-        .sheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).presentationDetents([.large]) }
+        .sheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).recipeNotice().presentationDetents([.large]) }
         .sheet(isPresented: Binding(get: { sharedRecipe != nil }, set: { if !$0 { sharedRecipe = nil } })) {
             if let sharedRecipe { ShareSheet(urls: sharedRecipe).presentationDetents([.medium, .large]).ignoresSafeArea() }
         }

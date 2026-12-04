@@ -12,7 +12,7 @@ struct Latitude2App: App {
     @State private var captureFailed = false         // the store or GPU could not be opened; tried again on the next activation
     @State private var opening = false
     @State private var pendingRecipe: URL?          // a shared recipe that arrived before the shelf was open
-    @State private var recipeAlert: (title: String, message: String)?
+    @State private var notice = RecipeNotice()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -35,14 +35,14 @@ struct Latitude2App: App {
         guard let shelf = capture?.darkroom.shelf else { pendingRecipe = url; return }
         pendingRecipe = nil
         guard let recipe = RecipeImport.read(url) else {
-            recipeAlert = ("Can't open this recipe", "This file isn't a Latitude recipe."); return
+            notice.alert = ("Can't open this recipe", "This file isn't a Latitude recipe."); return
         }
         let name = RecipeImport.name(for: url, taken: shelf.has)
         do {
             try shelf.save(name, recipe)
-            recipeAlert = ("Recipe added", "\(name) is in your recipes.")
+            notice.alert = ("Recipe added", "\(name) is in your recipes.")
         } catch {
-            recipeAlert = ("Can't open this recipe", "It couldn't be saved to your recipes.")
+            notice.alert = ("Can't open this recipe", "It couldn't be saved to your recipes.")
         }
     }
 
@@ -52,9 +52,8 @@ struct Latitude2App: App {
             .onChange(of: capture != nil) { _, ready in
                 if ready, let url = pendingRecipe { addRecipe(url) }
             }
-            .alert(recipeAlert?.title ?? "", isPresented: Binding(get: { recipeAlert != nil }, set: { if !$0 { recipeAlert = nil } })) {
-                Button("OK") {}
-            } message: { Text(recipeAlert?.message ?? "") }
+            .recipeNotice()
+            .environment(notice)
     }
 
     @ViewBuilder private var cameraContent: some View {

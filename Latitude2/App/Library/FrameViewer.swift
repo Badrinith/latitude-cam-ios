@@ -60,12 +60,12 @@ struct FrameViewer: View {
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .sheet(item: $exporting) { e in ExportSheet(model: e.model).presentationDetents([.large]) }
+        .sheet(item: $exporting) { e in ExportSheet(model: e.model).recipeNotice().presentationDetents([.large]) }
         .sheet(isPresented: $showNegative) {
-            if let current { NegativeSheet(model: model, id: current).presentationDetents([.medium, .large]) }
+            if let current { NegativeSheet(model: model, id: current).recipeNotice().presentationDetents([.medium, .large]) }
         }
         .fullScreenCover(item: $editing) { n in
-            EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }
+            EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }.recipeNotice()
         }
     }
 

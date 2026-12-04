@@ -20,6 +20,16 @@ final class RecipeImportTests: XCTestCase {
         XCTAssertEqual(RecipeImport.name(for: URL(fileURLWithPath: "/x/Portra.latrecipe"), taken: { taken.contains($0) }), "Portra 3")
     }
 
+    func testTheNameIsTrimmedAndAnEmptyOneBecomesRecipe() {
+        XCTAssertEqual(RecipeImport.name(for: URL(fileURLWithPath: "/x/ Portra .latrecipe"), taken: { _ in false }), "Portra")
+        XCTAssertEqual(RecipeImport.name(for: URL(fileURLWithPath: "/x/ .latrecipe"), taken: { _ in false }), "Recipe")
+    }
+
+    func testAFileOverAMegabyteIsRefused() throws {
+        var r = Recipe.neutral; r.unknown["pad"] = .string(String(repeating: "x", count: 1_100_000))
+        XCTAssertNil(RecipeImport.read(try write(try r.encoded())))
+    }
+
     func testAGoodFileReads() throws {
         var r = Recipe.neutral; r.exposure = 0.7
         XCTAssertEqual(RecipeImport.read(try write(try r.encoded())), r)   // what Task 5 exports

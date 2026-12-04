@@ -122,12 +122,15 @@ struct CameraScreen: View {
         }
         .onDisappear { tilt.stop() }
         .fullScreenCover(item: $cover, onDismiss: reopen) { c in
-            if let gallery, let images, let capture {
-                switch c {
-                case .gallery: GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom) { cover = nil }
-                case .settings: SettingsScreen(gallery: gallery, capture: capture, abilities: abilities, hand: $hand) { cover = nil }
+            Group {
+                if let gallery, let images, let capture {
+                    switch c {
+                    case .gallery: GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom) { cover = nil }
+                    case .settings: SettingsScreen(gallery: gallery, capture: capture, abilities: abilities, hand: $hand) { cover = nil }
+                    }
                 }
             }
+            .recipeNotice()
         }
         // The camera stops while the gallery or settings is up.
         .onChange(of: cover != nil) { _, up in
@@ -135,7 +138,7 @@ struct CameraScreen: View {
             else if let capture { Task { await capture.refreshRoll() } }   // the gallery may have changed this roll's film
         }
         .sheet(isPresented: $choosingFilm) {
-            if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } }
+            Group { if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } } }.recipeNotice()
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
         .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
