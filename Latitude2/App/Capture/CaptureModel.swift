@@ -53,6 +53,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     /// snapshot arrives. A shot whose snapshot never comes, or that fails, leaves it nil.
     struct Preview: Identifiable { let id: UUID; let roll: UUID; let image: CGImage }   // id: the shot's negative
     private(set) var quick: Preview?
+    /// Like `snapshot`, but sized for the quick preview (about 3 × its point size); when nil the preview uses `snapshot`'s picture.
+    @ObservationIgnored var previewSnapshot: (@MainActor () -> (@Sendable () async -> CGImage?))?
     /// How close the last shot's viewfinder was to its developed still (mean ΔE 2000); nil until known, and when it could not be worked out.
     private(set) var lastMatch: Double?
     /// Only results that arrive later, from the develop queue: `fire()` returns its own.
@@ -165,6 +167,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             let picture = Task { await request() }
             return { await picture.value }
         }
+        let bigger = previewSnapshot?()
         lastMatch = nil; newestMatch = nil; quick = nil
         let still: CapturedStill
         do { still = try await camera.capture(size) }
@@ -188,7 +191,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
         if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }   // whatever Photos says
-        if let live { match(n, live: live); showQuick(n, live: live) }
+        if let live { match(n, live: live) }
+        if let picture = bigger ?? live { showQuick(n, live: picture) }
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
         if library.access == .refused, !toldPhotosOff {
             toldPhotosOff = true

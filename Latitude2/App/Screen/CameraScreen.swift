@@ -250,6 +250,11 @@ struct CameraScreen: View {
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0))
             return { await request.value() }
         }
+        // The preview card is 72 pt: about 3 x that, once, at fire time.
+        capture.previewSnapshot = { [renderer, weak controls] in
+            let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0), longEdge: 256)
+            return { await request.value() }
+        }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
