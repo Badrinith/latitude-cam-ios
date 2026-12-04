@@ -3,7 +3,7 @@ import XCTest
 
 final class PackageTests: XCTestCase {
     func testRecipeFormatVersionIsFour() {
-        XCTAssertEqual(RecipeFormat.version, 4)
+        XCTAssertEqual(RecipeFormat.version, 5)
     }
     func testMissingFixtureSkips() {
         XCTAssertThrowsError(try fixture("no-such-file.dng")) { XCTAssertTrue($0 is XCTSkip) }

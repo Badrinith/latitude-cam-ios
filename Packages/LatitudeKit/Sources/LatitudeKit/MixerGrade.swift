@@ -20,7 +20,7 @@ public enum MixerBand: String, CaseIterable, Sendable {
     }
 }
 
-private struct Key: CodingKey {
+struct Key: CodingKey {
     var stringValue: String
     var intValue: Int? { nil }
     init(_ s: String) { stringValue = s }
@@ -29,7 +29,7 @@ private struct Key: CodingKey {
 }
 
 /// Removes a number from `rest`: 0 when the key is missing, nil when it is there but not a number.
-private func take(_ key: String, from rest: inout [String: JSONValue]) -> Double? {
+func take(_ key: String, from rest: inout [String: JSONValue]) -> Double? {
     switch rest.removeValue(forKey: key) {
     case nil: return 0
     case .number(let v)?: return v
@@ -37,7 +37,7 @@ private func take(_ key: String, from rest: inout [String: JSONValue]) -> Double
     }
 }
 
-private func decodeObject<T>(_ decoder: Decoder, _ make: (JSONValue) -> T?) throws -> T {
+func decodeObject<T>(_ decoder: Decoder, _ make: (JSONValue) -> T?) throws -> T {
     let json = JSONValue.object(try decoder.singleValueContainer().decode([String: JSONValue].self))
     guard let value = make(json) else {
         throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "bad \(T.self)"))

@@ -177,6 +177,18 @@ final class FrameImagesTests: XCTestCase {
         var r = Recipe.neutral; r.film.fade = 0.2
         XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatThreeFaded))
     }
+    func testAMixerLookDigestsAsFormatFourBytes() {
+        var r = Recipe.neutral; r.mixer[.red].hue = 0.1
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFourRedHue))
+    }
+    func testAVignetteChangesTheDigest() {
+        var r = Recipe.neutral; r.optics.vignette = -0.3
+        XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+    func testMidpointAloneKeepsTheDigest() {
+        var r = Recipe.neutral; r.optics.midpoint = 0.8
+        XCTAssertEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
     func testAMixerShiftChangesTheDigest() {
         var r = Recipe.neutral; r.mixer[.red].hue = 0.1
         XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))

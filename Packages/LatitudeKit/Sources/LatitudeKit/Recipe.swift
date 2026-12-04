@@ -159,6 +159,9 @@ public struct Recipe: Codable, Equatable, Sendable {
     // Format 4. A missing key reads as neutral.
     public var mixer = Mixer.neutral
     public var grade = Grade.neutral
+    // Format 5. A missing key reads as neutral.
+    public var detail = Detail.neutral
+    public var optics = Optics()
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -229,11 +232,22 @@ public struct Recipe: Codable, Equatable, Sendable {
                 guard let g = Grade(json: gradeJSON) else { throw RecipeError.notARecipe }
                 grade = g
             }
+            var detail = Detail.neutral
+            if let detailJSON = rest.removeValue(forKey: "detail") {
+                guard let d = Detail(json: detailJSON) else { throw RecipeError.notARecipe }
+                detail = d
+            }
+            var optics = Optics()
+            if let opticsJSON = rest.removeValue(forKey: "optics") {
+                guard let o = Optics(json: opticsJSON) else { throw RecipeError.notARecipe }
+                optics = o
+            }
             self.init(version: version, film: film, exposure: exposure, unknown: rest)
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
             self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
+            self.detail = detail; self.optics = optics
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -258,5 +272,7 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(curve, forKey: Key("curve"))
         try c.encode(mixer, forKey: Key("mixer"))
         try c.encode(grade, forKey: Key("grade"))
+        try c.encode(detail, forKey: Key("detail"))
+        try c.encode(optics, forKey: Key("optics"))
     }
 }
