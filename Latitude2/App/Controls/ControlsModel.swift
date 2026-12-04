@@ -270,7 +270,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// once a shutter long); nil if none comes or a later touch has taken over.
     private func freshCentre(since: Double, _ generation: Int) async -> SIMD3<Double>? {
         let deadline = clock() + max(shutterSeconds, 1.0 / 30) + 0.3
-        while generation == holdGeneration {
+        while generation == holdGeneration, !Task.isCancelled {   // a cancelled sleep returns at once: don't spin on the main actor
             if let sample = greyCardSample?(), sample.at >= since { return sample.centre }
             guard clock() < deadline else { return nil }
             try? await Task.sleep(for: .milliseconds(20))
