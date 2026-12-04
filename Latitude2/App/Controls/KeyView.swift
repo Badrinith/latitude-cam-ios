@@ -84,6 +84,10 @@ private struct KeyPlate: View {
         let shape = KeyView.shape
         let strong = contrast == .increased
         ZStack {
+            // The side wall, seen below the face while the key is up; the pressed key has sunk onto it.
+            shape.fill(LinearGradient(colors: [isLit ? Color.amberDeep : Color(hex: 0x2A2C31), isLit ? Color(hex: 0x5A3208) : Color(hex: 0x0B0C0E)],
+                                      startPoint: .top, endPoint: .bottom))
+                .offset(y: pressed ? 0 : ControlStyle.wall)
             if reduceTransparency {
                 shape.fill(ControlStyle.plate)
             } else {
@@ -111,7 +115,7 @@ private struct KeyPlate: View {
     }
 }
 
-/// Pressed: the key sinks 1.5 pt into the surface and to 92% on a firm spring, and comes back a little faster; with Reduce Motion it
+/// Pressed: the key sinks its 3 pt side wall into the surface and to 92% on a firm spring, and comes back a little faster; with Reduce Motion it
 /// sinks without the spring. While down its bevel turns inward (dark at the top inside, an inner shadow from above) and a soft light
 /// sits under the finger. Increase Contrast says pressed with a 2 pt white inner rim instead.
 private struct KeyPress: ButtonStyle {

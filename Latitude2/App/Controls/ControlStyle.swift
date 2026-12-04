@@ -86,7 +86,8 @@ enum ControlStyle {
     }
 
     static let plate = Color(hex: 0x15171C)          // Reduce Transparency: solid plates instead of glass
-    static let pressDepth: CGFloat = 1.5            // how far a pressed control sinks into the surface
+    static let pressDepth: CGFloat = 3              // how far a pressed control sinks into the surface: its whole side wall
+    static let wall: CGFloat = 3                    // how far a control stands proud of the surface, seen as a dark side wall
 
     /// A value set in the monospaced face, with two exceptions so every glyph matches the digits: the aperture's "ƒ" in SF Pro at 90%
     /// (the monospaced ƒ is a wide hooked glyph), and white balance's "K" at 70%, so the key and the dial can both keep it.

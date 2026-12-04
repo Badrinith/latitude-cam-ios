@@ -49,7 +49,7 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.dial, wide ? .quarter : .half, file: file, line: line)
         XCTAssertEqual(L.swap != nil, wide, "\(tag): swap key only on a wide screen", file: file, line: line)
         var named: [(String, CGRect)] = L.keys.enumerated().map { ("key \($0.offset)", $0.element) }
-        named += [("lens", L.lens), ("meter", L.meter), ("reading", L.reading), ("status", L.status)]
+        named += [("lens", L.lens), ("film", L.film), ("meter", L.meter), ("reading", L.reading), ("status", L.status)]
         let bottomLimit = s.size.height - (s.homeBar ? max(34, s.safe.bottom) : s.safe.bottom)
         let safeRect = CGRect(x: s.safe.left, y: s.safe.top, width: s.size.width - s.safe.left - s.safe.right, height: bottomLimit - s.safe.top)
         for (i, a) in named.enumerated() {
@@ -69,9 +69,13 @@ final class CameraLayoutTests: XCTestCase {
             for b in named + tools[(i + 1)...] { XCTAssertFalse(t.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(t.0) overlaps \(b.0)", file: file, line: line) }
         }
         named += tools
-        for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "status" || n.hasPrefix("tool") {
+        for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "film" || n == "status" || n.hasPrefix("tool") {
             XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(tag): \(n) under 44 pt", file: file, line: line)
         }
+        // the film key sits off the dial: every corner past the ring's 12 pt touch margin, so a turn never starts on it
+        let f = L.film
+        let near = hypot(max(abs(L.dialCentre.x - f.midX) - f.width / 2, 0), max(abs(L.dialCentre.y - f.midY) - f.height / 2, 0))
+        XCTAssertGreaterThan(near, L.dialRadius + 12, "\(tag): film key on the dial's ring", file: file, line: line)
         // keys stay inside the dial's label band, and clear of the lens's socket
         for (i, k) in L.keys.enumerated() {
             for p in [CGPoint(x: k.minX, y: k.minY), CGPoint(x: k.maxX, y: k.minY), CGPoint(x: k.minX, y: k.maxY), CGPoint(x: k.maxX, y: k.maxY)] {

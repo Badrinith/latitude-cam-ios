@@ -174,6 +174,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         play(feels)
     }
 
+    /// A button going down under the finger: the click is felt on the way down.
+    func press() { feel.play(.keyClick) }
+
     func lensRested() {
         guard !isLocked else { return }
         guard lensIsRefusing == nil else { return feel.play(.refused) }

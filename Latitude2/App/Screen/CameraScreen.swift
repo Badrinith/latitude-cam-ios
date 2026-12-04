@@ -278,16 +278,16 @@ struct CameraScreen: View {
         Button { withAnimation(reduceMotion ? nil : .smooth) { controls?.isPro.toggle() } } label: {
             Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
                 .foregroundStyle(pro ? Color.black : .white)
-                .frame(width: 44, height: 44)
-                .background { if pro { Circle().fill(.white) } }
         }
-        .glassEffect(.instrument.interactive(), in: .circle)
+        .buttonStyle(Keycap(lit: pro) { controls?.press() })
         .accessibilityLabel("Pro controls")
         .accessibilityValue(pro ? "on" : "off, automatic")
         .accessibilityHint("Shows the manual controls. Off, the camera sets exposure, focus and white balance itself.")
         .place(layout.tools[1])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery) }
         .place(layout.tools[2])
+        FilmKey(stock: FilmStock.stock(id: capture?.roll?.stockID ?? FilmStock.neutral200.id), onPress: { controls?.press() }) { openFilm() }
+        .place(layout.film)
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
                 hand = hand == .right ? .left : .right
@@ -299,10 +299,9 @@ struct CameraScreen: View {
 
     private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
         }
-        .foregroundStyle(.white)
-        .glassEffect(.instrument.interactive(), in: .circle)
+        .buttonStyle(Keycap { controls?.press() })
         .accessibilityLabel(label)
     }
 

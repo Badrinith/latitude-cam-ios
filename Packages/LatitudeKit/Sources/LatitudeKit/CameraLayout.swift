@@ -24,6 +24,8 @@ public struct CameraLayout: Sendable, Equatable {
     public let dialIndex: CGFloat       // radians, the direction of the index mark from the centre (y grows downward)
     public let keys: [CGRect]           // five: shutter, ISO, aperture, focus, white balance
     public let lens: CGRect
+    /// The film key, 44 pt round, just outside the dial's rim beside the key cluster.
+    public let film: CGRect
     /// Zero height when no clean place gives it at least 120 pt; the view hides a zero-height meter.
     public let meter: CGRect
     public let reading: CGRect
@@ -88,6 +90,18 @@ public struct CameraLayout: Sendable, Equatable {
             return CGRect(x: c.x - lensRadius, y: c.y - lensRadius, width: 2 * lensRadius, height: 2 * lensRadius)
         }
 
+        // The film key: just outside the dial's rim, 35 degrees round from the index on the open side (upper left upright; along the
+        // bottom away from the corner on a wide screen), clear of the ring's 12 pt touch margin. If that is off the safe area it
+        // slides round the rim toward the index until it fits.
+        func film(_ R: CGFloat) -> CGRect {
+            let away: CGFloat = dialLeft ? 1 : -1, distance = R + 12 + 22 * 1.42 + 2
+            let tries = stride(from: 35.0, through: 5.0, by: -2.5).map { deg -> CGRect in
+                let p = along(index + away * CGFloat(deg) * .pi / 180, distance)
+                return CGRect(x: p.x - 22, y: p.y - 22, width: 44, height: 44)
+            }
+            return tries.first { safeRect.contains($0) && !(obstacles + tools).contains(where: $0.intersects) } ?? tries[0]
+        }
+
         // Keys on a circle about the dial centre, symmetric about the index. If the table's circle puts them on the lens
         // socket, within 1 pt of each other or outside the safe area, push them out toward the label band, then narrow them (not under 44).
         func place(_ radius: CGFloat, _ key: CGSize) -> [CGRect] {
@@ -138,7 +152,7 @@ public struct CameraLayout: Sendable, Equatable {
         // Each starts from the table. One that would sit under a cut-out slides inward past the cut-out's inner edge plus 8 pt,
         // or if that collides, drops below it plus 8 pt; the items under it in its column follow it down. A move can land
         // under another cut-out, so it repeats (bounded) until the item is under none; with no valid spot it takes the lowest.
-        var placed = keyRects + [lens(R)] + tools
+        var placed = keyRects + [lens(R), film(R)] + tools
         func clear(_ table: CGRect) -> CGRect {
             func valid(_ q: CGRect) -> Bool {
                 safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !placed.contains { q.intersects($0) }
@@ -168,7 +182,7 @@ public struct CameraLayout: Sendable, Equatable {
         // dropped below any cut-out it meets); otherwise it stays in the meter's column, under the status pill and at least 6 pt off
         // the picture. If its first place is not free it takes the other. The meter stays in its column starting 8 pt below the reading, or
         // moves 6 pt inside the picture (trimmed to it) or 6 pt off it, whichever moves it less; under 120 pt it is not worth showing.
-        let columnLeft = !dialLeft, fixed = keyRects + [lens(R), status] + tools
+        let columnLeft = !dialLeft, fixed = keyRects + [lens(R), film(R), status] + tools
         func free(_ q: CGRect, _ others: [CGRect]) -> Bool {
             q.width > 0 && q.height > 0 && safeRect.contains(q) && !obstacles.contains { q.intersects($0) } && !others.contains { q.intersects($0) }
         }
@@ -213,6 +227,6 @@ public struct CameraLayout: Sendable, Equatable {
         }
 
         return CameraLayout(frame: frame, dial: wide ? .quarter : .half, dialCentre: centre, dialRadius: R, dialIndex: index,
-                            keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, tools: tools)
+                            keys: keyRects, lens: lens(R), film: film(R), meter: meter, reading: reading, status: status, tools: tools)
     }
 }
