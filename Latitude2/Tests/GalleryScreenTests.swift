@@ -31,4 +31,11 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(RollView.lostCopy(frames: [3, 9]), "Frames 03 · 09")
     }
     func testStorageCopyForAnEmptyRoll() { XCTAssertEqual(RollView.storageCopy(bytes: 0), "Zero KB") }
+
+    func testSelectionCountsOnlyFramesStillInTheRoll() {
+        let a = Negative(id: UUID(), rollID: UUID(), shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        let b = Negative(id: UUID(), rollID: a.rollID, shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        XCTAssertEqual(RollView.chosen([a, b], selected: [b.id, UUID()]).map(\.number), [2])
+        XCTAssertEqual(RollView.chosen([a, b], selected: [b.id, UUID()]).map(\.negative.id), [b.id])
+    }
 }

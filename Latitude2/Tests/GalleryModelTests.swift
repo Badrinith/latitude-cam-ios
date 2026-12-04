@@ -213,4 +213,8 @@ import LatitudeKit
         await m.load()
         XCTAssertNil(try m.recipeFile(for: UUID()))
     }
+
+    func testTheRecipeFileNameCannotMakeAPath() {
+        XCTAssertEqual(GalleryModel.recipeFileName(stock: "A/B:C", title: "Roll/1:"), "ABC — Roll1.latrecipe")
+    }
 }

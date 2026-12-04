@@ -92,11 +92,16 @@ struct GalleryRoll: Identifiable, Equatable {
         }
     }
 
+    /// "/" and ":" are stripped from both parts so a name can't make a path.
+    static func recipeFileName(stock: String, title: String) -> String {
+        let clean = { (s: String) in s.filter { $0 != "/" && $0 != ":" } }
+        return "\(clean(stock)) — \(clean(title)).latrecipe"
+    }
+
     /// The newest frame's recipe as a .latrecipe file in the temporary folder; nil for an empty roll.
     func recipeFile(for rollID: UUID) throws -> URL? {
         guard let roll = rolls.first(where: { $0.id == rollID }), let newest = roll.frames.max(by: { $0.shotAt < $1.shotAt }) else { return nil }
-        let name = "\(FilmStock.stock(id: newest.recipe.film.stockID).name) — \(roll.title)".filter { $0 != "/" && $0 != ":" }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).latrecipe")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(Self.recipeFileName(stock: FilmStock.stock(id: newest.recipe.film.stockID).name, title: roll.title))
         try newest.recipe.encoded().write(to: url, options: .atomic)
         return url
     }

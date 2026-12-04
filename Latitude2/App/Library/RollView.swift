@@ -61,8 +61,10 @@ struct RollView: View {
                 }) { choosingFilm = false }
             }
         }
+        .onChange(of: roll?.id) { selecting = false; selected = [] }
+        .onChange(of: roll?.frames.isEmpty ?? true) { _, none in if none { selecting = false; selected = [] } }
         .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }
-        .sheet(item: $exporting) { ExportSheet(model: $0).presentationDetents([.large]) }
+        .sheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).presentationDetents([.large]) }
         .sheet(isPresented: Binding(get: { sharedRecipe != nil }, set: { if !$0 { sharedRecipe = nil } })) {
             if let sharedRecipe { ShareSheet(urls: sharedRecipe).presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
@@ -80,6 +82,11 @@ struct RollView: View {
 
     static func updatingNotice(photos n: Int) -> String { "Updating \(n) \(n == 1 ? "photo" : "photos") in Photos." }
 
+    /// The selected frames that are still in the roll, in roll order, with their numbers.
+    static func chosen(_ frames: [Negative], selected: Set<UUID>) -> [ExportModel.Frame] {
+        frames.enumerated().filter { selected.contains($0.element.id) }.map { ExportModel.Frame(negative: $0.element, number: $0.offset + 1) }
+    }
+
     static func lostCopy(frames: [Int]) -> String {
         frames.isEmpty ? "None" : "Frames " + frames.map { String(format: "%02d", $0) }.joined(separator: " · ")
     }
@@ -90,10 +97,8 @@ struct RollView: View {
         let empty = roll.frames.isEmpty
         return HStack(spacing: 12) {
             if selecting {
-                let n = selected.count
+                let frames = Self.chosen(roll.frames, selected: selected), n = frames.count
                 Button("Export \(n) \(n == 1 ? "photo" : "photos")") {
-                    let frames = roll.frames.enumerated().filter { selected.contains($0.element.id) }
-                        .map { ExportModel.Frame(negative: $0.element, number: $0.offset + 1) }
                     exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames)
                 }
                 .disabled(n == 0).buttonStyle(.borderedProminent).tint(.amber)
