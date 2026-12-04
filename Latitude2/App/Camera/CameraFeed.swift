@@ -69,7 +69,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     func setExposure(_ command: ExposureCommand) { pipeline.order(.exposure) { $0.exposure = command } }
     func setFocus(lensPosition: Double?) { pipeline.order(.focus) { $0.focus = lensPosition } }
     func setWhiteBalance(kelvin: Double?, tint: Double) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin; $0.tint = tint } }
-    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? { pipeline.measureWhite(centre: centre) }
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? { await pipeline.measureWhite(centre: centre) }
     func setLocked(_ locked: Bool) { pipeline.order(.lock) { $0.locked = locked } }
     /// Where to focus and meter, in the upright picture (0...1, origin top-left); nil is the centre.
     /// A set focus or a set exposure is left alone: the point steers only what is automatic.
@@ -589,18 +589,20 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         device.unlockForConfiguration()
     }
 
-    /// Runs on the session queue and waits: the caller needs to know whether the card took.
-    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? {
-        sessionQueue.sync {
-            guard let device, device.isWhiteBalanceModeSupported(.locked), (try? device.lockForConfiguration()) != nil else { return nil }
-            defer { device.unlockForConfiguration() }
-            let g = device.deviceWhiteBalanceGains
-            guard let new = GreyCard.gains(current: SIMD3(Double(g.redGain), Double(g.greenGain), Double(g.blueGain)), centre: centre,
-                                           maxGain: Double(device.maxWhiteBalanceGain)) else { return nil }
-            let gains = AVCaptureDevice.WhiteBalanceGains(redGain: Float(new.x), greenGain: Float(new.y), blueGain: Float(new.z))
-            device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
-            let v = device.temperatureAndTintValues(for: gains)
-            return (Double(v.temperature), Double(v.tint))
+    /// Runs on the session queue; the caller awaits, so the main actor is never blocked behind a slow start or recovery.
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? {
+        await withCheckedContinuation { (k: CheckedContinuation<(kelvin: Double, tint: Double)?, Never>) in
+            sessionQueue.async { [self] in
+                guard let device, device.isWhiteBalanceModeSupported(.locked), (try? device.lockForConfiguration()) != nil else { return k.resume(returning: nil) }
+                defer { device.unlockForConfiguration() }
+                let g = device.deviceWhiteBalanceGains
+                guard let new = GreyCard.gains(current: SIMD3(Double(g.redGain), Double(g.greenGain), Double(g.blueGain)), centre: centre,
+                                               maxGain: Double(device.maxWhiteBalanceGain)) else { return k.resume(returning: nil) }
+                let gains = AVCaptureDevice.WhiteBalanceGains(redGain: Float(new.x), greenGain: Float(new.y), blueGain: Float(new.z))
+                device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
+                let v = device.temperatureAndTintValues(for: gains)
+                k.resume(returning: (Double(v.temperature), Double(v.tint)))
+            }
         }
     }
 

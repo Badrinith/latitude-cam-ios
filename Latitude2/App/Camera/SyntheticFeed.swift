@@ -77,10 +77,10 @@ import Synchronization
         guard kelvin.map({ $0.isFinite && $0 > 0 }) != false, tint.isFinite else { return }
         self.kelvin = kelvin; self.tint = kelvin == nil ? 0 : tint; land()
     }
-    /// The simulated sensor has unit gains, so the card's ratios are the correction: warmer light reads a higher kelvin.
-    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? {
+    /// The simulated sensor has unit gains, so the card's ratios are the correction: a warm card needs blue boosted over red, which is a lower kelvin.
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? {
         guard let g = GreyCard.gains(current: [1, 1, 1], centre: centre, maxGain: 4) else { return nil }
-        let k = min(max(Self.autoKelvin * g.z / g.x, limits.kelvinCoolest), limits.kelvinWarmest), t = 50 * log2(g.y)
+        let k = min(max(Self.autoKelvin * g.x / g.z, limits.kelvinCoolest), limits.kelvinWarmest), t = 50 * log2(g.y)
         setWhiteBalance(kelvin: k, tint: t)
         return (k, t)
     }

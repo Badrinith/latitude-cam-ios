@@ -178,6 +178,22 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         play(feels)
     }
 
+    /// Puts the white balance on a grey-card reading: the dial moves to the nearest kelvin, and the camera is told that kelvin with the
+    /// reading's tint in one send (lighting the key from AUTO would otherwise clear the tint).
+    func applyMeasured(kelvin: Double, tint: Double) {
+        guard let ladder = dial.ladders[.whiteBalance], !ladder.stops.isEmpty else { return }
+        var feels = dial.light(.whiteBalance)
+        let target = ladder.index(nearest: kelvin)
+        while let here = dial.index[.whiteBalance], here != target {
+            let direction = target > here ? 1 : -1
+            feels += dial.step(direction)
+            guard let now = dial.index[.whiteBalance], now != here, (target - now) * direction > 0 else { break }
+        }
+        whiteTint = tint.isFinite ? tint : 0
+        for f in feels { feel.play(f) }
+        send()
+    }
+
     /// A button going down under the finger: the click is felt on the way down.
     func press() { feel.play(.keyClick) }
 

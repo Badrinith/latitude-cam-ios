@@ -39,7 +39,7 @@ struct CameraLimits: Sendable, Equatable {
     func setWhiteBalance(kelvin: Double?, tint: Double)   // nil kelvin is automatic and ignores tint
     /// Makes a held grey card neutral: locks the white balance to it and returns where that lands, or nil (changing nothing) when the
     /// card is too dark, clipped, not grey, or out of the camera's reach. `centre` is its mean linear RGB.
-    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)?
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)?
     func setLocked(_ locked: Bool)                // the lens rest: hold exposure and focus where they are
 }
 

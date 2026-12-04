@@ -35,11 +35,11 @@ import LatitudeKit
     }
     func testAGreyCardReadingLocksWhiteBalanceAndABadOneChangesNothing() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }
-        XCTAssertNil(f.measureWhite(centre: [0.01, 0.01, 0.01]))
+        let bad = await f.measureWhite(centre: [0.01, 0.01, 0.01]); XCTAssertNil(bad)
         let none = try await settle(f); XCTAssertEqual(none.kelvin, 5500, accuracy: 1); XCTAssertEqual(none.tint, 0)
-        let m = try XCTUnwrap(f.measureWhite(centre: [0.4, 0.3, 0.2]))   // a warm-lit card reads red-heavy: the light is warm, so the kelvin is high
+        let card = await f.measureWhite(centre: [0.4, 0.3, 0.2]), m = try XCTUnwrap(card)   // a warm card reads red-heavy: the correction boosts blue over red, so the kelvin is low
         let r = try await settle(f)
-        XCTAssertEqual(r.kelvin, m.kelvin, accuracy: 1); XCTAssertGreaterThan(r.kelvin, 5500); XCTAssertEqual(r.tint, m.tint, accuracy: 1e-6)
+        XCTAssertEqual(r.kelvin, m.kelvin, accuracy: 1); XCTAssertLessThan(r.kelvin, 5500); XCTAssertEqual(r.tint, m.tint, accuracy: 1e-6)
         f.setWhiteBalance(kelvin: nil, tint: 9)
         let auto = try await settle(f); XCTAssertEqual(auto.tint, 0)
     }

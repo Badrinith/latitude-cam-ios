@@ -171,7 +171,7 @@ import LatitudeKit
         func setExposure(_ command: ExposureCommand) { exposures.append(command) }
         func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }
         func setWhiteBalance(kelvin: Double?, tint: Double) { kelvins.append(kelvin); tints.append(tint) }
-        func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? { measured.append(centre); return measureResult }
+        func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? { measured.append(centre); return measureResult }
         func setLocked(_ locked: Bool) {}
     }
     private func reading(shutter: Double) -> CameraReadback {
@@ -234,6 +234,16 @@ import LatitudeKit
         XCTAssertNotNil(spy.kelvins.last!); XCTAssertEqual(spy.tints.last, 12)
         m.isPro = false
         XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0); XCTAssertEqual(m.whiteTint, 0)
+    }
+    func testAMeasuredReadingReachesTheCameraWithItsTintInOneSend() {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _) = spied()
+        let before = spy.kelvins.count
+        m.applyMeasured(kelvin: 5200, tint: 18)
+        XCTAssertEqual(spy.kelvins.count, before + 1)
+        XCTAssertEqual(try XCTUnwrap(spy.kelvins.last!), 5200, accuracy: 100); XCTAssertEqual(spy.tints.last, 18)
+        XCTAssertEqual(m.whiteTint, 18)
     }
     func testTurningWhiteBalanceDoesNotRefreezeAHeldISO() {
         let (m, spy, _) = spied()
