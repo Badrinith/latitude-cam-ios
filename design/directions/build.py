@@ -270,7 +270,7 @@ def wheel(d, name, val, dx, dy, col):
 
 def editor(d, panel):
     act = {"light": "Light", "mixer": "Mixer", "grade": "Grade"}[panel]
-    grp = "".join(f'<span class="g{" on" if g == act else ""}">{g}</span>' for g in GROUPS)
+    grp = "".join(f'<span class="g{" on" if g == act else ""}"{f" style=margin-left:-{(GROUPS.index(act)-2)*62}px" if i == 0 and GROUPS.index(act) > 2 else ""}>{g}</span>' for i, g in enumerate(GROUPS))  # scroll the active group into view
     if panel == "light":
         body = "".join(slider(d, *a) for a in [("Exposure", "+0.30", .15), ("Contrast", "+12", .12), ("Highlights", "−40", -.4),
                                                ("Shadows", "+25", .25), ("Whites", "0", 0), ("Blacks", "−8", -.08)])
@@ -662,6 +662,21 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 """
 
+def scoped(css, n):
+    """'& x' -> '.dN x'; '.light & x' -> both '.light .dN x' (index rows) and '.dN.light x' (a finalist page's body)."""
+    out = []
+    for line in css.strip().splitlines():
+        sel, _, rest = line.partition("{")
+        parts = []
+        for p in sel.split(","):
+            p = p.strip()
+            if p.startswith(".light & "):
+                parts += [f".light .d{n} " + p[9:], f".d{n}.light " + p[9:]]
+            else:
+                parts.append(p.replace("& ", f".d{n} "))
+        out.append(",".join(parts) + "{" + rest)
+    return "\n".join(out) + "\n"
+
 def vars_block(d):
     def v(t):
         return (f"--bg:{t['bg']};--surf:{t['surf']};--surf2:{t['surf2']};--fg:{t['fg']};--mut:{t['mut']};--line:{t['line']};--acc:{t['acc']};"
@@ -672,7 +687,7 @@ def vars_block(d):
     c = f".d{d['n']}"
     return (f"{c}{{{common}{v(d['dark'])}--bdf:blur(26px) brightness(.38);}}\n"
             f".light {c},{c}.light{{{v(d['light'])}--bdf:blur(26px) saturate(.5) brightness(1.5) opacity(.3);}}\n"
-            + d["extra"].replace("& ", f"{c} ").replace(".light & ", f".light {c} "))
+            + scoped(d["extra"], d["n"]))
 
 TOGGLE_JS = """<script>
 const b=document.body,bs=[...document.querySelectorAll('.mode button')];
@@ -745,7 +760,7 @@ body.ixb:not(.light){background:#0C0C0D;color:#EEE}
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Latitude 2 · ten design directions</title><style>{css}</style></head><body class="ixb" data-start="dark">{DEFS}<div class="page">
 <div class="top ixh"><div><div class="num" style="color:inherit;opacity:.6">Latitude 2 · design exploration · 4 Dec 2026</div><h1 class="ttl" style="font-family:-apple-system,system-ui;color:inherit">Ten directions</h1>
-<p class="tag" style="color:inherit;opacity:.7;max-width:760px">Each row is one complete direction: icon, launch, camera, film picker, editor, gallery and settings, in the same screens so they compare like for like. Switch every mockup between dark and light at the top. Open a row for the tour, the Duo, export, empty states, badges, glyphs and touch notes.</p></div>{mode_switch()}</div>
+<p class="tag" style="color:inherit;opacity:.7;max-width:760px">Each row is one complete direction: icon, launch, camera, film picker, editor, gallery and settings, in the same screens so they compare like for like. Switch every mockup between dark and light at the top. Open a row for the tour, the Duo, export, empty states, badges, glyphs and touch notes.</p><p class="tag" style="margin-top:10px"><a href="finalists/index.html" style="color:inherit;font-weight:600;display:inline-flex;min-height:44px;align-items:center">Shortlist: Instrument, Liquid Glass and Pebble, refined →</a></p></div>{mode_switch()}</div>
 <div class="ix" style="margin-top:28px">{''.join(rows)}</div></div>{TOGGLE_JS}</body></html>"""
 
 if __name__ == "__main__":
