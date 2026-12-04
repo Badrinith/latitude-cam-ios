@@ -108,7 +108,7 @@ struct ExportSheet: View {
         if case .finished = model.state { model.cancel() }       // exporting again starts from scratch
         task = Task {
             await model.run()
-            if case .finished = model.state { shared = model.files }
+            if case .finished = model.state, !Task.isCancelled, !model.files.isEmpty { shared = model.files }   // a stale run's late return must not open an empty share
         }
     }
 
