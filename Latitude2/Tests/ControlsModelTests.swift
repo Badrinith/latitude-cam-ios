@@ -273,4 +273,80 @@ import LatitudeKit
         m.step(1); XCTAssertEqual(m.keys[0], KeyFace(name: "SHUTTER", value: "1/30", mark: .held, isLit: true))
         m.lensRested(); XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played.last, .refused)
     }
+
+    // MARK: the grey-card hold
+
+    /// A model with white balance lit, a camera that has reported, a short hold, and a sample to give; fires are counted.
+    private func holding(result: (kelvin: Double, tint: Double)? = (5200, 18), sample: SIMD3<Double>? = SIMD3(0.4, 0.5, 0.6), lit: ControlKey = .whiteBalance)
+        -> (ControlsModel, Spy, Feels, Box) {
+        let (m, spy, feels) = spied(), box = Box()
+        spy.measureResult = result
+        spy.onReadback?(reading(shutter: 1.0 / 60))
+        m.holdDelay = .milliseconds(30)
+        m.greyCardSample = { sample }
+        m.onFire = { box.fired += 1; return .saved(frame: 1) }
+        m.light(lit)
+        return (m, spy, feels, box)
+    }
+    final class Box { var fired = 0 }
+    /// Waits for `done`, polling the model rather than sleeping a fixed time.
+    private func until(_ done: () -> Bool) async throws {
+        for _ in 0..<300 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done())
+    }
+
+    func testHoldingTheLensOnAGreyCardSetsWhiteAndLiftingDoesNotFire() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, feels, box) = holding()
+        m.lensRested()
+        try await until { m.notice == "GREY CARD" }
+        XCTAssertEqual(spy.measured, [SIMD3(0.4, 0.5, 0.6)]); XCTAssertEqual(m.whiteTint, 18)
+        XCTAssertEqual(m.noticeSentence, "White set from the grey card: 5200 K, tint +18.")
+        XCTAssertEqual(m.keys[4].mark, .card); XCTAssertEqual(feels.played.last, .lockBump)
+        m.lensLifted(fired: true)
+        XCTAssertEqual(box.fired, 0); XCTAssertEqual(m.shots, 0)
+    }
+    func testAShortRestStillFiresAndNeverMeasures() async throws {
+        let (m, spy, _, box) = holding()
+        m.holdDelay = .seconds(5)
+        m.lensRested(); m.lensLifted(fired: true)
+        try await until { box.fired == 1 }
+        XCTAssertTrue(spy.measured.isEmpty)
+    }
+    func testAnotherLitKeyHoldsWithoutMeasuring() async throws {
+        let (m, spy, _, box) = holding(lit: .iso)
+        m.lensRested()
+        try await Task.sleep(for: .milliseconds(150))      // several holds long: nothing to wait for, so a fixed wait is the check
+        XCTAssertTrue(spy.measured.isEmpty)
+        m.lensLifted(fired: true)
+        try await until { box.fired == 1 }
+    }
+    func testNoGreyCardRefusesInRedAndDoesNotFire() async throws {
+        let (m, spy, feels, box) = holding(result: nil)
+        m.lensRested()
+        try await until { m.lensIsRefusing != nil }
+        XCTAssertEqual(m.lensIsRefusing, "No grey card in the centre: fill it with something neutral, not too dark or bright.")
+        XCTAssertEqual(spy.measured.count, 1); XCTAssertEqual(feels.played.last, .refused); XCTAssertEqual(m.keys[4].mark, .auto)
+        m.lensLifted(fired: true)
+        XCTAssertEqual(box.fired, 0); XCTAssertNil(m.lensIsRefusing)
+    }
+    func testChoosingAKelvinOrAutoClearsTheCardMark() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, _, _, _) = holding()
+        m.lensRested(); try await until { m.keys[4].mark == .card }
+        m.lensLifted(fired: true)
+        m.step(1); XCTAssertNotEqual(m.keys[4].mark, .card)
+    }
+    func testTheCapturedWhiteIsNilForAutomaticAndMarksTheCard() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, _) = holding()
+        spy.onReadback?(reading(shutter: 1.0 / 60))
+        XCTAssertNil(m.capturedWhite)
+        m.lensRested(); try await until { m.keys[4].mark == .card }
+        spy.onReadback?(CameraReadback(shutter: 1.0 / 60, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5200, tint: 18, meterOffset: 0, isLocked: true))
+        XCTAssertEqual(m.capturedWhite, CapturedWhite(kelvin: 5200, tint: 18, greyCard: true))
+    }
 }

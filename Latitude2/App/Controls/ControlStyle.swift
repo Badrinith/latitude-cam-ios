@@ -37,6 +37,7 @@ enum ControlStyle {
         case .auto: "AUTO"
         case .held: "HELD"
         case .fixed: "FIXED"
+        case .card: "CARD"
         }
     }
 
@@ -82,6 +83,7 @@ enum ControlStyle {
         case .auto: "automatic"
         case .held: "held"
         case .fixed: "fixed"
+        case .card: "set from a grey card"
         }
     }
 

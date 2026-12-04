@@ -204,6 +204,7 @@ struct CameraScreen: View {
     /// Joins the lens to the capture model. Before it exists the lens refuses with "Getting ready.", or says the store could not be opened.
     private func wire() {
         guard let controls else { return }
+        controls.greyCardSample = { [renderer] in renderer.reading.centre }
         guard let capture else {
             let refusal = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
             controls.onFire = nil
@@ -212,6 +213,7 @@ struct CameraScreen: View {
         }
         renderer.recipe = capture.liveRecipe
         controls.onFire = { await capture.fire() }
+        capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
         controls.shootingRefusal = { capture.checkSpace() }   // the free space at most every 3 s; returns the refusal
         // fire() returns its own result, which ControlsModel shows; onResult carries only the develop queue's.

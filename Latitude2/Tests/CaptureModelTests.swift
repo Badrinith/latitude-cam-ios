@@ -48,6 +48,15 @@ enum ProcessedHEIF {
         XCTAssertEqual(lib.saved.count, 1)
         let back = try await store.negative(kept[0].id); XCTAssertEqual(back.photosAssetID, lib.saved[0].id)
     }
+    func testAFireStoresTheWhiteItWasTakenWith() async throws {
+        let (m, feed, store, _) = try await make(); defer { feed.stop() }
+        _ = await m.fire()
+        m.white = { CapturedWhite(kelvin: 5200, tint: 18, greyCard: true) }
+        _ = await m.fire()
+        let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept.map(\.white), [nil, CapturedWhite(kelvin: 5200, tint: 18, greyCard: true)])
+        try await drain(m)
+    }
     func testLoadingFilmOnAnEmptyRollChangesThatRoll() async throws {
         let (m, feed, _, _) = try await make(); defer { feed.stop() }
         try await m.load(FilmStock.stock(id: "trio-400"))

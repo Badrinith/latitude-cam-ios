@@ -41,6 +41,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private(set) var refusal: String?
     var canShoot: Bool { refusal == nil }
 
+    /// The manual white a shot is taken with, asked for as it fires; nil for automatic. Set by the screen.
+    @ObservationIgnored var white: (@MainActor () -> CapturedWhite?)?
     /// Only results that arrive later, from the develop queue: `fire()` returns its own.
     @ObservationIgnored var onResult: (@MainActor (CaptureResult) -> Void)?
     #if DEBUG
@@ -123,6 +125,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         if let refusal = checkSpace() { return finish(.notSaved(refusal)) }
         firing = true
         defer { firing = false }
+        let white = self.white?()
         let still: CapturedStill
         do { still = try await camera.capture(size) }
         catch { return finish(.notSaved(Self.sentence(error))) }
@@ -132,8 +135,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             let roll = try await currentRoll()
             var recipe = Recipe.neutral
             recipe.film = .picking(FilmStock.stock(id: roll.stockID))
-            n = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: [still.layer],
+            var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: [still.layer],
                          processed: still.layer == .processed, photosAssetID: nil)
+            made.white = white
+            n = made
             try await store.add(n, files: [still.layer: still.file], moving: true)
         } catch {
             // The camera's temporary file is left where it is: it may be the only copy of the shot.

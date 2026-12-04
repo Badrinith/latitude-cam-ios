@@ -10,7 +10,7 @@ public struct ExposureAbilities: Sendable, Equatable {
     }
 }
 
-public enum KeyMark: Sendable, Equatable { case none, auto, held, fixed }
+public enum KeyMark: Sendable, Equatable { case none, auto, held, fixed, card }
 
 /// `.automatic`: the camera chooses that value continuously. `.held`: freeze it at its live value. `.value`: set it.
 public enum ExposureSetting: Sendable, Equatable { case automatic, held, value(Double) }

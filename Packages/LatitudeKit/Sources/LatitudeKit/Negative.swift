@@ -2,6 +2,15 @@ import Foundation
 
 public enum Layer: String, Codable, CaseIterable, Sendable { case sensorRAW, proRAW, depth, gainMap, processed }
 
+/// The white balance a frame was taken with: nil on the record when white was automatic.
+public struct CapturedWhite: Codable, Equatable, Sendable {
+    public var kelvin: Double
+    public var tint: Double
+    /// Set from a grey card held on the lens, not from the dial.
+    public var greyCard: Bool
+    public init(kelvin: Double, tint: Double, greyCard: Bool) { self.kelvin = kelvin; self.tint = tint; self.greyCard = greyCard }
+}
+
 /// One captured frame and what was saved for it.
 ///
 /// Stored as a versioned record (`schema`) read by hand, so a record from a newer build still loads:
@@ -22,6 +31,8 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var photosAssetID: String?
     /// The digest of the recipe the photo in Photos was last developed with; nil when not known (written before this field).
     public var photosRecipeDigest: String?
+    /// The manual white the frame was taken with; nil for automatic white and for records written before this field.
+    public var white: CapturedWhite?
 
     /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
     var schema = Negative.currentSchema
@@ -43,7 +54,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -57,6 +68,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         processed = try c.decodeIfPresent(Bool.self, forKey: Key("processed")) ?? false
         photosAssetID = try c.decodeIfPresent(String.self, forKey: Key("photosAssetID"))
         photosRecipeDigest = try c.decodeIfPresent(String.self, forKey: Key("photosRecipeDigest"))
+        white = try c.decodeIfPresent(CapturedWhite.self, forKey: Key("white"))
         let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
         layers = Set(names.compactMap(Layer.init(rawValue:)))
         unknownLayers = names.filter { Layer(rawValue: $0) == nil }
@@ -78,6 +90,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encode(processed, forKey: Key("processed"))
         try c.encodeIfPresent(photosAssetID, forKey: Key("photosAssetID"))
         try c.encodeIfPresent(photosRecipeDigest, forKey: Key("photosRecipeDigest"))
+        try c.encodeIfPresent(white, forKey: Key("white"))
     }
 }
 

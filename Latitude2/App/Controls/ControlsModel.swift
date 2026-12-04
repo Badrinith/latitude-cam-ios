@@ -34,6 +34,18 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private let reduceMotion: @MainActor () -> Bool
     @ObservationIgnored private var sent: Orders?      // nil until the first send
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// The white balance was set from a grey card and has not been turned since; the WB key's mark reads CARD.
+    private(set) var greyCard = false
+    /// The kelvin the card reading put the dial on: any other kelvin, or AUTO, clears the mark.
+    @ObservationIgnored private var cardKelvin: Double?
+    /// The red refusal after a hold that found no grey card; cleared when the finger lifts.
+    private var cardRefusal: String?
+    /// How long a rest with white balance lit must stay before it reads the card.
+    @ObservationIgnored var holdDelay: Duration = .milliseconds(800)
+    /// The picture's centre, linear RGB, set by the screen.
+    @ObservationIgnored var greyCardSample: (() -> SIMD3<Double>?)?
+    @ObservationIgnored private var holdTask: Task<Void, Never>?
+    @ObservationIgnored private var holdFired = false     // the card hold has begun: this touch will not fire
     @ObservationIgnored private var refusalFelt = false   // the lens rest's refusal is felt once per gesture
 
     @ObservationIgnored private var capturing = 0         // captures asked for and not yet returned
@@ -86,6 +98,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             // Until the camera first reports, a set value is asked for but not yet known to be in use.
             let unconfirmed = readback == nil && mark == .none
             if unconfirmed { mark = .held }
+            if key == .whiteBalance, greyCard, mark == .none { mark = .card }
             let value: String
             if mark == .none || unconfirmed, let v = stop.value { value = key == .focus ? Self.focus(v) : stop.label }
             else { value = live(key) }
@@ -105,7 +118,13 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     /// The lens cannot fire before the camera has reported.
-    var lensIsRefusing: String? { readback == nil ? "The camera is not ready." : shootingRefusal() }
+    var lensIsRefusing: String? { readback == nil ? "The camera is not ready." : shootingRefusal() ?? cardRefusal }
+
+    /// The white balance a shot is taken with: nil when automatic.
+    var capturedWhite: CapturedWhite? {
+        guard isPro, dial.stop(for: .whiteBalance).value != nil, let r = readback, r.kelvin.isFinite else { return nil }
+        return CapturedWhite(kelvin: r.kelvin, tint: r.tint, greyCard: greyCard)
+    }
 
     private var rounded: Double? {
         guard let m = readback?.meterOffset, m.isFinite else { return nil }
@@ -207,12 +226,38 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         camera.setLocked(true)
         isLocked = true
         feel.play(.lockBump)
+        holdFired = false
+        guard isPro, dial.lit == .whiteBalance, greyCardSample != nil else { return }
+        holdTask = Task { [weak self, delay = holdDelay] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.readGreyCard()
+        }
+    }
+
+    /// The finger has stayed on a lit WB key: sets white from the picture's centre. This touch does not fire.
+    private func readGreyCard() async {
+        holdFired = true
+        guard let centre = greyCardSample?(), let white = await camera.measureWhite(centre: centre) else {
+            cardRefusal = "No grey card in the centre: fill it with something neutral, not too dark or bright."
+            return feel.play(.refused)
+        }
+        applyMeasured(kelvin: white.kelvin, tint: white.tint)
+        greyCard = true
+        cardKelvin = dial.stop(for: .whiteBalance).value
+        feel.play(.lockBump)
+        let tint = Int(white.tint.rounded())
+        show("GREY CARD", saying: "White set from the grey card: \(Self.whole(white.kelvin)) K, tint \(tint < 0 ? "\u{2212}" : "+")\(abs(tint)).")
     }
 
     func lensLifted(fired: Bool) {
+        if !holdFired { holdTask?.cancel() }       // a reading under way finishes: its touch is spent
+        cardRefusal = nil
         guard isLocked else { return }
         isLocked = false
-        guard fired else { return unlockIfIdle() }
+        let held = holdFired
+        holdFired = false
+        guard fired, !held else { return unlockIfIdle() }
         shots += 1
         feel.play(.shutterSnap)
         guard let onFire else { return unlockIfIdle() }
@@ -244,6 +289,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     private func send() {
         let kelvin = isPro ? dial.stop(for: .whiteBalance).value : nil
+        if greyCard && kelvin != cardKelvin { greyCard = false }
         if kelvin == nil { whiteTint = 0 }             // automatic has no tint to keep
         let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: kelvin, tint: whiteTint)
                            : Orders(exposure: .automatic, focus: nil, kelvin: nil, tint: 0)
