@@ -428,6 +428,8 @@ enum ProcessedHEIF {
 
     /// The bytes a format-2 build wrote for Recipe.neutral, and the digest it stored for a frame sent to Photos.
     nonisolated static let formatTwoNeutral = #"{"blacks":0,"contrast":0,"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"exposure":0,"film":{"grain":0.18,"grainSize":0.4,"stockID":"neutral-200","strength":1},"highlights":0,"saturation":0,"shadows":0,"tint":0,"version":2,"vibrance":0,"whites":0}"#
+    /// A fade-0.2 look as the format-3 build wrote it (captured from commit d490904).
+    nonisolated static let formatThreeFaded = #"{"blacks":0,"contrast":0,"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"exposure":0,"film":{"fade":0.2,"grain":0.18,"grainSize":0.4,"push":0,"stockID":"neutral-200","strength":1},"highlights":0,"saturation":0,"shadows":0,"tint":0,"version":3,"vibrance":0,"whites":0}"#
     nonisolated static func fnv(_ text: String) -> String {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in Data(text.utf8) { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }

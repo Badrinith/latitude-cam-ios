@@ -155,6 +155,7 @@ public struct Grade: Codable, Equatable, Sendable {
         self.balance = balance; self.unknown = unknown
     }
 
+    /// A wheel's hue is ignored while its amount is 0: same picture.
     public var isNeutral: Bool { shadows.amount == 0 && midtones.amount == 0 && highlights.amount == 0 && balance == 0 }
 
     init?(json: JSONValue) {
