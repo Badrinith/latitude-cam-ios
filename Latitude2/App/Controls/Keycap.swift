@@ -45,7 +45,8 @@ struct Keycap: ButtonStyle {
 }
 
 /// The film cartridge: the loaded film's box end, its speed on a band in the family's colour over its name. Swipe along it to
-/// run through the films (each one shows in the viewfinder as it passes, and loads when the finger lifts); a tap opens the film sheet.
+/// run through the films (each one shows in the viewfinder as it passes, named with its family above the cartridge, and loads when
+/// the finger lifts); a tap opens the film sheet.
 /// Raised on a side wall like the other keys, and sinks flush while the finger is down.
 struct FilmCartridge: View {
     let stock: FilmStock                      // the loaded film
@@ -79,8 +80,20 @@ struct FilmCartridge: View {
                 .offset(y: wall)
                 .outerShadow(shape, color: contrast == .increased ? nil : .black.opacity(down ? 0.4 : 0.6), radius: down ? 1.5 : 5, y: wall + (down ? 0.5 : 2.5))
         }
+        .overlay(alignment: vertical ? .topTrailing : .top) {
+            // While swiping, the film under the finger and its family, above the cartridge (clear of the dial's keys).
+            if let passing {
+                // A zero-height frame on the cartridge's top edge, the label hanging up off it.
+                Self.callout(passing)
+                    .frame(height: 0, alignment: .bottom)
+                    .offset(y: -12)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
         .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.75), value: down)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: shown.id)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: passing == nil)
         .contentShape(shape)
         .gesture(DragGesture(minimumDistance: 0)
             .updating($down) { _, d, _ in d = true }
@@ -111,34 +124,63 @@ struct FilmCartridge: View {
         return all[((at + steps) % all.count + all.count) % all.count]
     }
 
-    /// The box end: the speed (the name's last word) on the family band, the rest of the name under it, and a hint of the swipe.
+    /// The box end: the speed (the name's last word) on the family band, the rest of the name and the family under it, and a hint of the swipe.
     private static func face(_ stock: FilmStock, vertical: Bool) -> some View {
         let words = stock.name.uppercased().split(separator: " ").map(String.init)
         let (band, ink) = colours(stock.family)
-        let speed = Text(words.last ?? "").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundStyle(ink)
-            .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 3)
-        let name = Text(words.dropLast().joined(separator: " ")).font(.system(size: 8, weight: .heavy, design: .rounded)).tracking(0.4)
-            .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
+        let speed = Text(words.last ?? "").font(.system(size: 20, weight: .heavy, design: .monospaced)).foregroundStyle(ink)
+            .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 4)
+        let name = Text(words.dropLast().joined(separator: " ")).font(.system(size: 10, weight: .heavy, design: .rounded)).tracking(0.4)
+            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
+        let family = Text(short(stock.family)).font(.system(size: 7, weight: .bold, design: .monospaced)).tracking(0.6)
+            .foregroundStyle(band).lineLimit(1).minimumScaleFactor(0.7)
         let body = LinearGradient(colors: [Color(hex: 0x24262B), Color(hex: 0x111214)], startPoint: .top, endPoint: .bottom)
         let bandFill = LinearGradient(colors: [band, band.opacity(0.82)], startPoint: .top, endPoint: .bottom)
         return Group {
             if vertical {
                 VStack(spacing: 0) {
-                    speed.frame(maxWidth: .infinity).frame(height: 32).background(bandFill)
+                    speed.frame(maxWidth: .infinity).frame(height: 40).background(bandFill)
                     Rectangle().fill(band.opacity(0.6)).frame(height: 2).padding(.top, 2)
-                    name.padding(.horizontal, 3).frame(maxHeight: .infinity)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.white.opacity(0.4))
-                        .padding(.bottom, 5)
+                    VStack(spacing: 3) { name; family }.padding(.horizontal, 4).frame(maxHeight: .infinity)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+                        .padding(.bottom, 6)
                 }
             } else {
                 HStack(spacing: 0) {
-                    speed.frame(width: 38).frame(maxHeight: .infinity).background(bandFill)
+                    speed.frame(width: 44).frame(maxHeight: .infinity).background(bandFill)
                     Rectangle().fill(band.opacity(0.6)).frame(width: 2).padding(.leading, 2)
-                    name.padding(.horizontal, 3).frame(maxWidth: .infinity)
+                    VStack(spacing: 3) { name; family }.padding(.horizontal, 4).frame(maxWidth: .infinity)
+                    Image(systemName: "chevron.left.chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+                        .padding(.trailing, 6)
                 }
             }
         }
         .background(body)
+    }
+
+    /// The label shown while swiping: the family on its band colour over the film's full name.
+    private static func callout(_ stock: FilmStock) -> some View {
+        let (band, ink) = colours(stock.family)
+        return VStack(spacing: 4) {
+            Text(stock.family.rawValue.uppercased()).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.8)
+                .foregroundStyle(ink).padding(.horizontal, 7).padding(.vertical, 3).background(Capsule().fill(band))
+            Text(stock.name.uppercased()).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(.white)
+        }
+        .fixedSize()
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.72)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+    }
+
+    /// The family as the box end says it.
+    static func short(_ family: FilmFamily) -> String {
+        switch family {
+        case .negative: "NEGATIVE"
+        case .cinema: "CINEMA"
+        case .slide: "SLIDE"
+        case .blackAndWhite: "B&W"
+        case .instant: "INSTANT"
+        }
     }
 
     /// The band colour a family, and the ink that reads on it.
