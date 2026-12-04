@@ -28,4 +28,19 @@ final class ExportSpeedTests: XCTestCase {
         print("EXPORT_SECONDS \(each)")
         XCTAssertLessThan(each, 1.0)   // was about 4 s in a Debug build before Accelerate took over the per-pixel copy
     }
+
+    func testWebExportTime() async throws {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        try await store.add(n, files: [.sensorRAW: try fixture("sensor.dng")])
+        let dev = try Developer(gpu: gpu, store: store), ex = Exporter(developer: dev, gpu: gpu)
+        let out = try temporaryDirectory().appendingPathComponent("o.jpg")
+        _ = try await ex.export(n.id, source: .sensorRAW, options: .web, to: out)
+        let t0 = Date(); _ = try await ex.export(n.id, source: .sensorRAW, options: .web, to: out)
+        let each = Date().timeIntervalSince(t0)
+        print("WEB_EXPORT_SECONDS \(each)")
+        // Debug builds only: about 2.4 s measured (1 s is out of reach there, where the per-pixel gather and scatter loops are not
+        // optimised). It was 18 s before the decode table, the planar Accelerate arithmetic and the scalar fit.
+        XCTAssertLessThan(each, 5.0)
+    }
 }

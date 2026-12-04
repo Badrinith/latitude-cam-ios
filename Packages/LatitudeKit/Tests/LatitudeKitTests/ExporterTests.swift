@@ -229,6 +229,18 @@ final class ExporterTests: XCTestCase {
         XCTAssertEqual(r.size, CGSize(width: 600, height: 400))
         XCTAssertEqual(r.outOfRange, 0)
     }
+    func testAPortraitKeepsItsAspectAndLongEdge() async throws {
+        let (ex, id) = try await syntheticExporter([0.5, 0.4, 0.3], w: 1200, h: 1800), out = try temporaryDirectory().appendingPathComponent("p.jpg")
+        let r = try await ex.export(id, source: .processed, options: ExportOptions(space: .sRGB, format: .jpeg, longEdge: 900, fit: .keepHue), to: out)
+        let img = try readBack(out)
+        XCTAssertEqual(img.height, 900); XCTAssertEqual(img.width, 600)
+        XCTAssertEqual(r.size, CGSize(width: 600, height: 900))
+    }
+    func testALongEdgeLargerThanTheSourceDoesNotUpscale() async throws {
+        let (ex, id) = try await syntheticExporter([0.5, 0.4, 0.3], w: 600, h: 400), out = try temporaryDirectory().appendingPathComponent("s.jpg")
+        let r = try await ex.export(id, source: .processed, options: .web, to: out)
+        XCTAssertEqual(r.size, CGSize(width: 600, height: 400))
+    }
     func testASaturatedFrameReportsOutOfRange() async throws {
         // Pure Display P3 green: well outside sRGB, inside P3.
         let (ex, id) = try await syntheticExporter([0, 1, 0], space: CGColorSpace.displayP3, w: 600, h: 400), dir = try temporaryDirectory()

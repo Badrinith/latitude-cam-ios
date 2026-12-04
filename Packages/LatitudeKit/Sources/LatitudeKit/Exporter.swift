@@ -186,6 +186,11 @@ public struct Exporter: Sendable {
         return l < 0 ? -v : v
     }
     /// The edges of `GamutFit.outside`, on the curve-encoded values the tiles hold.
+    /// Linear light for every half-float bit pattern, with NaN as 0 and values held to +-4 as before.
+    private static let decodeTable: [Float] = (0...UInt16.max).map { bits in
+        let v = Float(Float16(bitPattern: bits))
+        return decode(v.isNaN ? 0 : min(max(v, -4), 4))
+    }
     private static let encodedLow = -encode(1.0 / 1024), encodedHigh = encode(1 + 1.0 / 1024)
 
     /// One tile into the 16-bit raster at `origin`, in the target space with colours it cannot hold fitted in. Returns how many
@@ -212,6 +217,61 @@ public struct Exporter: Sendable {
                 }
                 if low >= encodedLow && high <= encodedHigh { return 0 }
             }
+            if space == .sRGB {
+                // Per row, in planes (r | g | b) so Accelerate does the arithmetic, which keeps this usable in a Debug build:
+                // decode by table (exact: the input is half float), matrix, fit only the rows that need it, then encode.
+                let table = decodeTable, m = GamutFit.p3ToSRGB, luma = GamutFit.srgbLuma, n = vDSP_Length(width), total = width * 3
+                var src = [Float](repeating: 0, count: total), lin = [Float](repeating: 0, count: total)
+                var curve = [Float](repeating: 0, count: total), exponent = [Float](repeating: 1 / 2.4, count: total), count = Int32(total)
+                var codes = [UInt16](repeating: 0, count: total)
+                for y in 0..<height {
+                    var rowOutside = false
+                    src.withUnsafeMutableBufferPointer { s in lin.withUnsafeMutableBufferPointer { l in
+                        let r = s.baseAddress!, g = r + width, b = g + width
+                        table.withUnsafeBufferPointer { t in
+                            for x in 0..<width {
+                                let i = (y * width + x) * 4
+                                r[x] = t[Int(px[i].bitPattern)]; g[x] = t[Int(px[i + 1].bitPattern)]; b[x] = t[Int(px[i + 2].bitPattern)]
+                            }
+                        }
+                        // simd matrices are column-major: output k is columns[0][k] * r + columns[1][k] * g + columns[2][k] * b.
+                        for k in 0..<3 {
+                            let out = l.baseAddress! + k * width
+                            var c0 = m[0][k], c1 = m[1][k], c2 = m[2][k]
+                            vDSP_vsmul(r, 1, &c0, out, 1, n)
+                            vDSP_vsma(g, 1, &c1, out, 1, out, 1, n)
+                            vDSP_vsma(b, 1, &c2, out, 1, out, 1, n)
+                        }
+                        var low: Float = 0, high: Float = 0
+                        vDSP_minv(l.baseAddress!, 1, &low, vDSP_Length(total)); vDSP_maxv(l.baseAddress!, 1, &high, vDSP_Length(total))
+                        rowOutside = low < 0 || high > 1
+                        if rowOutside {                      // rare: a few pixels need the fit, so look at each in this row
+                            let lr = l.baseAddress!, lg = lr + width, lb = lg + width
+                            let e: Float = 1.0 / 1024
+                            for x in 0..<width {
+                                let pr = lr[x], pg = lg[x], pb = lb[x]
+                                if min(pr, pg, pb) >= 0 && max(pr, pg, pb) <= 1 { continue }
+                                if min(pr, pg, pb) < -e || max(pr, pg, pb) > 1 + e { outside += 1 }     // as GamutFit.outside
+                                let f = GamutFit.fit(pr, pg, pb, luma: luma, fit)
+                                lr[x] = f.0; lg[x] = f.1; lb[x] = f.2
+                            }
+                        }
+                        // Encode: the power piece, and the linear piece below 0.0031308, which is the smaller of the two there only.
+                        vvpowf(&curve, &exponent, l.baseAddress!, &count)
+                    } }
+                    var scale: Float = 1.055, offset: Float = -0.055, linear: Float = 12.92, full: Float = 65535
+                    vDSP_vsmsa(curve, 1, &scale, &offset, &curve, 1, vDSP_Length(total))
+                    lin.withUnsafeMutableBufferPointer { l in
+                        vDSP_vsmul(l.baseAddress!, 1, &linear, l.baseAddress!, 1, vDSP_Length(total))
+                        vDSP_vmin(l.baseAddress!, 1, curve, 1, l.baseAddress!, 1, vDSP_Length(total))   // min(12.92 a, power piece)
+                        vDSP_vsmul(l.baseAddress!, 1, &full, l.baseAddress!, 1, vDSP_Length(total))
+                        vDSP_vfixru16(l.baseAddress!, 1, &codes, 1, vDSP_Length(total))
+                    }
+                    let row = (origin + y * bytesPerRow).assumingMemoryBound(to: UInt16.self)
+                    for x in 0..<width { row[x * 3] = codes[x]; row[x * 3 + 1] = codes[width + x]; row[x * 3 + 2] = codes[2 * width + x] }
+                }
+                return outside
+            }
             for y in 0..<height {
                 let row = (origin + y * bytesPerRow).assumingMemoryBound(to: UInt16.self)
                 for x in 0..<width {
@@ -221,12 +281,10 @@ public struct Exporter: Sendable {
                         guard v.min() < encodedLow || v.max() > encodedHigh else { continue }       // NaN fails both tests
                         outside += 1
                         if fit == .clip { continue }
-                    } else if v.x.isNaN || v.y.isNaN || v.z.isNaN { v = SIMD3(v.x.isNaN ? 0 : v.x, v.y.isNaN ? 0 : v.y, v.z.isNaN ? 0 : v.z) }
+                    }
                     v = simd_clamp(v, SIMD3(repeating: -4), SIMD3(repeating: 4))
-                    var linear = SIMD3(decode(v.x), decode(v.y), decode(v.z))
-                    if space == .sRGB { linear = GamutFit.p3ToSRGB * linear }
-                    if space == .sRGB, GamutFit.outside(linear) { outside += 1 }
-                    let fitted = GamutFit.fit(linear, luma: space == .sRGB ? GamutFit.srgbLuma : GamutFit.p3Luma, fit)
+                    let linear = SIMD3(decode(v.x), decode(v.y), decode(v.z))
+                    let fitted = GamutFit.fit(linear, luma: GamutFit.p3Luma, fit)
                     for c in 0..<3 { row[x * 3 + c] = UInt16((encode(fitted[c]) * 65535).rounded()) }
                 }
             }
