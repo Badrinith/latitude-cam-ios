@@ -20,7 +20,7 @@ import LatitudeKit
     }
     func testTurningTheDialSetsTheCameraAndTheFigureMoves() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
-        var n = 0; while m.dial.stop.label != "1/160" { m.step(1); n += 1 }   // A → 1/160, a stop at a time
+        var n = 0; while m.dial.stop.label != "1/160" { m.step(1); n += 1; if n > 100 { return XCTFail("1/160 is not on the ladder") } }   // A → 1/160, a stop at a time
         try await wait()
         XCTAssertEqual(m.keys[0].value, "1/160"); XCTAssertEqual(m.keys[0].mark, KeyMark.none)
         XCTAssertEqual(cam.readback.shutter, 1.0 / 160, accuracy: 1e-6)
@@ -198,6 +198,7 @@ import LatitudeKit
         m.lensRested(); m.lensLifted(fired: true)
         XCTAssertNil(m.exposingSeconds)
         try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(m.exposingSeconds)
     }
     func testTheExposingSentence() {
         XCTAssertEqual(ScreenText.exposing(seconds: 1), "Hold still: exposing for 1 seconds.")

@@ -378,13 +378,18 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         stillAbilities.withLock { $0 = abilities }
     }
 
-    /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
-    /// A set shutter longer than 1/30 slows the frame to match, so the viewfinder shows the long exposure; nil is automatic.
+    /// The frame duration for a shutter: 1/30, or the shutter itself when longer, so the viewfinder shows the long exposure; nil is automatic.
     private func frameDuration(for shutter: Double?) -> CMTime {
         guard let shutter, shutter > 1.0 / 30 else { return CMTime(value: 1, timescale: 30) }
         return CMTime(seconds: shutter, preferredTimescale: 1_000_000)
     }
 
+    /// The longest frame the format can run, in seconds: no shutter can be longer than a frame.
+    private func longestFrame(of format: AVCaptureDevice.Format) -> Double {
+        format.videoSupportedFrameRateRanges.map { 1 / $0.minFrameRate }.max() ?? 1.0 / 30
+    }
+
+    /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
     private func lockThirtyFramesASecond(_ camera: AVCaptureDevice) {
         guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && 30 <= $0.maxFrameRate }) else {
             log.notice("The camera's format does not support 30 frames a second; its own rate is kept")
@@ -502,9 +507,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard usable(shutter), usable(iso), usable(aperture) else { return log.notice("An exposure value that is not a number was dropped") }
         guard device.isExposureModeSupported(.custom) else { return log.notice("The camera takes no custom exposure") }
         let format = device.activeFormat
-                let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
+        // No longer than the format's longest frame; an automatic shutter stays within the 1/30 frame (a live value may be left over from a long shot).
+        let longest = CMTimeMinimum(CMTimeMinimum(format.maxExposureDuration, CMTime(seconds: longestFrame(of: format), preferredTimescale: 1_000_000)),
+                                    shutter == .automatic ? CMTime(value: 1, timescale: 30) : .positiveInfinity)
+        let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
         let set = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
-                                          range: CMTimeRange(start: format.minExposureDuration, end: format.maxExposureDuration))
+                                          range: CMTimeRange(start: format.minExposureDuration, end: longest))
         setFrameDuration(for: shutter == .automatic ? nil : CMTimeGetSeconds(set), on: device)
         let fixed: Float = switch iso {
         case let .value(i): min(max(Float(i), format.minISO), format.maxISO)
@@ -624,7 +632,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         report.yield(.limits(CameraLimits(
             abilities: abilities,
-            shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1, CMTimeGetSeconds(format.maxExposureDuration))),
+            shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1, CMTimeGetSeconds(format.maxExposureDuration), longestFrame(of: format))),
             isoLowest: Double(format.minISO), isoHighest: Double(format.maxISO),
             apertureStops: stops,
             kelvinCoolest: kelvins.first ?? 5500, kelvinWarmest: kelvins.last ?? 5500,   // no temperature in range: none to choose from
