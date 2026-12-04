@@ -168,4 +168,30 @@ import LatitudeKit
         XCTAssertEqual(stored.source, .processed)
         XCTAssertEqual(m.rolls.first?.frames.first?.source, .processed)
     }
+
+    func testDeletingTheChosenLayerForgetsTheCacheAndRedevelopsInPhotos() async throws {
+        let (m, d, lib, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let n = try await twoLayers(d, roll: roll.id, asset: "A", in: root)
+        try await d.store.setSource(.proRAW, for: n.id)
+        await m.load()
+        _ = await lastImages.image(n.id, recipe: .neutral, longEdge: 32)
+        try await m.deleteLayer(.proRAW, of: n.id)
+        let cached = await lastImages.memoryCount
+        XCTAssertEqual(cached, 0)
+        let back = try await d.store.negative(n.id)
+        XCTAssertEqual(Source.chosen(for: back), .processed)
+        try await eventually("photos re-developed") { lib.saved.count == 1 }
+    }
+
+    func testDeletingAnotherLayerLeavesPhotosAlone() async throws {
+        let (m, d, lib, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let n = try await twoLayers(d, roll: roll.id, asset: "A", in: root)
+        try await d.store.setSource(.proRAW, for: n.id)
+        await m.load()
+        try await m.deleteLayer(.processed, of: n.id)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(lib.saved.count, 0)
+    }
 }

@@ -45,7 +45,7 @@ struct NegativeSheet: View {
     }
 
     let model: GalleryModel, id: UUID
-    @State private var bytes: [Layer: Int64] = [:]
+    @State private var loaded: [Layer: Int64]?     // nil until the sizes are read
     @State private var doomed: Plate?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -55,12 +55,13 @@ struct NegativeSheet: View {
     var body: some View {
         NavigationStack {
             if let n = negative {
+                let bytes = loaded ?? [:]
                 let plates = Self.plates(for: n, bytes: bytes)
                 let present = plates.filter(\.present)
                 let chosen = Source.chosen(for: n)
                 List {
                     Section {
-                        Text(Self.summary(layers: present.count, bytes: bytes.values.reduce(0, +))).foregroundStyle(.secondary)
+                        if loaded != nil { Text(Self.summary(layers: present.count, bytes: bytes.values.reduce(0, +))).foregroundStyle(.secondary) }
                         if n.processed { Text(Self.processedLine).foregroundStyle(.secondary) }
                     }
                     Section {
@@ -80,7 +81,7 @@ struct NegativeSheet: View {
                                     if let note = p.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
                                 }
                                 Spacer()
-                                if let b = p.bytes { Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file)).foregroundStyle(.secondary) }
+                                if loaded != nil, let b = p.bytes { Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file)).foregroundStyle(.secondary) }
                                 if p.canSwitchOff {
                                     Button("Switch off", role: .destructive) { doomed = p }.buttonStyle(.borderless)
                                 }
@@ -97,7 +98,7 @@ struct NegativeSheet: View {
                 .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                     Button("OK", role: .cancel) {}
                 }
-                .task(id: n.layers) { bytes = await model.layerBytes(of: id) }
+                .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
             }
         }
     }

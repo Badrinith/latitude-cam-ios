@@ -110,8 +110,10 @@ struct GalleryRoll: Identifiable, Equatable {
     /// Drops one layer; the frame stays, and a chosen source that was this layer is cleared by the store.
     /// The picture is forgotten, since the layer it was developed from may be the one that went.
     func deleteLayer(_ layer: Layer, of id: UUID) async throws {
+        let wasChosen = (try? await darkroom.store.negative(id)).map { Source.chosen(for: $0).layer == layer && $0.photosAssetID != nil } ?? false
         do { try await darkroom.store.delete(layer: layer, of: id) } catch { await load(); throw error }
         await images.forget(id)
+        if wasChosen { darkroom.updatePhotos(id) }     // Photos holds a render of the layer that went
         await load()
     }
 
