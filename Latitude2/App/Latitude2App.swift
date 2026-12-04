@@ -22,6 +22,7 @@ struct Latitude2App: App {
             case "gallery": GalleryDemo()
             case "settings": GalleryDemo(settings: true)
             case "editor": GalleryDemo(editor: true)
+            case "firstrun": FirstRunScreen {}
             default: camera
             }
             #else

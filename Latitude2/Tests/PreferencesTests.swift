@@ -21,6 +21,11 @@ final class PreferencesTests: XCTestCase {
         Preferences.meterLimit = 3.1
         XCTAssertEqual(Preferences.meterLimit, 3.1); XCTAssertEqual(LiveMeter.limit, 3.1)
     }
+    func testFirstRunDefaultsToNotDone() {
+        XCTAssertFalse(Preferences.firstRunDone)
+        Preferences.firstRunDone = true; XCTAssertTrue(Preferences.firstRunDone)
+        XCTAssertTrue(Preferences.defaults.bool(forKey: "latitude2.firstRun"))
+    }
     func testUnknownHandReadsRight() {
         Preferences.defaults.set("sideways", forKey: "latitude2.hand")
         XCTAssertEqual(Preferences.hand, .right)

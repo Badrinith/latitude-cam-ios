@@ -1,3 +1,4 @@
+import AVFoundation
 import LatitudeKit
 import os
 import SwiftUI
@@ -71,6 +72,7 @@ struct CameraScreen: View {
 
     private enum Cover: Identifiable { case gallery, settings; var id: Self { self } }
     @State private var choosingFilm = false          // the film sheet is up
+    @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
 
     init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
          gallery: GalleryModel? = nil, images: FrameImages? = nil) {
@@ -106,6 +108,8 @@ struct CameraScreen: View {
         }
         .background(.black)
         .onAppear {
+            // An update from the old app: the camera was already asked, so there is nothing to introduce.
+            if !firstRun { Preferences.firstRunDone = true }
             guard tap == nil else { return }
             // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
             let made = AmbientTap(source, device: (try? GPU.shared())?.device)
@@ -121,6 +125,9 @@ struct CameraScreen: View {
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
         .onDisappear { tilt.stop() }
+        .fullScreenCover(isPresented: $firstRun, onDismiss: reopen) {
+            FirstRunScreen { firstRun = false }.recipeNotice()
+        }
         .fullScreenCover(item: $cover, onDismiss: reopen) { c in
             Group {
                 if let gallery, let images, let capture {
@@ -163,7 +170,7 @@ struct CameraScreen: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
-                guard cover == nil else { break }         // the camera starts again when the cover closes
+                guard cover == nil, !firstRun else { break }   // the camera starts again when the cover closes
                 if let tap { begin(tap) }
                 if !reduceMotion { tilt.start() }
                 if let capture {
@@ -205,6 +212,7 @@ struct CameraScreen: View {
     /// The frame callback is set by ViewfinderView when it is made. CameraFeed checks permission again on every start,
     /// so allowing the camera in Settings takes effect when the app comes back.
     private func begin(_ tap: AmbientTap) {
+        guard !firstRun else { return }                   // the first-run screen asks for the camera; it starts when that closes
         tap.onStatus = { status = $0 }
         tap.onShape = { pictureIsWide = $0 }
         tap.start()

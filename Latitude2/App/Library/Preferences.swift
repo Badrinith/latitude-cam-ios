@@ -32,4 +32,9 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.meterLimit") as? Double }
         set { defaults.set(newValue, forKey: "latitude2.meterLimit") }
     }
+    /// The first-run screen has been shown, or was not needed.
+    static var firstRunDone: Bool {
+        get { defaults.bool(forKey: "latitude2.firstRun") }
+        set { defaults.set(newValue, forKey: "latitude2.firstRun") }
+    }
 }

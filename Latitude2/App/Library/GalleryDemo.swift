@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 /// LAT2_SCREEN=gallery (debug builds): the gallery over a temporary darkroom of drawn test cards, for simulator screenshots.
 /// LAT2_SCREEN=settings: the settings over the same darkroom, as an iPhone without ProRAW.
 /// LAT2_SCREEN=editor: the editor on the darkroom's first frame.
+/// LAT2_SCREEN=firstrun: the first-run screen (set in Latitude2App).
 struct GalleryDemo: View {
     var settings = false
     var editor = false
