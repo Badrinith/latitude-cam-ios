@@ -141,22 +141,22 @@ enum ProcessedHEIF {
     func testTheMatchResetsAtEachFireAndAnOlderShotNeverShowsAsTheNewest() async throws {
         let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
         let live = grey(100), first = grey(140), second = grey(200)
-        let calls = OSAllocatedUnfairLock(initialState: 0), release = OSAllocatedUnfairLock(initialState: false)
+        let calls = OSAllocatedUnfairLock(initialState: 0), gates = OSAllocatedUnfairLock(initialState: [false, false])
         let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, develop: { _, _ in
-            let call = calls.withLock { $0 += 1; return $0 }
-            if call == 1 { return first }
-            while !release.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }    // the second waits, so the first can finish last
-            return second
+            let call = calls.withLock { $0 += 1; return $0 - 1 }
+            while !gates.withLock({ $0[call] }) { try? await Task.sleep(for: .milliseconds(10)) }   // each develop waits for its own gate
+            return call == 0 ? first : second
         })
         m.snapshot = { { live } }
         await m.start()
-        _ = await m.fire()
-        try await waitFor("first match") { m.lastMatch != nil }
-        XCTAssertEqual(m.lastMatch, MatchFigure.figure(live: live, still: first))
-        _ = await m.fire()
-        XCTAssertNil(m.lastMatch)                              // reset at the fire
-        release.withLock { $0 = true }
-        await m.matchesSettled()
+        _ = await m.fire()                                     // A: its develop is held
+        _ = await m.fire()                                     // B fires while A is still developing
+        XCTAssertNil(m.lastMatch)
+        gates.withLock { $0[0] = true }                        // A finishes after B has fired: its figure must not show
+        try await waitFor("B's develop to start") { calls.withLock { $0 } == 2 }
+        for _ in 0..<10 { XCTAssertNil(m.lastMatch); try await Task.sleep(for: .milliseconds(30)) }
+        gates.withLock { $0[1] = true }
+        try await waitFor("B's match") { m.lastMatch != nil }
         XCTAssertEqual(m.lastMatch, MatchFigure.figure(live: live, still: second))
     }
     func testTheFirstShotWithPhotosRefusedIsStillMeasured() async throws {
