@@ -194,4 +194,23 @@ import LatitudeKit
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(lib.saved.count, 0)
     }
+
+    func testRecipeFileHoldsTheNewestFramesRecipe() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        var warm = Recipe.neutral; warm.exposure = 0.5
+        try await shoot(d, roll: roll.id, at: day, in: root)
+        let n = Negative(id: UUID(), rollID: roll.id, shotAt: day.addingTimeInterval(10), recipe: warm, layers: [.processed], processed: true, photosAssetID: nil)
+        try await d.store.add(n, files: [.processed: try ProcessedHEIF.grey(100, in: root)])
+        await m.load()
+        let url = try XCTUnwrap(try m.recipeFile(for: roll.id))
+        XCTAssertEqual(url.lastPathComponent, "Neutral 200 — Roll 1.latrecipe")
+        XCTAssertEqual(try JSONDecoder().decode(Recipe.self, from: Data(contentsOf: url)), warm)
+    }
+
+    func testAnEmptyRollHasNoRecipeFile() async throws {
+        let (m, _, _, _) = try make()
+        await m.load()
+        XCTAssertNil(try m.recipeFile(for: UUID()))
+    }
 }

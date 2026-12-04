@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One roll as a contact sheet: a large title, the film, frame count and date, and the frames oldest first.
 struct RollView: View {
-    let model: GalleryModel, images: FrameImages
+    let model: GalleryModel, images: FrameImages, darkroom: Darkroom
     /// Nil shows the newest roll.
     let rollID: UUID?
     let onBack: () -> Void
@@ -13,6 +13,10 @@ struct RollView: View {
     @State private var choosingFilm = false
     @State private var updating: Int?          // photos a film change is updating: said once the sheet has closed
     @State private var notice: String?
+    @State private var selecting = false
+    @State private var selected: Set<UUID> = []
+    @State private var exporting: ExportModel?
+    @State private var sharedRecipe: [URL]?
 
     private var roll: GalleryRoll? {
         guard let rollID else { return model.rolls.first }
@@ -40,13 +44,12 @@ struct RollView: View {
                 }
             } trailing: {
                 if let roll, !roll.frames.isEmpty {
-                    Button { choosingFilm = true } label: {
-                        Text("Film").font(.system(size: 16, weight: .semibold))
+                    Button { selecting.toggle(); selected = [] } label: {
+                        Text(selecting ? "Cancel" : "Select").font(.system(size: 16, weight: .semibold))
                             .padding(.horizontal, 18).frame(minHeight: 44)
                     }
                     .foregroundStyle(.white)
                     .glassEffect(.instrument.interactive(), in: .capsule)
-                    .accessibilityHint("Changes the film of every frame in this roll.")
                 }
             }
         }
@@ -57,6 +60,11 @@ struct RollView: View {
                     if n > 0, model.photosAccess != .refused { updating = n }    // with Photos off nothing there is updated
                 }) { choosingFilm = false }
             }
+        }
+        .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }
+        .sheet(item: $exporting) { ExportSheet(model: $0).presentationDetents([.large]) }
+        .sheet(isPresented: Binding(get: { sharedRecipe != nil }, set: { if !$0 { sharedRecipe = nil } })) {
+            if let sharedRecipe { ShareSheet(urls: sharedRecipe).presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {}
         #if DEBUG
@@ -72,6 +80,56 @@ struct RollView: View {
 
     static func updatingNotice(photos n: Int) -> String { "Updating \(n) \(n == 1 ? "photo" : "photos") in Photos." }
 
+    static func lostCopy(frames: [Int]) -> String {
+        frames.isEmpty ? "None" : "Frames " + frames.map { String(format: "%02d", $0) }.joined(separator: " · ")
+    }
+
+    static func storageCopy(bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+
+    private func keys(_ roll: GalleryRoll) -> some View {
+        let empty = roll.frames.isEmpty
+        return HStack(spacing: 12) {
+            if selecting {
+                let n = selected.count
+                Button("Export \(n) \(n == 1 ? "photo" : "photos")") {
+                    let frames = roll.frames.enumerated().filter { selected.contains($0.element.id) }
+                        .map { ExportModel.Frame(negative: $0.element, number: $0.offset + 1) }
+                    exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames)
+                }
+                .disabled(n == 0).buttonStyle(.borderedProminent).tint(.amber)
+            } else {
+                Button("Share recipe") {
+                    do { sharedRecipe = try model.recipeFile(for: roll.id).map { [$0] } }
+                    catch { notice = "The recipe could not be shared." }
+                }
+                .disabled(empty).foregroundStyle(.white).glassEffect(.instrument.interactive(), in: .capsule)
+                Button("Develop roll") { choosingFilm = true }
+                    .disabled(empty).buttonStyle(.borderedProminent).tint(.amber)
+                    .accessibilityHint("Changes the film of every frame in this roll.")
+            }
+        }
+        .controlSize(.large).font(.system(size: 16, weight: .semibold))
+        .padding(.bottom, 8)
+    }
+
+    private func rows(_ roll: GalleryRoll) -> some View {
+        let lost = roll.frames.enumerated().filter { ($0.element.lost ?? 0) >= 0.005 }.map { $0.offset + 1 }
+        return VStack(spacing: 0) {
+            row("Lost highlights", Self.lostCopy(frames: lost))
+            Divider()
+            row("Storage", Self.storageCopy(bytes: roll.bytes))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        .glassEffect(.instrument, in: .rect(cornerRadius: 16))
+        .padding(.bottom, 24)
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack { Text(title); Spacer(); Text(value).foregroundStyle(GalleryStyle.quietColour) }
+            .font(.system(size: 15)).foregroundStyle(.white).frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
+    }
+
     private func sheet(_ roll: GalleryRoll) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top),
                             count: GalleryScreen.columns(width: width))
@@ -82,11 +140,24 @@ struct RollView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 24)
+            .padding(.bottom, 16)
+            rows(roll)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                 ForEach(Array(roll.frames.enumerated()), id: \.element.id) { i, n in
-                    NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }
+                    if selecting {
+                        Button { if !selected.insert(n.id).inserted { selected.remove(n.id) } } label: {
+                            cell(n, number: i + 1).overlay(alignment: .bottomTrailing) {
+                                if selected.contains(n.id) {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.amber).padding(4)
+                                }
+                            }
+                        }
                         .buttonStyle(.plain)
+                        .accessibilityValue(selected.contains(n.id) ? "Selected" : "")
+                    } else {
+                        NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }
+                            .buttonStyle(.plain)
+                    }
                 }
             }
         }

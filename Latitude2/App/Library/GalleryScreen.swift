@@ -20,12 +20,12 @@ struct GalleryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            RollView(model: model, images: images, rollID: nil, onBack: onClose,
+            RollView(model: model, images: images, darkroom: darkroom, rollID: nil, onBack: onClose,
                      onRolls: model.rolls.isEmpty ? nil : { path.append(.rolls) })
                 .navigationDestination(for: GalleryRoute.self) { route in
                     switch route {
                     case .rolls: RollsList(model: model, images: images, onBack: back)
-                    case .roll(let id): RollView(model: model, images: images, rollID: id, onBack: back)
+                    case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back)
                     case .frame(let roll, let frame):
                         FrameViewer(model: model, images: images, darkroom: darkroom, rollID: roll, start: frame)
                     }

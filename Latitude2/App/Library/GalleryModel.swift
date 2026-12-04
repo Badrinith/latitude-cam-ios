@@ -92,6 +92,15 @@ struct GalleryRoll: Identifiable, Equatable {
         }
     }
 
+    /// The newest frame's recipe as a .latrecipe file in the temporary folder; nil for an empty roll.
+    func recipeFile(for rollID: UUID) throws -> URL? {
+        guard let roll = rolls.first(where: { $0.id == rollID }), let newest = roll.frames.max(by: { $0.shotAt < $1.shotAt }) else { return nil }
+        let name = "\(FilmStock.stock(id: newest.recipe.film.stockID).name) — \(roll.title)".filter { $0 != "/" && $0 != ":" }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).latrecipe")
+        try newest.recipe.encoded().write(to: url, options: .atomic)
+        return url
+    }
+
     func delete(_ id: UUID) async throws {
         try await darkroom.store.delete(id)
         await images.forget(id)

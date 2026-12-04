@@ -25,4 +25,10 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(RollView.updatingNotice(photos: 36), "Updating 36 photos in Photos.")
         XCTAssertEqual(RollView.updatingNotice(photos: 1), "Updating 1 photo in Photos.")
     }
+
+    func testLostCopy() {
+        XCTAssertEqual(RollView.lostCopy(frames: []), "None")
+        XCTAssertEqual(RollView.lostCopy(frames: [3, 9]), "Frames 03 · 09")
+    }
+    func testStorageCopyForAnEmptyRoll() { XCTAssertEqual(RollView.storageCopy(bytes: 0), "Zero KB") }
 }

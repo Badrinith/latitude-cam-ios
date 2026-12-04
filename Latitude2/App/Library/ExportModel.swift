@@ -124,3 +124,5 @@ enum ExportState: Equatable {
         self.folder = nil; files = []
     }
 }
+
+extension ExportModel: Identifiable { nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) } }
