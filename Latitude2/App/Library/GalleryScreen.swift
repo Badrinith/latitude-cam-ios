@@ -111,7 +111,7 @@ struct FrameThumb: View {
     @State private var image: CGImage?
     @State private var failed = false
 
-    private struct Key: Hashable { let id: UUID, edge: Int, look: String? }
+    private struct Key: Hashable { let id: UUID, edge: Int, look: String?, source: Source }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: height, scale: scale)
@@ -128,10 +128,10 @@ struct FrameThumb: View {
             }
             .clipShape(.rect(cornerRadius: corner))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            // The recipe's digest is in the key, so a saved edit redraws the picture when the gallery reloads.
-            .task(id: Key(id: n.id, edge: edge, look: FrameImages.digest(n.recipe))) {
+            // The recipe's digest and the chosen source are in the key, so a saved edit or a change of source redraws the picture when the gallery reloads.
+            .task(id: Key(id: n.id, edge: edge, look: FrameImages.digest(n.recipe), source: Source.chosen(for: n))) {
                 guard edge > 0 else { return }
-                let developed = await images.image(n.id, recipe: n.recipe, longEdge: edge)
+                let developed = await images.image(n.id, recipe: n.recipe, source: Source.chosen(for: n), longEdge: edge)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = developed; failed = developed == nil }
             }

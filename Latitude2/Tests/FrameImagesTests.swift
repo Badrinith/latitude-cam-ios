@@ -65,6 +65,21 @@ final class FrameImagesTests: XCTestCase {
         let later = await fi.image(b, recipe: .neutral, longEdge: 512)
         XCTAssertNotNil(later)                                 // asked again later, it develops
     }
+    func testAnotherSourceIsAnotherPictureInMemoryAndOnDisk() async throws {
+        let n = Negative(id: UUID(), rollID: roll, shotAt: Date(), recipe: .neutral, layers: [.processed, .proRAW], processed: false, photosAssetID: nil)
+        try await store.add(n, files: [.processed: try grey(80), .proRAW: try grey(80)])
+        let fi = images()
+        _ = await fi.image(n.id, recipe: .neutral, source: .processed, longEdge: 128)
+        _ = await fi.image(n.id, recipe: .neutral, source: .processed, longEdge: 128)
+        var runs = await fi.developsRun; XCTAssertEqual(runs, 1)
+        _ = await fi.image(n.id, recipe: .neutral, source: .proRAW, longEdge: 128)     // same recipe, other source: a fresh develop
+        runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+        let fresh = images()                                        // the disk holds one entry per source
+        _ = await fresh.image(n.id, recipe: .neutral, source: .sensorRAW, longEdge: 128)
+        let freshRuns = await fresh.developsRun; XCTAssertEqual(freshRuns, 1, "a source never developed is not on disk")
+        let files = try FileManager.default.contentsOfDirectory(atPath: cache.path).filter { $0.hasSuffix(".heic") }
+        XCTAssertTrue(files.allSatisfy { $0.contains("-processed.") || $0.contains("-proRAW.") || $0.contains("-sensorRAW.") })
+    }
     func testSecondCallIsCachedAndANewInstanceReadsTheDisk() async throws {
         let id = try await add(try grey(80)), fi = images()
         let first = await fi.image(id, recipe: .neutral, longEdge: 128); XCTAssertNotNil(first); _ = await fi.image(id, recipe: .neutral, longEdge: 128)
@@ -164,5 +179,15 @@ final class FrameImagesTests: XCTestCase {
         let plain = FrameImages.digest(.neutral)
         XCTAssertNotEqual(FrameImages.digest(faded), plain); XCTAssertNotEqual(FrameImages.digest(pushed), plain)
         XCTAssertNotEqual(FrameImages.digest(faded), FrameImages.digest(pushed))
+    }
+
+    func testWhatPhotosWasSentNamesTheLayerOnlyWhenItIsNotTheBest() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed, .proRAW], processed: false, photosAssetID: nil)
+        let plain = FrameImages.digest(.neutral)
+        XCTAssertEqual(FrameImages.sentDigest(n), plain, "the best layer keeps the digest older builds stored")
+        n.source = .processed
+        XCTAssertEqual(FrameImages.sentDigest(n), plain.map { $0 + "+processed" })
+        n.source = .sensorRAW                                       // not a layer it has: the best one is used
+        XCTAssertEqual(FrameImages.sentDigest(n), plain)
     }
 }

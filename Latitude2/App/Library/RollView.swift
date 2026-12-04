@@ -67,7 +67,7 @@ struct RollView: View {
         .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }
         .sheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).recipeNotice().presentationDetents([.large]) }
         .sheet(isPresented: Binding(get: { sharedRecipe != nil }, set: { if !$0 { sharedRecipe = nil } })) {
-            if let sharedRecipe { ShareSheet(urls: sharedRecipe).presentationDetents([.medium, .large]).ignoresSafeArea() }
+            if let sharedRecipe { ShareSheet(urls: sharedRecipe).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {}
         #if DEBUG

@@ -28,7 +28,18 @@ actor FrameImages {
 
     // shortcut: the disk cache has no size cap; cap it if old looks pile up.
     /// Nil when the recipe cannot be encoded: such a look is developed every time and never cached.
-    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe) -> String? { Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)" } }
+    /// The source is in the key, so a develop that began before a change of source can only write under the old source's key.
+    /// (Entries from before the source was keyed have no source suffix and are never read.)
+    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
+        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-\(source.rawValue)" }
+    }
+
+    /// What Photos was last sent for a frame: the recipe's digest, plus the layer when it is not the best one. A frame on its best
+    /// layer keeps the plain digest it was stored with, so adding the layer does not make every sent frame look changed.
+    static func sentDigest(_ n: Negative) -> String? {
+        let source = Source.chosen(for: n)
+        return digest(n.recipe).map { source == Source.best(for: n) ? $0 : "\($0)+\(source.rawValue)" }
+    }
 
     /// FNV-1a 64 of the recipe's encoded bytes, as 16 hex digits: a picture is kept per look. Nil when the recipe cannot be encoded.
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
@@ -55,17 +66,24 @@ actor FrameImages {
 
     /// The picture developed with `recipe`, or nil when it cannot be developed. Never throws.
     /// `inMemory: false` (a zoomed frame's large develop) keeps it on disk only, so a few of them cannot fill the memory cache.
-    func image(_ id: UUID, recipe: Recipe, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
-        let k = key(id, longEdge, recipe)
+    /// `source` is the layer to develop from; nil reads the frame's chosen one from the store.
+    func image(_ id: UUID, recipe: Recipe, source: Source? = nil, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
+        guard let source = await resolve(source, id) else { return nil }
+        let k = key(id, longEdge, recipe, source)
         if let k, let hit = memory[k] { return hit }
         let previous = tail
         let work = Task { () -> CGImage? in
             await previous?.value
-            return await self.load(id, recipe, longEdge, k, inMemory)
+            return await self.load(id, recipe, source, longEdge, k, inMemory)
         }
         tail = Task { _ = await work.value }
         // A cell scrolled away cancels its wait; its develop is then skipped if it has not started.
         return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
+    private func resolve(_ source: Source?, _ id: UUID) async -> Source? {
+        if let source { return source }
+        return (try? await store.negative(id)).map { Source.chosen(for: $0) }
     }
 
     func forget(_ id: UUID) {
@@ -82,15 +100,15 @@ actor FrameImages {
         return Int(max(size.width, size.height))
     }
 
-    private func load(_ id: UUID, _ recipe: Recipe, _ longEdge: Int, _ k: String?, _ inMemory: Bool) async -> CGImage? {
+    private func load(_ id: UUID, _ recipe: Recipe, _ source: Source, _ longEdge: Int, _ k: String?, _ inMemory: Bool) async -> CGImage? {
         if let k, let hit = memory[k] { return hit }
         if let k, let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
             if inMemory { remember(img, k) }
             return img
         }
-        guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
+        guard !Task.isCancelled, (try? await store.negative(id)) != nil else { return nil }
         developsRun += 1
-        guard let texture = try? await developer.preview(id, recipe: recipe, source: Source.chosen(for: n), longEdge: longEdge),
+        guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge),
               let img = cgImage(texture) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
         guard let k, (try? await store.negative(id)) != nil else { return img }

@@ -35,6 +35,7 @@ struct Latitude2App: App {
     @MainActor private func addRecipe(_ url: URL) {
         guard let shelf = capture?.darkroom.shelf else { pendingRecipe = url; return }
         pendingRecipe = nil
+        defer { RecipeImport.discardCopy(url) }     // iOS copied it into Documents/Inbox
         guard let recipe = RecipeImport.read(url) else {
             notice.alert = ("Can't open this recipe", "This file isn't a Latitude recipe."); return
         }

@@ -148,11 +148,11 @@ private struct FramePage: View {
     @State private var deep = false
     @State private var failed = false
 
-    private struct Key: Hashable { let id: UUID, edge: Int, look: String? }
+    private struct Key: Hashable { let id: UUID, edge: Int, look: String?, source: Source }
 
     var body: some View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
-        let n = negative, key = Key(id: negative.id, edge: edge, look: FrameImages.digest(negative.recipe))
+        let n = negative, key = Key(id: negative.id, edge: edge, look: FrameImages.digest(negative.recipe), source: Source.chosen(for: negative))
         ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true },
                      onShallow: { if deep || sharp != nil { deep = false; sharp = nil } })
             .overlay {
@@ -163,10 +163,10 @@ private struct FramePage: View {
                 }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            // The recipe's digest is in the key, so a saved edit redraws the picture when the gallery reloads.
+            // The recipe's digest and the chosen source are in the key, so a saved edit or a change of source redraws the picture when the gallery reloads.
             .task(id: key) {
                 guard edge > 0 else { return }
-                let developed = await images.image(n.id, recipe: n.recipe, longEdge: edge)
+                let developed = await images.image(n.id, recipe: n.recipe, source: key.source, longEdge: edge)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
                     image = developed.map { UIImage(cgImage: $0) }
@@ -179,10 +179,11 @@ private struct FramePage: View {
                 // At most 4096 px (about 64 MB as RGBA8), and no more pixels than the picture has: a 48 MP develop would risk jetsam.
                 var big = min(GalleryStyle.longEdge(points: CGFloat(edge) * 2.5, scale: 1), 4096)
                 if let full = await images.fullLongEdge(n.id) { big = min(big, full) }
-                guard big > edge, let developed = await images.image(n.id, recipe: n.recipe, longEdge: big, inMemory: false), !Task.isCancelled else { return }
+                guard big > edge, let developed = await images.image(n.id, recipe: n.recipe, source: key.source, longEdge: big, inMemory: false), !Task.isCancelled else { return }
                 sharp = UIImage(cgImage: developed)
             }
             .onChange(of: key.look) { sharp = nil }     // a saved edit: the zoomed picture of the old look goes at once
+            .onChange(of: key.source) { sharp = nil }
             .accessibilityElement()
             .accessibilityLabel(failed ? "This frame could not be developed." : "The frame")
             .accessibilityAddTraits(.isImage)

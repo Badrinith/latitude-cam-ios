@@ -46,4 +46,20 @@ final class RecipeImportTests: XCTestCase {
         XCTAssertEqual(back.unknown["bloom"], .number(2))
         XCTAssertTrue(String(decoding: try back.encoded(), as: UTF8.self).contains("bloom"))
     }
+
+    func testOnlyAFileInsideDocumentsInboxIsRemoved() throws {
+        let docs = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let inbox = docs.appendingPathComponent("Inbox", isDirectory: true), fm = FileManager.default
+        try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let inside = inbox.appendingPathComponent("a.latrecipe"), beside = docs.appendingPathComponent("b.latrecipe")
+        let outside = try write(Data("x".utf8))
+        for u in [inside, beside] { try Data("x".utf8).write(to: u) }
+        XCTAssertTrue(RecipeImport.isInInbox(inside, documents: docs))
+        XCTAssertFalse(RecipeImport.isInInbox(beside, documents: docs))
+        XCTAssertFalse(RecipeImport.isInInbox(inbox.appendingPathComponent("../b.latrecipe"), documents: docs))
+        XCTAssertFalse(RecipeImport.isInInbox(inbox, documents: docs))
+        for u in [inside, beside, outside] { RecipeImport.discardCopy(u, documents: docs) }
+        XCTAssertFalse(fm.fileExists(atPath: inside.path))
+        XCTAssertTrue(fm.fileExists(atPath: beside.path)); XCTAssertTrue(fm.fileExists(atPath: outside.path))
+    }
 }

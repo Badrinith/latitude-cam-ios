@@ -94,7 +94,7 @@ struct ExportSheet: View {
         .task { await model.loadSize() }
         .onDisappear { model.cancel() }
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
-            if let shared { ShareSheet(urls: shared).presentationDetents([.medium, .large]).ignoresSafeArea() }
+            if let shared { ShareSheet(urls: shared).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
         .onChange(of: shared == nil) { _, closed in if closed { model.cleanUp() } }     // the share sheet closed: the files go, the result stays
     }

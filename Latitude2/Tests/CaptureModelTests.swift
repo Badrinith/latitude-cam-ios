@@ -446,6 +446,19 @@ enum ProcessedHEIF {
         XCTAssertNil(lib.edits[asset], "an unedited frame must not be developed and replaced in Photos again")
         XCTAssertEqual(lib.saved.count, 1)
     }
+    func testAFrameSentFromAnotherLayerIsSentAgainOnResume() async throws {
+        let (m, feed, store, lib) = try await make(); defer { feed.stop() }
+        _ = await m.fire(); try await drain(m)
+        let all = await store.allNegatives()
+        let shot = try XCTUnwrap(all.first), asset = try XCTUnwrap(shot.photosAssetID)
+        let plain = try XCTUnwrap(FrameImages.digest(shot.recipe))
+        try await store.setPhotosRecipeDigest(plain + "+proRAW", for: shot.id)    // Photos holds a render of a layer no longer chosen
+        await m.resume()
+        for _ in 0..<100 where lib.edits[asset] == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNotNil(lib.edits[asset])
+        let back = try await store.negative(shot.id)
+        XCTAssertEqual(back.photosRecipeDigest, plain)
+    }
     func testChangingFilmWhileAShotWaitsToDevelopGivesOnePhotoWithTheNewFilm() async throws {
         let lib = MemoryPhotoLibrary(); lib.holdNextSave = .milliseconds(800)   // the first develop holds the queue
         let (m, feed, store, _) = try await make(library: lib); defer { feed.stop() }

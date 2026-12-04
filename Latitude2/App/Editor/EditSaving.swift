@@ -76,13 +76,13 @@ extension Darkroom {
                 // The version written is the recipe's own (at least 2, as its encoded bytes say).
                 try await library.replace(asset, photo: heif, adjustment: try n.recipe.encoded(), version: String(n.recipe.version))
                 // Unwritten, the next launch sends the same look again: one extra replace, nothing lost.
-                try? await store.setPhotosRecipeDigest(FrameImages.digest(n.recipe), for: id)
+                try? await store.setPhotosRecipeDigest(FrameImages.sentDigest(n), for: id)
                 return
             } catch LibraryError.assetGone {}   // deleted in Photos: added again below, and the link moves to the new photo
         }
         let added = try await library.save(photo: heif, raw: source == .processed ? nil : file, shotAt: n.shotAt)
         // The photo is in Photos either way; an unwritten link means a later save adds it again (a duplicate), as at the shutter.
-        do { try await store.setPhotosAssetID(added, for: id); try await store.setPhotosRecipeDigest(FrameImages.digest(n.recipe), for: id) }
+        do { try await store.setPhotosAssetID(added, for: id); try await store.setPhotosRecipeDigest(FrameImages.sentDigest(n), for: id) }
         catch { Logger(subsystem: "com.latitude.cam.two", category: "edit").error("the Photos link of \(id, privacy: .public) was not written: \(error, privacy: .public)") }
     }
 }

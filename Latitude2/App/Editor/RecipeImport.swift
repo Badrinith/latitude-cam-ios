@@ -21,4 +21,15 @@ enum RecipeImport {
               let data = try? Data(contentsOf: url) else { return nil }
         return try? Recipe(data: data)
     }
+
+    /// True when the file lies inside `<documents>/Inbox`, where iOS puts a copy of each file opened in the app.
+    static func isInInbox(_ url: URL, documents: URL = .documentsDirectory) -> Bool {
+        let inbox = documents.appendingPathComponent("Inbox", isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        return url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(inbox + "/")
+    }
+
+    /// Removes the inbox copy once read; a file anywhere else is never touched.
+    static func discardCopy(_ url: URL, documents: URL = .documentsDirectory) {
+        if isInInbox(url, documents: documents) { try? FileManager.default.removeItem(at: url) }
+    }
 }
