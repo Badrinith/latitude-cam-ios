@@ -155,8 +155,9 @@ public struct Grade: Codable, Equatable, Sendable {
         self.balance = balance; self.unknown = unknown
     }
 
-    /// A wheel's hue is ignored while its amount is 0: same picture.
-    public var isNeutral: Bool { shadows.amount == 0 && midtones.amount == 0 && highlights.amount == 0 && balance == 0 }
+    /// The picture is unchanged unless a wheel has an amount above 0: a wheel's hue, and the balance, move nothing on their own.
+    /// The renderer skips the grade on this, and the digest drops it on this, so the two always agree.
+    public var isNeutral: Bool { ![shadows, midtones, highlights].contains { $0.amount > 0 } }
 
     init?(json: JSONValue) {
         guard case .object(var rest) = json else { return nil }

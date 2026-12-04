@@ -182,6 +182,20 @@ final class FrameImagesTests: XCTestCase {
         XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
     }
 
+    func testBalanceAloneKeepsTheNeutralDigest() {
+        var r = Recipe.neutral; r.grade.balance = 0.6                  // the renderer skips the grade: the picture is unchanged
+        XCTAssertEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+        r.grade.highlights.amount = 0.3
+        XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+    func testAnEditTakenBackToNeutralGivesTheNeutralDigestAgain() {
+        var r = Recipe.neutral; r.grade.shadows = GradeWheel(hue: 200, amount: 0.4)
+        let edited = FrameImages.digest(r)
+        r.grade.shadows.amount = 0                                     // the hue stays at 200
+        XCTAssertNotEqual(edited, FrameImages.digest(.neutral))
+        XCTAssertEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+
     func testFadeOrPushGivesAnotherDigest() {
         var faded = Recipe.neutral; faded.film.fade = 0.2
         var pushed = Recipe.neutral; pushed.film.push = 1

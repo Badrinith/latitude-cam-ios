@@ -47,7 +47,8 @@ actor FrameImages {
         guard var bytes = try? r.encoded() else { return nil }
         // A look an older format could hold hashes that format's bytes, so a format bump does not look like an edit to the digests
         // already stored (resume() would re-send every photo to Photos).
-        // A grade wheel's hue is ignored while its amount is 0 (same picture, same digest), so a neutral grade drops to format 3.
+        // A grade with no wheel amount above 0 is the picture without it (a leftover hue or a balance moves nothing), so it
+        // drops to format 3 like the renderer drops it: same picture, same digest.
         let noMixerGrade = r.mixer.isNeutral && r.grade.isNeutral
         let noFilmExtras = noMixerGrade && r.film.fade == 0 && r.film.push == 0
         if noMixerGrade, let old = oldest(bytes, dropFilmExtras: noFilmExtras) { bytes = old }
