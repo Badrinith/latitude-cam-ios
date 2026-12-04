@@ -379,6 +379,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
+    /// A set shutter longer than 1/30 slows the frame to match, so the viewfinder shows the long exposure; nil is automatic.
+    private func frameDuration(for shutter: Double?) -> CMTime {
+        guard let shutter, shutter > 1.0 / 30 else { return CMTime(value: 1, timescale: 30) }
+        return CMTime(seconds: shutter, preferredTimescale: 1_000_000)
+    }
+
     private func lockThirtyFramesASecond(_ camera: AVCaptureDevice) {
         guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && 30 <= $0.maxFrameRate }) else {
             log.notice("The camera's format does not support 30 frames a second; its own rate is kept")
@@ -386,8 +392,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         do {
             try camera.lockForConfiguration()
-            camera.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-            camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+            camera.activeVideoMinFrameDuration = frameDuration(for: nil)
+            camera.activeVideoMaxFrameDuration = frameDuration(for: nil)
             camera.unlockForConfiguration()
         } catch {
             log.error("The camera could not be held at 30 frames a second: \(error.localizedDescription, privacy: .public)")
@@ -484,10 +490,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// Inside the configuration lock. `.held` reads the live value now; values are clamped to the active format,
-    /// and a set shutter is never longer than 1/30 so the viewfinder keeps its 30 frames a second.
+    /// and a set shutter longer than 1/30 slows the frame rate to match (1/30 or faster, or automatic, restores 30 frames a second).
     /// A value that is not finite and above zero drops the command: min and max would pass a NaN through to the camera.
     private func setExposure(_ command: ExposureCommand, on device: AVCaptureDevice) {
         guard case let .manual(shutter, iso, aperture) = command else {
+            setFrameDuration(for: nil, on: device)
             if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
             return
         }
@@ -495,10 +502,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard usable(shutter), usable(iso), usable(aperture) else { return log.notice("An exposure value that is not a number was dropped") }
         guard device.isExposureModeSupported(.custom) else { return log.notice("The camera takes no custom exposure") }
         let format = device.activeFormat
-        let slowest = CMTimeMinimum(format.maxExposureDuration, CMTime(value: 1, timescale: 30))
-        let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
+                let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
         let set = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
-                                          range: CMTimeRange(start: format.minExposureDuration, end: slowest))
+                                          range: CMTimeRange(start: format.minExposureDuration, end: format.maxExposureDuration))
+        setFrameDuration(for: shutter == .automatic ? nil : CMTimeGetSeconds(set), on: device)
         let fixed: Float = switch iso {
         case let .value(i): min(max(Float(i), format.minISO), format.maxISO)
         case .held, .automatic: min(max(device.iso, format.minISO), format.maxISO)
@@ -527,6 +534,15 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         } else {
             device.setExposureModeCustom(duration: set, iso: fixed) { [self] _ in landed() }
         }
+    }
+
+    /// Inside the configuration lock. Only where the format can run at that frame rate; otherwise the rate is left as it is.
+    private func setFrameDuration(for shutter: Double?, on device: AVCaptureDevice) {
+        let duration = frameDuration(for: shutter)
+        let rate = 1 / CMTimeGetSeconds(duration)
+        guard device.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= rate + 1e-6 && rate <= $0.maxFrameRate + 1e-6 }) else { return }
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
     }
 
     private func setPoint(_ point: CGPoint?, on device: AVCaptureDevice) {
@@ -608,7 +624,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         report.yield(.limits(CameraLimits(
             abilities: abilities,
-            shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1.0 / 30, CMTimeGetSeconds(format.maxExposureDuration))),
+            shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1, CMTimeGetSeconds(format.maxExposureDuration))),
             isoLowest: Double(format.minISO), isoHighest: Double(format.maxISO),
             apertureStops: stops,
             kelvinCoolest: kelvins.first ?? 5500, kelvinWarmest: kelvins.last ?? 5500,   // no temperature in range: none to choose from

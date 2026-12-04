@@ -47,7 +47,7 @@ import Synchronization
         self.refusesLockedISO = refusesLockedISO
         limits = CameraLimits(
             abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: false),
-            shutterFastest: 1.0 / 8000, shutterSlowest: 1.0 / 30, isoLowest: 32, isoHighest: 6400,
+            shutterFastest: 1.0 / 8000, shutterSlowest: 1, isoLowest: 32, isoHighest: 6400,
             apertureStops: [1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true)
         #if DEBUG
         if ProcessInfo.processInfo.environment["LAT2_FAIL_CAPTURE"] == "1" { failNextCapture = .interrupted("A call is using the camera.") }

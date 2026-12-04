@@ -20,13 +20,13 @@ import LatitudeKit
     }
     func testTurningTheDialSetsTheCameraAndTheFigureMoves() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
-        m.step(8)                                                         // A → 1/160
+        var n = 0; while m.dial.stop.label != "1/160" { m.step(1); n += 1 }   // A → 1/160, a stop at a time
         try await wait()
         XCTAssertEqual(m.keys[0].value, "1/160"); XCTAssertEqual(m.keys[0].mark, KeyMark.none)
         XCTAssertEqual(cam.readback.shutter, 1.0 / 160, accuracy: 1e-6)
         XCTAssertEqual(m.keys[1].mark, .held)                             // this camera cannot leave ISO automatic beside a set shutter
         XCTAssertEqual(m.exposureFigure, "−1.4"); XCTAssertEqual(m.exposureWords, "stops under")
-        XCTAssertEqual(feels.played.count, 8); XCTAssertEqual(feels.played.last, .tick)
+        XCTAssertEqual(feels.played.count, n); XCTAssertEqual(feels.played.last, .tick)
     }
     func testLightingAKeyClicksAndTheDialThenSetsThatKey() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
@@ -157,7 +157,7 @@ import LatitudeKit
     func testADragCancelledByRotationKeepsTheValue() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
         m.dragBegan(); m.dragged(byDegrees: 8); m.dragCancelled()
-        XCTAssertEqual(m.dial.stop.label, "1/30"); XCTAssertEqual(m.dial.turn, 0); XCTAssertEqual(feels.played, [.fullStop])
+        XCTAssertEqual(m.dial.stop.label, "1\""); XCTAssertEqual(m.dial.turn, 0); XCTAssertEqual(feels.played, [.fullStop])
     }
     /// A phone-like camera that records what it is told and never reports.
     final class Spy: CameraControl {
@@ -173,8 +173,39 @@ import LatitudeKit
         func setWhiteBalance(kelvin: Double?) { kelvins.append(kelvin) }
         func setLocked(_ locked: Bool) {}
     }
-    private func spied() -> (ControlsModel, Spy, Feels) {
+    private func reading(shutter: Double) -> CameraReadback {
+        CameraReadback(shutter: shutter, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5500, meterOffset: 0, isLocked: false)
+    }
+    func testTheSlowestStopIsSentAsTheLongExposureNotClamped() {
+        let (m, spy, _) = spied(slowest: 1)
+        m.select(index: 1)
+        guard case let .manual(shutter, _, _)? = spy.exposures.last else { return XCTFail("no manual command") }
+        XCTAssertEqual(shutter, .value(1.0))
+    }
+    func testAShutterOfASecondShowsExposingUntilTheStillIsTaken() async throws {
+        let (m, spy, _) = spied(slowest: 1)
+        spy.onReadback?(reading(shutter: 1))
+        m.onFire = { try? await Task.sleep(for: .milliseconds(200)); return .saved(frame: 1) }
+        m.lensRested(); m.lensLifted(fired: true)
+        XCTAssertEqual(m.exposingSeconds, 1)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(m.exposingSeconds)
+    }
+    func testAFastShutterNeverShowsExposing() async throws {
+        let (m, spy, _) = spied()
+        spy.onReadback?(reading(shutter: 1.0 / 60))
+        m.onFire = { try? await Task.sleep(for: .milliseconds(100)); return .saved(frame: 1) }
+        m.lensRested(); m.lensLifted(fired: true)
+        XCTAssertNil(m.exposingSeconds)
+        try await Task.sleep(for: .milliseconds(300))
+    }
+    func testTheExposingSentence() {
+        XCTAssertEqual(ScreenText.exposing(seconds: 1), "Hold still: exposing for 1 seconds.")
+        XCTAssertEqual(ScreenText.exposing(seconds: 0.4), "Hold still: exposing for 0.4 seconds.")
+    }
+    private func spied(slowest: Double = 1.0 / 30) -> (ControlsModel, Spy, Feels) {
         let spy = Spy(), feels = Feels()
+        spy.limits.shutterSlowest = slowest
         return (ControlsModel(camera: spy, feel: feels, reduceMotion: { false }), spy, feels)
     }
 

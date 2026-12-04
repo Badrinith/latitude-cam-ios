@@ -12,6 +12,9 @@ import LatitudeKit
         XCTAssertEqual(r.shutter, 1.0 / 60, accuracy: 1e-6); XCTAssertEqual(r.iso, 100, accuracy: 0.5); XCTAssertEqual(r.meterOffset, 0, accuracy: 0.05)
         XCTAssertTrue(f.limits.abilities.canLockISO); XCTAssertEqual(f.limits.apertureStops, [1.78])
     }
+    func testTheSyntheticCameraReachesAFullSecond() {
+        XCTAssertEqual(SyntheticFeed().limits.shutterSlowest, 1)
+    }
     func testAFasterShutterReadsUnder() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }
         f.setExposure(.manual(shutter: .value(1.0 / 240), iso: .value(100), aperture: .held))
@@ -28,7 +31,7 @@ import LatitudeKit
         let f = SyntheticFeed(); f.start(); defer { f.stop() }
         f.setExposure(.manual(shutter: .value(2), iso: .value(99999), aperture: .held)); f.setWhiteBalance(kelvin: 100); f.setFocus(lensPosition: 7)
         let r = try await settle(f)
-        XCTAssertEqual(r.shutter, 1.0 / 30, accuracy: 1e-6); XCTAssertEqual(r.iso, 6400, accuracy: 0.5); XCTAssertEqual(r.kelvin, 2800, accuracy: 1); XCTAssertEqual(r.lensPosition, 1, accuracy: 1e-6)
+        XCTAssertEqual(r.shutter, 1, accuracy: 1e-6); XCTAssertEqual(r.iso, 6400, accuracy: 0.5); XCTAssertEqual(r.kelvin, 2800, accuracy: 1); XCTAssertEqual(r.lensPosition, 1, accuracy: 1e-6)
     }
     func testLockFreezesAndUnlockRestores() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }

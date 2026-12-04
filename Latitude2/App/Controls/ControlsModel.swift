@@ -18,6 +18,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private(set) var noticeSentence: String?
     /// Counts firings: the lens, the Camera Control button and VoiceOver all fire through `lensLifted`, and the flash follows this.
     private(set) var shots = 0
+    /// Set while a still longer than a quarter second is being taken: the shutter the camera held at the fire, in seconds.
+    private(set) var exposingSeconds: Double?
     /// The manual controls are in use. Off, the camera is told automatic for everything; the dial keeps its stops for when Pro comes back.
     var isPro = Preferences.pro {
         didSet { guard isPro != oldValue else { return }; Preferences.pro = isPro; send() }
@@ -198,10 +200,12 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         guard let onFire else { return unlockIfIdle() }
         // The camera stays held until the photograph is taken, so it is taken at the exposure the rest held.
         capturing += 1
+        if let held = readback?.shutter, held > 0.25 { exposingSeconds = held }
         Task { [weak self] in
             let result = await onFire()
             guard let self else { return }
             capturing -= 1
+            exposingSeconds = nil
             unlockIfIdle()
             show(result)
         }

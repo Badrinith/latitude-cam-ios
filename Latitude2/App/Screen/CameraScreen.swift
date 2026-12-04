@@ -17,6 +17,8 @@ enum ScreenText {
 
     static let needsProRAW = "NEEDS PRORAW"
     static let needsProRAWSentence = "RAW 48 needs ProRAW, which this camera does not have."
+    /// "Hold still: exposing for 0.4 seconds." The seconds as the ladder names them: 0.4, 0.6, 0.8 or 1.
+    static func exposing(seconds: Double) -> String { "Hold still: exposing for \(String(format: "%g", seconds)) seconds." }
     static let gettingReady = "Getting ready."
     static let savingStill = "Saving the photograph."
     static let cannotKeep = "Photographs cannot be kept. Restart Latitude."
@@ -131,6 +133,9 @@ struct CameraScreen: View {
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
         .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
         .onChange(of: captureFailed) { wire() }
+        .onChange(of: controls?.exposingSeconds) { _, seconds in
+            if let seconds { controls?.show("EXPOSING", saying: ScreenText.exposing(seconds: seconds)) }
+        }
         .onChange(of: controls?.noticeSentence) { _, sentence in
             if let sentence { AccessibilityNotification.Announcement(sentence).post() }
         }
