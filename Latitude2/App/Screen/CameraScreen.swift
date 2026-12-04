@@ -17,8 +17,8 @@ enum ScreenText {
 
     static let needsProRAW = "NEEDS PRORAW"
     static let needsProRAWSentence = "RAW 48 needs ProRAW, which this camera does not have."
-    /// "Hold still: exposing for 0.4 seconds." The seconds as the ladder names them: 0.4, 0.6, 0.8 or 1.
-    static func exposing(seconds: Double) -> String { "Hold still: exposing for \(String(format: "%g", seconds)) seconds." }
+    /// "Hold still: exposing for 0.4 seconds." The shutter as the ladder labels it (1/3, 0.4, 1/2, 1): "second" for exactly 1.
+    static func exposing(label: String) -> String { "Hold still: exposing for \(label) \(label == "1" ? "second" : "seconds")." }
     static let gettingReady = "Getting ready."
     static let savingStill = "Saving the photograph."
     static let cannotKeep = "Photographs cannot be kept. Restart Latitude."
@@ -140,8 +140,8 @@ struct CameraScreen: View {
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
         .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
         .onChange(of: captureFailed) { wire() }
-        .onChange(of: controls?.exposingSeconds) { _, seconds in
-            if let seconds { controls?.show("EXPOSING", saying: ScreenText.exposing(seconds: seconds)) }
+        .onChange(of: controls?.exposingLabel) { _, label in
+            if let label { controls?.show("EXPOSING", saying: ScreenText.exposing(label: label)) }
         }
         .onChange(of: controls?.noticeSentence) { _, sentence in
             if let sentence { AccessibilityNotification.Announcement(sentence).post() }
@@ -211,7 +211,8 @@ struct CameraScreen: View {
     /// Joins the lens to the capture model. Before it exists the lens refuses with "Getting ready.", or says the store could not be opened.
     private func wire() {
         guard let controls else { return }
-        controls.greyCardSample = { [renderer] in renderer.reading.centre }
+        controls.greyCardSample = { [renderer] in renderer.centreSample }
+        controls.announce = { AccessibilityNotification.Announcement($0).post() }
         guard let capture else {
             let refusal = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
             controls.onFire = nil
@@ -220,7 +221,11 @@ struct CameraScreen: View {
         }
         renderer.recipe = capture.liveRecipe
         capture.bins = { [renderer] in renderer.reading.bins }
-        capture.snapshot = { [renderer] in let request = renderer.requestSnapshot(); return { await request.value() } }
+        // The wait follows the held shutter: at 1" the viewfinder draws once a second.
+        capture.snapshot = { [renderer, weak controls] in
+            let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0))
+            return { await request.value() }
+        }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
@@ -492,7 +497,7 @@ private struct ReadingBlock: View {
         .accessibilityValue("Exposure \(model.exposureFigure) \(model.exposureWords), \(ScreenText.reading(lost: lost))"
                             + (match.map { String(format: ", Viewfinder matched the photo within delta E %.1f", $0) } ?? ""))
         .accessibilityShowsLargeContentViewer {
-            Text("\(model.exposureFigure) \(ScreenText.reading(lost: lost))")
+            Text("\(model.exposureFigure) \(ScreenText.reading(lost: lost))" + (match.map { String(format: ", \u{394}E %.1f", $0) } ?? ""))
         }
     }
 }

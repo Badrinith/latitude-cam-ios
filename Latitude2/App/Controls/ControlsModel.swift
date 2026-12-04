@@ -1,6 +1,7 @@
 import Foundation
 import LatitudeKit
 import Observation
+import QuartzCore
 
 @MainActor protocol FeelPlayer: AnyObject { func play(_ feel: ControlFeel) }
 
@@ -20,6 +21,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private(set) var shots = 0
     /// Set while a still longer than a quarter second is being taken: the shutter the camera held at the fire, in seconds.
     private(set) var exposingSeconds: Double?
+    /// The same shutter as the ladder names it ("1", "0.4", "1/3"), for the sentence.
+    private(set) var exposingLabel: String?
     /// The manual controls are in use. Off, the camera is told automatic for everything; the dial keeps its stops for when Pro comes back.
     var isPro = Preferences.pro {
         didSet { guard isPro != oldValue else { return }; Preferences.pro = isPro; send() }
@@ -43,7 +46,12 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// How long a rest with white balance lit must stay before it reads the card.
     @ObservationIgnored var holdDelay: Duration = .milliseconds(800)
     /// The picture's centre, linear RGB, set by the screen.
-    @ObservationIgnored var greyCardSample: (() -> SIMD3<Double>?)?
+    /// With when its frame was committed (CACurrentMediaTime), so a reading from before the rest can be told from one after it.
+    @ObservationIgnored var greyCardSample: (() -> (centre: SIMD3<Double>, at: Double)?)?
+    /// Says a sentence aloud to VoiceOver; set by the screen.
+    @ObservationIgnored var announce: (String) -> Void = { _ in }
+    @ObservationIgnored var clock: () -> Double = { CACurrentMediaTime() }
+    static let noGreyCard = "No grey card in the centre: fill it with something neutral, not too dark or bright."
     @ObservationIgnored private var holdTask: Task<Void, Never>?
     @ObservationIgnored private var holdGeneration = 0    // each rest takes the next; only the latest hold may apply a reading
     @ObservationIgnored private var holdFired = false     // the card hold has begun: this touch will not fire
@@ -118,12 +126,15 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         return r == 0 ? "on the meter" : (r > 0 ? "stops over" : "stops under")
     }
 
+    /// The shutter the camera is using, in seconds; 0 before it reports.
+    var shutterSeconds: Double { readback?.shutter ?? 0 }
+
     /// The lens cannot fire before the camera has reported.
     var lensIsRefusing: String? { readback == nil ? "The camera is not ready." : shootingRefusal() ?? cardRefusal }
 
     /// The white balance a shot is taken with: nil when automatic.
     var capturedWhite: CapturedWhite? {
-        guard isPro, dial.stop(for: .whiteBalance).value != nil, let r = readback, r.kelvin.isFinite else { return nil }
+        guard isPro, dial.stop(for: .whiteBalance).value != nil, let r = readback, r.kelvin.isFinite, r.tint.isFinite else { return nil }
         return CapturedWhite(kelvin: r.kelvin, tint: r.tint, greyCard: greyCard)
     }
 
@@ -231,33 +242,66 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         holdFired = false
         holdGeneration += 1
         holdTask?.cancel()
-        guard isPro, dial.lit == .whiteBalance, greyCardSample != nil else { return }
-        let generation = holdGeneration
+        guard canSetWhiteFromGreyCard else { return }
+        let generation = holdGeneration, restedAt = clock()
         holdTask = Task { [weak self, delay = holdDelay] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            await self?.readGreyCard(generation)
+            await self?.readGreyCard(generation, since: restedAt)
         }
+    }
+
+    /// White balance can be set from the picture's centre: Pro is on, WB is lit and the screen gave a sample.
+    var canSetWhiteFromGreyCard: Bool { isPro && dial.lit == .whiteBalance && greyCardSample != nil }
+
+    /// VoiceOver's way to the same reading as the hold, with no hold: the next metered frame's centre, with the same results.
+    func setWhiteFromGreyCard() {
+        guard canSetWhiteFromGreyCard else { return }
+        holdGeneration += 1
+        holdTask?.cancel()
+        let generation = holdGeneration, from = clock()
+        holdTask = Task { [weak self] in await self?.readGreyCard(generation, since: from) }
     }
 
     /// This hold is the latest, and white balance is still the lit key in Pro.
     private func holdIsCurrent(_ generation: Int) -> Bool { generation == holdGeneration && isPro && dial.lit == .whiteBalance }
 
-    /// The finger has stayed on a lit WB key: sets white from the picture's centre. This touch does not fire.
-    private func readGreyCard(_ generation: Int) async {
+    /// The newest centre from a frame committed at or after `since`, waiting one frame interval and a margin for it (a slow shutter draws
+    /// once a shutter long); nil if none comes or a later touch has taken over.
+    private func freshCentre(since: Double, _ generation: Int) async -> SIMD3<Double>? {
+        let deadline = clock() + max(shutterSeconds, 1.0 / 30) + 0.3
+        while generation == holdGeneration {
+            if let sample = greyCardSample?(), sample.at >= since { return sample.centre }
+            guard clock() < deadline else { return nil }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return nil
+    }
+
+    private func refuseCard(_ generation: Int) {
+        guard generation == holdGeneration else { return }       // a later touch owns the lens now
+        feel.play(.refused)
+        if isLocked { cardRefusal = Self.noGreyCard }
+        announce(Self.noGreyCard)
+    }
+
+    /// Sets white from the picture's centre as it is after `since`. A hold does not fire this touch; every await is followed by a check
+    /// that this is still the latest hold.
+    private func readGreyCard(_ generation: Int, since: Double) async {
         guard holdIsCurrent(generation) else { return }
         holdFired = true
-        guard let centre = greyCardSample?(), let white = await camera.measureWhite(centre: centre) else {
-            guard generation == holdGeneration else { return }       // a later touch owns the lens now
-            feel.play(.refused)
-            if isLocked { cardRefusal = "No grey card in the centre: fill it with something neutral, not too dark or bright." }
-            return
-        }
+        guard let centre = await freshCentre(since: since, generation) else { return refuseCard(generation) }
         guard holdIsCurrent(generation) else { return }
+        let white = await camera.measureWhite(centre: centre)
+        guard holdIsCurrent(generation) else { return }
+        // A reading well off the dial's ends is not a neutral white the dial can hold: refuse it rather than mark a wrong white CARD.
+        let kelvins = dial.ladders[.whiteBalance]?.stops.compactMap(\.value) ?? []
+        guard let white, white.kelvin.isFinite, let low = kelvins.min(), let high = kelvins.max(),
+              white.kelvin >= low - 100, white.kelvin <= high + 100 else { return refuseCard(generation) }
         applyMeasured(kelvin: white.kelvin, tint: white.tint, card: true)
         feel.play(.lockBump)
-        let tint = Int(white.tint.rounded())
-        show("GREY CARD", saying: "White set from the grey card: \(Self.whole(white.kelvin)) K, tint \(tint < 0 ? "\u{2212}" : "+")\(abs(tint)).")
+        let tint = Int(white.tint.rounded()), set = dial.stop(for: .whiteBalance).value ?? white.kelvin
+        show("GREY CARD", saying: "White set from the grey card: \(Self.whole(set)) K, tint \(tint < 0 ? "\u{2212}" : "+")\(abs(tint)).")
     }
 
     func lensLifted(fired: Bool) {
@@ -273,15 +317,21 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         guard let onFire else { return unlockIfIdle() }
         // The camera stays held until the photograph is taken, so it is taken at the exposure the rest held.
         capturing += 1
-        if let held = readback?.shutter, held > 0.25 { exposingSeconds = held }
+        if let held = readback?.shutter, held > 0.25 { exposingSeconds = held; exposingLabel = Self.shutterLabel(held, dial.ladders[.shutter]) }
         Task { [weak self] in
             let result = await onFire()
             guard let self else { return }
             capturing -= 1
-            exposingSeconds = nil
+            exposingSeconds = nil; exposingLabel = nil
             unlockIfIdle()
             show(result)
         }
+    }
+
+    /// The ladder's name for a shutter, without the quote mark the dial puts after whole seconds.
+    private static func shutterLabel(_ seconds: Double, _ ladder: Ladder?) -> String {
+        guard let ladder, !ladder.stops.isEmpty else { return String(format: "%g", seconds) }
+        return ladder.stops[ladder.index(nearest: seconds)].label.replacingOccurrences(of: "\"", with: "")
     }
 
     /// Releases the camera unless a capture is still being taken or the lens is resting again.

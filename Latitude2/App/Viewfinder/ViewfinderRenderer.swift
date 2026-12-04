@@ -23,6 +23,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var milliseconds = 0.0
         var wallTime = false             // the last time was measured on the CPU, because the GPU reported none
         var reading = MeterReading.empty
+        var readingAt = 0.0              // when the frame `reading` was taken from was committed (CACurrentMediaTime); 0 before one
+        var lastDrawAt = 0.0             // when the last frame was claimed, to tell a slow frame rate
         var wanted: [SnapshotRequest] = []   // snapshots the next frame drawn is to make
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
@@ -56,8 +58,18 @@ final class ViewfinderRenderer: @unchecked Sendable {
         set { state.withLock { $0.recipe = newValue } }
     }
 
-    /// The newest finished meter reading. Updated every fourth frame drawn, shortly after that frame presents. Never waits.
+    /// The newest finished meter reading. Updated every fourth frame drawn (every frame when frames are slower than ten a second), shortly after that frame presents. Never waits.
     var reading: MeterReading { state.withLock { $0.reading } }
+
+    /// The newest finished reading's centre, with when its frame was committed (CACurrentMediaTime): a caller that needs the picture as it
+    /// is now can tell a reading from before. nil before any reading found a centre. Never waits.
+    var centreSample: (centre: SIMD3<Double>, at: Double)? {
+        state.withLock { s in s.reading.centre.map { ($0, s.readingAt) } }
+    }
+
+    /// How long a snapshot waits for a frame: at least half a second, and long enough for the next frame at a slow shutter, where the
+    /// camera's frame duration equals the shutter (so 1" draws once a second).
+    static func snapshotTimeout(shutter: Double) -> Double { max(0.5, shutter.isFinite ? shutter * 1.5 + 0.1 : 0) }
 
     /// True while a frame is being drawn or metered; a caller may skip work for a frame that would be dropped.
     var isBusy: Bool { state.withLock { $0.busy } }
@@ -99,7 +111,10 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // While the loupe reads the centre copy this frame leaves it alone; the loupe shows the frame before.
             if !s.loupeBusy { s.centre = nil }
             defer { s.wanted = [] }
-            return (s.recipe, s.drawn % 4 == 0, !s.loupeBusy, s.loupeShare, s.wanted)
+            // Every fourth frame is metered; when frames come slower than ten a second, every one is, or the reading would be seconds old.
+            let now = CACurrentMediaTime(), slow = s.lastDrawAt > 0 && now - s.lastDrawAt > 0.1
+            s.lastDrawAt = now
+            return (s.recipe, s.drawn % 4 == 0 || slow, !s.loupeBusy, s.loupeShare, s.wanted)
         }
         guard let claim else { return false }
 
@@ -170,7 +185,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
             meterQueue.async { [self] in
                 let reading = meter.read(linear, limit: LiveMeter.limit)
-                state.withLock { $0.reading = reading; $0.busy = false }
+                state.withLock { $0.reading = reading; $0.readingAt = committed; $0.busy = false }
             }
         }
         commandBuffer.commit()

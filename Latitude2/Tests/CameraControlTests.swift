@@ -3,8 +3,16 @@ import LatitudeKit
 @testable import Latitude2
 
 @MainActor final class CameraControlTests: XCTestCase {
+    /// Gives a command its usual time to land, then waits for the readback to hold still across two looks, so a slow machine is waited for.
     private func settle(_ feed: SyntheticFeed) async throws -> CameraReadback {
-        try await Task.sleep(for: .milliseconds(250)); return feed.readback
+        try await Task.sleep(for: .milliseconds(250))
+        var last = feed.readback
+        for _ in 0..<40 {
+            try await Task.sleep(for: .milliseconds(150))
+            if feed.readback == last { return last }
+            last = feed.readback
+        }
+        return last
     }
     func testTheSyntheticCameraStartsAutomaticOnTheMeter() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }

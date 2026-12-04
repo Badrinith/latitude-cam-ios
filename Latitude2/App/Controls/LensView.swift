@@ -158,11 +158,16 @@ struct LensView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Shutter release")
-        .accessibilityHint("Rest to lock exposure and focus. Lift to shoot.")
+        .accessibilityHint("Rest to lock exposure and focus. Lift to shoot." + (model.canSetWhiteFromGreyCard ? " Hold on a grey card to set white balance." : ""))
         .accessibilityValue(model.isLocked ? "locked" : "")
         .accessibilityAction {
             model.lensRested()
             model.lensLifted(fired: true)
+        }
+        .accessibilityActions {
+            if model.canSetWhiteFromGreyCard {
+                Button("Set white from grey card") { model.setWhiteFromGreyCard() }
+            }
         }
     }
 

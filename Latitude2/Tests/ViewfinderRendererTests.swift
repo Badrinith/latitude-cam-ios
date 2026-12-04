@@ -1,6 +1,7 @@
 import XCTest
 import Metal
 import CoreVideo
+import QuartzCore
 import LatitudeKit
 @testable import Latitude2
 
@@ -79,6 +80,22 @@ final class ViewfinderRendererTests: XCTestCase {
         ctx.setFillColor(CGColor(colorSpace: cs, components: [230.0 / 255, 51.0 / 255, 38.0 / 255, 1])!); ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
         XCTAssertLessThan(try XCTUnwrap(MatchFigure.figure(live: shot, still: try XCTUnwrap(ctx.makeImage()))), 0.5)
         XCTAssertFalse(r.isBusy)
+    }
+    func testTheSnapshotWaitsLongerThanASlowFramesInterval() {
+        XCTAssertGreaterThanOrEqual(ViewfinderRenderer.snapshotTimeout(shutter: 1), 1.6)
+        XCTAssertEqual(ViewfinderRenderer.snapshotTimeout(shutter: 1.0 / 125), 0.5)
+        XCTAssertEqual(ViewfinderRenderer.snapshotTimeout(shutter: .nan), 0.5)
+    }
+    func testASlowFrameIsMeteredAndStampedEvenOffTheFourthFrame() async throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        XCTAssertNil(r.centreSample)
+        let first = expectation(description: "first"); XCTAssertTrue(r.draw(try greyFrame(119), into: t) { first.fulfill() }); await fulfillment(of: [first], timeout: 5)
+        try await Task.sleep(for: .milliseconds(250))                       // a frame interval longer than a tenth of a second
+        let before = CACurrentMediaTime()
+        let second = expectation(description: "second"); XCTAssertTrue(r.draw(try greyFrame(119), into: t) { second.fulfill() }); await fulfillment(of: [second], timeout: 5)
+        for _ in 0..<300 where r.centreSample == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let sample = try XCTUnwrap(r.centreSample)
+        XCTAssertGreaterThanOrEqual(sample.at, before)
     }
     func testASnapshotWithNoFrameComingTimesOutToNil() async {
         let r = try! ViewfinderRenderer(gpu: try! GPU.shared())

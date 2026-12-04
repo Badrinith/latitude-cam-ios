@@ -210,8 +210,19 @@ import LatitudeKit
         XCTAssertNil(m.exposingSeconds)
     }
     func testTheExposingSentence() {
-        XCTAssertEqual(ScreenText.exposing(seconds: 1), "Hold still: exposing for 1 seconds.")
-        XCTAssertEqual(ScreenText.exposing(seconds: 0.4), "Hold still: exposing for 0.4 seconds.")
+        XCTAssertEqual(ScreenText.exposing(label: "1"), "Hold still: exposing for 1 second.")
+        XCTAssertEqual(ScreenText.exposing(label: "0.4"), "Hold still: exposing for 0.4 seconds.")
+        XCTAssertEqual(ScreenText.exposing(label: "1/3"), "Hold still: exposing for 1/3 seconds.")
+    }
+    func testTheExposingLabelIsTheLadderStopWithoutItsQuoteMark() {
+        let (m, spy, _) = spied(slowest: 1)
+        for (shutter, label) in [(1.0, "1"), (0.4, "0.4"), (1.0 / 3, "1/3"), (0.5, "1/2")] {
+            spy.onReadback?(reading(shutter: shutter))
+            m.onFire = { .saved(frame: 1) }
+            m.lensRested(); m.lensLifted(fired: true)
+            XCTAssertEqual(m.exposingLabel, label)
+            m.lensRested(); m.lensLifted(fired: false)
+        }
     }
     private func spied(slowest: Double = 1.0 / 30) -> (ControlsModel, Spy, Feels) {
         let spy = Spy(), feels = Feels()
@@ -285,13 +296,13 @@ import LatitudeKit
     // MARK: the grey-card hold
 
     /// A model with white balance lit, a camera that has reported, a short hold, and a sample to give; fires are counted.
-    private func holding(result: (kelvin: Double, tint: Double)? = (5200, 18), sample: SIMD3<Double>? = SIMD3(0.4, 0.5, 0.6), lit: ControlKey = .whiteBalance)
+    private func holding(result: (kelvin: Double, tint: Double)? = (5200, 18), sample: SIMD3<Double>? = SIMD3(0.4, 0.5, 0.6), sampleAt: Double = .greatestFiniteMagnitude, lit: ControlKey = .whiteBalance)
         -> (ControlsModel, Spy, Feels, Box) {
         let (m, spy, feels) = spied(), box = Box()
         spy.measureResult = result
         spy.onReadback?(reading(shutter: 1.0 / 60))
         m.holdDelay = .milliseconds(30)
-        m.greyCardSample = { sample }
+        m.greyCardSample = { sample.map { ($0, sampleAt) } }
         m.onFire = { box.fired += 1; return .saved(frame: 1) }
         m.light(lit)
         return (m, spy, feels, box)
@@ -399,5 +410,80 @@ import LatitudeKit
         m.lensRested(); try await until { m.keys[4].mark == .card }
         spy.onReadback?(CameraReadback(shutter: 1.0 / 60, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5200, tint: 18, meterOffset: 0, isLocked: true))
         XCTAssertEqual(m.capturedWhite, CapturedWhite(kelvin: 5200, tint: 18, greyCard: true))
+    }
+
+    func testAReadingTakenBeforeTheRestIsNotUsed() async throws {
+        let (m, spy, feels, box) = holding(sampleAt: 0)          // the newest centre predates the rest, as at 1 frame a second
+        m.lensRested()
+        try await until { m.lensIsRefusing != nil }              // waits one frame interval and a margin, then refuses like no card
+        XCTAssertTrue(spy.measured.isEmpty); XCTAssertEqual(feels.played.last, .refused); XCTAssertNotEqual(m.keys[4].mark, .card)
+        m.lensLifted(fired: true); XCTAssertEqual(box.fired, 0)
+    }
+    func testAReadingThatArrivesWithinTheBoundIsUsed() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, _) = holding()
+        var at = 0.0
+        m.greyCardSample = { (SIMD3(0.4, 0.5, 0.6), at) }
+        m.lensRested()
+        try await Task.sleep(for: .milliseconds(120)); XCTAssertTrue(spy.measured.isEmpty)
+        at = .greatestFiniteMagnitude                            // the next metered frame lands
+        try await until { m.keys[4].mark == .card }
+        XCTAssertEqual(spy.measured, [SIMD3(0.4, 0.5, 0.6)])
+    }
+    func testTheCardNoticeReportsTheStopTheDialIsOn() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, _, _, _) = holding(result: (5230, 18))
+        m.lensRested(); try await until { m.notice == "GREY CARD" }
+        XCTAssertEqual(m.noticeSentence, "White set from the grey card: 5200 K, tint +18.")
+    }
+    func testAReadingJustPastTheLadderEndSnapsToIt() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, _, _, _) = holding(result: (8450, 0))
+        m.lensRested(); try await until { m.notice == "GREY CARD" }
+        XCTAssertEqual(m.noticeSentence, "White set from the grey card: 8400 K, tint +0.")
+    }
+    func testAReadingFarOutsideTheLadderIsRefusedLikeNoCard() async throws {
+        for kelvin in [9000.0, 2500, .nan] {
+            let (m, spy, feels, _) = holding(result: (kelvin, 5))
+            let sent = spy.kelvins.count
+            m.lensRested(); try await until { m.lensIsRefusing != nil }
+            XCTAssertEqual(feels.played.last, .refused); XCTAssertNotEqual(m.keys[4].mark, .card); XCTAssertEqual(spy.kelvins.count, sent)
+            XCTAssertEqual(m.whiteTint, 0)
+        }
+    }
+    func testTheVoiceOverActionReadsTheCardWithoutAHold() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, box) = holding()
+        XCTAssertTrue(m.canSetWhiteFromGreyCard)
+        m.setWhiteFromGreyCard()
+        try await until { m.keys[4].mark == .card }
+        XCTAssertEqual(spy.measured.count, 1); XCTAssertEqual(m.noticeSentence, "White set from the grey card: 5200 K, tint +18."); XCTAssertEqual(box.fired, 0)
+    }
+    func testTheVoiceOverActionIsOnlyThereWithProAndWhiteBalanceLit() {
+        let (m, _, _, _) = holding(lit: .iso)
+        XCTAssertFalse(m.canSetWhiteFromGreyCard)
+        m.setWhiteFromGreyCard()
+        XCTAssertTrue(m.keys[4].mark != .card)
+    }
+    func testARefusedCardIsAnnouncedFromTheHoldAndFromVoiceOver() async throws {
+        let (m, _, _, _) = holding(result: nil)
+        var said: [String] = []
+        m.announce = { said.append($0) }
+        m.setWhiteFromGreyCard(); try await until { said.count == 1 }
+        XCTAssertEqual(said.last, ControlsModel.noGreyCard)
+        m.lensRested(); try await until { said.count == 2 }
+        XCTAssertEqual(said.last, ControlsModel.noGreyCard)
+    }
+    func testTheCapturedWhiteIsNilWhenTheTintIsNotFinite() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, _) = holding()
+        m.lensRested(); try await until { m.keys[4].mark == .card }
+        spy.onReadback?(CameraReadback(shutter: 1.0 / 60, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5200, tint: .nan, meterOffset: 0, isLocked: true))
+        XCTAssertNil(m.capturedWhite)
     }
 }
