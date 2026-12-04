@@ -3,6 +3,7 @@ import ImageIO
 import CoreGraphics
 import Metal
 import Synchronization
+import UniformTypeIdentifiers
 @testable import LatitudeKit
 
 final class ExporterTests: XCTestCase {
@@ -184,6 +185,57 @@ final class ExporterTests: XCTestCase {
                 for c in 0..<3 { XCTAssertEqual(got[c], want[c], accuracy: tolerance, "\(name) patch \(p) channel \(c)") }
             }
         }
+    }
+
+    // MARK: destinations (plan 4B task 2)
+
+    /// A flat HEIF in `space`, `w`×`h`, from components 0...1; needs no fixture.
+    private func colourHEIF(_ rgb: [CGFloat], space: CFString = CGColorSpace.sRGB, w: Int, h: Int, in dir: URL) throws -> URL {
+        let cs = try XCTUnwrap(CGColorSpace(name: space))
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.setFillColor(try XCTUnwrap(CGColor(colorSpace: cs, components: rgb + [1])))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let url = dir.appendingPathComponent("c-\(UUID().uuidString).heic")
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return url
+    }
+    private func syntheticExporter(_ rgb: [CGFloat], space: CFString = CGColorSpace.sRGB, w: Int = 3000, h: Int = 2000) async throws -> (Exporter, UUID) {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: try colourHEIF(rgb, space: space, w: w, h: h, in: try temporaryDirectory())])
+        return (Exporter(developer: try Developer(gpu: gpu, store: store), gpu: gpu), n.id)
+    }
+    private func readBack(_ url: URL) throws -> CGImage {
+        try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil)), 0, nil))
+    }
+    func testWebIsSRGBJPEGAt2048() async throws {
+        let (ex, id) = try await syntheticExporter([0.5, 0.4, 0.3]), out = try temporaryDirectory().appendingPathComponent("w.jpg")
+        let r = try await ex.export(id, source: .processed, options: .web, to: out)
+        let img = try readBack(out)
+        XCTAssertEqual(img.colorSpace?.name, CGColorSpace.sRGB)
+        XCTAssertEqual(max(img.width, img.height), 2048)
+        XCTAssertEqual(r.size, CGSize(width: img.width, height: img.height))
+        XCTAssertEqual(img.width, 2048); XCTAssertEqual(img.height, 1365, accuracy: 1)
+    }
+    func testPrintIsSixteenBitTIFF() async throws {
+        let (ex, id) = try await syntheticExporter([0.5, 0.4, 0.3], w: 600, h: 400), out = try temporaryDirectory().appendingPathComponent("p.tif")
+        let r = try await ex.export(id, source: .processed, options: .print, to: out)
+        let img = try readBack(out)
+        XCTAssertEqual(img.bitsPerComponent, 16)
+        XCTAssertEqual(img.colorSpace?.name, CGColorSpace.displayP3)
+        XCTAssertEqual(r.size, CGSize(width: 600, height: 400))
+        XCTAssertEqual(r.outOfRange, 0)
+    }
+    func testASaturatedFrameReportsOutOfRange() async throws {
+        // Pure Display P3 green: well outside sRGB, inside P3.
+        let (ex, id) = try await syntheticExporter([0, 1, 0], space: CGColorSpace.displayP3, w: 600, h: 400), dir = try temporaryDirectory()
+        let web = try await ex.export(id, source: .processed, options: .web, to: dir.appendingPathComponent("a.jpg"))
+        let wide = try await ex.export(id, source: .processed, options: .wideColour, to: dir.appendingPathComponent("a.heic"))
+        XCTAssertGreaterThan(web.outOfRange, 0.5)
+        XCTAssertLessThan(wide.outOfRange, web.outOfRange)
     }
 }
 final class Counter: @unchecked Sendable {   // test-only; guarded by the lock

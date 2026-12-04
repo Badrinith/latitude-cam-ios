@@ -3,9 +3,32 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Metal
+import simd
 import UniformTypeIdentifiers
 
-public enum ExportFormat: Sendable { case heif10, jpeg }
+public enum ExportFormat: Sendable { case heif10, jpeg, tiff16 }
+
+/// Where an export is going: the colour space it is written in, how colours outside it are brought in, and how big it is.
+public struct ExportOptions: Equatable, Sendable {
+    public enum Space: Sendable { case sRGB, displayP3 }
+    public enum Fit: Sendable { case keepHue, clip }
+    public var space: Space
+    public var format: ExportFormat
+    public var longEdge: Int?
+    public var fit: Fit
+    public init(space: Space, format: ExportFormat, longEdge: Int?, fit: Fit) {
+        self.space = space; self.format = format; self.longEdge = longEdge; self.fit = fit
+    }
+    public static let web = ExportOptions(space: .sRGB, format: .jpeg, longEdge: 2048, fit: .keepHue)
+    public static let wideColour = ExportOptions(space: .displayP3, format: .heif10, longEdge: nil, fit: .keepHue)
+    public static let print = ExportOptions(space: .displayP3, format: .tiff16, longEdge: nil, fit: .keepHue)
+}
+
+/// What an export wrote: the file's pixel size, and the share of pixels (0...1) that were outside the target space before fitting.
+public struct ExportResult: Sendable {
+    public let size: CGSize
+    public let outOfRange: Double
+}
 
 /// What the camera knew when the frame was taken, written into the exported file's EXIF and TIFF tags.
 /// A nil value is left out of the file, never written as 0.
@@ -64,7 +87,16 @@ public struct Exporter: Sendable {
     @discardableResult
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, format: ExportFormat = .heif10,
                        to url: URL, metadata: CaptureMetadata? = nil, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
+        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip),
+                         to: url, metadata: metadata, onTile: onTile).size
+    }
+
+    /// Writes the negative for a destination: in its colour space, colours it cannot hold fitted in, and scaled down to its long edge.
+    @discardableResult
+    public func export(_ id: UUID, recipe: Recipe? = nil, source: Source, options: ExportOptions, to url: URL,
+                       metadata: CaptureMetadata? = nil, onTile: ((Int, Int) -> Void)? = nil) async throws -> ExportResult {
         let full: CGSize, raster: MappedRaster, bytesPerRow: Int
+        var outside = 0
         do {
             // One session for the whole export: the file is opened and the recipe read once, so a recipe saved
             // meanwhile cannot reach later tiles. It is released when this block ends, before the file is written.
@@ -83,33 +115,123 @@ public struct Exporter: Sendable {
                 let x = tx * edge, y = ty * edge, w = min(edge, width - x), h = min(edge, height - y)
                 // One tile at a time: this texture is released at the end of the iteration, before the next is made.
                 let texture = try session.tile(CGRect(x: x, y: y, width: w, height: h))
-                Self.copy(texture, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
+                outside += Self.place(texture, space: options.space, fit: options.fit, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
                 onTile?(ty * columns + tx + 1, rows * columns)
             } }
         }
         let width = Int(full.width), height = Int(full.height)
 
-        guard let space = CGColorSpace(name: CGColorSpace.displayP3), let provider = raster.provider(),
-              let image = CGImage(width: width, height: height, bitsPerComponent: 16, bitsPerPixel: 48, bytesPerRow: bytesPerRow,
-                                  space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue | CGBitmapInfo.byteOrder16Little.rawValue),
+        guard let space = CGColorSpace(name: options.space == .sRGB ? CGColorSpace.sRGB : CGColorSpace.displayP3), let provider = raster.provider(),
+              var image = CGImage(width: width, height: height, bitsPerComponent: 16, bitsPerPixel: 48, bytesPerRow: bytesPerRow,
+                                  space: space, bitmapInfo: Self.rgb16,
                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { throw ExportError.couldNotWrite }
+        if let longEdge = options.longEdge, longEdge > 0, longEdge < max(width, height) { image = try Self.scaled(image, longEdge: longEdge, space: space) }
 
-        let type: UTType = format == .heif10 ? .heic : .jpeg
-        var options: [CFString: Any] = format == .heif10 ? [kCGImagePropertyDepth: 10] : [kCGImageDestinationLossyCompressionQuality: 0.95]
-        options[kCGImagePropertyOrientation] = 1           // the pixels are already upright
-        if let metadata { options.merge(metadata.properties) { $1 } }
+        let type: UTType = switch options.format { case .heif10: .heic; case .jpeg: .jpeg; case .tiff16: .tiff }
+        var properties: [CFString: Any] = [:]
+        switch options.format {
+        case .heif10: properties[kCGImagePropertyDepth] = 10
+        case .jpeg: properties[kCGImageDestinationLossyCompressionQuality] = 0.95
+        case .tiff16: break                        // the image is 16 bits a channel, and TIFF keeps it
+        }
+        properties[kCGImagePropertyOrientation] = 1           // the pixels are already upright
+        if let metadata { properties.merge(metadata.properties) { $1 } }
         // Write beside the destination, then swap it in, so a failed write never touches a file already at `url`.
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".export-\(UUID().uuidString).\(url.pathExtension)")
         defer { try? FileManager.default.removeItem(at: temporary) }     // gone already after a successful move
         guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, type.identifier as CFString, 1, nil) else { throw ExportError.couldNotWrite }
-        CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw ExportError.couldNotWrite }
         do {
             if FileManager.default.fileExists(atPath: url.path) { _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary) }
             else { try FileManager.default.moveItem(at: temporary, to: url) }
         } catch { throw ExportError.couldNotWrite }
-        return full
+        return ExportResult(size: CGSize(width: image.width, height: image.height), outOfRange: Double(outside) / Double(max(1, width * height)))
+    }
+
+    private static let rgb16 = CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
+
+    /// `image` shrunk so its long edge is `longEdge`, at 16 bits a channel, with `.high` interpolation.
+    private static func scaled(_ image: CGImage, longEdge: Int, space: CGColorSpace) throws -> CGImage {
+        let factor = Double(longEdge) / Double(max(image.width, image.height))
+        let w = max(1, Int((Double(image.width) * factor).rounded())), h = max(1, Int((Double(image.height) * factor).rounded()))
+        // Core Graphics has no 16-bit RGB without alpha to draw into, so draw RGBA and drop the opaque alpha after.
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 16, bytesPerRow: w * 8, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue),
+              let pixels = ctx.data else { throw ExportError.couldNotWrite }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var rgb = Data(count: w * h * 6)
+        let converted = rgb.withUnsafeMutableBytes { out -> vImage_Error in
+            var src = vImage_Buffer(data: pixels, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 8)
+            var dst = vImage_Buffer(data: out.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 6)
+            return vImageConvert_RGBA16UtoRGB16U(&src, &dst, vImage_Flags(kvImageNoFlags))
+        }
+        guard converted == kvImageNoError, let provider = CGDataProvider(data: rgb as CFData),
+              let out = CGImage(width: w, height: h, bitsPerComponent: 16, bitsPerPixel: 48, bytesPerRow: w * 6, space: space, bitmapInfo: rgb16,
+                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { throw ExportError.couldNotWrite }
+        return out
+    }
+
+    // MARK: colour
+
+    private static func decode(_ v: Float) -> Float {          // sRGB curve to linear, keeping the sign
+        let a = abs(v), l = a <= 0.04045 ? a / 12.92 : powf((a + 0.055) / 1.055, 2.4)
+        return v < 0 ? -l : l
+    }
+    private static func encode(_ l: Float) -> Float {
+        let a = abs(l), v = a <= 0.0031308 ? a * 12.92 : 1.055 * powf(a, 1 / 2.4) - 0.055
+        return l < 0 ? -v : v
+    }
+    /// The edges of `GamutFit.outside`, on the curve-encoded values the tiles hold.
+    private static let encodedLow = -encode(1.0 / 1024), encodedHigh = encode(1 + 1.0 / 1024)
+
+    /// One tile into the 16-bit raster at `origin`, in the target space with colours it cannot hold fitted in. Returns how many
+    /// of its pixels were outside before fitting. Display P3 pixels are already in the tile's space: they are copied as they
+    /// always were, and only the few outside it are looked at again.
+    static func place(_ texture: MTLTexture, space: ExportOptions.Space, fit: ExportOptions.Fit, into origin: UnsafeMutableRawPointer, bytesPerRow: Int) -> Int {
+        var halves = [Float16](repeating: 0, count: texture.width * texture.height * 4)
+        halves.withUnsafeMutableBytes {
+            texture.getBytes($0.baseAddress!, bytesPerRow: texture.width * 8, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        }
+        let width = texture.width, height = texture.height
+        return halves.withUnsafeMutableBufferPointer { px in
+            var outside = 0
+            if space == .displayP3 {
+                copy(px, width: width, height: height, into: origin, bytesPerRow: bytesPerRow)   // clipped, as before
+                // Most tiles are wholly inside: two Accelerate passes say so, and the per-pixel loop below (slow in Debug) is skipped.
+                // The test is written so a NaN anywhere fails it and sends the tile through the loop.
+                var floats = [Float](repeating: 0, count: px.count), low: Float = 0, high: Float = 0
+                var src = vImage_Buffer(data: px.baseAddress, height: 1, width: vImagePixelCount(px.count), rowBytes: px.count * 2)
+                floats.withUnsafeMutableBufferPointer { f in
+                    var dst = vImage_Buffer(data: f.baseAddress, height: 1, width: vImagePixelCount(px.count), rowBytes: px.count * 4)
+                    vImageConvert_Planar16FtoPlanarF(&src, &dst, vImage_Flags(kvImageNoFlags))
+                    vDSP_minv(f.baseAddress!, 1, &low, vDSP_Length(f.count)); vDSP_maxv(f.baseAddress!, 1, &high, vDSP_Length(f.count))
+                }
+                if low >= encodedLow && high <= encodedHigh { return 0 }
+            }
+            for y in 0..<height {
+                let row = (origin + y * bytesPerRow).assumingMemoryBound(to: UInt16.self)
+                for x in 0..<width {
+                    let i = (y * width + x) * 4
+                    var v = SIMD3(Float(px[i]), Float(px[i + 1]), Float(px[i + 2]))
+                    if space == .displayP3 {
+                        guard v.min() < encodedLow || v.max() > encodedHigh else { continue }       // NaN fails both tests
+                        outside += 1
+                        if fit == .clip { continue }
+                    } else if v.x.isNaN || v.y.isNaN || v.z.isNaN { v = SIMD3(v.x.isNaN ? 0 : v.x, v.y.isNaN ? 0 : v.y, v.z.isNaN ? 0 : v.z) }
+                    v = simd_clamp(v, SIMD3(repeating: -4), SIMD3(repeating: 4))
+                    var linear = SIMD3(decode(v.x), decode(v.y), decode(v.z))
+                    if space == .sRGB { linear = GamutFit.p3ToSRGB * linear }
+                    if space == .sRGB, GamutFit.outside(linear) { outside += 1 }
+                    let fitted = GamutFit.fit(linear, luma: space == .sRGB ? GamutFit.srgbLuma : GamutFit.p3Luma, fit)
+                    for c in 0..<3 { row[x * 3 + c] = UInt16((encode(fitted[c]) * 65535).rounded()) }
+                }
+            }
+            return outside
+        }
     }
 
     /// One tile's half-float RGBA pixels into the 16-bit RGB raster at `origin`. Accelerate does the per-pixel work, so a
