@@ -27,6 +27,11 @@ public struct Ladder: Sendable, Equatable {
     private static let autoStop = Stop(label: "A", value: nil, isWhole: false)
     private static let shutterDenominators: [Double] = [30, 40, 50, 60, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000]
     private static let wholeShutterDenominators: Set<Double> = [30, 60, 125, 250, 500, 1000, 2000, 4000, 8000]
+    /// The stops slower than 1/30, slowest first like the rest of the shutter ladder: label, seconds, whole stop.
+    private static let longShutterStops: [(String, Double, Bool)] = [
+        ("1\"", 1, true), ("0.8\"", 0.8, false), ("0.6\"", 0.6, false), ("1/2", 1.0 / 2, true), ("0.4\"", 0.4, false), ("1/3", 1.0 / 3, false),
+        ("1/4", 1.0 / 4, true), ("1/5", 1.0 / 5, false), ("1/6", 1.0 / 6, false), ("1/8", 1.0 / 8, true), ("1/10", 1.0 / 10, false), ("1/13", 1.0 / 13, false),
+        ("1/15", 1.0 / 15, true), ("1/20", 1.0 / 20, false), ("1/25", 1.0 / 25, false)]
     private static let isoValues: [Double] = [32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400]
     private static let wholeISOValues: Set<Double> = [50, 100, 200, 400, 800, 1600, 3200, 6400]
 
@@ -36,9 +41,9 @@ public struct Ladder: Sendable, Equatable {
     }
 
     public static func shutter(fastest: Double, slowest: Double) -> Ladder {
-        let slow = min(slowest, 1.0 / 30)
-        let stops = shutterDenominators.filter { within(1 / $0, fastest, slow) }
-            .map { Stop(label: "1/\(Int($0))", value: 1 / $0, isWhole: wholeShutterDenominators.contains($0)) }
+        let long = longShutterStops.map { Stop(label: $0.0, value: $0.1, isWhole: $0.2) }
+        let short = shutterDenominators.map { Stop(label: "1/\(Int($0))", value: 1 / $0, isWhole: wholeShutterDenominators.contains($0)) }
+        let stops = (long + short).filter { within($0.value!, fastest, slowest) }
         return Ladder(key: .shutter, stops: [autoStop] + stops, autoIndex: 0, degreesPerStop: 6, inStops: true)
     }
 

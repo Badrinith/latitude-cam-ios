@@ -3,7 +3,7 @@ import XCTest
 
 final class DialModelRobustnessTests: XCTestCase {
     private func model() -> DialModel {
-        DialModel(ladders: [.shutter: .shutter(fastest: 1.0 / 8000, slowest: 1), .iso: .iso(lowest: 32, highest: 6400),
+        DialModel(ladders: [.shutter: .shutter(fastest: 1.0 / 8000, slowest: 1.0 / 30), .iso: .iso(lowest: 32, highest: 6400),
                             .aperture: .aperture(stops: [1.8, 2.8, 4, 5.6]), .focus: .focus, .whiteBalance: .whiteBalance(coolest: 2000, warmest: 10000)])
     }
     private func coast(_ m: inout DialModel, frames: Int) -> [ControlFeel] {

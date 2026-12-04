@@ -3,13 +3,28 @@ import XCTest
 
 final class LadderTests: XCTestCase {
     func testShutterIsThirdStopsFromOneThirtiethWithAutoFirst() {
-        let l = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1)
+        let l = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1.0 / 30)
         XCTAssertEqual(l.stops.first?.label, "A"); XCTAssertNil(l.stops.first?.value); XCTAssertEqual(l.autoIndex, 0)
         XCTAssertEqual(l.stops[1].label, "1/30"); XCTAssertEqual(l.stops.last?.label, "1/8000")
         XCTAssertEqual(l.stops.count, 26)
         XCTAssertEqual(l.stops.filter(\.isWhole).map(\.label), ["1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000", "1/8000"])
         XCTAssertEqual(l.stops[4].value!, 1.0 / 60, accuracy: 1e-9)
         XCTAssertEqual(l.degreesPerStop, 6)
+    }
+    func testShutterGoesPastAThirtiethToTheSlowestTheLensAllows() {
+        let l = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1.0)
+        let labels = l.stops.map(\.label)
+        // slowest first (the dial order): auto, the fifteen long stops, then 1/30
+        XCTAssertEqual(Array(labels.prefix(17)), ["A", "1\"", "0.8\"", "0.6\"", "1/2", "0.4\"", "1/3", "1/4", "1/5", "1/6", "1/8", "1/10", "1/13", "1/15", "1/20", "1/25", "1/30"])
+        XCTAssertEqual(l.stops[1].value, 1.0)
+        XCTAssertTrue(l.stops.first { $0.label == "1/15" }!.isWhole)
+        XCTAssertTrue(l.stops.first { $0.label == "1/2" }!.isWhole)
+        XCTAssertTrue(l.stops.first { $0.label == "1\"" }!.isWhole)
+        XCTAssertFalse(l.stops.first { $0.label == "1/13" }!.isWhole)
+    }
+    func testShutterStopsAtTheLensLimit() {
+        let l = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1.0 / 4)
+        XCTAssertEqual(l.stops[1].label, "1/4")
     }
     func testShutterIsClippedToTheCamera() {
         let l = Ladder.shutter(fastest: 1.0 / 2000, slowest: 1.0 / 60)
@@ -41,7 +56,7 @@ final class LadderTests: XCTestCase {
     }
     func testNearestIgnoresTheAutoStopAndComparesInStops() {
         let s = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1)
-        XCTAssertEqual(s.stops[s.index(nearest: 1.0 / 65)].label, "1/60"); XCTAssertEqual(s.stops[s.index(nearest: 5)].label, "1/30")
+        XCTAssertEqual(s.stops[s.index(nearest: 1.0 / 65)].label, "1/60"); XCTAssertEqual(s.stops[s.index(nearest: 5)].label, "1\"")
         XCTAssertEqual(Ladder.iso(lowest: 32, highest: 6400).index(nearest: 110), 6)      // "100"
     }
     func testNonsenseRangesGiveOnlyTheAutoStopAndDoNotCrash() {

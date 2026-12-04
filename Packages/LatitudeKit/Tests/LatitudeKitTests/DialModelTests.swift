@@ -3,7 +3,7 @@ import XCTest
 
 final class DialModelTests: XCTestCase {
     private func model() -> DialModel {
-        DialModel(ladders: [.shutter: .shutter(fastest: 1.0 / 8000, slowest: 1), .iso: .iso(lowest: 32, highest: 6400),
+        DialModel(ladders: [.shutter: .shutter(fastest: 1.0 / 8000, slowest: 1.0 / 30), .iso: .iso(lowest: 32, highest: 6400),
                             .aperture: .aperture(stops: [1.78]), .focus: .focus, .whiteBalance: .whiteBalance(coolest: 2000, warmest: 10000)])
     }
     func testEveryKeyStartsOnAuto() {
