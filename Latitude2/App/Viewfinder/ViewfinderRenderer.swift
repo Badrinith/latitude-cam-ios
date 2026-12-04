@@ -23,6 +23,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var milliseconds = 0.0
         var wallTime = false             // the last time was measured on the CPU, because the GPU reported none
         var reading = MeterReading.empty
+        var lastFull: CGSize?            // the size of the last frame that finished drawing into `linear`; nil before one
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
 
@@ -148,6 +149,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             let gpuTime = cb.gpuEndTime - cb.gpuStartTime
             state.withLock {
                 $0.wallTime = gpuTime <= 0
+                $0.lastFull = frame.size
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
                 if claim.copiesCentre { $0.centre = (frame.size, centreFrame); $0.centreShown = false }
             }
@@ -164,6 +166,39 @@ final class ViewfinderRenderer: @unchecked Sendable {
         }
         commandBuffer.commit()
         return true
+    }
+
+    /// The last frame, developed with the live recipe into a 32 × 24 picture (24 × 32 for a frame turned upright) and read back, for the
+    /// match figure. Nil before a frame has finished, or if the renderer stays busy for 50 ms. Blocks for a few milliseconds of GPU work.
+    func snapshot() -> CGImage? {
+        guard state.withLock({ $0.lastFull }) != nil else { return nil }
+        var claim: (recipe: Recipe, full: CGSize)?
+        let deadline = CACurrentMediaTime() + 0.05
+        repeat {
+            claim = state.withLock { s in
+                guard !s.busy, let full = s.lastFull else { return nil }
+                s.busy = true      // `linear` is ours until this is cleared
+                return (s.recipe, full)
+            }
+            if claim == nil { usleep(2_000) }
+        } while claim == nil && CACurrentMediaTime() < deadline
+        guard let claim, let linear else { return nil }
+        defer { state.withLock { $0.busy = false } }
+        let w = claim.full.width > claim.full.height ? 32 : 24, h = claim.full.width > claim.full.height ? 24 : 32
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
+        guard let target = gpu.device.makeTexture(descriptor: d), let cb = gpu.queue.makeCommandBuffer() else { return nil }
+        do { try graph.encode(linear, fullSize: claim.full, recipe: claim.recipe, into: target, on: cb, grain: false) }
+        catch { logError("viewfinder could not take a snapshot: \(error)"); return nil }
+        cb.commit()
+        cb.waitUntilCompleted()
+        guard cb.status == .completed else { return nil }
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        target.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     /// Copies the crop of `linear` into `centre`, made or remade to fit. Only by a frame that claimed it.

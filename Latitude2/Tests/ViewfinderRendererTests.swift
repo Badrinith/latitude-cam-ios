@@ -56,6 +56,15 @@ final class ViewfinderRendererTests: XCTestCase {
         XCTAssertGreaterThan(px[(16 * 32 + 16) * 4 + 1], 200); XCTAssertGreaterThan(px[(2 * 32 + 2) * 4 + 1], 200)      // the whole loupe is inside the lit centre
         XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("no new frame since the last loupe") })                          // nothing new: skipped
     }
+    func testSnapshotIsNilBeforeAFrameAndThirtyTwoByTwentyFourAfterOne() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        XCTAssertNil(r.snapshot())
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        let done = expectation(description: "presented"); XCTAssertTrue(r.draw(try greyFrame(119), into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+        let shot = try XCTUnwrap(r.snapshot())
+        XCTAssertEqual(shot.width, 32); XCTAssertEqual(shot.height, 24)
+        XCTAssertFalse(r.isBusy)
+    }
     func testTheLoupeBeforeAnyFrameDrawsNothing() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), loupe = try target(gpu, 32, 32)
         XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("nothing to present") })

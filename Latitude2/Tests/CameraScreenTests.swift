@@ -4,6 +4,10 @@ import LatitudeKit
 @testable import Latitude2
 
 final class CameraScreenTests: XCTestCase {
+    func testMatchLine() {
+        XCTAssertEqual(ScreenText.match(1.234), "MATCH ΔE 1.2")
+        XCTAssertEqual(ScreenText.match(0), "MATCH ΔE 0.0")
+    }
     func testReadingWords() {
         XCTAssertEqual(ScreenText.reading(lost: 0), "nothing lost")
         XCTAssertEqual(ScreenText.reading(lost: 0.0004), "nothing lost")

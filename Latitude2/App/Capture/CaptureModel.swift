@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import ImageIO
 import LatitudeKit
@@ -45,6 +46,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored var white: (@MainActor () -> CapturedWhite?)?
     /// The live meter's bins (quarter stops from `MeterReading.lowestStop`), asked for as it fires, to learn the meter's limit from; set by the screen.
     @ObservationIgnored var bins: (@MainActor () -> [Float])?
+    /// The viewfinder as it is at the shutter, taken as it fires, to compare with the developed still; set by the screen.
+    @ObservationIgnored var snapshot: (@MainActor () -> CGImage?)?
+    /// How close the last shot's viewfinder was to its developed still (mean ΔE 2000); nil until known, and when it could not be worked out.
+    private(set) var lastMatch: Double?
     /// Only results that arrive later, from the develop queue: `fire()` returns its own.
     @ObservationIgnored var onResult: (@MainActor (CaptureResult) -> Void)?
     #if DEBUG
@@ -62,6 +67,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private let now: @Sendable () -> Date
     /// The share of a RAW's pixels that clipped; nil when it cannot be read.
     @ObservationIgnored private let measureLost: @Sendable (URL) async -> Double?
+    /// The shot's negative developed at a long edge of 32 with the given look; nil when it cannot be.
+    @ObservationIgnored private let develop32: @Sendable (UUID, Recipe) async -> CGImage?
+    @ObservationIgnored private var matchTail: Task<Void, Never>?   // the last queued match
     @ObservationIgnored private var pending: [(Negative, Int, CaptureMetadata?)] = []   // shots waiting to develop, in shot order
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var measureTail: Task<Void, Never>?   // the last queued measurement
@@ -74,10 +82,16 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     init(camera: StillCamera, darkroom: Darkroom,
          freeSpace: @escaping @Sendable () -> Int64, now: @escaping @Sendable () -> Date = Date.init,
-         measureLost: (@Sendable (URL) async -> Double?)? = nil) {
+         measureLost: (@Sendable (URL) async -> Double?)? = nil,
+         develop: (@Sendable (UUID, Recipe) async -> CGImage?)? = nil) {
         self.camera = camera; self.darkroom = darkroom
         self.freeSpace = freeSpace; self.now = now
         self.measureLost = measureLost ?? Self.decodeLost
+        if let develop { develop32 = develop } else {
+            let images = FrameImages(developer: darkroom.developer, store: darkroom.store,
+                                     cacheFolder: URL.cachesDirectory.appendingPathComponent("Match", isDirectory: true))
+            develop32 = { await images.image($0, recipe: $1, longEdge: 32) }
+        }
         size = Preferences.size
     }
 
@@ -134,6 +148,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         defer { firing = false }
         let white = self.white?()
         let liveBins = bins?()
+        let live = snapshot?()
+        lastMatch = nil
         let still: CapturedStill
         do { still = try await camera.capture(size) }
         catch { return finish(.notSaved(Self.sentence(error))) }
@@ -156,6 +172,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
         if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }   // whatever Photos says
+        if let live { match(n, live: live) }
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
         if library.access == .refused, !toldPhotosOff {
             toldPhotosOff = true
@@ -178,6 +195,22 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             guard let bins, let measured = Highlights.limit(bins: bins.map(Double.init), lowestStop: MeterReading.lowestStop - 0.125,
                                                             binWidth: 0.25, lost: lost) else { return }
             Preferences.meterLimit = 0.7 * (Preferences.meterLimit ?? LiveMeter.fallbackLimit) + 0.3 * measured
+        }
+    }
+
+    /// Compares the viewfinder at the shutter with the negative developed small, in the background and one at a time, and keeps the figure.
+    /// The look is the film's without grain, as the viewfinder shows it. Any failure leaves no figure.
+    private func match(_ n: Negative, live: CGImage) {
+        let before = matchTail
+        var look = n.recipe
+        look.film.grain = 0
+        matchTail = Task { [store, develop32, log] in
+            await before?.value
+            guard let still = await develop32(n.id, look) else { return }
+            let figure = await Task.detached { MatchFigure.figure(live: live, still: still) }.value
+            guard let figure, figure.isFinite else { return }
+            do { try await store.setMatch(figure, for: n.id) } catch { log.error("the match of \(n.id, privacy: .public) was not written: \(error, privacy: .public)"); return }
+            lastMatch = figure
         }
     }
 

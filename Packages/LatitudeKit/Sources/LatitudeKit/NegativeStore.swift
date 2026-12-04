@@ -181,6 +181,10 @@ public actor NegativeStore {
         var n = try negative(id); n.lost = lost; try write(n)
     }
 
+    public func setMatch(_ match: Double?, for id: UUID) throws {
+        var n = try negative(id); n.match = match; try write(n)
+    }
+
     public func setProcessed(_ processed: Bool, of id: UUID) throws {
         var n = try negative(id); n.processed = processed; try write(n)
     }

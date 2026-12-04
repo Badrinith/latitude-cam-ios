@@ -88,6 +88,44 @@ enum ProcessedHEIF {
         XCTAssertEqual(try XCTUnwrap(Preferences.meterLimit), 0.7 * 2.4 + 0.3 * 4, accuracy: 1e-9)
         try await drain(m)
     }
+    private func grey(_ v: UInt8) -> CGImage {
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: 32, height: 24, bitsPerComponent: 8, bytesPerRow: 128, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(colorSpace: cs, components: [CGFloat(v) / 255, CGFloat(v) / 255, CGFloat(v) / 255, 1])!)
+        ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        return ctx.makeImage()!
+    }
+    func testAFireWithASnapshotKeepsTheMatchOnTheNegative() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let live = grey(100), still = grey(140)
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, develop: { _, _ in still })
+        m.snapshot = { live }
+        await m.start()
+        _ = await m.fire()
+        let id = try XCTUnwrap(m.roll).id, store = darkroom.store
+        try await waitFor("match") { await store.negatives(inRoll: id).first?.match != nil }
+        let expected = try XCTUnwrap(MatchFigure.figure(live: live, still: still))
+        let kept = await store.negatives(inRoll: id)
+        XCTAssertEqual(try XCTUnwrap(kept[0].match), expected, accuracy: 1e-9)
+        XCTAssertGreaterThan(expected, 1)
+        try await waitFor("last match") { m.lastMatch != nil }
+        XCTAssertEqual(m.lastMatch, expected)
+        try await drain(m)
+    }
+    func testAFireWithoutASnapshotOrDevelopLeavesNoMatch() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.01 }, develop: { _, _ in nil })
+        await m.start()
+        _ = await m.fire()                                  // no snapshot hook
+        m.snapshot = { self.grey(100) }
+        _ = await m.fire()                                  // a snapshot, but nothing developed
+        let id = try XCTUnwrap(m.roll).id, store = darkroom.store
+        try await waitFor("both measured") { let all = await store.negatives(inRoll: id); return all.count == 2 && all.allSatisfy { $0.lost != nil } }
+        try await Task.sleep(for: .milliseconds(300))
+        let kept = await store.negatives(inRoll: id)
+        XCTAssertEqual(kept.count, 2); XCTAssertTrue(kept.allSatisfy { $0.match == nil }); XCTAssertNil(m.lastMatch)
+        try await drain(m)
+    }
     func testTheFirstShotWithPhotosRefusedIsStillMeasured() async throws {
         let lib = MemoryPhotoLibrary(access: .refused)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

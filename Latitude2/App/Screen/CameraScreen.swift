@@ -25,6 +25,9 @@ enum ScreenText {
     static let openSettings = "Open Settings"
     static let filmNotLoaded = "The film could not be loaded."
 
+    /// The match line of the reading block, ΔE to one decimal.
+    static func match(_ deltaE: Double) -> String { "MATCH ΔE " + String(format: "%.1f", deltaE) }
+
     /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
     static func reading(lost: Double) -> String {
         guard lost.isFinite, lost >= 0.001 else { return "nothing lost" }
@@ -213,6 +216,7 @@ struct CameraScreen: View {
         }
         renderer.recipe = capture.liveRecipe
         capture.bins = { [renderer] in renderer.reading.bins }
+        capture.snapshot = { [renderer] in renderer.snapshot() }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
@@ -266,7 +270,7 @@ struct CameraScreen: View {
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
-                    if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, trailing: away).place(layout.reading) }
+                    if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, match: capture?.lastMatch, trailing: away).place(layout.reading) }
                 }
                 .tilted(tilt, depth: 40)
             }
@@ -449,6 +453,7 @@ private struct KeysLayer: View {
 private struct ReadingBlock: View {
     let model: ControlsModel
     let lost: Double
+    let match: Double?
     let trailing: Bool
 
     var body: some View {
@@ -460,6 +465,7 @@ private struct ReadingBlock: View {
             Group {
                 Text(model.exposureWords.uppercased())
                 Text(ScreenText.reading(lost: lost).uppercased())
+                if let match { Text(ScreenText.match(match)) }
             }
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .tracking(0.6)
@@ -480,7 +486,8 @@ private struct ReadingBlock: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Exposure")
-        .accessibilityValue("Exposure \(model.exposureFigure) \(model.exposureWords), \(ScreenText.reading(lost: lost))")
+        .accessibilityValue("Exposure \(model.exposureFigure) \(model.exposureWords), \(ScreenText.reading(lost: lost))"
+                            + (match.map { String(format: ", Viewfinder matched the photo within delta E %.1f", $0) } ?? ""))
         .accessibilityShowsLargeContentViewer {
             Text("\(model.exposureFigure) \(ScreenText.reading(lost: lost))")
         }
