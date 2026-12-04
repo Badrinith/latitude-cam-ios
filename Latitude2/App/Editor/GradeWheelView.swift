@@ -9,6 +9,12 @@ enum GradeWheelMath {
         return CGPoint(x: r * cos(a), y: -r * sin(a))
     }
 
+    /// `hue` wrapped into 0..<360.
+    static func wrapped(_ hue: Double) -> Double {
+        let h = hue.truncatingRemainder(dividingBy: 360)
+        return h < 0 ? h + 360 : h
+    }
+
     /// Hue 0..<360 and amount 0...1 for a touch at `offset` from the centre; at the centre the hue stays as it was.
     static func value(at offset: CGPoint, radius: CGFloat, previousHue: Double) -> (hue: Double, amount: Double) {
         let d = Double(hypot(offset.x, offset.y))
@@ -54,7 +60,7 @@ struct GradeWheelView: View {
                 .frame(width: side, height: side)
                 .position(centre)
                 .contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 0)
+                .gesture(DragGesture(minimumDistance: 4)   // a tap must not move the puck, so the double tap can reset
                     .onChanged { g in
                         if !dragging { dragging = true; begin() }
                         let v = GradeWheelMath.value(at: CGPoint(x: g.location.x - centre.x, y: g.location.y - centre.y),

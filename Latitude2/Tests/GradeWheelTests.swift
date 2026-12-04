@@ -30,4 +30,11 @@ final class GradeWheelTests: XCTestCase {
         XCTAssertEqual(v.hue, 200)
         XCTAssertEqual(v.amount, 0)
     }
+
+    func testHueWrapsAcrossZero() {
+        XCTAssertEqual(GradeWheelMath.wrapped(350 + 15), 5, accuracy: 1e-9)
+        XCTAssertEqual(GradeWheelMath.wrapped(5 - 15), 350, accuracy: 1e-9)
+        XCTAssertEqual(GradeWheelMath.wrapped(360), 0)
+        XCTAssertEqual(GradeWheelMath.wrapped((359.96 * 10).rounded() / 10), 0)   // rounds to 360, stores 0
+    }
 }

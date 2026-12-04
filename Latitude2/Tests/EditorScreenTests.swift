@@ -97,3 +97,11 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertNotEqual(EditorScreen.thumbnailLook(pushed), key)
     }
 }
+
+extension EditorScreenTests {
+    func testSwatchValueSaysWhatTheBandIsSetTo() {
+        XCTAssertEqual(EditorScreen.swatchValue(MixerShift(), selected: false), "Unchanged")
+        XCTAssertEqual(EditorScreen.swatchValue(MixerShift(), selected: true), "Selected, Unchanged")
+        XCTAssertEqual(EditorScreen.swatchValue(MixerShift(hue: 0.1, brightness: -0.2), selected: false), "hue 10, brightness -20")
+    }
+}

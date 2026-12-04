@@ -313,22 +313,32 @@ struct EditorScreen: View {
                           })
     }
 
+    /// A swatch's value for VoiceOver: what the band is set to, or "Unchanged".
+    static func swatchValue(_ s: MixerShift, selected: Bool) -> String {
+        let parts = [("hue", s.hue), ("saturation", s.saturation), ("brightness", s.brightness)]
+            .filter { $0.1 != 0 }.map { "\($0.0) \(Int(($0.1 * 100).rounded()))" }
+        return ([selected ? "Selected" : nil].compactMap { $0 } + (parts.isEmpty ? ["Unchanged"] : parts)).joined(separator: ", ")
+    }
+
+    // Eight swatches of 44 pt: the row scrolls sideways if the panel is narrower than that.
     private var mixerBands: some View {
-        HStack(spacing: 0) {
+        ScrollView(.horizontal) { HStack(spacing: 0) {
             ForEach(MixerBand.allCases, id: \.self) { b in
                 let c = OKLab.p3(SIMD3(0.7, 0.15 * Float(cos(b.hue * .pi / 180)), 0.15 * Float(sin(b.hue * .pi / 180))))
                 Button { band = b } label: {
                     Circle().fill(Color(.displayP3, red: Double(Self.encode(c.x)), green: Double(Self.encode(c.y)), blue: Double(Self.encode(c.z))))
                         .frame(width: 26, height: 26)
                         .overlay { if b == band { Circle().strokeBorder(Color.amber, lineWidth: 3).padding(-4) } }
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(b.title)
-                .accessibilityValue(b == band ? "Selected" : "")
+                .accessibilityValue(Self.swatchValue(model.recipe.mixer[b], selected: b == band))
+                .accessibilityAddTraits(b == band ? .isSelected : [])
             }
-        }
+        } }
+        .scrollIndicators(.hidden)
         .padding(.top, 8)
     }
 
@@ -350,7 +360,7 @@ struct EditorScreen: View {
     private func wheel(_ title: String, _ key: WritableKeyPath<Recipe, GradeWheel>) -> some View {
         let w = model.recipe[keyPath: key]
         func set(_ hue: Double, _ amount: Double) {
-            let h = (hue * 10).rounded() / 10, a = (amount * 100).rounded() / 100
+            let h = GradeWheelMath.wrapped((hue * 10).rounded() / 10), a = (amount * 100).rounded() / 100
             if h != model.recipe[keyPath: key].hue || a != model.recipe[keyPath: key].amount {
                 // Leaf writes: a whole-wheel write would drop its unknown fields.
                 model.change { $0[keyPath: key.appending(path: \.hue)] = h; $0[keyPath: key.appending(path: \.amount)] = a }
@@ -360,8 +370,7 @@ struct EditorScreen: View {
                               begin: model.beginGesture, move: set, end: model.endGesture,
                               reset: { model.change { $0[keyPath: key.appending(path: \.amount)] = 0 } },
                               nudge: { dh, da in
-                                  let hue = (w.hue + dh).truncatingRemainder(dividingBy: 360)
-                                  set(hue < 0 ? hue + 360 : hue, min(1, max(0, w.amount + da)))
+                                  set(w.hue + dh, min(1, max(0, w.amount + da)))
                               })
     }
 
