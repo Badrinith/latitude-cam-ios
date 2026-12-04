@@ -184,6 +184,7 @@ struct EditorScreen: View {
             .scrollIndicators(.hidden)
             // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
             .onChange(of: group) { model.endGesture() }
+            .onChange(of: band) { model.endGesture() }
             .place(layout.groups)
             panel.disabled(!ready).place(layout.panel)
             HStack(spacing: 8) {
@@ -265,7 +266,8 @@ struct EditorScreen: View {
                         if group == .colour { temperature }
                         if group == .mixer { mixerBands }
                         if group == .grade { gradeWheels }
-                        ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.label) { slider($0) }
+                        // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
+                        ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.key) { slider($0) }
                     }
                     .padding(.bottom, 8)
                 }
@@ -316,7 +318,7 @@ struct EditorScreen: View {
     /// A swatch's value for VoiceOver: what the band is set to, or "Unchanged".
     static func swatchValue(_ s: MixerShift, selected: Bool) -> String {
         let parts = [("hue", s.hue), ("saturation", s.saturation), ("brightness", s.brightness)]
-            .filter { $0.1 != 0 }.map { "\($0.0) \(Int(($0.1 * 100).rounded()))" }
+            .filter { $0.1 != 0 }.map { "\($0.0) \(Int((min(max($0.1, -1), 1) * 100).rounded()))" }   // as rendered; Int() traps on a huge value
         return ([selected ? "Selected" : nil].compactMap { $0 } + (parts.isEmpty ? ["Unchanged"] : parts)).joined(separator: ", ")
     }
 
@@ -370,7 +372,8 @@ struct EditorScreen: View {
                               begin: model.beginGesture, move: set, end: model.endGesture,
                               reset: { model.change { $0[keyPath: key.appending(path: \.amount)] = 0 } },
                               nudge: { dh, da in
-                                  set(w.hue + dh, min(1, max(0, w.amount + da)))
+                                  let now = model.recipe[keyPath: key]   // read at the action: two quick nudges must add up
+                                  set(now.hue + dh, min(1, max(0, now.amount + da)))
                               })
     }
 

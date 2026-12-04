@@ -104,4 +104,26 @@ extension EditorScreenTests {
         XCTAssertEqual(EditorScreen.swatchValue(MixerShift(), selected: true), "Selected, Unchanged")
         XCTAssertEqual(EditorScreen.swatchValue(MixerShift(hue: 0.1, brightness: -0.2), selected: false), "hue 10, brightness -20")
     }
+
+    /// A recipe file may hold any finite value; Int(Double) traps past Int's range, so every readout clamps first.
+    func testHugeValuesFromARecipeFileDoNotCrashTheReadouts() throws {
+        let json = #"{"version":4,"film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4},"exposure":1e19,"#
+            + #""contrast":-1e19,"temperature":1e19,"curve":{"all":[0,0.25,1e19,0.75,1],"red":[0,0.25,0.5,0.75,1],"#
+            + #""green":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1]},"#
+            + #""mixer":{"red":{"hue":1e19,"saturation":-1e19,"brightness":1e300}},"#
+            + #""grade":{"shadows":{"hue":1e19,"amount":1e19},"midtones":{"hue":-1e300,"amount":0.5},"highlights":{"hue":0,"amount":0},"balance":1e19}}"#
+        let r = try Recipe(data: Data(json.utf8))
+        for b in MixerBand.allCases {
+            _ = EditorScreen.swatchValue(r.mixer[b], selected: b == .red)
+            for t in Tool.mixer(b) { _ = Tool.readout(r[keyPath: t.key], t) }
+        }
+        XCTAssertEqual(EditorScreen.swatchValue(r.mixer[.red], selected: false), "hue 100, saturation -100, brightness 100")
+        for g in EditorGroup.allCases { for t in Tool.tools(g) { _ = Tool.readout(r[keyPath: t.key], t) } }
+        XCTAssertEqual(Tool.readout(r.mixer[.red].hue, Tool.mixer(.red)[0]), "+100")
+        _ = Tool.readout(kelvin: r.temperature!)
+        XCTAssertEqual(GradeWheelView.value(hue: r.grade.shadows.hue, amount: r.grade.shadows.amount).hasSuffix("100%"), true)
+        _ = GradeWheelView.value(hue: r.grade.midtones.hue, amount: r.grade.midtones.amount)
+        XCTAssertEqual(GradeWheelView.value(hue: 200, amount: 0), "None")
+        XCTAssertEqual(GradeWheelView.value(hue: 375, amount: 0.25), "Hue 15\u{00B0}, 25%")
+    }
 }

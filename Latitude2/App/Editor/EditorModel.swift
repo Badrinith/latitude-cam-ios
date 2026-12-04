@@ -22,13 +22,39 @@ import LatitudeKit
         opened = negative.recipe
         recipe = negative.recipe
         self.darkroom = darkroom
-        var u = Recipe.neutral
-        u.version = negative.recipe.version
-        u.film.stockID = negative.recipe.film.stockID
-        u.unknown = negative.recipe.unknown
-        u.film.unknown = negative.recipe.film.unknown
-        u.curve.unknown = negative.recipe.curve.unknown
-        unedited = u
+        unedited = Self.unedited(negative.recipe)
+    }
+
+    /// Neutral with `r`'s stock and version, keeping every field this build does not know at any depth, so no nested group
+    /// can be missed. Walks the JSON: a key the neutral recipe writes takes the neutral value; any other key is kept only
+    /// if this build does not read it (a known optional such as temperature is dropped).
+    static func unedited(_ r: Recipe) -> Recipe {
+        var n = Recipe.neutral; n.version = r.version; n.film.stockID = r.film.stockID
+        func object(_ x: Recipe) -> [String: JSONValue]? {
+            guard let d = try? x.encoded(), case .object(let o)? = try? JSONDecoder().decode(JSONValue.self, from: d) else { return nil }
+            return o
+        }
+        func reads(_ o: [String: JSONValue]) -> Recipe? { (try? JSONEncoder().encode(JSONValue.object(o))).flatMap { try? Recipe(data: $0) } }
+        func setting(_ o: [String: JSONValue], _ path: ArraySlice<String>, _ v: JSONValue) -> [String: JSONValue] {
+            var o = o
+            guard let k = path.first else { return o }
+            if path.count == 1 { o[k] = v } else if case .object(let inner)? = o[k] { o[k] = .object(setting(inner, path.dropFirst(), v)) }
+            return o
+        }
+        guard let have = object(r), let base = object(n) else { return n }
+        // A known field fails to read as text; a field this build does not know reads as anything.
+        func unknown(_ path: [String]) -> Bool { reads(setting(have, path[...], .string("?"))) != nil }
+        func merge(_ base: [String: JSONValue], _ have: [String: JSONValue], _ path: [String]) -> [String: JSONValue] {
+            var out = base
+            for (k, v) in have {
+                if case .object(let b)? = base[k], case .object(let h) = v { out[k] = .object(merge(b, h, path + [k])) }
+                else if base[k] == nil, unknown(path + [k]) { out[k] = v }
+            }
+            return out
+        }
+        guard var u = reads(merge(base, have, [])) else { return n }
+        u.version = r.version
+        return u
     }
 
     var shown: Recipe { comparing ? unedited : recipe }

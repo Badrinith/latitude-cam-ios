@@ -55,6 +55,27 @@ import LatitudeKit
         m.undo(); XCTAssertEqual(m.recipe, r); XCTAssertFalse(m.canUndo)
     }
 
+    func testResetKeepsUnknownFieldsAtEveryLevel() throws {
+        var r = Recipe.neutral
+        r.unknown["dehaze"] = .number(0.3); r.film.unknown["x"] = .number(1); r.curve.unknown["y"] = .number(2)
+        r.mixer.unknown["teal"] = .object(["hue": .number(1)]); r.grade.unknown["split"] = .bool(true)
+        r.mixer[.red] = MixerShift(hue: 0.5, saturation: -1, brightness: 1, unknown: ["glow": .number(2)])
+        r.mixer[.blue].unknown["sheen"] = .string("on")                    // a band with only unknown fields
+        r.grade.shadows = GradeWheel(hue: 200, amount: 0.5, unknown: ["luma": .number(0.1)])
+        r.grade.highlights.unknown["luma"] = .number(-0.2); r.grade.balance = 0.4
+        r.temperature = 4000; r.exposure = 1; r.curve.red = [0, 0.3, 0.5, 0.75, 1]
+        let (m, _) = try make(r)
+        m.reset()
+        var want = Recipe.neutral
+        want.unknown = r.unknown; want.film.unknown = r.film.unknown; want.curve.unknown = r.curve.unknown
+        want.mixer.unknown = r.mixer.unknown; want.grade.unknown = r.grade.unknown
+        want.mixer[.red].unknown = ["glow": .number(2)]; want.mixer[.blue].unknown = ["sheen": .string("on")]
+        want.grade.shadows.unknown = ["luma": .number(0.1)]; want.grade.highlights.unknown = ["luma": .number(-0.2)]
+        XCTAssertEqual(m.recipe, want)                                   // every known value neutral, temperature as shot
+        XCTAssertEqual(m.unedited, want)
+        XCTAssertEqual(try Recipe(data: m.saving.encoded()), want)        // and it survives Done
+    }
+
     func testComparingShowsUneditedAndChangesNothing() throws {
         let (m, _) = try make()
         m.change { $0.exposure = 1 }

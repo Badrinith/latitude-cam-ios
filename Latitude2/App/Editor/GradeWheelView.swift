@@ -77,7 +77,7 @@ struct GradeWheelView: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(amount == 0 ? "None" : "Hue \(Int(hue.rounded()) % 360)\u{00B0}, \(Int((amount * 100).rounded()))%")
+        .accessibilityValue(Self.value(hue: hue, amount: amount))
         .accessibilityAdjustableAction { d in
             switch d {
             case .increment: nudge(0, 0.05)
@@ -88,6 +88,12 @@ struct GradeWheelView: View {
         .accessibilityAction(named: "Turn hue left") { nudge(-15, 0) }
         .accessibilityAction(named: "Turn hue right") { nudge(15, 0) }
         .accessibilityAction(named: "Reset", reset)
+    }
+
+    /// VoiceOver's value. Wrapped and clamped first: a recipe file may hold any finite value, and Int() traps on a huge one.
+    static func value(hue: Double, amount: Double) -> String {
+        let a = min(max(amount, 0), 1)
+        return a == 0 ? "None" : "Hue \(Int(GradeWheelMath.wrapped(hue).rounded()) % 360)\u{00B0}, \(Int((a * 100).rounded()))%"
     }
 
     /// The ring's colours: OKLCH hue around at L 0.7, C 0.12, in Display P3. Angle 0 is at +x, as the puck's.

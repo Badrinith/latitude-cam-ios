@@ -58,6 +58,7 @@ struct Tool {
     /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of
     /// 100 ("+12", "18").
     static func readout(_ v: Double, _ t: Tool) -> String {
+        let v = min(max(v, t.range.lowerBound), t.range.upperBound)   // a recipe file may hold any finite value; Int() traps on a huge one
         if t.key == \Recipe.exposure {
             let r = (v * 100).rounded() / 100
             return sign(r) + String(format: "%.2f", abs(r))
@@ -72,7 +73,7 @@ struct Tool {
         return t.range.lowerBound < 0 ? sign(Double(n)) + "\(abs(n))" : "\(n)"
     }
 
-    static func readout(kelvin: Double) -> String { "\(Int((kelvin / 50).rounded() * 50)) K" }
+    static func readout(kelvin: Double) -> String { "\(Int((min(max(kelvin, 0), 1e6) / 50).rounded() * 50)) K" }   // clamped: Int() traps on a huge value
 
     /// On the tool's step and within its range; divided by a whole count so 0.35 stays 0.35, not 0.35000000000000003.
     static func snap(_ v: Double, _ t: Tool) -> Double {
@@ -330,7 +331,7 @@ struct CurvePlate: View {
                 ForEach(0..<5, id: \.self) { i in
                     Rectangle()
                         .accessibilityLabel("\(channel) curve, \(Self.pointNames[i])")
-                        .accessibilityValue("\(Int((points[i] * 100).rounded()))")
+                        .accessibilityValue("\(Int((min(max(points[i], 0), 1) * 100).rounded()))")
                         .accessibilityAdjustableAction { d in
                             switch d {
                             case .increment: adjust(i, 1)
