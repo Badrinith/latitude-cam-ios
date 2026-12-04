@@ -11,6 +11,8 @@ struct Latitude2App: App {
     @State private var gallery: (model: GalleryModel, images: FrameImages)?   // made with capture, from its darkroom
     @State private var captureFailed = false         // the store or GPU could not be opened; tried again on the next activation
     @State private var opening = false
+    @State private var pendingRecipe: URL?          // a shared recipe that arrived before the shelf was open
+    @State private var recipeAlert: (title: String, message: String)?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -28,7 +30,34 @@ struct Latitude2App: App {
         }
     }
 
+    /// Reads the shared file and saves it under a free name; held until the shelf is open if it arrives first.
+    @MainActor private func addRecipe(_ url: URL) {
+        guard let shelf = capture?.darkroom.shelf else { pendingRecipe = url; return }
+        pendingRecipe = nil
+        guard let recipe = RecipeImport.read(url) else {
+            recipeAlert = ("Can't open this recipe", "This file isn't a Latitude recipe."); return
+        }
+        let name = RecipeImport.name(for: url, taken: shelf.has)
+        do {
+            try shelf.save(name, recipe)
+            recipeAlert = ("Recipe added", "\(name) is in your recipes.")
+        } catch {
+            recipeAlert = ("Can't open this recipe", "It couldn't be saved to your recipes.")
+        }
+    }
+
     @ViewBuilder private var camera: some View {
+        cameraContent
+            .onOpenURL { addRecipe($0) }
+            .onChange(of: capture != nil) { _, ready in
+                if ready, let url = pendingRecipe { addRecipe(url) }
+            }
+            .alert(recipeAlert?.title ?? "", isPresented: Binding(get: { recipeAlert != nil }, set: { if !$0 { recipeAlert = nil } })) {
+                Button("OK") {}
+            } message: { Text(recipeAlert?.message ?? "") }
+    }
+
+    @ViewBuilder private var cameraContent: some View {
         if let renderer {
             CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed,
                          gallery: gallery?.model, images: gallery?.images)
