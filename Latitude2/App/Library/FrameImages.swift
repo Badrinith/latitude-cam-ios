@@ -45,20 +45,28 @@ actor FrameImages {
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
         guard var bytes = try? r.encoded() else { return nil }
-        // With no fade and no push the look is one format 2 could hold: hash format 2's bytes, so the bump to format 3 does not
-        // look like an edit to the digests already stored (resume() would re-send every photo to Photos).
-        if r.film.fade == 0, r.film.push == 0, let two = formatTwo(bytes) { bytes = two }
+        // A look an older format could hold hashes that format's bytes, so a format bump does not look like an edit to the digests
+        // already stored (resume() would re-send every photo to Photos).
+        let noMixerGrade = r.mixer.isNeutral && r.grade.isNeutral
+        let noFilmExtras = noMixerGrade && r.film.fade == 0 && r.film.push == 0
+        if noMixerGrade, let old = oldest(bytes, dropFilmExtras: noFilmExtras) { bytes = old }
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(format: "%016llx", h)
     }
-    /// Format 3's bytes as format 2 wrote them: no film `fade` or `push`, and version 2 where format 3 wrote 3. Keys stay sorted.
-    private static func formatTwo(_ bytes: Data) -> Data? {
+    /// Format 4's bytes as format 3 wrote them (no `mixer` or `grade`, version 3), and with `dropFilmExtras` as format 2 wrote them
+    /// (no film `fade` or `push`, version 2). Keys stay sorted.
+    private static func oldest(_ bytes: Data, dropFilmExtras: Bool) -> Data? {
         guard case .object(var r)? = try? JSONDecoder().decode(JSONValue.self, from: bytes),
               case .object(var film)? = r["film"], case .number(let version)? = r["version"] else { return nil }
-        film["fade"] = nil; film["push"] = nil
-        r["film"] = .object(film)
-        if version == 3 { r["version"] = .number(2) }
+        r["mixer"] = nil; r["grade"] = nil
+        var v = version == 4 ? 3 : version
+        if dropFilmExtras {
+            film["fade"] = nil; film["push"] = nil
+            r["film"] = .object(film)
+            if v == 3 { v = 2 }
+        }
+        r["version"] = .number(v)
         let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
         return try? e.encode(JSONValue.object(r))
     }

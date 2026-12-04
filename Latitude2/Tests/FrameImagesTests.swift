@@ -173,6 +173,20 @@ final class FrameImagesTests: XCTestCase {
         var older = Recipe.neutral; older.version = 2                  // opened from a format-2 file
         XCTAssertEqual(FrameImages.digest(older), FrameImages.digest(.neutral))
     }
+    func testAFadedLookDigestsAsFormatThreeBytes() throws {
+        var r = Recipe.neutral; r.film.fade = 0.2
+        guard case .object(var o) = try JSONDecoder().decode(LatitudeKit.JSONValue.self, from: r.encoded()) else { return XCTFail() }
+        o["mixer"] = nil; o["grade"] = nil; o["version"] = .number(3)
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        let three = String(decoding: try e.encode(LatitudeKit.JSONValue.object(o)), as: UTF8.self)
+        XCTAssertTrue(three.contains(#""fade":0.2"#))
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(three))
+    }
+    func testAMixerShiftChangesTheDigest() {
+        var r = Recipe.neutral; r.mixer[.red].hue = 0.1
+        XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+
     func testFadeOrPushGivesAnotherDigest() {
         var faded = Recipe.neutral; faded.film.fade = 0.2
         var pushed = Recipe.neutral; pushed.film.push = 1
