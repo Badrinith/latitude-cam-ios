@@ -40,6 +40,10 @@ struct DevelopParams {
     float4 gradeShadows;   // OKLab a, b offset in xy
     float4 gradeMidtones;
     float4 gradeHighlights;
+    // Optics, plan 6B.
+    float2 fullSize;       // the frame's width and height in full-size pixels
+    float vignette;        // -1...1, clamped; 0 skips the stage
+    float vignetteMid;     // 0...1, clamped
 };
 
 static float3 cbrtSigned(float3 v) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
@@ -93,6 +97,14 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
 
     // Stage 4a. Exposure.
     rgb *= p.exposure;
+
+    // Optics: vignette, in stops by distance from the frame's centre (0 at the centre, 1 at a corner). Skipped at 0.
+    float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
+    if (p.vignette != 0.0) {
+        float r = length(framePos - 0.5 * p.fullSize) / (0.5 * length(p.fullSize));
+        float w = smoothstep(0.9 * p.vignetteMid, 1.0, r);
+        rgb *= exp2(1.5 * p.vignette * w);
+    }
 
     // Stage 4b. Film: colour balance, then a power curve pivoting on mid grey. Negative light has no curve, so floor it.
     // (Halation in linear light and the separate print stage of section 9 belong here too, when they come.)
@@ -200,7 +212,6 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
 
     // Stage 7. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
     //    strongest in the mid tones.
-    float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     float weight = 1.0 - abs(2.0 * dot(encoded, luma) - 1.0) * 0.6;
     encoded += valueNoise(framePos / p.longEdge * p.grainFrequency, p.seed) * p.grainAmount * weight;
 

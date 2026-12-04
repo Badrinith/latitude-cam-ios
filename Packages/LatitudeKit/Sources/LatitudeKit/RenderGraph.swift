@@ -41,6 +41,9 @@ private struct DevelopParams {
     var gradeShadows: SIMD4<Float>
     var gradeMidtones: SIMD4<Float>
     var gradeHighlights: SIMD4<Float>
+    var fullSize: SIMD2<Float>
+    var vignette: Float
+    var vignetteMid: Float
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -127,7 +130,9 @@ public struct RenderGraph: Sendable {
             toLMS: OKLab.fromLinearP3, toLab: OKLab.toLab, fromLab: OKLab.fromLab, fromLMS: OKLab.fromLMS,
             mixerOn: recipe.mixer.isNeutral ? 0 : 1, gradeOn: recipe.grade.isNeutral ? 0 : 1,   // balance alone changes nothing
             gradeBalance: Float(min(max(recipe.grade.balance, -1), 1)),
-            gradeShadows: wheel(recipe.grade.shadows), gradeMidtones: wheel(recipe.grade.midtones), gradeHighlights: wheel(recipe.grade.highlights))
+            gradeShadows: wheel(recipe.grade.shadows), gradeMidtones: wheel(recipe.grade.midtones), gradeHighlights: wheel(recipe.grade.highlights),
+            fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)),
+            vignette: tool(recipe.optics.vignette), vignetteMid: Float(min(max(recipe.optics.midpoint, 0), 1)))
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)

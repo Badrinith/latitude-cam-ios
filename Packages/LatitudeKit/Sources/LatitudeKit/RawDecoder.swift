@@ -13,10 +13,13 @@ public struct RawDecoder: Sendable {
         var classicDecoder = false
         /// The longer side of the decoded image, in pixels. nil, zero or negative means full size.
         public var longEdge: Int? = nil
-        public init(longEdge: Int? = nil) { self.longEdge = longEdge }
-        init(classicDecoder: Bool, longEdge: Int? = nil) {
+        /// false switches Core Image's lens correction off; true leaves the file's own default alone.
+        public var lensCorrection = true
+        public init(longEdge: Int? = nil, lensCorrection: Bool = true) { self.longEdge = longEdge; self.lensCorrection = lensCorrection }
+        init(classicDecoder: Bool, longEdge: Int? = nil, lensCorrection: Bool = true) {
             self.classicDecoder = classicDecoder
             self.longEdge = longEdge
+            self.lensCorrection = lensCorrection
         }
     }
 
@@ -158,6 +161,7 @@ public struct RawDecoder: Sendable {
         // With Apple's boost off, a RAW lands about 0.7 stop darker than the camera's own rendering of the same shot, which
         // is what the viewfinder showed. shortcut: measured on one iPhone 12 MP RAW; recheck with ProRAW and more scenes.
         f.exposure = 0.7
+        if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived
             // (OS 27) with the on-demand model download APIs. On an OS with no version 9 this option changes nothing.

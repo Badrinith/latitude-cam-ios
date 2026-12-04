@@ -16,6 +16,15 @@ final class RawDecoderTests: XCTestCase {
         XCTAssertEqual(size, try d.decode(u).fullSize)
         XCTAssertEqual(size, try d.decode(u, .init(longEdge: 256)).fullSize)
     }
+    func testLensCorrectionLeftAloneByDefault() throws {
+        let u = try fixture("sensor.dng")
+        let fresh = try XCTUnwrap(CIRAWFilter(imageURL: u)).isLensCorrectionEnabled
+        XCTAssertEqual(try RawDecoder(gpu: .shared()).open(u, .init()).isLensCorrectionEnabled, fresh)
+    }
+    func testLensCorrectionOff() throws {
+        let u = try fixture("sensor.dng")
+        XCTAssertFalse(try RawDecoder(gpu: .shared()).open(u, .init(lensCorrection: false)).isLensCorrectionEnabled)
+    }
     func testFullSizeOfANonRawFileIsUnreadable() throws {
         let dir = try temporaryDirectory(), u = dir.appendingPathComponent("fake.dng")
         try Data("this is not a raw file".utf8).write(to: u)
