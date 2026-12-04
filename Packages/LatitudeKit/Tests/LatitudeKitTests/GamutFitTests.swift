@@ -44,4 +44,11 @@ final class GamutFitTests: XCTestCase {
         let p = SIMD3<Float>(0, 0.4, 1)
         XCTAssertEqual(GamutFit.fit(p, luma: GamutFit.p3Luma, .keepHue), p)
     }
+    func testTheSRGBEncodeFollowsTheCurveAtTheShadowsAndTheMidtones() {
+        var values: [Float] = [0, 0.001, 0.0031308, 0.5, 1], codes = [UInt16](repeating: 0, count: 5)
+        Exporter.encodeSRGB(&values, count: 5, into: &codes)
+        for (code, want) in zip(codes, [0, 0.01292, 0.04045, 0.735357, 1] as [Double]) {
+            XCTAssertEqual(Double(code) / 65535, want, accuracy: 1.0 / 65535)
+        }
+    }
 }

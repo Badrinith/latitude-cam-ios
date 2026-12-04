@@ -185,6 +185,21 @@ public struct Exporter: Sendable {
         let a = abs(l), v = a <= 0.0031308 ? a * 12.92 : 1.055 * powf(a, 1 / 2.4) - 0.055
         return l < 0 ? -v : v
     }
+    /// Linear 0...1 values (overwritten) to sRGB-encoded 16-bit codes. The power piece is taken on max(a, 0.0031308), where it equals
+    /// 12.92 * 0.0031308, so `min(12.92 a, power piece)` is the linear piece at and below the knee and the power piece above it.
+    static func encodeSRGB(_ linear: UnsafeMutablePointer<Float>, count: Int, into codes: UnsafeMutablePointer<UInt16>) {
+        var knee: Float = 0.0031308, scale: Float = 1.055, offset: Float = -0.055, slope: Float = 12.92, full: Float = 65535
+        var n = Int32(count), power = [Float](repeating: 0, count: count), exponent = [Float](repeating: 1 / 2.4, count: count)
+        var floor = [Float](repeating: 0, count: count)
+        let length = vDSP_Length(count)
+        vDSP_vthr(linear, 1, &knee, &floor, 1, length)
+        vvpowf(&power, &exponent, &floor, &n)
+        vDSP_vsmsa(power, 1, &scale, &offset, &power, 1, length)
+        vDSP_vsmul(linear, 1, &slope, linear, 1, length)
+        vDSP_vmin(linear, 1, power, 1, linear, 1, length)
+        vDSP_vsmul(linear, 1, &full, linear, 1, length)
+        vDSP_vfixru16(linear, 1, codes, 1, length)
+    }
     /// The edges of `GamutFit.outside`, on the curve-encoded values the tiles hold.
     /// Linear light for every half-float bit pattern, with NaN as 0 and values held to +-4 as before.
     private static let decodeTable: [Float] = (0...UInt16.max).map { bits in
@@ -222,7 +237,6 @@ public struct Exporter: Sendable {
                 // decode by table (exact: the input is half float), matrix, fit only the rows that need it, then encode.
                 let table = decodeTable, m = GamutFit.p3ToSRGB, luma = GamutFit.srgbLuma, n = vDSP_Length(width), total = width * 3
                 var src = [Float](repeating: 0, count: total), lin = [Float](repeating: 0, count: total)
-                var curve = [Float](repeating: 0, count: total), exponent = [Float](repeating: 1 / 2.4, count: total), count = Int32(total)
                 var codes = [UInt16](repeating: 0, count: total)
                 for y in 0..<height {
                     var rowOutside = false
@@ -256,17 +270,10 @@ public struct Exporter: Sendable {
                                 lr[x] = f.0; lg[x] = f.1; lb[x] = f.2
                             }
                         }
-                        // Encode: the power piece, and the linear piece below 0.0031308, which is the smaller of the two there only.
-                        vvpowf(&curve, &exponent, l.baseAddress!, &count)
                     } }
-                    var scale: Float = 1.055, offset: Float = -0.055, linear: Float = 12.92, full: Float = 65535
-                    vDSP_vsmsa(curve, 1, &scale, &offset, &curve, 1, vDSP_Length(total))
-                    lin.withUnsafeMutableBufferPointer { l in
-                        vDSP_vsmul(l.baseAddress!, 1, &linear, l.baseAddress!, 1, vDSP_Length(total))
-                        vDSP_vmin(l.baseAddress!, 1, curve, 1, l.baseAddress!, 1, vDSP_Length(total))   // min(12.92 a, power piece)
-                        vDSP_vsmul(l.baseAddress!, 1, &full, l.baseAddress!, 1, vDSP_Length(total))
-                        vDSP_vfixru16(l.baseAddress!, 1, &codes, 1, vDSP_Length(total))
-                    }
+                    lin.withUnsafeMutableBufferPointer { l in codes.withUnsafeMutableBufferPointer { c in
+                        encodeSRGB(l.baseAddress!, count: total, into: c.baseAddress!)
+                    } }
                     let row = (origin + y * bytesPerRow).assumingMemoryBound(to: UInt16.self)
                     for x in 0..<width { row[x * 3] = codes[x]; row[x * 3 + 1] = codes[width + x]; row[x * 3 + 2] = codes[2 * width + x] }
                 }
