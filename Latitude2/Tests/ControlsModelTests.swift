@@ -171,7 +171,15 @@ import LatitudeKit
         func setExposure(_ command: ExposureCommand) { exposures.append(command) }
         func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }
         func setWhiteBalance(kelvin: Double?, tint: Double) { kelvins.append(kelvin); tints.append(tint) }
-        func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? { measured.append(centre); return measureResult }
+        /// While true, `measureWhite` waits until the test calls `release`.
+        var suspends = false
+        var waiting: [CheckedContinuation<(kelvin: Double, tint: Double)?, Never>] = []
+        func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? {
+            measured.append(centre)
+            guard suspends else { return measureResult }
+            return await withCheckedContinuation { waiting.append($0) }
+        }
+        func release(_ index: Int, _ result: (kelvin: Double, tint: Double)?) { waiting[index].resume(returning: result) }
         func setLocked(_ locked: Bool) {}
     }
     private func reading(shutter: Double) -> CameraReadback {
@@ -309,10 +317,53 @@ import LatitudeKit
     }
     func testAShortRestStillFiresAndNeverMeasures() async throws {
         let (m, spy, _, box) = holding()
-        m.holdDelay = .seconds(5)
+        m.holdDelay = .milliseconds(60)
         m.lensRested(); m.lensLifted(fired: true)
         try await until { box.fired == 1 }
-        XCTAssertTrue(spy.measured.isEmpty)
+        try await Task.sleep(for: .milliseconds(200))       // longer than the hold: a cancelled hold never measures
+        XCTAssertTrue(spy.measured.isEmpty); XCTAssertEqual(box.fired, 1)
+    }
+    func testProTurnedOffWhileTheReadingIsAwaitingAppliesNothing() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, _) = holding(); spy.suspends = true
+        m.lensRested(); try await until { spy.waiting.count == 1 }
+        m.isPro = false
+        let sent = spy.kelvins.count
+        spy.release(0, (5200, 18)); try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(spy.kelvins.count, sent); XCTAssertNotEqual(m.keys[4].mark, .card); XCTAssertEqual(m.whiteTint, 0)
+        m.isPro = true; XCTAssertNotEqual(m.keys[4].mark, .card)
+    }
+    func testAnotherKeyLitMidHoldLeavesWhiteAlone() async throws {
+        let (m, spy, _, _) = holding(); spy.suspends = true
+        m.lensRested(); try await until { spy.waiting.count == 1 }
+        m.light(.iso)
+        let sent = spy.kelvins.count
+        spy.release(0, (5200, 18)); try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(spy.kelvins.count, sent); XCTAssertNotEqual(m.keys[4].mark, .card)
+    }
+    func testANoGreyCardAnswerAfterTheLiftDoesNotStick() async throws {
+        let (m, spy, feels, box) = holding(); spy.suspends = true
+        m.lensRested(); try await until { spy.waiting.count == 1 }
+        m.lensLifted(fired: true)
+        spy.release(0, nil); try await until { feels.played.last == .refused }
+        XCTAssertNil(m.lensIsRefusing); XCTAssertEqual(box.fired, 0)
+        spy.suspends = false; m.holdDelay = .seconds(5)
+        m.lensRested(); XCTAssertTrue(m.isLocked); m.lensLifted(fired: true)
+        try await until { box.fired == 1 }
+    }
+    func testALateReadingFromAnEarlierTouchIsIgnored() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, _) = holding(); spy.suspends = true
+        m.lensRested(); try await until { spy.waiting.count == 1 }
+        m.lensLifted(fired: false)
+        m.lensRested(); try await until { spy.waiting.count == 2 }
+        let sent = spy.kelvins.count
+        spy.release(0, (3000, 40)); try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(spy.kelvins.count, sent); XCTAssertNotEqual(m.keys[4].mark, .card)
+        spy.release(1, (5200, 18)); try await until { m.keys[4].mark == .card }
+        XCTAssertEqual(m.whiteTint, 18); XCTAssertEqual(m.keys[4].value, "5200K")
     }
     func testAnotherLitKeyHoldsWithoutMeasuring() async throws {
         let (m, spy, _, box) = holding(lit: .iso)

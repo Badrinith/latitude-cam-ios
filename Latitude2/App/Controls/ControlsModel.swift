@@ -45,6 +45,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// The picture's centre, linear RGB, set by the screen.
     @ObservationIgnored var greyCardSample: (() -> SIMD3<Double>?)?
     @ObservationIgnored private var holdTask: Task<Void, Never>?
+    @ObservationIgnored private var holdGeneration = 0    // each rest takes the next; only the latest hold may apply a reading
     @ObservationIgnored private var holdFired = false     // the card hold has begun: this touch will not fire
     @ObservationIgnored private var refusalFelt = false   // the lens rest's refusal is felt once per gesture
 
@@ -100,7 +101,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             if unconfirmed { mark = .held }
             if key == .whiteBalance, greyCard, mark == .none { mark = .card }
             let value: String
-            if mark == .none || unconfirmed, let v = stop.value { value = key == .focus ? Self.focus(v) : stop.label }
+            if mark == .none || mark == .card || unconfirmed, let v = stop.value { value = key == .focus ? Self.focus(v) : stop.label }
             else { value = live(key) }
             return KeyFace(name: Self.name(key), value: value, mark: mark, isLit: key == dial.lit)
         }
@@ -199,7 +200,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// Puts the white balance on a grey-card reading: the dial moves to the nearest kelvin, and the camera is told that kelvin with the
     /// reading's tint in one send (lighting the key from AUTO would otherwise clear the tint).
-    func applyMeasured(kelvin: Double, tint: Double) {
+    func applyMeasured(kelvin: Double, tint: Double, card: Bool = false) {
         guard let ladder = dial.ladders[.whiteBalance], !ladder.stops.isEmpty else { return }
         var feels = dial.light(.whiteBalance)
         let target = ladder.index(nearest: kelvin)
@@ -210,6 +211,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
         whiteTint = tint.isFinite ? tint : 0
         for f in feels { feel.play(f) }
+        if card { greyCard = true; cardKelvin = dial.stop(for: .whiteBalance).value }   // before the send, which clears a stale mark
         send()
     }
 
@@ -227,24 +229,32 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         isLocked = true
         feel.play(.lockBump)
         holdFired = false
+        holdGeneration += 1
+        holdTask?.cancel()
         guard isPro, dial.lit == .whiteBalance, greyCardSample != nil else { return }
+        let generation = holdGeneration
         holdTask = Task { [weak self, delay = holdDelay] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            await self?.readGreyCard()
+            await self?.readGreyCard(generation)
         }
     }
 
+    /// This hold is the latest, and white balance is still the lit key in Pro.
+    private func holdIsCurrent(_ generation: Int) -> Bool { generation == holdGeneration && isPro && dial.lit == .whiteBalance }
+
     /// The finger has stayed on a lit WB key: sets white from the picture's centre. This touch does not fire.
-    private func readGreyCard() async {
+    private func readGreyCard(_ generation: Int) async {
+        guard holdIsCurrent(generation) else { return }
         holdFired = true
         guard let centre = greyCardSample?(), let white = await camera.measureWhite(centre: centre) else {
-            cardRefusal = "No grey card in the centre: fill it with something neutral, not too dark or bright."
-            return feel.play(.refused)
+            guard generation == holdGeneration else { return }       // a later touch owns the lens now
+            feel.play(.refused)
+            if isLocked { cardRefusal = "No grey card in the centre: fill it with something neutral, not too dark or bright." }
+            return
         }
-        applyMeasured(kelvin: white.kelvin, tint: white.tint)
-        greyCard = true
-        cardKelvin = dial.stop(for: .whiteBalance).value
+        guard holdIsCurrent(generation) else { return }
+        applyMeasured(kelvin: white.kelvin, tint: white.tint, card: true)
         feel.play(.lockBump)
         let tint = Int(white.tint.rounded())
         show("GREY CARD", saying: "White set from the grey card: \(Self.whole(white.kelvin)) K, tint \(tint < 0 ? "\u{2212}" : "+")\(abs(tint)).")
