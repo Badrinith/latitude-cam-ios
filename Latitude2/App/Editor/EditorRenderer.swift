@@ -84,11 +84,13 @@ import QuartzCore
         drawNext()
     }
 
-    /// Small pictures of the open negative, one per recipe, all in one command buffer: no second decode. All nil before the
-    /// negative is open, or when another frame is opened before they finish.
+    /// Small pictures of the open negative, one per recipe, all in one command buffer: no second decode. The negative is filtered
+    /// down once to twice their size first, so fine detail does not alias. All nil before the negative is open, or when another
+    /// frame is opened before they finish.
     func thumbnails(_ recipes: [Recipe], longEdge: Int) async -> [CGImage?] {
         let none = [CGImage?](repeating: nil, count: recipes.count)
-        guard let negative, longEdge > 0, let cb = gpu.developQueue.makeCommandBuffer() else { return none }
+        guard let opened = negative, longEdge > 0, let cb = gpu.developQueue.makeCommandBuffer(),
+              let negative = try? opened.scaled(toLongEdge: longEdge * 2, gpu: gpu, on: cb) else { return none }
         let mine = generation
         let w = negative.image.width, h = negative.image.height, k = Double(longEdge) / Double(max(w, h))
         let targets = recipes.map { r -> MTLTexture? in

@@ -32,7 +32,8 @@ final class RollBookTests: XCTestCase {
         XCTAssertEqual(changed.stockID, "trio-400"); XCTAssertEqual(changed.id, a.id)
         let reopened = try await RollBook(root: root).all()
         XCTAssertEqual(reopened, [changed])
-        do { _ = try await book.setStock("x", for: UUID()); XCTFail("an unknown roll must throw") } catch {}
+        do { _ = try await book.setStock("x", for: UUID()); XCTFail("an unknown roll must throw") }
+        catch { XCTAssertEqual(error as? StoreError, .cannotWrite) }
     }
     func testADamagedBookIsSetAsideNotFatal() async throws {
         let root = try temporaryDirectory()

@@ -21,6 +21,7 @@ enum ScreenText {
     static let savingStill = "Saving the photograph."
     static let cannotKeep = "Photographs cannot be kept. Restart Latitude."
     static let openSettings = "Open Settings"
+    static let filmNotLoaded = "The film could not be loaded."
 
     /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
     static func reading(lost: Double) -> String {
@@ -122,6 +123,7 @@ struct CameraScreen: View {
         // The camera stops while the gallery or settings is up.
         .onChange(of: cover != nil) { _, up in
             if up { tap?.stop(); tilt.stop() }
+            else if let capture { Task { await capture.refreshRoll() } }   // the gallery may have changed this roll's film
         }
         .sheet(isPresented: $choosingFilm) {
             if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } }
@@ -380,8 +382,7 @@ struct CameraScreen: View {
         let env = ProcessInfo.processInfo.environment
         guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM_SHEET"] != nil else { return }
         Task {
-            for _ in 0..<50 where capture.roll == nil { try? await Task.sleep(for: .milliseconds(100)) }   // start() finds the roll
-            try? await Task.sleep(for: .milliseconds(500))                                                  // and then counts its frames
+            for _ in 0..<50 where !capture.counted { try? await Task.sleep(for: .milliseconds(100)) }   // start() counts the roll's frames
             if let id = env["LAT2_DEMO_FILM"] { try? await capture.load(FilmStock.stock(id: id)) }
             if env["LAT2_FILM_SHEET"] != nil { openSheet() }
         }

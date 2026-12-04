@@ -140,4 +140,11 @@ import LatitudeKit
         XCTAssertEqual(m.recipe.film.fade, 0.3)
         XCTAssertEqual(m.recipe.film.push, -2.0 / 3)
     }
+
+    func testPickingSetsTheGrainSizeBackToItsStart() throws {
+        var r = Recipe.neutral; r.film.grainSize = 0.9
+        let (m, _) = try make(r)
+        m.pick(.stock(id: "gold-200"))
+        XCTAssertEqual(m.recipe.film.grainSize, 0.4)
+    }
 }

@@ -46,6 +46,14 @@ final class RenderGraphFilmTests: XCTestCase {
             XCTAssertEqual(px.x, px.y, accuracy: 1.0 / 1024); XCTAssertEqual(px.y, px.z, accuracy: 1.0 / 1024)
         }
     }
+    /// Mono comes after the Colour tools: turned up, they cannot colour a tinted black and white beyond its own tint.
+    func testSepiaIsUnchangedBySaturationAndVibrance() throws {
+        let mild: [SIMD3<Float>] = [SIMD3(0.2, 0.18, 0.16), SIMD3(0.1, 0.12, 0.14), SIMD3(0.4, 0.38, 0.33), SIMD3(repeating: 0.18)]
+        let plain = try develop(mild, film("sepia-100")), turnedUp = try develop(mild, film("sepia-100") { $0.saturation = 1; $0.vibrance = 1 })
+        for (a, b) in zip(plain, turnedUp) {
+            XCTAssertEqual(a.x, b.x, accuracy: 1.0 / 512); XCTAssertEqual(a.y, b.y, accuracy: 1.0 / 512); XCTAssertEqual(a.z, b.z, accuracy: 1.0 / 512)
+        }
+    }
     func testTintedMonoIsWarmForSepia() throws {
         let px = try develop([SIMD3(repeating: 0.18)], film("sepia-100"))[0]
         XCTAssertGreaterThan(px.x, px.y); XCTAssertGreaterThan(px.y, px.z)

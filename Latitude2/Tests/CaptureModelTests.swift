@@ -282,4 +282,71 @@ enum ProcessedHEIF {
         let back = try await store.negative(shot.id)
         XCTAssertEqual(back.photosRecipeDigest, FrameImages.digest(recipe))
     }
+
+    /// The bytes a format-2 build wrote for Recipe.neutral, and the digest it stored for a frame sent to Photos.
+    nonisolated static let formatTwoNeutral = #"{"blacks":0,"contrast":0,"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"exposure":0,"film":{"grain":0.18,"grainSize":0.4,"stockID":"neutral-200","strength":1},"highlights":0,"saturation":0,"shadows":0,"tint":0,"version":2,"vibrance":0,"whites":0}"#
+    nonisolated static func fnv(_ text: String) -> String {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in Data(text.utf8) { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return String(format: "%016llx", h)
+    }
+    func testAFrameSentByAFormat2BuildIsNotSentAgainOnResume() async throws {
+        let (m, feed, store, lib) = try await make(); defer { feed.stop() }
+        _ = await m.fire(); try await drain(m)
+        let all = await store.allNegatives()
+        let shot = try XCTUnwrap(all.first), asset = try XCTUnwrap(shot.photosAssetID)
+        XCTAssertEqual(shot.recipe, .neutral)
+        try await store.setPhotosRecipeDigest(Self.fnv(Self.formatTwoNeutral), for: shot.id)   // as the format-2 build left it
+        await m.resume()
+        try await Task.sleep(for: .milliseconds(300))
+        try await m.darkroom.photos.run {}                          // any update queued by resume() has finished
+        XCTAssertNil(lib.edits[asset], "an unedited frame must not be developed and replaced in Photos again")
+        XCTAssertEqual(lib.saved.count, 1)
+    }
+    func testChangingFilmWhileAShotWaitsToDevelopGivesOnePhotoWithTheNewFilm() async throws {
+        let lib = MemoryPhotoLibrary(); lib.holdNextSave = .milliseconds(800)   // the first develop holds the queue
+        let (m, feed, store, _) = try await make(library: lib); defer { feed.stop() }
+        _ = await m.fire(); _ = await m.fire()                    // the second shot waits in the capture's own list
+        XCTAssertEqual(m.developing, 2)
+        let roll = try XCTUnwrap(m.roll)
+        _ = try await m.darkroom.changeFilm(of: roll.id, to: FilmStock.stock(id: "gold-200"))
+        try await drain(m)
+        try await m.darkroom.photos.run {}
+        XCTAssertEqual(lib.saved.count, 2, "one photo per frame")
+        for n in await store.negatives(inRoll: roll.id) {
+            XCTAssertEqual(n.recipe.film.stockID, "gold-200")
+            XCTAssertNotNil(n.photosAssetID)
+            XCTAssertEqual(n.photosRecipeDigest, FrameImages.digest(n.recipe), "Photos holds the new film")
+        }
+    }
+    func testRefreshRollFollowsAFilmChangeMadeInTheGallery() async throws {
+        let (m, feed, store, _) = try await make(); defer { feed.stop() }
+        _ = await m.fire(); try await drain(m)
+        let roll = try XCTUnwrap(m.roll)
+        _ = try await m.darkroom.changeFilm(of: roll.id, to: FilmStock.stock(id: "trio-400"))
+        await m.refreshRoll()
+        XCTAssertEqual(m.roll?.id, roll.id); XCTAssertEqual(m.roll?.stockID, "trio-400")
+        XCTAssertEqual(m.liveRecipe.film.stockID, "trio-400")
+        _ = await m.fire(); try await drain(m)
+        let kept = await store.negatives(inRoll: roll.id).sorted { $0.shotAt < $1.shotAt }
+        XCTAssertEqual(kept.last?.recipe.film, FilmSetting.picking(FilmStock.stock(id: "trio-400")))
+        XCTAssertEqual(m.frame, 2)
+    }
+    func testLoadIsRefusedBeforeStartAndWhileAShotIsInFlight() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        let m = CaptureModel(camera: feed, darkroom: try Darkroom(root: root, library: MemoryPhotoLibrary()), freeSpace: { 10_000_000_000 })
+        try await m.load(FilmStock.stock(id: "trio-400"))       // start() has not counted the frames
+        XCTAssertNil(m.roll)
+        await m.start()
+        let shot = Task { await m.fire() }
+        for _ in 0..<100 where !m.firing { await Task.yield() }
+        XCTAssertTrue(m.firing)
+        try await m.load(FilmStock.stock(id: "trio-400"))       // a shot is in flight
+        XCTAssertEqual(m.roll?.stockID, "neutral-200")
+        _ = await shot.value; try await drain(m)
+        try await m.load(FilmStock.stock(id: "trio-400"))
+        XCTAssertNotEqual(m.roll?.stockID, "neutral-200")
+    }
 }

@@ -31,11 +31,25 @@ actor FrameImages {
     private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe) -> String? { Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)" } }
 
     /// FNV-1a 64 of the recipe's encoded bytes, as 16 hex digits: a picture is kept per look. Nil when the recipe cannot be encoded.
+    /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
-        guard let bytes = try? r.encoded() else { return nil }
+        guard var bytes = try? r.encoded() else { return nil }
+        // With no fade and no push the look is one format 2 could hold: hash format 2's bytes, so the bump to format 3 does not
+        // look like an edit to the digests already stored (resume() would re-send every photo to Photos).
+        if r.film.fade == 0, r.film.push == 0, let two = formatTwo(bytes) { bytes = two }
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(format: "%016llx", h)
+    }
+    /// Format 3's bytes as format 2 wrote them: no film `fade` or `push`, and version 2 where format 3 wrote 3. Keys stay sorted.
+    private static func formatTwo(_ bytes: Data) -> Data? {
+        guard case .object(var r)? = try? JSONDecoder().decode(JSONValue.self, from: bytes),
+              case .object(var film)? = r["film"], case .number(let version)? = r["version"] else { return nil }
+        film["fade"] = nil; film["push"] = nil
+        r["film"] = .object(film)
+        if version == 3 { r["version"] = .number(2) }
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        return try? e.encode(JSONValue.object(r))
     }
     private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".heic") }
 

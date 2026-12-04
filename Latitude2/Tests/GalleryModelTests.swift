@@ -122,4 +122,16 @@ import LatitudeKit
         XCTAssertEqual(m.rolls.map(\.id), [two.id])
         XCTAssertEqual(m.rolls[0].frames.count, 1)
     }
+
+    func testAFailedFilmChangeStillReloads() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let n = try await shoot(d, roll: roll.id, at: day, in: root)
+        await m.load()
+        let folder = root.appendingPathComponent(n.id.uuidString)     // the store keeps each negative in root/<id>
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        do { _ = try await m.changeFilm(of: roll.id, to: .stock(id: "gold-200")); XCTFail("the write must fail") } catch {}
+        XCTAssertEqual(m.rolls.first?.roll.stockID, "gold-200", "the book changed, so the gallery shows it")
+    }
 }

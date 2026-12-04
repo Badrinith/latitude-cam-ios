@@ -152,4 +152,21 @@ final class DeveloperTests: XCTestCase {
         XCTAssertEqual(tile.count, by.count)
         XCTAssertLessThanOrEqual(zip(tile, by).map { abs($0 - $1) }.max() ?? 1, 1 / 1023)
     }
+
+    func testAScaledNegativeIsFilteredNotPointSampled() throws {
+        let gpu = try GPU.shared(), n = 512, t = try gpu.texture(width: n, height: n)
+        var px = [Float16](repeating: 1, count: n * n * 4)          // a one-pixel checkerboard of black and white
+        for y in 0..<n { for x in 0..<n where (x + y) % 2 == 0 { for c in 0..<3 { px[(y * n + x) * 4 + c] = 0 } } }
+        px.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 8) }
+        let open = OpenNegative(image: LinearImage(texture: t, fullSize: CGSize(width: 4032, height: 4032)), asShot: .d65, seed: 7)
+        let cb = try XCTUnwrap(gpu.developQueue.makeCommandBuffer())
+        let small = try open.scaled(toLongEdge: 64, gpu: gpu, on: cb)
+        cb.commit(); cb.waitUntilCompleted()
+        XCTAssertEqual(small.image.width, 64); XCTAssertEqual(small.image.height, 64)
+        XCTAssertEqual(small.image.fullSize, open.image.fullSize); XCTAssertEqual(small.seed, 7); XCTAssertEqual(small.asShot, WhitePoint.d65)
+        let out = gpu.read(small.image.texture)
+        for i in stride(from: 0, to: out.count, by: 4) { XCTAssertEqual(out[i], 0.5, accuracy: 0.1) }   // a point sample would be 0 or 1; the corners ring a little
+        let cb2 = try XCTUnwrap(gpu.developQueue.makeCommandBuffer())
+        XCTAssertTrue(try open.scaled(toLongEdge: 1024, gpu: gpu, on: cb2).image.texture === t, "never scaled up")
+    }
 }

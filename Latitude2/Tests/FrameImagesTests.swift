@@ -152,4 +152,17 @@ final class FrameImagesTests: XCTestCase {
         let held = await fi.memoryCount; XCTAssertEqual(held, 0)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
     }
+
+    func testANeutralLookHasTheDigestFormat2Stored() {
+        XCTAssertEqual(FrameImages.digest(.neutral), CaptureModelTests.fnv(CaptureModelTests.formatTwoNeutral))
+        var older = Recipe.neutral; older.version = 2                  // opened from a format-2 file
+        XCTAssertEqual(FrameImages.digest(older), FrameImages.digest(.neutral))
+    }
+    func testFadeOrPushGivesAnotherDigest() {
+        var faded = Recipe.neutral; faded.film.fade = 0.2
+        var pushed = Recipe.neutral; pushed.film.push = 1
+        let plain = FrameImages.digest(.neutral)
+        XCTAssertNotEqual(FrameImages.digest(faded), plain); XCTAssertNotEqual(FrameImages.digest(pushed), plain)
+        XCTAssertNotEqual(FrameImages.digest(faded), FrameImages.digest(pushed))
+    }
 }

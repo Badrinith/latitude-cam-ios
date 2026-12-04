@@ -10,20 +10,23 @@ struct StockStrip: View {
     let pick: (FilmStock) -> Void
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 18) {
-                ForEach(FilmFamily.allCases, id: \.self) { family in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(family.rawValue.uppercased()).galleryLabel()
-                        HStack(alignment: .top, spacing: 10) {
-                            ForEach(FilmStock.all.filter { $0.family == family }) { card($0) }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 18) {
+                    ForEach(FilmFamily.allCases, id: \.self) { family in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(family.rawValue.uppercased()).galleryLabel()
+                            HStack(alignment: .top, spacing: 10) {
+                                ForEach(FilmStock.all.filter { $0.family == family }) { card($0).id($0.id) }
+                            }
                         }
                     }
                 }
+                .padding(.vertical, 8)
             }
-            .padding(.vertical, 8)
+            .scrollIndicators(.hidden)
+            .onAppear { proxy.scrollTo(chosen, anchor: .center) }     // the chosen card is in view, even at the strip's far end
         }
-        .scrollIndicators(.hidden)
     }
 
     private func card(_ stock: FilmStock) -> some View {

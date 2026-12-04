@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import Metal
+import MetalPerformanceShaders
 
 /// Which layer of a negative to develop: a RAW one, or the camera's own HEIF or JPEG.
 public enum Source: Sendable { case sensorRAW, proRAW, processed }
@@ -23,6 +24,18 @@ public struct OpenNegative: @unchecked Sendable {     // LinearImage's texture i
     public let image: LinearImage
     public let asShot: WhitePoint
     public let seed: UInt32
+}
+
+extension OpenNegative {
+    /// A copy at most `longEdge` on its long side, filtered down (Lanczos) on `commandBuffer`, so small pictures drawn from it do
+    /// not alias as a far-off sample of the full picture would. Itself when it is no larger. The full size, white and seed stay.
+    public func scaled(toLongEdge longEdge: Int, gpu: GPU, on commandBuffer: MTLCommandBuffer) throws -> OpenNegative {
+        let w = image.width, h = image.height, k = Double(longEdge) / Double(max(w, h))
+        guard k < 1 else { return self }
+        let small = try gpu.texture(width: max(1, Int((Double(w) * k).rounded())), height: max(1, Int((Double(h) * k).rounded())))
+        MPSImageLanczosScale(device: gpu.device).encode(commandBuffer: commandBuffer, sourceTexture: image.texture, destinationTexture: small)
+        return OpenNegative(image: LinearImage(texture: small, fullSize: image.fullSize), asShot: asShot, seed: seed)
+    }
 }
 
 /// Takes a stored negative through the decoder and the render graph: the whole frame for the screen, or one tile at full size.

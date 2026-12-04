@@ -66,4 +66,14 @@ final class EditorScreenTests: XCTestCase {
             }
         }
     }
+    @MainActor func testTheStockCardsRedrawForFadeAndPushButNotForTheFilmsOwnSettings() {
+        var r = Recipe.neutral; r.exposure = 0.4
+        let key = EditorScreen.thumbnailLook(r)
+        var other = r; other.film = .picking(.stock(id: "trio-400")); other.film.strength = 0.3; other.film.grainSize = 0.9
+        XCTAssertEqual(EditorScreen.thumbnailLook(other), key)
+        var faded = r; faded.film.fade = 0.3
+        XCTAssertNotEqual(EditorScreen.thumbnailLook(faded), key)
+        var pushed = r; pushed.film.push = 1
+        XCTAssertNotEqual(EditorScreen.thumbnailLook(pushed), key)
+    }
 }

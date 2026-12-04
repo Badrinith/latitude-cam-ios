@@ -101,14 +101,15 @@ struct EditorScreen: View {
         await renderer.open(negative.id, source: source, longEdge: longEdge)
     }
 
-    /// What the strip's pictures depend on: the recipe outside the Film group. Nil (wait) until the picture is open, while a
-    /// drag is on, or with another group shown.
+    /// What the strip's pictures depend on: the recipe outside the Film group, with its fade and push. Nil (wait) until the
+    /// picture is open, while a drag is on, or with another group shown.
     private var thumbnailKey: Recipe? {
         guard group == .film, asShot != nil, !model.gesturing else { return nil }
-        var r = model.recipe
-        r.film = .picking(FilmStock.all[0])
-        return r
+        return Self.thumbnailLook(model.recipe)
     }
+
+    /// `recipe` less what a card sets itself (stock, strength, grain, grain size): the cards are drawn with the user's fade and push.
+    static func thumbnailLook(_ recipe: Recipe) -> Recipe { EditorModel.picking(FilmStock.all[0], in: recipe) }
 
     private func renderThumbnails() async {
         guard let key = thumbnailKey, key != thumbnailsFor, let renderer else { return }

@@ -32,6 +32,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private(set) var roll: Roll?
     private(set) var frame = 0
     private(set) var developing = 0
+    /// A shot is between the shutter and the store: the roll must not change under it.
+    private(set) var firing = false
+    /// `start()` has counted the current roll's frames; until then `frame` is not known.
+    private(set) var counted = false
     /// The last result, from a shot or from the develop queue.
     private(set) var lastResult: CaptureResult?
     private(set) var refusal: String?
@@ -73,6 +77,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         Self.clearTemporaryFiles()
         do { _ = try await store.sweep() } catch { log.error("store sweep failed: \(error, privacy: .public)") }
         if let roll = try? await currentRoll() { frame = await store.negatives(inRoll: roll.id).count }
+        counted = true
         checkSpace()
         await resume()
     }
@@ -116,6 +121,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     func fire() async -> CaptureResult {
         if let refusal = checkSpace() { return finish(.notSaved(refusal)) }
+        firing = true
+        defer { firing = false }
         let still: CapturedStill
         do { still = try await camera.capture(size) }
         catch { return finish(.notSaved(Self.sentence(error))) }
@@ -170,7 +177,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// Loads a film: a roll with no frames yet changes its film; otherwise a new roll starts with it. Frames taken keep theirs.
+    /// Refused (nothing changes) before `start()` has counted the frames or while a shot is in flight.
     func load(_ stock: FilmStock) async throws {
+        guard counted, !firing else { return }
         let current = try await currentRoll()
         guard stock.id != current.stockID else { return }
         if frame == 0 {
@@ -179,6 +188,12 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             roll = try await rolls.startNew(stockID: stock.id, length: current.length, at: now())
             frame = 0
         }
+    }
+
+    /// Reads the current roll again from the book: the gallery may have changed its film.
+    func refreshRoll() async {
+        guard let id = roll?.id, let fresh = await rolls.all().first(where: { $0.id == id }), fresh != roll else { return }
+        roll = fresh
     }
 
     private func currentRoll() async throws -> Roll {

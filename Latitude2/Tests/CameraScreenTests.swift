@@ -53,4 +53,10 @@ final class CameraScreenTests: XCTestCase {
         XCTAssertEqual(ScreenText.pill(roll: nil, notice: "STORAGE FULL"), "NEUTRAL 200\nSTORAGE FULL")
         XCTAssertLessThanOrEqual(ScreenText.needsProRAW.count, 14)
     }
+    @MainActor func testTheCameraAsksBeforeEndingARollAndNotOnAnEmptyOne() {
+        let gold = FilmStock.stock(id: "gold-200")
+        XCTAssertNil(FilmSheet.cameraQuestion(gold, frame: 0))
+        XCTAssertEqual(FilmSheet.cameraQuestion(gold, frame: 3), "Start a new roll on Gold 200? This roll keeps its film.")
+        XCTAssertEqual(ScreenText.filmNotLoaded, "The film could not be loaded.")
+    }
 }

@@ -21,4 +21,8 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(RollView.filmQuestion(frames: 12, stock: gold), "Change all 12 frames to Gold 200? Your other edits stay.")
         XCTAssertEqual(RollView.filmQuestion(frames: 1, stock: gold), "Change all 1 frame to Gold 200? Your other edits stay.")
     }
+    @MainActor func testTheUpdateNoticeCountsThePhotos() {
+        XCTAssertEqual(RollView.updatingNotice(photos: 36), "Updating 36 photos in Photos.")
+        XCTAssertEqual(RollView.updatingNotice(photos: 1), "Updating 1 photo in Photos.")
+    }
 }

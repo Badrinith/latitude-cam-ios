@@ -2,15 +2,15 @@ import LatitudeKit
 import SwiftUI
 
 /// The film at the camera: the stocks by family with their character lines and a tick on the roll's film, and at the bottom the
-/// 12 / 48 MP switch. Picking a film loads it (see `CaptureModel.load`) and closes the sheet.
+/// 12 / 48 MP switch. Picking a film loads it (see `CaptureModel.load`) and closes the sheet; picking the ticked film just closes it.
 struct FilmSheet: View {
     /// The roll's film, ticked.
     let chosen: String
     /// Nil in a roll's mode: no 12 / 48 MP switch.
     let abilities: StillAbilities?
     let capture: CaptureModel?
-    /// The question a roll's mode asks before it changes (nil at the camera, where a pick applies at once).
-    let confirmation: ((FilmStock) -> String)?
+    /// The question asked before a pick applies; a nil question applies it at once.
+    let confirmation: (FilmStock) -> String?
     let pick: (FilmStock) async throws -> Void
     let onClose: () -> Void
     @State private var failure: String?
@@ -20,12 +20,12 @@ struct FilmSheet: View {
     init(capture: CaptureModel, abilities: StillAbilities, onClose: @escaping () -> Void) {
         self.capture = capture; self.abilities = abilities; self.onClose = onClose
         chosen = capture.roll?.stockID ?? CaptureModel.firstStock
-        confirmation = nil
+        confirmation = { Self.cameraQuestion($0, frame: capture.frame) }
         pick = { try await capture.load($0) }
     }
 
     /// At a roll: a pick asks `confirmation`, then changes every frame.
-    init(rollFilm: String, confirmation: @escaping (FilmStock) -> String, pick: @escaping (FilmStock) async throws -> Void,
+    init(rollFilm: String, confirmation: @escaping (FilmStock) -> String?, pick: @escaping (FilmStock) async throws -> Void,
          onClose: @escaping () -> Void) {
         capture = nil; abilities = nil; chosen = rollFilm; self.confirmation = confirmation; self.pick = pick; self.onClose = onClose
     }
@@ -38,33 +38,36 @@ struct FilmSheet: View {
                 Button("Done", action: onClose).frame(minWidth: 44, minHeight: 44).tint(.amber)
             }
             .padding(.horizontal, 20).padding(.top, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(FilmFamily.allCases, id: \.self) { family in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(family.rawValue.uppercased()).galleryLabel().padding(.horizontal, 4)
-                            FilmGroup {
-                                ForEach(FilmStock.all.filter { $0.family == family }) { row($0, on: $0.id == chosen) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(FilmFamily.allCases, id: \.self) { family in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(family.rawValue.uppercased()).galleryLabel().padding(.horizontal, 4)
+                                FilmGroup {
+                                    ForEach(FilmStock.all.filter { $0.family == family }) { row($0, on: $0.id == chosen).id($0.id) }
+                                }
                             }
                         }
                     }
+                    .padding(.horizontal, 20).padding(.vertical, 16)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 16)
+                .scrollIndicators(.hidden)
+                .onAppear { proxy.scrollTo(chosen, anchor: .center) }     // the ticked film is in view, even far down the list
             }
-            .scrollIndicators(.hidden)
             if let capture, let abilities { sizeSwitch(capture, abilities).padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 8) }
         }
         .foregroundStyle(.white)
         .presentationBackground(GalleryStyle.background)
         .presentationDetents([.large])
         .preferredColorScheme(.dark)
-        .confirmationDialog(pending.flatMap { confirmation?($0) } ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+        .confirmationDialog(pending.flatMap(confirmation) ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             titleVisibility: .visible) {
-            Button("Change film") { if let stock = pending { choose(stock) } }
+            Button(capture == nil ? "Change film" : "Start new roll") { if let stock = pending { choose(stock) } }
             Button("Cancel", role: .cancel) {}
         }
         #if DEBUG
-        .task { if let id = ProcessInfo.processInfo.environment["LAT2_CONFIRM_STOCK"], confirmation != nil { pending = FilmStock.stock(id: id) } }
+        .task { if let id = ProcessInfo.processInfo.environment["LAT2_CONFIRM_STOCK"], capture == nil { pending = FilmStock.stock(id: id) } }
         #endif
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
     }
@@ -72,13 +75,18 @@ struct FilmSheet: View {
     private func choose(_ stock: FilmStock) {
         Task {
             do { try await pick(stock); onClose() }
-            catch { failure = capture == nil ? "The film could not be changed. Try again." : CaptureModel.notKept }
+            catch { failure = capture == nil ? "The film could not be changed. Try again." : ScreenText.filmNotLoaded }
         }
+    }
+
+    /// At the camera, a roll with frames ends when another film is loaded: asked first. An empty roll just changes.
+    static func cameraQuestion(_ stock: FilmStock, frame: Int) -> String? {
+        frame > 0 ? "Start a new roll on \(stock.name)? This roll keeps its film." : nil
     }
 
     private func row(_ stock: FilmStock, on: Bool) -> some View {
         Button {
-            if confirmation != nil { pending = stock } else { choose(stock) }
+            if on { onClose() } else if confirmation(stock) != nil { pending = stock } else { choose(stock) }
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {

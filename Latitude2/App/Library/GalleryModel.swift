@@ -79,11 +79,17 @@ struct GalleryRoll: Identifiable, Equatable {
     func inPhotos(_ n: Negative) -> Bool { n.photosAssetID.map(inPhotosIDs.contains) ?? false }
 
     /// Gives the roll's frames the film, drops their developed pictures, and returns how many changed.
+    /// Reloads even when a write fails: the frames written before it, and the roll's film, have changed.
     func changeFilm(of roll: UUID, to stock: FilmStock) async throws -> Int {
         let images = images
-        let changed = try await darkroom.changeFilm(of: roll, to: stock, forgetting: { await images.forget($0) })
-        await load()
-        return changed
+        do {
+            let changed = try await darkroom.changeFilm(of: roll, to: stock, forgetting: { await images.forget($0) })
+            await load()
+            return changed
+        } catch {
+            await load()
+            throw error
+        }
     }
 
     func delete(_ id: UUID) async throws {

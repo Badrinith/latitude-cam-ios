@@ -48,7 +48,7 @@ final class RecipeTests: XCTestCase {
         }
     }
     func testFutureRecipeWithUnknownAtBothLevelsEncodesIdenticallyTwice() throws {
-        let json = #"{"version":3,"film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4,"halationTint":"red"},"exposure":0.35,"dehaze":{"amount":0.5}}"#
+        let json = #"{"version":4,"film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4,"halationTint":"red"},"exposure":0.35,"dehaze":{"amount":0.5}}"#
         let r = try Recipe(data: Data(json.utf8))
         let a = try r.encoded()
         let b = try Recipe(data: a).encoded()
@@ -99,9 +99,9 @@ final class RecipeTests: XCTestCase {
     }
     func testNeutralIsVersionThree() { XCTAssertEqual(Recipe.neutral.version, 3); XCTAssertTrue(Recipe.neutral.curve.isIdentity) }
     func testFutureRecipeKeepsUnknownToolsAndItsVersion() throws {
-        let r = try Recipe(data: Data(#"{"version":3,\#(film),"exposure":0,"dehaze":0.4}"#.utf8))
-        XCTAssertEqual(r.unknown["dehaze"], .number(0.4)); XCTAssertEqual(r.version, 3)
-        XCTAssertEqual(try Recipe(data: r.encoded()).version, 3)
+        let r = try Recipe(data: Data(#"{"version":4,\#(film),"exposure":0,"dehaze":0.4}"#.utf8))
+        XCTAssertEqual(r.unknown["dehaze"], .number(0.4)); XCTAssertEqual(r.version, 4)
+        XCTAssertEqual(try Recipe(data: r.encoded()).version, 4)
     }
     func testVersionOneRecipeIsWrittenBackAsVersionThree() throws {
         let r = try Recipe(data: Data(#"{"version":1,\#(film),"exposure":0.5}"#.utf8))

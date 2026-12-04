@@ -147,4 +147,35 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertEqual(thumbs.count, 2)
         XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
     }
+
+    private func centre(_ image: CGImage?) throws -> [UInt8] {
+        let img = try XCTUnwrap(image)
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = try XCTUnwrap(CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
+        return Array(px[0..<3])
+    }
+
+    func testTwoStocksGiveDifferentThumbnails() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        let recipes = ["neutral-200", "sepia-100"].map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(.stock(id: s)); x.film.grain = 0; return x }
+        let thumbs = await r.thumbnails(recipes, longEdge: 64)
+        let neutral = try centre(thumbs[0]), sepia = try centre(thumbs[1])
+        XCTAssertNotEqual(neutral, sepia)
+        XCTAssertGreaterThan(sepia[0], sepia[2])            // sepia is warm on a grey frame
+    }
+
+    func testThumbnailsAreNilWhenAnotherFrameOpensFirst() async throws {
+        let first = try await grey(), second = try await grey(), r = try renderer()
+        await r.open(first, source: .processed, longEdge: 256)
+        let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
+        let pending = Task { await r.thumbnails(recipes, longEdge: 96) }
+        for _ in 0..<3 { await Task.yield() }              // the thumbnails are on the GPU
+        await r.open(second, source: .processed, longEdge: 256)
+        let thumbs = await pending.value
+        XCTAssertEqual(thumbs.count, 21)
+        XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
+    }
 }

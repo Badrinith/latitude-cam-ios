@@ -11,6 +11,8 @@ struct RollView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
     @State private var choosingFilm = false
+    @State private var updating: Int?          // photos a film change is updating: said once the sheet has closed
+    @State private var notice: String?
 
     private var roll: GalleryRoll? {
         guard let rollID else { return model.rolls.first }
@@ -48,11 +50,15 @@ struct RollView: View {
                 }
             }
         }
-        .sheet(isPresented: $choosingFilm) {
+        .sheet(isPresented: $choosingFilm, onDismiss: { notice = updating.map { Self.updatingNotice(photos: $0) }; updating = nil }) {
             if let roll {
-                FilmSheet(rollFilm: roll.roll.stockID, confirmation: { Self.filmQuestion(frames: roll.frames.count, stock: $0) }, pick: { try await model.changeFilm(of: roll.id, to: $0) }) { choosingFilm = false }
+                FilmSheet(rollFilm: roll.roll.stockID, confirmation: { Self.filmQuestion(frames: roll.frames.count, stock: $0) }, pick: {
+                    let n = try await model.changeFilm(of: roll.id, to: $0)
+                    if n > 0, model.photosAccess != .refused { updating = n }    // with Photos off nothing there is updated
+                }) { choosingFilm = false }
             }
         }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {}
         #if DEBUG
         .task { if ProcessInfo.processInfo.environment["LAT2_ROLL_FILM"] == "1" { choosingFilm = true } }
         #endif
@@ -63,6 +69,8 @@ struct RollView: View {
     static func filmQuestion(frames n: Int, stock: FilmStock) -> String {
         "Change all \(n) \(n == 1 ? "frame" : "frames") to \(stock.name)? Your other edits stay."
     }
+
+    static func updatingNotice(photos n: Int) -> String { "Updating \(n) \(n == 1 ? "photo" : "photos") in Photos." }
 
     private func sheet(_ roll: GalleryRoll) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top),
