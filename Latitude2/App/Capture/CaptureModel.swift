@@ -64,6 +64,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private let measureLost: @Sendable (URL) async -> Double?
     @ObservationIgnored private var pending: [(Negative, Int, CaptureMetadata?)] = []   // shots waiting to develop, in shot order
     @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var measureTail: Task<Void, Never>?   // the last queued measurement
     /// Queued or finished this launch, so none is queued twice. A failed develop is taken out, so `resume()` can queue it again.
     @ObservationIgnored private var queued: Set<UUID> = []
     @ObservationIgnored private var developFailures: [UUID: Int] = [:]   // a shot that fails twice waits for the next launch
@@ -154,12 +155,12 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
+        if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }   // whatever Photos says
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
         if library.access == .refused, !toldPhotosOff {
             toldPhotosOff = true
             return finish(.savedNotInPhotos(frame: shot, why: Self.photosOff))
         }
-        if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }
         develop(n, frame: shot, metadata: still.metadata)
         return finish(.saved(frame: shot))
     }
@@ -167,19 +168,24 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     /// Reads the RAW's lost highlights in the background and keeps them on the negative; the live meter's limit moves a third of the way
     /// to what they say. Independent of Photos: a frame the library refuses is measured too.
     private func measure(_ id: UUID, file layer: Layer, bins: [Float]?) {
-        Task { [store, measureLost, log] in
+        let before = measureTail
+        // Chained on the one before, so a burst decodes one frame at a time, in shot order.
+        measureTail = Task { [store, measureLost, log] in
+            await before?.value
             guard let url = try? await store.url(for: layer, of: id), let lost = await measureLost(url) else { return }
             do { try await store.setLost(lost, for: id) } catch { log.error("lost highlights of \(id, privacy: .public) were not written: \(error, privacy: .public)") }
             // Bins are centred on their stop, so the lowest bin's lower edge is half a bin below it.
             guard let bins, let measured = Highlights.limit(bins: bins.map(Double.init), lowestStop: MeterReading.lowestStop - 0.125,
                                                             binWidth: 0.25, lost: lost) else { return }
-            await MainActor.run { Preferences.meterLimit = 0.7 * (Preferences.meterLimit ?? LiveMeter.fallbackLimit) + 0.3 * measured }
+            Preferences.meterLimit = 0.7 * (Preferences.meterLimit ?? LiveMeter.fallbackLimit) + 0.3 * measured
         }
     }
 
+    nonisolated private static let decoder: RawDecoder? = (try? GPU.shared()).map { RawDecoder(gpu: $0) }
+
     /// The sensor RAW at a long edge of 1024, read back and counted.
     nonisolated private static func decodeLost(_ url: URL) async -> Double? {
-        guard let gpu = try? GPU.shared(), let image = try? RawDecoder(gpu: gpu).decode(url, .init(longEdge: 1024)) else { return nil }
+        guard let decoder, let image = try? decoder.decode(url, .init(longEdge: 1024)) else { return nil }
         return Highlights.lost(of: image)
     }
 

@@ -48,6 +48,9 @@ final class HighlightsTests: XCTestCase {
         var bins = [Double](repeating: 0, count: 56); bins[10] = 1
         XCTAssertEqual(Highlights.limit(bins: bins, lowestStop: -8, binWidth: 0.25, lost: 0.5), 1)
     }
+    func testAnEmptyHistogramGivesNoLimit() {
+        XCTAssertNil(Highlights.limit(bins: [Double](repeating: 0, count: 56), lowestStop: -8, binWidth: 0.25, lost: 0.03))
+    }
     func testNothingLostGivesNoLimit() {
         XCTAssertNil(Highlights.limit(bins: [Double](repeating: 0.01, count: 56), lowestStop: -8, binWidth: 0.25, lost: 0))
         XCTAssertNil(Highlights.limit(bins: [Double](repeating: 0.01, count: 56), lowestStop: -8, binWidth: 0.25, lost: 0.0009))

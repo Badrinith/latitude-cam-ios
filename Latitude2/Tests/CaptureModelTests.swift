@@ -88,6 +88,32 @@ enum ProcessedHEIF {
         XCTAssertEqual(try XCTUnwrap(Preferences.meterLimit), 0.7 * 2.4 + 0.3 * 4, accuracy: 1e-9)
         try await drain(m)
     }
+    func testTheFirstShotWithPhotosRefusedIsStillMeasured() async throws {
+        let lib = MemoryPhotoLibrary(access: .refused)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let m = CaptureModel(camera: RawStub(), darkroom: try Darkroom(root: root, library: lib),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.02 })
+        await m.start()
+        let r = await m.fire()
+        XCTAssertEqual(r, .savedNotInPhotos(frame: 1, why: CaptureModel.photosOff))
+        let id = try XCTUnwrap(m.roll).id, store = m.darkroom.store
+        try await waitFor("lost") { await store.negatives(inRoll: id).first?.lost != nil }
+        let kept = await store.negatives(inRoll: id); XCTAssertEqual(kept[0].lost, 0.02)
+    }
+    func testAnEmptyMeterReadingLeavesTheLimitAlone() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let m = CaptureModel(camera: RawStub(), darkroom: try Darkroom(root: root, library: MemoryPhotoLibrary()),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.03 })
+        m.bins = { MeterReading.empty.bins }
+        await m.start(); _ = await m.fire()
+        let id = try XCTUnwrap(m.roll).id, store = m.darkroom.store
+        try await waitFor("lost") { await store.negatives(inRoll: id).first?.lost != nil }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(Preferences.meterLimit)
+        try await drain(m)
+    }
     func testAProcessedShotIsNotMeasured() async throws {
         let (m, feed, store, _) = try await make(); defer { feed.stop() }
         _ = await m.fire(); try await drain(m)

@@ -29,7 +29,7 @@ public enum Highlights {
     }
 
     /// The stop at which the share of the histogram at or above it equals `lost`, walking down from the top bin: the lower edge
-    /// of the bin where the running share first reaches `lost`. Nil when `lost` is under 0.1 %; clamped to 1...4 stops.
+    /// of the bin where the running share first reaches `lost`. Nil when `lost` is under 0.1 % or the histogram holds less than `lost`; clamped to 1...4 stops.
     public static func limit(bins: [Double], lowestStop: Double, binWidth: Double, lost: Double) -> Double? {
         guard lost >= 0.001 else { return nil }
         var share = 0.0
@@ -38,6 +38,6 @@ public enum Highlights {
             // the tolerance covers shares that came from Float bins
             if share >= lost - 1e-6 { return min(4, max(1, lowestStop + Double(i) * binWidth)) }
         }
-        return 1   // shortcut: a histogram holding less than `lost` in all gives the floor, not nil
+        return nil   // the histogram holds less than `lost` in all (an empty meter, say): it says nothing
     }
 }
