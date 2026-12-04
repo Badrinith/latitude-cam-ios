@@ -250,7 +250,7 @@ This is several projects. Proposed order, each with its own plan **[call]**:
 3. Editor, first half: Film (stage A), Light, Colour, Curve, recipes, undo. Split (owner, 2026-12-03): 3A the editor and its tools (Light, Colour, Curve, recipes, undo, saving to Photos) with Neutral 200 only, `docs/superpowers/plans/2026-12-03-latitude-2-phase-3a-editor-tools.md`; 3B the film library, tuned with the owner on their photos, `docs/superpowers/plans/2026-12-03-latitude-2-phase-3b-film-library.md`.
 4. Library: roll, negative screen, export, first run, settings. Built first in part (owner, 2026-12-03): 4A the gallery and settings, `docs/superpowers/plans/2026-12-03-latitude-2-phase-4a-gallery-settings.md`; 4B the negative, export, the roll's keys and first run, `docs/superpowers/plans/2026-12-04-latitude-2-phase-4b-negative-export-first-run.md`.
 5. Colour measurement and the first calibrated phones.
-6. Editor, second half: Mixer, Grade, Detail, Optics, Crop, Effects. Split (builder's call), each plan finishing whole groups: 6A Mixer and Grade, `docs/superpowers/plans/2026-12-04-latitude-2-phase-6a-mixer-grade.md`; 6B Detail and Optics; 6C Crop; 6D Effects.
+6. Editor, second half: Mixer, Grade, Detail, Optics, Crop, Effects. Split (builder's call), each plan finishing whole groups: 6A Mixer and Grade, `docs/superpowers/plans/2026-12-04-latitude-2-phase-6a-mixer-grade.md`; 6B Detail and Optics, `docs/superpowers/plans/2026-12-04-latitude-2-phase-6b-detail-optics.md`; 6C Crop; 6D Effects.
 7. Masks and Retouch.
 8. HDR develop and export.
 9. Film stage B.
