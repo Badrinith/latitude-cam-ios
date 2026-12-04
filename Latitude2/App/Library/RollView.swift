@@ -96,10 +96,13 @@ struct RollView: View {
     }
 
     private func cell(_ n: Negative, number: Int) -> some View {
-        let inPhotos = model.inPhotos(n)
+        let inPhotos = model.inPhotos(n), lostHighlights = (n.lost ?? 0) >= 0.005
         return VStack(alignment: .leading, spacing: 5) {
             FrameThumb(negative: n, images: images)
                 .shadow(color: .black.opacity(0.5), radius: 4, y: 3)
+                .overlay(alignment: .topTrailing) {
+                    if lostHighlights { Circle().fill(.red).frame(width: 7, height: 7).padding(5) }
+                }
             Text(String(format: "%02d", number)).galleryLabel()
             if !inPhotos {
                 Text("NOT IN PHOTOS").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).tracking(0.4)
@@ -109,7 +112,7 @@ struct RollView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Frame \(number)")
-        .accessibilityValue(inPhotos ? "In Photos" : "Not in Photos")
+        .accessibilityValue((inPhotos ? "In Photos" : "Not in Photos") + (lostHighlights ? ", highlights lost" : ""))
     }
 
     private var empty: some View {

@@ -208,6 +208,17 @@ final class NegativeStoreTests: XCTestCase {
         XCTAssertFalse(text.contains("\"white\"")); XCTAssertTrue(text.contains("\"foo\""))
     }
 
+    func testLostHighlightsRoundTripAndOldRecordsHaveNone() throws {
+        var n = make(); n.lost = 0.02
+        let data = try JSONEncoder().encode(n)
+        XCTAssertEqual(try JSONDecoder().decode(Negative.self, from: data).lost, 0.02)
+        let old = #"{"id":"\#(UUID().uuidString)","rollID":"\#(UUID().uuidString)","shotAt":1,"foo":"bar"}"#
+        let back = try JSONDecoder().decode(Negative.self, from: Data(old.utf8))
+        XCTAssertNil(back.lost)
+        let text = String(decoding: try JSONEncoder().encode(back), as: UTF8.self)
+        XCTAssertFalse(text.contains("\"lost\"")); XCTAssertTrue(text.contains("\"foo\""))
+    }
+
     // MARK: listing every negative (final fix item 4)
 
     func testEveryNegativeIsListedOldestFirstWhateverItsRoll() async throws {

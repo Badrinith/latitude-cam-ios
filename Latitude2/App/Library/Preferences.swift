@@ -27,4 +27,9 @@ enum Preferences {
         get { defaults.string(forKey: "latitude2.size") == "48" ? .proRAW48 : .sensor12 }
         set { defaults.set(newValue == .proRAW48 ? "48" : "12", forKey: "latitude2.size") }
     }
+    /// Stops above mid grey where the sensor clips, learned from the RAW of each shot; nil until one has been measured.
+    static var meterLimit: Double? {
+        get { defaults.object(forKey: "latitude2.meterLimit") as? Double }
+        set { defaults.set(newValue, forKey: "latitude2.meterLimit") }
+    }
 }

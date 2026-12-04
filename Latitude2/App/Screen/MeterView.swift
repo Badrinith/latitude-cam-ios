@@ -3,8 +3,9 @@ import SwiftUI
 
 /// The live viewfinder's limit, in stops above mid grey, used for `lost`, the limit line and the zone colours.
 enum LiveMeter {
-    /// 8-bit preview frames clip at +2.47 stops; the sensor's own limit arrives with RAW metering in plan 2C.
-    static let limit = 2.4
+    /// 8-bit preview frames clip at +2.47 stops: the limit until a RAW shot has measured the sensor's own.
+    static let fallbackLimit = 2.4
+    static var limit: Double { Preferences.meterLimit ?? fallbackLimit }
 }
 
 /// The light meter, as the mockup draws it: each occupied quarter-stop bin is a bar whose length is that bin's share of

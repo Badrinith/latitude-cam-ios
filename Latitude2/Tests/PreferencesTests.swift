@@ -16,6 +16,11 @@ final class PreferencesTests: XCTestCase {
         Preferences.tilt = false; XCTAssertFalse(Preferences.tilt)
         Preferences.size = .proRAW48; XCTAssertEqual(Preferences.size, .proRAW48)
     }
+    func testMeterLimitPersistsAndLiveMeterFallsBackTo2_4() {
+        XCTAssertNil(Preferences.meterLimit); XCTAssertEqual(LiveMeter.limit, 2.4)
+        Preferences.meterLimit = 3.1
+        XCTAssertEqual(Preferences.meterLimit, 3.1); XCTAssertEqual(LiveMeter.limit, 3.1)
+    }
     func testUnknownHandReadsRight() {
         Preferences.defaults.set("sideways", forKey: "latitude2.hand")
         XCTAssertEqual(Preferences.hand, .right)

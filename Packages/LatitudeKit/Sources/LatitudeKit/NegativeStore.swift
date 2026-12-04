@@ -177,6 +177,10 @@ public actor NegativeStore {
         var n = try negative(id); n.photosRecipeDigest = digest; try write(n)
     }
 
+    public func setLost(_ lost: Double?, for id: UUID) throws {
+        var n = try negative(id); n.lost = lost; try write(n)
+    }
+
     public func setProcessed(_ processed: Bool, of id: UUID) throws {
         var n = try negative(id); n.processed = processed; try write(n)
     }

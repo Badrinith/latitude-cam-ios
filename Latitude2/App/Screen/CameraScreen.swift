@@ -212,6 +212,7 @@ struct CameraScreen: View {
             return
         }
         renderer.recipe = capture.liveRecipe
+        capture.bins = { [renderer] in renderer.reading.bins }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }

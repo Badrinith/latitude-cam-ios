@@ -43,6 +43,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// The manual white a shot is taken with, asked for as it fires; nil for automatic. Set by the screen.
     @ObservationIgnored var white: (@MainActor () -> CapturedWhite?)?
+    /// The live meter's bins (quarter stops from `MeterReading.lowestStop`), asked for as it fires, to learn the meter's limit from; set by the screen.
+    @ObservationIgnored var bins: (@MainActor () -> [Float])?
     /// Only results that arrive later, from the develop queue: `fire()` returns its own.
     @ObservationIgnored var onResult: (@MainActor (CaptureResult) -> Void)?
     #if DEBUG
@@ -58,6 +60,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private var exporter: Exporter { darkroom.exporter }
     @ObservationIgnored private let freeSpace: @Sendable () -> Int64
     @ObservationIgnored private let now: @Sendable () -> Date
+    /// The share of a RAW's pixels that clipped; nil when it cannot be read.
+    @ObservationIgnored private let measureLost: @Sendable (URL) async -> Double?
     @ObservationIgnored private var pending: [(Negative, Int, CaptureMetadata?)] = []   // shots waiting to develop, in shot order
     @ObservationIgnored private var worker: Task<Void, Never>?
     /// Queued or finished this launch, so none is queued twice. A failed develop is taken out, so `resume()` can queue it again.
@@ -68,9 +72,11 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "capture")
 
     init(camera: StillCamera, darkroom: Darkroom,
-         freeSpace: @escaping @Sendable () -> Int64, now: @escaping @Sendable () -> Date = Date.init) {
+         freeSpace: @escaping @Sendable () -> Int64, now: @escaping @Sendable () -> Date = Date.init,
+         measureLost: (@Sendable (URL) async -> Double?)? = nil) {
         self.camera = camera; self.darkroom = darkroom
         self.freeSpace = freeSpace; self.now = now
+        self.measureLost = measureLost ?? Self.decodeLost
         size = Preferences.size
     }
 
@@ -126,6 +132,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         firing = true
         defer { firing = false }
         let white = self.white?()
+        let liveBins = bins?()
         let still: CapturedStill
         do { still = try await camera.capture(size) }
         catch { return finish(.notSaved(Self.sentence(error))) }
@@ -152,8 +159,28 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             toldPhotosOff = true
             return finish(.savedNotInPhotos(frame: shot, why: Self.photosOff))
         }
+        if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }
         develop(n, frame: shot, metadata: still.metadata)
         return finish(.saved(frame: shot))
+    }
+
+    /// Reads the RAW's lost highlights in the background and keeps them on the negative; the live meter's limit moves a third of the way
+    /// to what they say. Independent of Photos: a frame the library refuses is measured too.
+    private func measure(_ id: UUID, file layer: Layer, bins: [Float]?) {
+        Task { [store, measureLost, log] in
+            guard let url = try? await store.url(for: layer, of: id), let lost = await measureLost(url) else { return }
+            do { try await store.setLost(lost, for: id) } catch { log.error("lost highlights of \(id, privacy: .public) were not written: \(error, privacy: .public)") }
+            // Bins are centred on their stop, so the lowest bin's lower edge is half a bin below it.
+            guard let bins, let measured = Highlights.limit(bins: bins.map(Double.init), lowestStop: MeterReading.lowestStop - 0.125,
+                                                            binWidth: 0.25, lost: lost) else { return }
+            await MainActor.run { Preferences.meterLimit = 0.7 * (Preferences.meterLimit ?? LiveMeter.fallbackLimit) + 0.3 * measured }
+        }
+    }
+
+    /// The sensor RAW at a long edge of 1024, read back and counted.
+    nonisolated private static func decodeLost(_ url: URL) async -> Double? {
+        guard let gpu = try? GPU.shared(), let image = try? RawDecoder(gpu: gpu).decode(url, .init(longEdge: 1024)) else { return nil }
+        return Highlights.lost(of: image)
     }
 
     private func finish(_ result: CaptureResult) -> CaptureResult {

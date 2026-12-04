@@ -33,6 +33,8 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var photosRecipeDigest: String?
     /// The manual white the frame was taken with; nil for automatic white and for records written before this field.
     public var white: CapturedWhite?
+    /// The share of the RAW's pixels that clipped a channel; nil for a processed negative, and until measured or on older records.
+    public var lost: Double?
 
     /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
     var schema = Negative.currentSchema
@@ -54,7 +56,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -69,6 +71,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         photosAssetID = try c.decodeIfPresent(String.self, forKey: Key("photosAssetID"))
         photosRecipeDigest = try c.decodeIfPresent(String.self, forKey: Key("photosRecipeDigest"))
         white = try c.decodeIfPresent(CapturedWhite.self, forKey: Key("white"))
+        lost = try c.decodeIfPresent(Double.self, forKey: Key("lost"))
         let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
         layers = Set(names.compactMap(Layer.init(rawValue:)))
         unknownLayers = names.filter { Layer(rawValue: $0) == nil }
@@ -91,6 +94,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(photosAssetID, forKey: Key("photosAssetID"))
         try c.encodeIfPresent(photosRecipeDigest, forKey: Key("photosRecipeDigest"))
         try c.encodeIfPresent(white, forKey: Key("white"))
+        try c.encodeIfPresent(lost, forKey: Key("lost"))
     }
 }
 

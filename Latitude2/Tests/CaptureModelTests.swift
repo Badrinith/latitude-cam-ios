@@ -57,6 +57,43 @@ enum ProcessedHEIF {
         XCTAssertEqual(kept.map(\.white), [nil, CapturedWhite(kelvin: 5200, tint: 18, greyCard: true)])
         try await drain(m)
     }
+    /// A camera that hands back a RAW-named file whose contents the injected measure never reads.
+    @MainActor private final class RawStub: StillCamera {
+        let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false)
+        func capture(_ size: StillSize) async throws -> CapturedStill {
+            let f = FileManager.default.temporaryDirectory.appendingPathComponent("raw-\(UUID().uuidString).dng")
+            try Data([0]).write(to: f)
+            return CapturedStill(layer: .sensorRAW, file: f, metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+        }
+    }
+    private func waitFor(_ what: String, _ ok: @MainActor () async -> Bool) async throws {
+        for _ in 0..<200 { if await ok() { return }; try await Task.sleep(for: .milliseconds(50)) }
+        XCTFail("timed out waiting for \(what)")
+    }
+    func testARawShotKeepsItsLostHighlightsAndTheMeterLimitLearnsFromThem() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let m = CaptureModel(camera: RawStub(), darkroom: try Darkroom(root: root, library: MemoryPhotoLibrary()),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.03 })
+        var bins = [Float](repeating: 0, count: 56); bins[55] = 0.015; bins[54] = 0.015; bins[20] = 0.97
+        m.bins = { bins }
+        await m.start()
+        _ = await m.fire()
+        let id = try XCTUnwrap(m.roll).id, store = m.darkroom.store
+        try await waitFor("lost") { await store.negatives(inRoll: id).first?.lost != nil }
+        let kept = await store.negatives(inRoll: id)
+        XCTAssertEqual(kept[0].lost, 0.03)
+        // bins centred on their stops: the second-from-top bin's lower edge is -8 + 54/4 - 1/8 = 5.375, clamped to 4; 0.7 * 2.4 + 0.3 * 4
+        XCTAssertEqual(try XCTUnwrap(Preferences.meterLimit), 0.7 * 2.4 + 0.3 * 4, accuracy: 1e-9)
+        try await drain(m)
+    }
+    func testAProcessedShotIsNotMeasured() async throws {
+        let (m, feed, store, _) = try await make(); defer { feed.stop() }
+        _ = await m.fire(); try await drain(m)
+        let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertNil(kept[0].lost)
+    }
     func testLoadingFilmOnAnEmptyRollChangesThatRoll() async throws {
         let (m, feed, _, _) = try await make(); defer { feed.stop() }
         try await m.load(FilmStock.stock(id: "trio-400"))
