@@ -125,7 +125,7 @@ public struct RenderGraph: Sendable {
             shadowTint: SIMD4(SIMD3<Float>(stock.shadowTint * strength * 0.4), 0),
             highlightTint: SIMD4(SIMD3<Float>(stock.highlightTint * strength * 0.4), 0),
             toLMS: OKLab.fromLinearP3, toLab: OKLab.toLab, fromLab: OKLab.fromLab, fromLMS: OKLab.fromLMS,
-            mixerOn: recipe.mixer.isNeutral ? 0 : 1, gradeOn: recipe.grade.isNeutral ? 0 : 1,
+            mixerOn: recipe.mixer.isNeutral ? 0 : 1, gradeOn: [recipe.grade.shadows, recipe.grade.midtones, recipe.grade.highlights].contains { $0.amount > 0 } ? 1 : 0,   // balance alone changes nothing
             gradeBalance: Float(min(max(recipe.grade.balance, -1), 1)),
             gradeShadows: wheel(recipe.grade.shadows), gradeMidtones: wheel(recipe.grade.midtones), gradeHighlights: wheel(recipe.grade.highlights))
 

@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// OKLab on linear Display P3: the space the mixer and grade work in. The shader holds the same matrices.
+/// OKLab on linear Display P3: the space the mixer and grade work in. The shader receives the matrices through DevelopParams.
 public enum OKLab {
     /// Linear Display P3 to LMS: the OKLab M1 (linear sRGB to LMS) times `GamutFit.p3ToSRGB`.
     public static let fromLinearP3 = simd_float3x3(rows: [

@@ -42,6 +42,12 @@ final class RenderGraphMixerGradeTests: XCTestCase {
         for i in colours.indices { XCTAssertEqual(a[i].x, b[i].x); XCTAssertEqual(a[i].y, b[i].y); XCTAssertEqual(a[i].z, b[i].z) }
     }
 
+    func testBalanceAloneIsBitExact() throws {
+        let colours = [red, blue, grey(0.18), grey(2)]
+        let a = try develop(colours, .neutral), b = try develop(colours, with { $0.grade.balance = 0.7 })
+        for i in colours.indices { XCTAssertEqual(a[i].x, b[i].x); XCTAssertEqual(a[i].y, b[i].y); XCTAssertEqual(a[i].z, b[i].z) }
+    }
+
     func testOKLabRoundTrips() {
         for x in [SIMD3<Float>(1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, 0, 1), SIMD3(1, 1, 1), SIMD3(0.18, 0.18, 0.18), SIMD3(0.3, 0.1, 0.02)] {
             let back = OKLab.p3(OKLab.lab(x))
@@ -54,6 +60,7 @@ final class RenderGraphMixerGradeTests: XCTestCase {
     func testRedSaturationDownTurnsRedGreyAndLeavesBlue() throws {
         let r = with { $0.mixer[.red].saturation = -1 }
         let out = try develop([red, blue], r), plain = try develop([red, blue], with { _ in })
+        XCTAssertGreaterThan(spread(plain[0]), 0.1)
         XCTAssertLessThan(spread(out[0]), 0.01)
         XCTAssertLessThan(diff(out[1], plain[1]), 1.0 / 255)
     }
@@ -81,6 +88,7 @@ final class RenderGraphMixerGradeTests: XCTestCase {
         let gain = up.indices.map { up[$0].sum() - plain[$0].sum() }
         // 320 degrees is still climbing towards the Magenta centre (328), so the fall starts at 340 and runs across the seam.
         XCTAssertGreaterThan(gain[0], gain[3])
+        XCTAssertGreaterThan(gain[2], 0); XCTAssertGreaterThan(gain[2], gain[3])   // 355 to 5 degrees crosses the wrap
         for i in 2..<gain.count { XCTAssertLessThanOrEqual(gain[i], gain[i - 1] + 1e-4, "\(gain)") }
     }
 
