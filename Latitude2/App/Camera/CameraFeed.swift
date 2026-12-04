@@ -68,7 +68,8 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
     func setExposure(_ command: ExposureCommand) { pipeline.order(.exposure) { $0.exposure = command } }
     func setFocus(lensPosition: Double?) { pipeline.order(.focus) { $0.focus = lensPosition } }
-    func setWhiteBalance(kelvin: Double?) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin } }
+    func setWhiteBalance(kelvin: Double?, tint: Double) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin; $0.tint = tint } }
+    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? { pipeline.measureWhite(centre: centre) }
     func setLocked(_ locked: Bool) { pipeline.order(.lock) { $0.locked = locked } }
     /// Where to focus and meter, in the upright picture (0...1, origin top-left); nil is the centre.
     /// A set focus or a set exposure is left alone: the point steers only what is automatic.
@@ -156,7 +157,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock, point }
     /// The last command of each kind, and the kinds given since they were last carried out.
     struct Orders: Sendable {
-        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, locked = false, point: CGPoint?
+        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, point: CGPoint?
         var waiting: Set<Part> = []
     }
     enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
@@ -475,7 +476,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             log.error("The camera refused a command: \(error.localizedDescription, privacy: .public)")
             return publish()   // the readback shows what it is still doing
         }
-        if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, on: device) }
+        if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, tint: o.tint, on: device) }
         // Before the modes: a new point of interest takes effect when a focus or exposure mode is next set.
         if parts.contains(.point) { setPoint(o.point, on: device) }
         if device.isSubjectAreaChangeMonitoringEnabled == false { device.isSubjectAreaChangeMonitoringEnabled = true }   // ends a tap's hold
@@ -588,12 +589,27 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         device.unlockForConfiguration()
     }
 
+    /// Runs on the session queue and waits: the caller needs to know whether the card took.
+    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? {
+        sessionQueue.sync {
+            guard let device, device.isWhiteBalanceModeSupported(.locked), (try? device.lockForConfiguration()) != nil else { return nil }
+            defer { device.unlockForConfiguration() }
+            let g = device.deviceWhiteBalanceGains
+            guard let new = GreyCard.gains(current: SIMD3(Double(g.redGain), Double(g.greenGain), Double(g.blueGain)), centre: centre,
+                                           maxGain: Double(device.maxWhiteBalanceGain)) else { return nil }
+            let gains = AVCaptureDevice.WhiteBalanceGains(redGain: Float(new.x), greenGain: Float(new.y), blueGain: Float(new.z))
+            device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
+            let v = device.temperatureAndTintValues(for: gains)
+            return (Double(v.temperature), Double(v.tint))
+        }
+    }
+
     /// Gains outside 1...maxWhiteBalanceGain throw, and the temperature conversion can return them.
-    private func setWhiteBalance(_ kelvin: Double?, on device: AVCaptureDevice) {
+    private func setWhiteBalance(_ kelvin: Double?, tint: Double, on device: AVCaptureDevice) {
         if let kelvin {
             guard kelvin.isFinite, kelvin > 0 else { return log.notice("A white balance that is not a number was dropped") }
             guard device.isWhiteBalanceModeSupported(.locked) else { return }
-            let gains = Self.clamped(device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: 0)), max: device.maxWhiteBalanceGain)
+            let gains = Self.clamped(device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: tint.isFinite ? Float(tint) : 0)), max: device.maxWhiteBalanceGain)
             device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
         } else if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
             device.whiteBalanceMode = .continuousAutoWhiteBalance
@@ -682,6 +698,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             aperture: Double(device.lensAperture),
             lensPosition: Double(device.lensPosition),
             kelvin: Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).temperature),
+            tint: device.whiteBalanceMode == .continuousAutoWhiteBalance ? 0
+                : Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).tint),
             meterOffset: Double(device.exposureTargetOffset),
             isLocked: locked)))
     }

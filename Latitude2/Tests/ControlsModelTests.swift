@@ -167,10 +167,11 @@ import LatitudeKit
         var onLimits: (@MainActor (CameraLimits) -> Void)?
         var onReadback: (@MainActor (CameraReadback) -> Void)?
         var onRefused: (@MainActor (ControlKey) -> Void)?
-        var exposures: [ExposureCommand] = [], focuses: [Double?] = [], kelvins: [Double?] = []
+        var exposures: [ExposureCommand] = [], focuses: [Double?] = [], kelvins: [Double?] = [], tints: [Double] = [], measured: [SIMD3<Double>] = [], measureResult: (kelvin: Double, tint: Double)?
         func setExposure(_ command: ExposureCommand) { exposures.append(command) }
         func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }
-        func setWhiteBalance(kelvin: Double?) { kelvins.append(kelvin) }
+        func setWhiteBalance(kelvin: Double?, tint: Double) { kelvins.append(kelvin); tints.append(tint) }
+        func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? { measured.append(centre); return measureResult }
         func setLocked(_ locked: Bool) {}
     }
     private func reading(shutter: Double) -> CameraReadback {
@@ -222,6 +223,17 @@ import LatitudeKit
         XCTAssertFalse(Preferences.pro); XCTAssertTrue(m.buttonLadder.labels.isEmpty)
         m.isPro = true
         XCTAssertEqual(spy.exposures.last, manual); XCTAssertEqual(spy.kelvins.last, 8400)
+    }
+    func testTheReadingsTintRidesAlongWhileTheDialTurnsAndAutomaticClearsIt() {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _) = spied()
+        m.light(.whiteBalance); m.step(-1)
+        XCTAssertEqual(spy.kelvins.last, 8400); XCTAssertEqual(spy.tints.last, 0)
+        m.whiteTint = 12; m.step(-1)
+        XCTAssertNotNil(spy.kelvins.last!); XCTAssertEqual(spy.tints.last, 12)
+        m.isPro = false
+        XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0); XCTAssertEqual(m.whiteTint, 0)
     }
     func testTurningWhiteBalanceDoesNotRefreezeAHeldISO() {
         let (m, spy, _) = spied()

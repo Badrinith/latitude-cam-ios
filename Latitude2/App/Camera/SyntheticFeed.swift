@@ -32,7 +32,7 @@ import Synchronization
     private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
                                                kelvin: SyntheticFeed.autoKelvin, meterOffset: 0, isLocked: false)
     private let refusesLockedISO: Bool
-    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, locked = false
+    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false
     private var landing: Task<Void, Never>?   // the next readback; commands given before it lands land together, the latest of each
 
     private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
@@ -73,7 +73,17 @@ import Synchronization
         exposure = command; land()
     }
     func setFocus(lensPosition: Double?) { guard lensPosition?.isFinite != false else { return }; focus = lensPosition; land() }
-    func setWhiteBalance(kelvin: Double?) { guard kelvin.map({ $0.isFinite && $0 > 0 }) != false else { return }; self.kelvin = kelvin; land() }
+    func setWhiteBalance(kelvin: Double?, tint: Double) {
+        guard kelvin.map({ $0.isFinite && $0 > 0 }) != false, tint.isFinite else { return }
+        self.kelvin = kelvin; self.tint = kelvin == nil ? 0 : tint; land()
+    }
+    /// The simulated sensor has unit gains, so the card's ratios are the correction: warmer light reads a higher kelvin.
+    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)? {
+        guard let g = GreyCard.gains(current: [1, 1, 1], centre: centre, maxGain: 4) else { return nil }
+        let k = min(max(Self.autoKelvin * g.z / g.x, limits.kelvinCoolest), limits.kelvinWarmest), t = 50 * log2(g.y)
+        setWhiteBalance(kelvin: k, tint: t)
+        return (k, t)
+    }
     func setLocked(_ locked: Bool) { self.locked = locked; land() }
 
     private func land() {
@@ -109,6 +119,7 @@ import Synchronization
             }
             r.lensPosition = focus.map { min(max($0, 0), 1) } ?? Self.autoFocus
         }
+        r.tint = tint
         r.kelvin = kelvin.map { min(max($0, limits.kelvinCoolest), limits.kelvinWarmest) } ?? Self.autoKelvin
         r.meterOffset = log2(r.shutter * r.iso / (Self.autoShutter * Self.autoISO))
         readback = r

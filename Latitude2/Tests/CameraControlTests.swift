@@ -29,9 +29,19 @@ import LatitudeKit
     }
     func testValuesAreClampedToTheLimits() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }
-        f.setExposure(.manual(shutter: .value(2), iso: .value(99999), aperture: .held)); f.setWhiteBalance(kelvin: 100); f.setFocus(lensPosition: 7)
+        f.setExposure(.manual(shutter: .value(2), iso: .value(99999), aperture: .held)); f.setWhiteBalance(kelvin: 100, tint: 0); f.setFocus(lensPosition: 7)
         let r = try await settle(f)
         XCTAssertEqual(r.shutter, 1, accuracy: 1e-6); XCTAssertEqual(r.iso, 6400, accuracy: 0.5); XCTAssertEqual(r.kelvin, 2800, accuracy: 1); XCTAssertEqual(r.lensPosition, 1, accuracy: 1e-6)
+    }
+    func testAGreyCardReadingLocksWhiteBalanceAndABadOneChangesNothing() async throws {
+        let f = SyntheticFeed(); f.start(); defer { f.stop() }
+        XCTAssertNil(f.measureWhite(centre: [0.01, 0.01, 0.01]))
+        let none = try await settle(f); XCTAssertEqual(none.kelvin, 5500, accuracy: 1); XCTAssertEqual(none.tint, 0)
+        let m = try XCTUnwrap(f.measureWhite(centre: [0.4, 0.3, 0.2]))   // a warm-lit card reads red-heavy: the light is warm, so the kelvin is high
+        let r = try await settle(f)
+        XCTAssertEqual(r.kelvin, m.kelvin, accuracy: 1); XCTAssertGreaterThan(r.kelvin, 5500); XCTAssertEqual(r.tint, m.tint, accuracy: 1e-6)
+        f.setWhiteBalance(kelvin: nil, tint: 9)
+        let auto = try await settle(f); XCTAssertEqual(auto.tint, 0)
     }
     func testLockFreezesAndUnlockRestores() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }
@@ -59,9 +69,9 @@ import LatitudeKit
     }
     func testValuesThatAreNotNumbersAreIgnored() async throws {
         let f = SyntheticFeed(); f.start(); defer { f.stop() }
-        f.setFocus(lensPosition: 0.3); f.setWhiteBalance(kelvin: 4000)
+        f.setFocus(lensPosition: 0.3); f.setWhiteBalance(kelvin: 4000, tint: 0)
         let before = try await settle(f)
-        f.setFocus(lensPosition: .nan); f.setWhiteBalance(kelvin: .nan)
+        f.setFocus(lensPosition: .nan); f.setWhiteBalance(kelvin: .nan, tint: 0)
         let after = try await settle(f)
         XCTAssertEqual(after, before); XCTAssertEqual(after.lensPosition, 0.3, accuracy: 1e-9); XCTAssertEqual(after.kelvin, 4000, accuracy: 1e-9)
     }

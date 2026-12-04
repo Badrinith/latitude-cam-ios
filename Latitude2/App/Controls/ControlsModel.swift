@@ -26,6 +26,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     private var limits: CameraLimits
+    /// The tint a grey-card reading found; kept while the WB dial turns, cleared on AUTO.
+    @ObservationIgnored var whiteTint = 0.0
     private var readback: CameraReadback?      // nil until the camera first reports
     @ObservationIgnored private let camera: CameraControl
     @ObservationIgnored private let feel: FeelPlayer
@@ -47,7 +49,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// What the camera was last told. Each part is sent again only when it changes: the camera resolves `.held` against its live value
     /// when told, so re-sending an unchanged exposure would freeze a held value somewhere new.
-    private struct Orders: Equatable { var exposure: ExposureCommand; var focus: Double?; var kelvin: Double? }
+    private struct Orders: Equatable { var exposure: ExposureCommand; var focus: Double?; var kelvin: Double?; var tint: Double }
 
     private static func name(_ key: ControlKey) -> String {
         switch key { case .shutter: "SHUTTER"; case .iso: "ISO"; case .aperture: "APERTURE"; case .focus: "FOCUS"; case .whiteBalance: "WB" }
@@ -225,13 +227,15 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     private func send() {
-        let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: dial.stop(for: .whiteBalance).value)
-                           : Orders(exposure: .automatic, focus: nil, kelvin: nil)
+        let kelvin = isPro ? dial.stop(for: .whiteBalance).value : nil
+        if kelvin == nil { whiteTint = 0 }             // automatic has no tint to keep
+        let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: kelvin, tint: whiteTint)
+                           : Orders(exposure: .automatic, focus: nil, kelvin: nil, tint: 0)
         let last = sent
         sent = orders
         if last?.exposure != orders.exposure { camera.setExposure(orders.exposure) }
         if last == nil || last?.focus != orders.focus { camera.setFocus(lensPosition: orders.focus) }
-        if last == nil || last?.kelvin != orders.kelvin { camera.setWhiteBalance(kelvin: orders.kelvin) }
+        if last == nil || last?.kelvin != orders.kelvin || last?.tint != orders.tint { camera.setWhiteBalance(kelvin: orders.kelvin, tint: orders.tint) }
     }
 
     private func limitsChanged(_ new: CameraLimits) {

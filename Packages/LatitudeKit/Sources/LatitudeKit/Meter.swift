@@ -6,7 +6,9 @@ public struct MeterReading: Sendable, Equatable {
     public let bins: [Float]
     /// Share of the frame at or above the sensor's limit.
     public let lost: Double
-    public static let empty = MeterReading(bins: [Float](repeating: 0, count: 56), lost: 0)
+    /// Mean linear RGB of the central square (1/6 of the short edge); nil when there was no frame.
+    public let centre: SIMD3<Double>?
+    public static let empty = MeterReading(bins: [Float](repeating: 0, count: 56), lost: 0, centre: nil)
 }
 
 public enum MeterZone: Sendable, Equatable { case crushed, deepShadow, shadow, midGrey, light, oneOver, nearLimit, lost }
@@ -41,7 +43,19 @@ public struct Meter: Sendable {
             }
         }
         guard counted > 0 else { return .empty }
-        return MeterReading(bins: counts.map { Float($0) / Float(counted) }, lost: Double(lost) / Double(counted))
+        return MeterReading(bins: counts.map { Float($0) / Float(counted) }, lost: Double(lost) / Double(counted), centre: centreMean(linear))
+    }
+
+    private func centreMean(_ t: MTLTexture) -> SIMD3<Double>? {
+        let side = max(1, min(t.width, t.height) / 6), x0 = (t.width - side) / 2, y0 = (t.height - side) / 2
+        var px = [Float16](repeating: 0, count: side * side * 4)
+        px.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: side * 8, from: MTLRegionMake2D(x0, y0, side, side), mipmapLevel: 0) }
+        var sum = SIMD3<Double>(), n = 0.0
+        for i in 0..<side * side {
+            let v = SIMD3(Double(px[i * 4]), Double(px[i * 4 + 1]), Double(px[i * 4 + 2]))
+            if v.x.isFinite, v.y.isFinite, v.z.isFinite { sum += v; n += 1 }
+        }
+        return n > 0 ? sum / n : nil
     }
 
     public static func zone(stop: Double, limit: Double = 3.3) -> MeterZone {

@@ -32,6 +32,15 @@ final class MeterTests: XCTestCase {
         let r = Meter(gpu: try .shared()).read(try tex(32, 32) { x, _ in x == 0 ? .nan : 0.18 })
         XCTAssertFalse(r.bins.contains { $0.isNaN }); XCTAssertEqual(r.bins.reduce(0, +), 1, accuracy: 0.001)
     }
+    func testTheCentreReadingIsTheMeanOfTheCentralSquare() throws {
+        let w = 120, h = 60, t = try GPU.shared().texture(width: w, height: h)   // short edge 60, so the square is 10 wide
+        var px = [Float16](repeating: 0.1, count: w * h * 4)
+        for y in 25..<35 { for x in 55..<65 { let i = (y * w + x) * 4; px[i] = 0.8; px[i+1] = 0.1; px[i+2] = 0.1 } }
+        px.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 8) }
+        let c = try XCTUnwrap(Meter(gpu: try .shared()).read(t).centre)
+        XCTAssertEqual(c.x, 0.8, accuracy: 0.01); XCTAssertEqual(c.y, 0.1, accuracy: 0.01); XCTAssertEqual(c.z, 0.1, accuracy: 0.01)
+        XCTAssertNil(MeterReading.empty.centre)
+    }
     func testZonesFollowTheStops() {
         XCTAssertEqual(Meter.zone(stop: -6), .crushed); XCTAssertEqual(Meter.zone(stop: -4), .deepShadow)
         XCTAssertEqual(Meter.zone(stop: -1), .shadow); XCTAssertEqual(Meter.zone(stop: 0), .midGrey)

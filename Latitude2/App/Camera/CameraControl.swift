@@ -7,6 +7,7 @@ struct CameraReadback: Sendable, Equatable {
     var aperture: Double           // f-number
     var lensPosition: Double       // 0 nearest ... 1 farthest
     var kelvin: Double
+    var tint: Double = 0           // device tint units; 0 when automatic
     var meterOffset: Double        // stops; positive is over
     var isLocked: Bool             // exposure and focus held by the lens rest
 }
@@ -35,7 +36,10 @@ struct CameraLimits: Sendable, Equatable {
     var onRefused: (@MainActor (ControlKey) -> Void)? { get set }
     func setExposure(_ command: ExposureCommand)
     func setFocus(lensPosition: Double?)          // nil is autofocus
-    func setWhiteBalance(kelvin: Double?)         // nil is automatic
+    func setWhiteBalance(kelvin: Double?, tint: Double)   // nil kelvin is automatic and ignores tint
+    /// Makes a held grey card neutral: locks the white balance to it and returns where that lands, or nil (changing nothing) when the
+    /// card is too dark, clipped, not grey, or out of the camera's reach. `centre` is its mean linear RGB.
+    func measureWhite(centre: SIMD3<Double>) -> (kelvin: Double, tint: Double)?
     func setLocked(_ locked: Bool)                // the lens rest: hold exposure and focus where they are
 }
 
