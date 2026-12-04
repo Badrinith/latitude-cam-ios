@@ -24,7 +24,7 @@ The app is close to this already. `glassEffect(.instrument)` is used on most con
 | Accent deep (gradient end) | `#FF8F2B` | `#FF8F2B` | `Color.amberDeep` — keep it |
 | Text on accent | `#1C1305` | `#1C1305` | `SettingsStyle.onAmber` — keep it |
 | Accent as text | `#FFB057` | `#8F5300` | new for light |
-| Clip / refusal / red lens | `#FF5A4E` | `#C62A1F` | new |
+| Clip / refusal / red lens | system `.red` | system `.red` | `Color.red` — no new token (decided 2026-12-04) |
 
 The mockup first used `#FFB340`. It now uses the shipped `#FFB057`, so the code keeps the amber it already has.
 
@@ -47,8 +47,6 @@ Glass tints, all in `ZoneColours.swift`:
 | Text on background, light | 16.1 |
 | Muted text on plate, light | 7.2 |
 | Accent text on plate, light | 6.2 |
-| Clip red on plate, light | 5.6 |
-| Clip red on background, dark | 6.6 |
 
 Amber glass on the light background is only 1.55:1. A lit control in light mode therefore also gets a 1.5 pt text-coloured edge, so the state does not depend on colour alone. The mockup draws this as `outline`.
 
@@ -105,7 +103,7 @@ Amber glass on the light background is only 1.55:1. A lit control in light mode 
 | Key press | `spring(response: 0.28, dampingFraction: 0.72)` | The glass flexes and settles |
 | Dial flick | `decelerationRate 0.985`, snaps to the nearest third stop | Light, quick coast |
 | Sheet | `.smooth(duration: 0.35)` with a glass morph from the key | The glass grows out of what you touched |
-| Tilt depth | Layers move 2 / 4 / 6 / 9 pt for readings / status / dial / lens | Off with Reduce Motion |
+| Tilt depth | Layers move 2 / 4 / 6 / 9 pt for readings / status / dial / lens | Always on, with no setting. Reduce Motion still turns it off. |
 
 ## Haptics (from `MechanismHaptics`)
 
@@ -127,8 +125,8 @@ Amber glass on the light background is only 1.55:1. A lit control in light mode 
 - **Dynamic Type.** Readings scale up to AX3. Above that, the dial shows only the value of the lit key.
 - **VoiceOver.** Each key reads its name, its value and its mark, for example "Speed, 1/125, held".
 
-## Open questions
+## Decisions (owner, 2026-12-04)
 
-1. Light mode for the camera. The viewfinder is always dark. Should only the sheets, editor, gallery and settings follow the system appearance? The mockup assumes yes.
-2. The clip red is a new colour. Is it worth a token, or should it reuse the system `.red`?
-3. Should the tilt depth be a setting or always on (it is off with Reduce Motion)?
+1. **The viewfinder stays dark.** The camera screen and its controls always use the dark tokens. Only the sheets, editor, gallery and settings follow the system appearance.
+2. **Clip, refusal and the red lens use the system `.red`.** There is no new red token.
+3. **Tilt depth is always on.** There is no setting for it. Reduce Motion still turns it off, because the accessibility rule above takes priority.
