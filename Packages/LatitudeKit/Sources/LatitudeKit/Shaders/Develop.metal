@@ -84,8 +84,13 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     rgb = min(max(rgb, 0.0), 65504.0);
     // Film saturation around luminance, after the cap so infinity never meets itself.
     if (p.filmSaturation != 1.0) {
-        float y = dot(rgb, luma);
-        rgb = max(y + (rgb - y) * p.filmSaturation, 0.0);
+        float y = dot(rgb, luma), fs = p.filmSaturation;
+        // A boost eases off as a colour nears pure, so strong reds and yellows keep their shading instead of clipping flat.
+        if (fs > 1.0) {
+            float mx = max3(rgb.r, rgb.g, rgb.b), chroma = (mx - min3(rgb.r, rgb.g, rgb.b)) / max(mx, 1e-6);
+            fs = 1.0 + (fs - 1.0) * (1.0 - chroma * chroma);
+        }
+        rgb = max(y + (rgb - y) * fs, 0.0);
     }
 
     // Stage 5, Light: global per-pixel tone moves in stops, by the pixel's distance from mid grey in stops.

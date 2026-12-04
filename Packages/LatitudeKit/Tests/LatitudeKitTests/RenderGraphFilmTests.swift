@@ -54,6 +54,17 @@ final class RenderGraphFilmTests: XCTestCase {
             XCTAssertEqual(a.x, b.x, accuracy: 1.0 / 512); XCTAssertEqual(a.y, b.y, accuracy: 1.0 / 512); XCTAssertEqual(a.z, b.z, accuracy: 1.0 / 512)
         }
     }
+    /// The most saturated stock keeps a strong red shaded, not flat: its other channels stay open and a darker red stays darker.
+    func testStrongRedsKeepTheirShadingOnVelvet() throws {
+        let px = try develop([SIMD3(0.5, 0.08, 0.06), SIMD3(0.35, 0.056, 0.042)], film("velvet-50"))
+        XCTAssertLessThan(px[0].x, 0.97); XCTAssertGreaterThan(px[0].y, 0.08)
+        XCTAssertGreaterThan(px[0].x - px[1].x, 0.04)
+    }
+    /// Black and white stocks see colour differently: Across darkens a blue sky against Tab.
+    func testBlackAndWhiteStocksMixColourDifferently() throws {
+        let sky = SIMD3<Float>(0.12, 0.20, 0.36)
+        XCTAssertLessThan(try develop([sky], film("across-100"))[0].x + 0.05, try develop([sky], film("tab-100"))[0].x)
+    }
     func testTintedMonoIsWarmForSepia() throws {
         let px = try develop([SIMD3(repeating: 0.18)], film("sepia-100"))[0]
         XCTAssertGreaterThan(px.x, px.y); XCTAssertGreaterThan(px.y, px.z)
