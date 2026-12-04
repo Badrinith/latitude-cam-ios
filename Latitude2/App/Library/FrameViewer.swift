@@ -7,8 +7,7 @@ struct FrameViewer: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, rollID: UUID
     @State private var current: UUID?
     @State private var chrome = true
-    @State private var sharing: UUID?
-    @State private var shareFile: ShareFile?
+    @State private var exporting: ExportRequest?
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var editing: Negative?
     @State private var showNegative = false
@@ -61,10 +60,7 @@ struct FrameViewer: View {
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .sheet(item: $shareFile) { file in
-            ShareSheet(url: file.url).presentationDetents([.medium, .large]).ignoresSafeArea()
-        }
-        .onChange(of: shareFile) { old, _ in old?.remove() }     // the sheet closed: its file goes
+        .sheet(item: $exporting) { e in ExportSheet(model: e.model).presentationDetents([.large]) }
         .sheet(isPresented: $showNegative) {
             if let current { NegativeSheet(model: model, id: current).presentationDetents([.medium, .large]) }
         }
@@ -94,15 +90,7 @@ struct FrameViewer: View {
     private var bottomBar: some View {
         let inPhotos = negative.map(model.inPhotos) ?? false
         return HStack(spacing: 0) {
-            Group {
-                if sharing != nil {
-                    ProgressView().tint(.white).frame(width: 44, height: 44)
-                        .glassEffect(.instrument, in: .circle)
-                        .accessibilityLabel("Preparing to share")
-                } else {
-                    GlassSymbolButton(symbol: "square.and.arrow.up", label: "Share", action: share)
-                }
-            }
+            GlassSymbolButton(symbol: "square.and.arrow.up", label: "Share", action: share)
             Spacer()
             GlassSymbolButton(symbol: "slider.horizontal.3", label: "Edit") { editing = negative }
             Spacer()
@@ -130,25 +118,9 @@ struct FrameViewer: View {
     }
 
     private func share() {
-        guard let n = negative else { return }
-        let source = Source.chosen(for: n)
-        let name = "\(model.rolls.first { $0.id == rollID }?.title ?? "Latitude") Frame \(String(format: "%02d", (index ?? 0) + 1)).heic"
-        let folder = URL.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
-        let url = folder.appendingPathComponent(name)
-        sharing = n.id
-        Task {
-            defer { sharing = nil }
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = try? await darkroom.store.url(for: source.layer, of: n.id)
-                let metadata = file.flatMap { CaptureModel.metadata(of: $0, shotAt: n.shotAt) }
-                try await darkroom.exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: url, metadata: metadata)
-                shareFile = ShareFile(url: url)
-            } catch {
-                try? FileManager.default.removeItem(at: folder)
-                failure = "The frame could not be prepared for sharing."
-            }
-        }
+        guard let n = negative, let index else { return }
+        let title = model.rolls.first { $0.id == rollID }?.title ?? "Latitude"
+        exporting = ExportRequest(model: ExportModel(darkroom: darkroom, rollTitle: title, frames: [.init(negative: n, number: index + 1)]))
     }
 
     private func delete(_ id: UUID?) {
@@ -160,19 +132,9 @@ struct FrameViewer: View {
     }
 }
 
-/// An exported file waiting in its own temporary folder, removed once the share sheet closes.
-private struct ShareFile: Identifiable, Equatable {
-    let url: URL
-    var id: URL { url }
-    func remove() { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-}
-
-private struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+private struct ExportRequest: Identifiable {
+    let model: ExportModel
+    var id: ObjectIdentifier { ObjectIdentifier(model) }
 }
 
 /// One frame developed for the screen, zoomable.
