@@ -99,7 +99,7 @@ enum ProcessedHEIF {
         let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
         let live = grey(100), still = grey(140)
         let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, develop: { _, _ in still })
-        m.snapshot = { live }
+        m.snapshot = { { live } }
         await m.start()
         _ = await m.fire()
         let id = try XCTUnwrap(m.roll).id, store = darkroom.store
@@ -117,14 +117,47 @@ enum ProcessedHEIF {
         let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.01 }, develop: { _, _ in nil })
         await m.start()
         _ = await m.fire()                                  // no snapshot hook
-        m.snapshot = { self.grey(100) }
+        let live = grey(100); m.snapshot = { { live } }
         _ = await m.fire()                                  // a snapshot, but nothing developed
         let id = try XCTUnwrap(m.roll).id, store = darkroom.store
         try await waitFor("both measured") { let all = await store.negatives(inRoll: id); return all.count == 2 && all.allSatisfy { $0.lost != nil } }
-        try await Task.sleep(for: .milliseconds(300))
+        await m.matchesSettled()
         let kept = await store.negatives(inRoll: id)
         XCTAssertEqual(kept.count, 2); XCTAssertTrue(kept.allSatisfy { $0.match == nil }); XCTAssertNil(m.lastMatch)
         try await drain(m)
+    }
+    func testAShutterNeverWaitsForASnapshotThatDoesNotArrive() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, develop: { _, _ in nil })
+        m.snapshot = { { try? await Task.sleep(for: .seconds(2)); return nil } }
+        await m.start()
+        let started = Date()
+        let r = await m.fire()
+        XCTAssertEqual(r, .saved(frame: 1)); XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        let id = try XCTUnwrap(m.roll).id
+        let kept = await darkroom.store.negatives(inRoll: id)
+        XCTAssertEqual(kept.count, 1); XCTAssertNil(kept[0].match); XCTAssertNil(m.lastMatch)
+    }
+    func testTheMatchResetsAtEachFireAndAnOlderShotNeverShowsAsTheNewest() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let live = grey(100), first = grey(140), second = grey(200)
+        let calls = OSAllocatedUnfairLock(initialState: 0), release = OSAllocatedUnfairLock(initialState: false)
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, develop: { _, _ in
+            let call = calls.withLock { $0 += 1; return $0 }
+            if call == 1 { return first }
+            while !release.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }    // the second waits, so the first can finish last
+            return second
+        })
+        m.snapshot = { { live } }
+        await m.start()
+        _ = await m.fire()
+        try await waitFor("first match") { m.lastMatch != nil }
+        XCTAssertEqual(m.lastMatch, MatchFigure.figure(live: live, still: first))
+        _ = await m.fire()
+        XCTAssertNil(m.lastMatch)                              // reset at the fire
+        release.withLock { $0 = true }
+        await m.matchesSettled()
+        XCTAssertEqual(m.lastMatch, MatchFigure.figure(live: live, still: second))
     }
     func testTheFirstShotWithPhotosRefusedIsStillMeasured() async throws {
         let lib = MemoryPhotoLibrary(access: .refused)

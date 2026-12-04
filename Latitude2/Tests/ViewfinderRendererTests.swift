@@ -56,14 +56,35 @@ final class ViewfinderRendererTests: XCTestCase {
         XCTAssertGreaterThan(px[(16 * 32 + 16) * 4 + 1], 200); XCTAssertGreaterThan(px[(2 * 32 + 2) * 4 + 1], 200)      // the whole loupe is inside the lit centre
         XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("no new frame since the last loupe") })                          // nothing new: skipped
     }
-    func testSnapshotIsNilBeforeAFrameAndThirtyTwoByTwentyFourAfterOne() throws {
+    private func colourFrame(_ b: UInt8, _ g: UInt8, _ r: UInt8, _ w: Int = 64, _ h: Int = 48) throws -> CameraFrame {
+        let frame = try greyFrame(0, w, h)
+        CVPixelBufferLockBaseAddress(frame.buffer, [])
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(frame.buffer)).assumingMemoryBound(to: UInt8.self)
+        for i in 0..<(CVPixelBufferGetDataSize(frame.buffer) / 4) { base[i * 4] = b; base[i * 4 + 1] = g; base[i * 4 + 2] = r; base[i * 4 + 3] = 255 }
+        CVPixelBufferUnlockBaseAddress(frame.buffer, [])
+        return frame
+    }
+    func testASnapshotAskedForIsMadeByTheNextFrameInTheViewfindersColours() async throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
-        XCTAssertNil(r.snapshot())
         var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
-        let done = expectation(description: "presented"); XCTAssertTrue(r.draw(try greyFrame(119), into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
-        let shot = try XCTUnwrap(r.snapshot())
+        let request = r.requestSnapshot()
+        let done = expectation(description: "presented"); XCTAssertTrue(r.draw(try colourFrame(38, 51, 230), into: t) { done.fulfill() })   // red 0.9, green 0.2, blue 0.15
+        await fulfillment(of: [done], timeout: 5)
+        let maybe = await request.value(); let shot = try XCTUnwrap(maybe)
         XCTAssertEqual(shot.width, 32); XCTAssertEqual(shot.height, 24)
+        XCTAssertEqual(shot.colorSpace?.name as String?, CGColorSpace.displayP3 as String)
+        // The same colour in sRGB, as the camera sent it: a perfect viewfinder reads as a perfect match.
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: 32, height: 24, bitsPerComponent: 8, bytesPerRow: 128, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(colorSpace: cs, components: [230.0 / 255, 51.0 / 255, 38.0 / 255, 1])!); ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        XCTAssertLessThan(try XCTUnwrap(MatchFigure.figure(live: shot, still: try XCTUnwrap(ctx.makeImage()))), 0.5)
         XCTAssertFalse(r.isBusy)
+    }
+    func testASnapshotWithNoFrameComingTimesOutToNil() async {
+        let r = try! ViewfinderRenderer(gpu: try! GPU.shared())
+        let started = Date()
+        let shot = await r.requestSnapshot(timeout: 0.1).value()
+        XCTAssertNil(shot); XCTAssertLessThan(Date().timeIntervalSince(started), 2)
     }
     func testTheLoupeBeforeAnyFrameDrawsNothing() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), loupe = try target(gpu, 32, 32)

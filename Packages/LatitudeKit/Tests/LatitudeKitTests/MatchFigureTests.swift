@@ -38,4 +38,24 @@ final class MatchFigureTests: XCTestCase {
         let text = String(decoding: try JSONEncoder().encode(Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [], processed: false, photosAssetID: nil)), as: UTF8.self)
         XCTAssertFalse(text.contains("\"match\""))
     }
+    func testAnOldRecordHasNoMatchAndAnUnknownKeyIsKeptBesideIt() throws {
+        let json = "{\"id\":\"\(UUID())\",\"rollID\":\"\(UUID())\",\"shotAt\":0,\"future\":7}"
+        var n = try JSONDecoder().decode(Negative.self, from: Data(json.utf8))
+        XCTAssertNil(n.match)
+        n.match = 2
+        let text = String(decoding: try JSONEncoder().encode(n), as: UTF8.self)
+        XCTAssertTrue(text.contains("\"future\":7")); XCTAssertTrue(text.contains("\"match\":2"))
+    }
+    func testHuesEitherSideOfTheWrapGiveTheSameFiniteDifferenceBothWaysRound() {
+        let a = SIMD3<Double>(50, 40, -7), b = SIMD3<Double>(50, 40, 7)     // hues about 350 and 10 degrees: more than 180 apart
+        let ab = MatchFigure.deltaE2000(a, b), ba = MatchFigure.deltaE2000(b, a)
+        XCTAssertTrue(ab.isFinite); XCTAssertGreaterThan(ab, 0); XCTAssertEqual(ab, ba, accuracy: 1e-9)
+    }
+    func testASaturatedP3PictureAgainstItselfIsAPerfectMatch() throws {
+        let cs = CGColorSpace(name: CGColorSpace.displayP3)!
+        let ctx = CGContext(data: nil, width: 32, height: 24, bitsPerComponent: 8, bytesPerRow: 128, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(colorSpace: cs, components: [0.9, 0.2, 0.15, 1])!); ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        let image = try XCTUnwrap(ctx.makeImage())
+        XCTAssertLessThan(try XCTUnwrap(MatchFigure.figure(live: image, still: image)), 0.1)
+    }
 }

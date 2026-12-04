@@ -23,7 +23,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var milliseconds = 0.0
         var wallTime = false             // the last time was measured on the CPU, because the GPU reported none
         var reading = MeterReading.empty
-        var lastFull: CGSize?            // the size of the last frame that finished drawing into `linear`; nil before one
+        var wanted: [SnapshotRequest] = []   // snapshots the next frame drawn is to make
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
 
@@ -92,13 +92,14 @@ final class ViewfinderRenderer: @unchecked Sendable {
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double)? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double, wanted: [SnapshotRequest])? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
             // While the loupe reads the centre copy this frame leaves it alone; the loupe shows the frame before.
             if !s.loupeBusy { s.centre = nil }
-            return (s.recipe, s.drawn % 4 == 0, !s.loupeBusy, s.loupeShare)
+            defer { s.wanted = [] }
+            return (s.recipe, s.drawn % 4 == 0, !s.loupeBusy, s.loupeShare, s.wanted)
         }
         guard let claim else { return false }
 
@@ -116,6 +117,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let centreFrame = CGRect(x: CGFloat(crop.x) * sx, y: CGFloat(crop.y) * sy, width: CGFloat(cw) * sx, height: CGFloat(ch) * sy)
 
         let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
+        var small: MTLTexture?
         do {
             if let l = linear, l.width != width || l.height != height { linear = nil }
             let linear = try linear ?? gpu.texture(width: width, height: height)
@@ -127,9 +129,14 @@ final class ViewfinderRenderer: @unchecked Sendable {
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
             try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb)
             if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
+            if !claim.wanted.isEmpty, let t = snapshotTarget(for: frame.size) {
+                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: t, on: cb, grain: false)
+                small = t
+            }
             commandBuffer = cb
             held = (cvTexture, linear)
         } catch {
+            claim.wanted.forEach { $0.fulfil(nil) }
             state.withLock { $0.busy = false; $0.drawn -= 1; $0.dropped += 1 }   // could not draw: count it as dropped
             logError("viewfinder could not draw a frame: \(error)")
             return false
@@ -138,9 +145,12 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let committed = CACurrentMediaTime()
         // The handler holds the frame (its pool buffer) and the cache's texture until the GPU is done; both go when it returns.
         nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
+        nonisolated(unsafe) let smallTexture = small
         commandBuffer.addCompletedHandler { [self] cb in
             withExtendedLifetime(inFlight) {}
             CVMetalTextureCacheFlush(cache, 0)
+            let picture = cb.status == .completed ? smallTexture.flatMap(Self.picture) : nil
+            claim.wanted.forEach { $0.fulfil(picture) }
             guard cb.status == .completed else {
                 state.withLock { $0.busy = false }
                 logError("viewfinder GPU work failed: \(cb.error.map { "\($0)" } ?? "status \(cb.status.rawValue)")")
@@ -149,7 +159,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
             let gpuTime = cb.gpuEndTime - cb.gpuStartTime
             state.withLock {
                 $0.wallTime = gpuTime <= 0
-                $0.lastFull = frame.size
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
                 if claim.copiesCentre { $0.centre = (frame.size, centreFrame); $0.centreShown = false }
             }
@@ -168,34 +177,29 @@ final class ViewfinderRenderer: @unchecked Sendable {
         return true
     }
 
-    /// The last frame, developed with the live recipe into a 32 × 24 picture (24 × 32 for a frame turned upright) and read back, for the
-    /// match figure. Nil before a frame has finished, or if the renderer stays busy for 50 ms. Blocks for a few milliseconds of GPU work.
-    func snapshot() -> CGImage? {
-        guard state.withLock({ $0.lastFull }) != nil else { return nil }
-        var claim: (recipe: Recipe, full: CGSize)?
-        let deadline = CACurrentMediaTime() + 0.05
-        repeat {
-            claim = state.withLock { s in
-                guard !s.busy, let full = s.lastFull else { return nil }
-                s.busy = true      // `linear` is ours until this is cleared
-                return (s.recipe, full)
-            }
-            if claim == nil { usleep(2_000) }
-        } while claim == nil && CACurrentMediaTime() < deadline
-        guard let claim, let linear else { return nil }
-        defer { state.withLock { $0.busy = false } }
-        let w = claim.full.width > claim.full.height ? 32 : 24, h = claim.full.width > claim.full.height ? 24 : 32
+    /// Asks for a picture of the next frame drawn, developed with the live recipe into 32 × 24 (24 × 32 for an upright frame), in Display P3
+    /// as the viewfinder shows it. Returns at once: the next `draw` adds the small render to its own command buffer, and the request's
+    /// `value()` gives the picture, or nil if no frame arrives within `timeout` seconds.
+    func requestSnapshot(timeout: Double = 0.5) -> SnapshotRequest {
+        let request = SnapshotRequest()
+        state.withLock { $0.wanted.append(request) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { request.fulfil(nil) }
+        return request
+    }
+
+    private func snapshotTarget(for frame: CGSize) -> MTLTexture? {
+        let wide = frame.width > frame.height, w = wide ? 32 : 24, h = wide ? 24 : 32
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
-        guard let target = gpu.device.makeTexture(descriptor: d), let cb = gpu.queue.makeCommandBuffer() else { return nil }
-        do { try graph.encode(linear, fullSize: claim.full, recipe: claim.recipe, into: target, on: cb, grain: false) }
-        catch { logError("viewfinder could not take a snapshot: \(error)"); return nil }
-        cb.commit()
-        cb.waitUntilCompleted()
-        guard cb.status == .completed else { return nil }
+        return gpu.device.makeTexture(descriptor: d)
+    }
+
+    /// The bytes of a finished snapshot texture as a picture. The Develop kernel writes Display P3 primaries with the sRGB curve.
+    private static func picture(_ t: MTLTexture) -> CGImage? {
+        let w = t.width, h = t.height
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
-        target.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        t.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3), let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: space,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
@@ -271,5 +275,32 @@ final class ViewfinderRenderer: @unchecked Sendable {
         // Also to stdout: `devicectl ... launch --console` shows stdout, not the unified log.
         print("viewfinder drawn \(drawn) dropped \(dropped) \(wall ? "wall" : "gpu") \(String(format: "%.2f", ms)) ms \(picture)")
         #endif
+    }
+}
+
+/// One ask for a small picture of the viewfinder: fulfilled once, by the frame that makes it or by a timeout (with nil).
+final class SnapshotRequest: Sendable {
+    private struct Box { var done = false; var image: CGImage?; var waiter: CheckedContinuation<CGImage?, Never>? }
+    private let box = Mutex(Box())
+
+    func fulfil(_ image: CGImage?) {
+        let waiter = box.withLock { b -> CheckedContinuation<CGImage?, Never>? in
+            guard !b.done else { return nil }
+            b.done = true; b.image = image
+            defer { b.waiter = nil }
+            return b.waiter
+        }
+        waiter?.resume(returning: image)
+    }
+
+    func value() async -> CGImage? {
+        await withCheckedContinuation { (c: CheckedContinuation<CGImage?, Never>) in
+            let ready = box.withLock { b -> (done: Bool, image: CGImage?) in
+                if b.done { return (true, b.image) }
+                b.waiter = c
+                return (false, nil)
+            }
+            if ready.done { c.resume(returning: ready.image) }
+        }
     }
 }

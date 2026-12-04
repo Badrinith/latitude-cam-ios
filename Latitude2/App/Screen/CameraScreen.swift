@@ -25,8 +25,12 @@ enum ScreenText {
     static let openSettings = "Open Settings"
     static let filmNotLoaded = "The film could not be loaded."
 
-    /// The match line of the reading block, ΔE to one decimal.
-    static func match(_ deltaE: Double) -> String { "MATCH ΔE " + String(format: "%.1f", deltaE) }
+    /// The reading block's second label line: what is lost, then ΔE to one decimal (alone when nothing is lost).
+    static func readingLine(lost: Double, match: Double?) -> String {
+        guard let match else { return reading(lost: lost).uppercased() }
+        let delta = "ΔE " + String(format: "%.1f", match)
+        return lost.isFinite && lost >= 0.001 ? reading(lost: lost).uppercased() + " · " + delta : delta
+    }
 
     /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
     static func reading(lost: Double) -> String {
@@ -216,7 +220,7 @@ struct CameraScreen: View {
         }
         renderer.recipe = capture.liveRecipe
         capture.bins = { [renderer] in renderer.reading.bins }
-        capture.snapshot = { [renderer] in renderer.snapshot() }
+        capture.snapshot = { [renderer] in let request = renderer.requestSnapshot(); return { await request.value() } }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
@@ -464,8 +468,7 @@ private struct ReadingBlock: View {
             // The label lines stay quieter than the figure and the dial's value.
             Group {
                 Text(model.exposureWords.uppercased())
-                Text(ScreenText.reading(lost: lost).uppercased())
-                if let match { Text(ScreenText.match(match)) }
+                Text(ScreenText.readingLine(lost: lost, match: match))
             }
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .tracking(0.6)

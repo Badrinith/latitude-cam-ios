@@ -47,7 +47,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     /// The live meter's bins (quarter stops from `MeterReading.lowestStop`), asked for as it fires, to learn the meter's limit from; set by the screen.
     @ObservationIgnored var bins: (@MainActor () -> [Float])?
     /// The viewfinder as it is at the shutter, taken as it fires, to compare with the developed still; set by the screen.
-    @ObservationIgnored var snapshot: (@MainActor () -> CGImage?)?
+    /// Returns at once with a way to wait for the picture, which may come later or never (nil): the shutter never waits for it.
+    @ObservationIgnored var snapshot: (@MainActor () -> (@Sendable () async -> CGImage?))?
     /// How close the last shot's viewfinder was to its developed still (mean ΔE 2000); nil until known, and when it could not be worked out.
     private(set) var lastMatch: Double?
     /// Only results that arrive later, from the develop queue: `fire()` returns its own.
@@ -69,6 +70,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private let measureLost: @Sendable (URL) async -> Double?
     /// The shot's negative developed at a long edge of 32 with the given look; nil when it cannot be.
     @ObservationIgnored private let develop32: @Sendable (UUID, Recipe) async -> CGImage?
+    @ObservationIgnored private var newestMatch: UUID?   // the shot whose match may be shown; an older shot finishing late is not
     @ObservationIgnored private var matchTail: Task<Void, Never>?   // the last queued match
     @ObservationIgnored private var pending: [(Negative, Int, CaptureMetadata?)] = []   // shots waiting to develop, in shot order
     @ObservationIgnored private var worker: Task<Void, Never>?
@@ -90,7 +92,12 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         if let develop { develop32 = develop } else {
             let images = FrameImages(developer: darkroom.developer, store: darkroom.store,
                                      cacheFolder: URL.cachesDirectory.appendingPathComponent("Match", isDirectory: true))
-            develop32 = { await images.image($0, recipe: $1, longEdge: 32) }
+            // The 32-pixel picture is not kept: its cache files are removed as soon as it is read.
+            develop32 = { id, look in
+                let image = await images.image(id, recipe: look, longEdge: 32)
+                await images.forget(id)
+                return image
+            }
         }
         size = Preferences.size
     }
@@ -149,7 +156,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         let white = self.white?()
         let liveBins = bins?()
         let live = snapshot?()
-        lastMatch = nil
+        lastMatch = nil; newestMatch = nil
         let still: CapturedStill
         do { still = try await camera.capture(size) }
         catch { return finish(.notSaved(Self.sentence(error))) }
@@ -200,19 +207,24 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// Compares the viewfinder at the shutter with the negative developed small, in the background and one at a time, and keeps the figure.
     /// The look is the film's without grain, as the viewfinder shows it. Any failure leaves no figure.
-    private func match(_ n: Negative, live: CGImage) {
+    private func match(_ n: Negative, live: @escaping @Sendable () async -> CGImage?) {
+        newestMatch = n.id
         let before = matchTail
         var look = n.recipe
         look.film.grain = 0
         matchTail = Task { [store, develop32, log] in
             await before?.value
-            guard let still = await develop32(n.id, look) else { return }
+            async let picture = live()
+            guard let still = await develop32(n.id, look), let live = await picture else { return }
             let figure = await Task.detached { MatchFigure.figure(live: live, still: still) }.value
             guard let figure, figure.isFinite else { return }
             do { try await store.setMatch(figure, for: n.id) } catch { log.error("the match of \(n.id, privacy: .public) was not written: \(error, privacy: .public)"); return }
-            lastMatch = figure
+            if newestMatch == n.id { lastMatch = figure }
         }
     }
+
+    /// Test hook: returns when every match queued so far has finished.
+    func matchesSettled() async { await matchTail?.value }
 
     nonisolated private static let decoder: RawDecoder? = (try? GPU.shared()).map { RawDecoder(gpu: $0) }
 
