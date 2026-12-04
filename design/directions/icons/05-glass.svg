@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Latitude 2 icon, Liquid Glass direction"><defs><linearGradient id="i5b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B4470"/><stop offset="1" stop-color="#05070A"/></linearGradient>
+<radialGradient id="i5d"><stop offset="0" stop-color="#FFD48A"/><stop offset=".6" stop-color="#FFB340"/><stop offset="1" stop-color="#FFB340" stop-opacity="0"/></radialGradient>
+<linearGradient id="i5r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#i5b)"/><circle cx="512" cy="512" r="310" fill="#FFFFFF" fill-opacity=".1"/><circle cx="512" cy="512" r="310" fill="none" stroke="url(#i5r)" stroke-width="14"/>
+<ellipse cx="420" cy="350" rx="150" ry="60" fill="#fff" opacity=".18" transform="rotate(-28 420 350)"/><circle cx="512" cy="512" r="120" fill="url(#i5d)"/></svg>
