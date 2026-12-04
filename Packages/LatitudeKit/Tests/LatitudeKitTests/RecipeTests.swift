@@ -13,7 +13,7 @@ final class RecipeTests: XCTestCase {
         XCTAssertEqual(r.unknown["dehaze"], .object(["amount": .number(0.5), "note": .string("new")]))
         let again = try Recipe(data: r.encoded())
         XCTAssertEqual(again.unknown["dehaze"], r.unknown["dehaze"])
-        XCTAssertEqual(again.version, 3)
+        XCTAssertEqual(again.version, 4)
     }
     func testNeutralIsNeutral() {
         XCTAssertEqual(Recipe.neutral.film.stockID, "neutral-200")
@@ -97,21 +97,21 @@ final class RecipeTests: XCTestCase {
     func testNilTemperatureIsNotWritten() throws {
         XCTAssertFalse(String(decoding: try Recipe.neutral.encoded(), as: UTF8.self).contains("\"temperature\""))
     }
-    func testNeutralIsVersionThree() { XCTAssertEqual(Recipe.neutral.version, 3); XCTAssertTrue(Recipe.neutral.curve.isIdentity) }
+    func testNeutralIsVersionFour() { XCTAssertEqual(Recipe.neutral.version, 4); XCTAssertTrue(Recipe.neutral.curve.isIdentity) }
     func testFutureRecipeKeepsUnknownToolsAndItsVersion() throws {
         let r = try Recipe(data: Data(#"{"version":4,\#(film),"exposure":0,"dehaze":0.4}"#.utf8))
         XCTAssertEqual(r.unknown["dehaze"], .number(0.4)); XCTAssertEqual(r.version, 4)
         XCTAssertEqual(try Recipe(data: r.encoded()).version, 4)
     }
-    func testVersionOneRecipeIsWrittenBackAsVersionThree() throws {
+    func testVersionOneRecipeIsWrittenBackAsVersionFour() throws {
         let r = try Recipe(data: Data(#"{"version":1,\#(film),"exposure":0.5}"#.utf8))
-        XCTAssertEqual(try Recipe(data: r.encoded()).version, 3)
+        XCTAssertEqual(try Recipe(data: r.encoded()).version, 4)
     }
     func testAFormat2FilmOpensWithNoFadeAndNoPush() throws {
         let r = try Recipe(data: Data(#"{"version":2,\#(film),"exposure":0}"#.utf8))
         XCTAssertEqual(r.film.fade, 0); XCTAssertEqual(r.film.push, 0)
         let out = try r.encoded(), text = String(decoding: out, as: UTF8.self)
-        XCTAssertEqual(try Recipe(data: out).version, 3)
+        XCTAssertEqual(try Recipe(data: out).version, 4)
         XCTAssertTrue(text.contains(#""fade":0"#)); XCTAssertTrue(text.contains(#""push":0"#))
     }
     func testFadeAndPushRoundTrip() throws {
@@ -134,5 +134,50 @@ final class RecipeTests: XCTestCase {
     func testPickingStartsWithNoFadeAndNoPush() {
         let f = FilmSetting.picking(.stock(id: "sepia-100"))
         XCTAssertEqual(f.fade, 0); XCTAssertEqual(f.push, 0)
+    }
+
+    private func jsonObject(_ r: Recipe) throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: r.encoded()) as! [String: Any]
+    }
+    func testFormat4RoundTripsMixerAndGrade() throws {
+        var r = Recipe.neutral
+        r.mixer[.red].hue = 0.4; r.mixer[.blue].saturation = -1
+        r.grade.shadows = GradeWheel(hue: 264, amount: 0.5); r.grade.balance = -0.3
+        XCTAssertEqual(try Recipe(data: r.encoded()), r)
+        let o = try jsonObject(r)
+        XCTAssertNotNil(o["mixer"]); XCTAssertNotNil(o["grade"]); XCTAssertEqual(o["version"] as? Int, 4)
+        XCTAssertNotNil(try jsonObject(.neutral)["mixer"])
+    }
+    func testAFormat3RecipeOpensWithNeutralMixerAndGrade() throws {
+        let r = try Recipe(data: Data(#"{"version":3,\#(film),"exposure":0}"#.utf8))
+        XCTAssertTrue(r.mixer.isNeutral && r.grade.isNeutral)
+        XCTAssertEqual(try Recipe(data: r.encoded()).version, 4)
+    }
+    func testUnknownMixerAndGradeFieldsAreKept() throws {
+        let json = #"{"version":4,\#(film),"exposure":0,"mixer":{"red":{"hue":0.1,"glow":2},"teal":{"hue":1}},"grade":{"shadows":{"hue":10,"amount":0.2,"luma":1},"split":true}}"#
+        let r = try Recipe(data: Data(json.utf8))
+        let o = try jsonObject(try Recipe(data: r.encoded()))
+        let mixer = o["mixer"] as! [String: Any], grade = o["grade"] as! [String: Any]
+        XCTAssertEqual((mixer["red"] as! [String: Any])["glow"] as? Double, 2)
+        XCTAssertEqual((mixer["red"] as! [String: Any])["hue"] as? Double, 0.1)
+        XCTAssertEqual((mixer["teal"] as! [String: Any])["hue"] as? Double, 1)
+        XCTAssertEqual((grade["shadows"] as! [String: Any])["luma"] as? Double, 1)
+        XCTAssertEqual(grade["split"] as? Bool, true)
+    }
+    func testAMistypedMixerIsNotARecipe() {
+        for tail in [#""mixer":{"red":{"hue":"lots"}}"#, #""grade":3"#, #""mixer":{"red":3}"#, #""grade":{"balance":"x"}"#] {
+            let json = #"{"version":4,\#(film),"exposure":0,\#(tail)}"#
+            XCTAssertThrowsError(try Recipe(data: Data(json.utf8)), tail) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
+        }
+    }
+    func testAMissingBandOrFieldReadsNeutral() throws {
+        let r = try Recipe(data: Data(#"{"version":4,\#(film),"exposure":0,"mixer":{"red":{"saturation":0.5}}}"#.utf8))
+        XCTAssertEqual(r.mixer[.red].hue, 0); XCTAssertEqual(r.mixer[.red].saturation, 0.5)
+        XCTAssertTrue(r.mixer[.green].isNeutral); XCTAssertFalse(r.mixer.isNeutral)
+    }
+    func testMixerBandsAreInOrderWithTheirCentres() {
+        XCTAssertEqual(MixerBand.allCases.map(\.rawValue), ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"])
+        XCTAssertEqual(MixerBand.allCases.map(\.hue), [29, 60, 110, 142, 195, 264, 300, 328])
+        XCTAssertEqual(MixerBand.aqua.title, "Aqua")
     }
 }

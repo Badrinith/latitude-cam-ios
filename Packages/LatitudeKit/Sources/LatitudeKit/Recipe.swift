@@ -156,6 +156,9 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var temperature: Double? = nil   // Kelvin; nil = as shot
     public var tint = 0.0, vibrance = 0.0, saturation = 0.0
     public var curve = ToneCurves.neutral
+    // Format 4. A missing key reads as neutral.
+    public var mixer = Mixer.neutral
+    public var grade = Grade.neutral
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -216,11 +219,21 @@ public struct Recipe: Codable, Equatable, Sendable {
                 guard let c = ToneCurves(json: curveJSON) else { throw RecipeError.notARecipe }
                 curve = c
             }
+            var mixer = Mixer.neutral
+            if let mixerJSON = rest.removeValue(forKey: "mixer") {
+                guard let m = Mixer(json: mixerJSON) else { throw RecipeError.notARecipe }
+                mixer = m
+            }
+            var grade = Grade.neutral
+            if let gradeJSON = rest.removeValue(forKey: "grade") {
+                guard let g = Grade(json: gradeJSON) else { throw RecipeError.notARecipe }
+                grade = g
+            }
             self.init(version: version, film: film, exposure: exposure, unknown: rest)
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
-            self.temperature = temperature; self.curve = curve
+            self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -243,5 +256,7 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(vibrance, forKey: Key("vibrance"))
         try c.encode(saturation, forKey: Key("saturation"))
         try c.encode(curve, forKey: Key("curve"))
+        try c.encode(mixer, forKey: Key("mixer"))
+        try c.encode(grade, forKey: Key("grade"))
     }
 }
