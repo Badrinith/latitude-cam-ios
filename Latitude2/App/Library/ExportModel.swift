@@ -35,14 +35,26 @@ enum ExportState: Equatable {
     /// The first frame's full size in megapixels, once read.
     private(set) var megapixels: Int?
 
+    /// Writes one frame to a file and returns its share of out-of-range colours. A seam for tests.
+    typealias Writer = @MainActor (Frame, URL, ExportOptions) async throws -> Double
+
     private let darkroom: Darkroom, rollTitle: String
+    private var write: Writer!
     private var folder: URL?
-    private var cancelled = false
+    private var generation = 0          // each run and each cancel moves it on; a loop from an older one touches nothing
+    private var loopGeneration: Int?    // the run whose loop is still going, if any
 
     var ids: [UUID] { frames.map(\.negative.id) }
 
-    init(darkroom: Darkroom, rollTitle: String, frames: [Frame]) {
-        self.darkroom = darkroom; self.rollTitle = rollTitle; self.frames = frames
+    init(darkroom: Darkroom, rollTitle: String, frames: [Frame], write: Writer? = nil) {
+        self.darkroom = darkroom; self.frames = frames
+        self.rollTitle = rollTitle.filter { $0 != "/" && $0 != ":" }
+        self.write = write ?? { [darkroom] f, url, options in
+            let n = f.negative, source = Source.chosen(for: n)
+            let file = try await darkroom.store.url(for: source.layer, of: n.id)
+            let metadata = CaptureModel.metadata(of: file, shotAt: n.shotAt)
+            return try await darkroom.exporter.export(n.id, recipe: n.recipe, source: source, options: options, to: url, metadata: metadata).outOfRange
+        }
     }
 
     func choose(_ d: Destination) {
@@ -57,47 +69,58 @@ enum ExportState: Equatable {
     }
 
     func run() async {
-        guard case .ready = state, !frames.isEmpty else { return }
-        cancelled = false; files = []; skipped = []
+        switch state { case .ready, .failed: break; default: return }
+        guard !frames.isEmpty else { return }
+        generation += 1
+        let mine = generation
+        loopGeneration = mine
+        files = []; skipped = []
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
         self.folder = folder
         state = .exporting(done: 0, of: frames.count)
-        var ranges: [Double] = []
+        // Whatever way the loop ends, a run that is no longer current removes its own folder, after its last frame is written.
+        defer {
+            if loopGeneration == mine { loopGeneration = nil }
+            if mine != generation { try? FileManager.default.removeItem(at: folder) }
+        }
+        var ranges: [Double] = [], written: [URL] = [], left: [Int] = []
         let ext = switch options.format { case .jpeg: "jpg"; case .heif10: "heic"; case .tiff16: "tif" }
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        catch { state = .failed("These frames couldn't be developed."); return }
+        catch { state = .failed("The export folder couldn't be made."); self.folder = nil; return }
+        let options = self.options
         for (i, f) in frames.enumerated() {
-            if cancelled { return }
-            let n = f.negative, source = Source.chosen(for: n)
+            guard mine == generation else { return }
             let url = folder.appendingPathComponent("Latitude \(rollTitle) \(String(format: "%02d", f.number)).\(ext)")
             do {
-                let file = try await darkroom.store.url(for: source.layer, of: n.id)
-                let metadata = CaptureModel.metadata(of: file, shotAt: n.shotAt)
-                let result = try await darkroom.exporter.export(n.id, recipe: n.recipe, source: source, options: options, to: url, metadata: metadata)
-                files.append(url); ranges.append(result.outOfRange)
+                ranges.append(try await write(f, url, options)); written.append(url)
+            } catch is CancellationError {
             } catch {
-                skipped.append(f.number)
+                if mine == generation { left.append(f.number) }
             }
-            if cancelled { return }
+            guard mine == generation else { return }
+            files = written; skipped = left
             state = .exporting(done: i + 1, of: frames.count)
         }
-        if cancelled { return }
-        if files.isEmpty {
-            state = .failed("These frames couldn't be developed."); remove()
+        if written.isEmpty {
+            state = .failed("These frames couldn't be developed."); self.folder = nil
+            try? FileManager.default.removeItem(at: folder)
         } else {
             state = .finished(outOfRange: ranges.reduce(0, +) / Double(ranges.count))
         }
     }
 
-    /// Stops before the next frame and removes the folder; also called when the share sheet closes.
+    /// Stops the run and goes back to ready. A frame being written finishes first; its run then removes the folder.
     func cancel() {
-        cancelled = true
-        remove()
+        generation += 1
+        if loopGeneration == nil, let folder { try? FileManager.default.removeItem(at: folder) }
+        folder = nil
         files = []; skipped = []; state = .ready
     }
 
-    private func remove() {
-        if let folder { try? FileManager.default.removeItem(at: folder) }
-        folder = nil
+    /// Removes the exported files once they have been shared, and keeps what the sheet shows.
+    func cleanUp() {
+        guard loopGeneration == nil, let folder else { return }
+        try? FileManager.default.removeItem(at: folder)
+        self.folder = nil; files = []
     }
 }

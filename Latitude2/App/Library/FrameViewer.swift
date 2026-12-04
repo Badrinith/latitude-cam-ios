@@ -119,7 +119,7 @@ struct FrameViewer: View {
 
     private func share() {
         guard let n = negative, let index else { return }
-        let title = model.rolls.first { $0.id == rollID }?.title ?? "Latitude"
+        let title = model.rolls.first { $0.id == rollID }?.title ?? "Roll"
         exporting = ExportRequest(model: ExportModel(darkroom: darkroom, rollTitle: title, frames: [.init(negative: n, number: index + 1)]))
     }
 

@@ -10,7 +10,8 @@ struct ExportSheet: View {
     }
     static func outOfRangeText(_ state: ExportState) -> String {
         guard case .finished(let share) = state else { return "Shown after export" }
-        return share == 0 ? "None" : String(format: "%.1f%% fitted", share * 100)
+        if share == 0 { return "None" }
+        return share * 100 < 0.05 ? "Under 0.1% fitted" : String(format: "%.1f%% fitted", share * 100)
     }
     static func sizeText(longEdge: Int?, megapixels: Int?) -> String {
         if let longEdge { return "\(longEdge) px" }
@@ -95,7 +96,7 @@ struct ExportSheet: View {
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
             if let shared { ShareSheet(urls: shared).presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
-        .onChange(of: shared == nil) { _, closed in if closed { model.cancel() } }     // the share sheet closed: the folder goes
+        .onChange(of: shared == nil) { _, closed in if closed { model.cleanUp() } }     // the share sheet closed: the files go, the result stays
     }
 
     private func row(_ title: String, _ value: String) -> some View {

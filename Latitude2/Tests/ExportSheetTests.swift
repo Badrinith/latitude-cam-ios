@@ -11,6 +11,7 @@ final class ExportSheetTests: XCTestCase {
         XCTAssertEqual(ExportSheet.outOfRangeText(.ready), "Shown after export")
         XCTAssertEqual(ExportSheet.outOfRangeText(.finished(outOfRange: 0)), "None")
         XCTAssertEqual(ExportSheet.outOfRangeText(.finished(outOfRange: 0.023)), "2.3% fitted")
+        XCTAssertEqual(ExportSheet.outOfRangeText(.finished(outOfRange: 0.0001)), "Under 0.1% fitted")
     }
     func testSizeCopy() {
         XCTAssertEqual(ExportSheet.sizeText(longEdge: 2048, megapixels: 12), "2048 px")
