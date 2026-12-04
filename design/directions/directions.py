@@ -96,8 +96,8 @@ D = [
   line="Native iOS 26: lensing glass over the picture.",
   idea="The most Apple-native answer. Every control is a sheet of Liquid Glass that bends the picture behind it, with a bright specular edge and depth that follows tilt. Amber is the system tint for the active control. It feels like a first-party app that happens to be the best camera on the phone, and it inherits every accessibility setting for free.",
   mode="dark",
-  dark=dict(bg="#05070A", surf="#1C2430", surf2="#2A3442", fg="#F4F7FB", mut="#AAB4C2", line="#3A4656", acc="#FFB340", onacc="#241400", acct="#FFB340", clip="#FF5A4E"),
-  light=dict(bg="#E9EEF4", surf="#FFFFFF", surf2="#D5DDE7", fg="#0B1220", mut="#4D5869", line="#C2CCD8", acc="#FFB340", onacc="#241400", acct="#8F5300", clip="#C62A1F", outline=True),
+  dark=dict(bg="#05070A", surf="#1C2430", surf2="#2A3442", fg="#F4F7FB", mut="#AAB4C2", line="#3A4656", acc="#FFB057", onacc="#1C1305", acct="#FFB057", clip="#FF5A4E"),
+  light=dict(bg="#E9EEF4", surf="#FFFFFF", surf2="#D5DDE7", fg="#0B1220", mut="#4D5869", line="#C2CCD8", acc="#FFB057", onacc="#1C1305", acct="#8F5300", clip="#C62A1F", outline=True),
   fd='-apple-system,"SF Pro Display",system-ui,sans-serif', fb='-apple-system,"SF Pro Text",system-ui,sans-serif', fm='ui-monospace,"SF Mono",Menlo,monospace',
   type="SF Pro throughout, at Dynamic Type sizes; SF Mono for readings. Titles use the large-title style; nothing custom to load.",
   r=22, bw=1, gw=1.7, cap="round", dial="arc", knurl=True, shutter="lens", keys="pill", slider="track", swatch="circle", stock="card", wheel="ring", gallery="grid", groups="chips",
@@ -109,7 +109,7 @@ D = [
   extra="""
 & .glass,& .key,& .sheet,& .bar,& .pill{background:rgba(40,52,68,.5)!important;backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.1),0 8px 24px rgba(0,0,0,.35)}
 .light & .glass,.light & .key,.light & .sheet,.light & .bar,.light & .pill{background:rgba(255,255,255,.62)!important;box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(11,18,32,.12),0 8px 24px rgba(11,18,32,.12)}
-& .key.on{background:rgba(255,179,64,.92)!important;color:var(--onacc)}
+& .key.on{background:rgba(255,176,87,.92)!important;color:var(--onacc)}
 """),
 
  dict(n=6, slug="rangefinder", name="Rangefinder",

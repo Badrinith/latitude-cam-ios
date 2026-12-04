@@ -39,7 +39,7 @@ REFINE = {
 & .glass,& .key,& .sheet,& .pill,& .grpbox,& .chip,& .read,& .toast{background:linear-gradient(rgba(36,46,60,.48),rgba(36,46,60,.48)) padding-box,linear-gradient(160deg,rgba(255,255,255,.62),rgba(255,255,255,.06) 42%,rgba(255,255,255,.28)) border-box!important;border:1px solid transparent!important;backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .light & .glass,.light & .key,.light & .sheet,.light & .pill,.light & .grpbox,.light & .chip,.light & .read,.light & .toast{background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) padding-box,linear-gradient(160deg,#fff,rgba(255,255,255,.2) 45%,rgba(11,18,32,.18)) border-box!important;box-shadow:0 10px 30px rgba(11,18,32,.14)}
 .light & .read{color:var(--fg)}
-& .key.on,& .chip.on{background:linear-gradient(rgba(255,179,64,.9),rgba(255,179,64,.9)) padding-box,linear-gradient(160deg,#FFE3B0,rgba(255,179,64,.4) 50%,#FFD08A) border-box!important;color:var(--onacc)}
+& .key.on,& .chip.on{background:linear-gradient(rgba(255,176,87,.9),rgba(255,176,87,.9)) padding-box,linear-gradient(160deg,#FFE3B0,rgba(255,176,87,.4) 50%,#FFD08A) border-box!important;color:var(--onacc)}
 & .dial .band{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.45)}
 .light & .dial .band{fill:rgba(255,255,255,.35);stroke:rgba(255,255,255,.95)}
 & .ringbd{backdrop-filter:blur(16px) saturate(1.8) brightness(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.8)}
