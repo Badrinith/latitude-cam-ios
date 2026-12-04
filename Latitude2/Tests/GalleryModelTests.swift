@@ -4,6 +4,7 @@ import LatitudeKit
 
 @MainActor final class GalleryModelTests: XCTestCase {
     private let utc = TimeZone(identifier: "UTC")!
+    private var lastImages: FrameImages!
     private let day = Date(timeIntervalSince1970: 1_700_000_000)    // 14 Nov 2023, UTC
 
     private func make() throws -> (GalleryModel, Darkroom, MemoryPhotoLibrary, URL) {
@@ -11,6 +12,7 @@ import LatitudeKit
         let library = MemoryPhotoLibrary()
         let darkroom = try Darkroom(root: root, library: library)
         let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        lastImages = images
         let model = GalleryModel(darkroom: darkroom, images: images, locale: Locale(identifier: "en_US_POSIX"), timeZone: utc)
         return (model, darkroom, library, root)
     }
@@ -133,5 +135,37 @@ import LatitudeKit
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
         do { _ = try await m.changeFilm(of: roll.id, to: .stock(id: "gold-200")); XCTFail("the write must fail") } catch {}
         XCTAssertEqual(m.rolls.first?.roll.stockID, "gold-200", "the book changed, so the gallery shows it")
+    }
+
+    private func twoLayers(_ d: Darkroom, roll: UUID, asset: String? = nil, in dir: URL) async throws -> Negative {
+        let n = Negative(id: UUID(), rollID: roll, shotAt: day, recipe: .neutral, layers: [.processed, .proRAW], processed: false, photosAssetID: asset)
+        try await d.store.add(n, files: [.processed: try ProcessedHEIF.grey(100, in: dir), .proRAW: try ProcessedHEIF.grey(100, in: dir)])
+        return n
+    }
+
+    func testDeletingALayerKeepsTheFrame() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let n = try await twoLayers(d, roll: roll.id, in: root)
+        await m.load()
+        try await m.deleteLayer(.proRAW, of: n.id)
+        XCTAssertEqual(m.rolls.first?.frames.first?.layers, [.processed])
+        XCTAssertEqual(m.rolls.first?.id, roll.id)
+    }
+
+    func testDevelopFromChangesTheSourceAndTheCachedPicture() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let n = try await twoLayers(d, roll: roll.id, in: root)
+        await m.load()
+        _ = await lastImages.image(n.id, recipe: .neutral, longEdge: 32)
+        let before = await lastImages.memoryCount
+        XCTAssertGreaterThan(before, 0)
+        try await m.developFrom(.processed, for: n.id)
+        let after = await lastImages.memoryCount
+        XCTAssertEqual(after, 0)
+        let stored = try await d.store.negative(n.id)
+        XCTAssertEqual(stored.source, .processed)
+        XCTAssertEqual(m.rolls.first?.frames.first?.source, .processed)
     }
 }

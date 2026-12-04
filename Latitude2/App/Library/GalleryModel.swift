@@ -106,4 +106,23 @@ struct GalleryRoll: Identifiable, Equatable {
         }
         await load()
     }
+
+    /// Drops one layer; the frame stays, and a chosen source that was this layer is cleared by the store.
+    /// The picture is forgotten, since the layer it was developed from may be the one that went.
+    func deleteLayer(_ layer: Layer, of id: UUID) async throws {
+        do { try await darkroom.store.delete(layer: layer, of: id) } catch { await load(); throw error }
+        await images.forget(id)
+        await load()
+    }
+
+    /// The size of each layer's file, 0 for a missing one; empty when the frame is gone.
+    func layerBytes(of id: UUID) async -> [Layer: Int64] { (try? await darkroom.store.bytes(of: id)) ?? [:] }
+
+    /// Sets the layer the frame develops from, forgets its pictures, and re-develops it in Photos when it is there.
+    func developFrom(_ source: Source, for id: UUID) async throws {
+        try await darkroom.store.setSource(source, for: id)
+        await images.forget(id)
+        if let n = try? await darkroom.store.negative(id), n.photosAssetID != nil { darkroom.updatePhotos(id) }
+        await load()
+    }
 }

@@ -11,6 +11,7 @@ struct FrameViewer: View {
     @State private var shareFile: ShareFile?
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var editing: Negative?
+    @State private var showNegative = false
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -64,6 +65,9 @@ struct FrameViewer: View {
             ShareSheet(url: file.url).presentationDetents([.medium, .large]).ignoresSafeArea()
         }
         .onChange(of: shareFile) { old, _ in old?.remove() }     // the sheet closed: its file goes
+        .sheet(isPresented: $showNegative) {
+            if let current { NegativeSheet(model: model, id: current).presentationDetents([.medium, .large]) }
+        }
         .fullScreenCover(item: $editing) { n in
             EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }
         }
@@ -101,6 +105,8 @@ struct FrameViewer: View {
             }
             Spacer()
             GlassSymbolButton(symbol: "slider.horizontal.3", label: "Edit") { editing = negative }
+            Spacer()
+            GlassSymbolButton(symbol: "square.stack.3d.up", label: "The negative") { showNegative = true }
             Spacer()
             GlassSymbolButton(symbol: "photo.on.rectangle", label: "Open in Photos",
                               hint: inPhotos ? "" : "This frame is not in Photos.") {
