@@ -9,6 +9,7 @@ struct EditorScreen: View {
     @State private var renderer: EditorRenderer?
     @State private var group = EditorGroup.film
     @State private var channel = 0
+    @State private var band = MixerBand.red          // the Mixer panel's chosen band; not saved
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
@@ -173,11 +174,14 @@ struct EditorScreen: View {
                 .place(layout.redo)
             compareKey.disabled(!ready).place(layout.compare)
             doneKey.disabled(saving || failed).place(layout.done)
-            HStack(spacing: 8) {
-                ForEach(EditorGroup.allCases, id: \.self) { g in
-                    GlassKey(title: g.title, on: g == group) { group = g }
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(EditorGroup.allCases, id: \.self) { g in
+                        GlassKey(title: g.title, on: g == group) { group = g }.frame(minWidth: 72)
+                    }
                 }
             }
+            .scrollIndicators(.hidden)
             // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
             .onChange(of: group) { model.endGesture() }
             .place(layout.groups)
@@ -259,7 +263,9 @@ struct EditorScreen: View {
                             StockStrip(chosen: model.recipe.film.stockID, thumbnails: thumbnails, pick: model.pick)
                         }
                         if group == .colour { temperature }
-                        ForEach(Tool.tools(group), id: \.label) { slider($0) }
+                        if group == .mixer { mixerBands }
+                        if group == .grade { gradeWheels }
+                        ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.label) { slider($0) }
                     }
                     .padding(.bottom, 8)
                 }
@@ -305,6 +311,58 @@ struct EditorScreen: View {
                               repeat { s += 0.01 * Double(d) } while Tool.kelvin(slider: s) == k && s > 0 && s < 1
                               set(Tool.kelvin(slider: s))
                           })
+    }
+
+    private var mixerBands: some View {
+        HStack(spacing: 0) {
+            ForEach(MixerBand.allCases, id: \.self) { b in
+                let c = OKLab.p3(SIMD3(0.7, 0.15 * Float(cos(b.hue * .pi / 180)), 0.15 * Float(sin(b.hue * .pi / 180))))
+                Button { band = b } label: {
+                    Circle().fill(Color(.displayP3, red: Double(Self.encode(c.x)), green: Double(Self.encode(c.y)), blue: Double(Self.encode(c.z))))
+                        .frame(width: 26, height: 26)
+                        .overlay { if b == band { Circle().strokeBorder(Color.amber, lineWidth: 3).padding(-4) } }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(b.title)
+                .accessibilityValue(b == band ? "Selected" : "")
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    /// Linear to Display P3's transfer curve (the sRGB one), clamped for drawing.
+    static func encode(_ v: Float) -> Float {
+        let x = min(1, max(0, v))
+        return x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
+    }
+
+    private var gradeWheels: some View {
+        HStack(spacing: 8) {
+            wheel("Shadows", \.grade.shadows)
+            wheel("Midtones", \.grade.midtones)
+            wheel("Highlights", \.grade.highlights)
+        }
+        .padding(.top, 8)
+    }
+
+    private func wheel(_ title: String, _ key: WritableKeyPath<Recipe, GradeWheel>) -> some View {
+        let w = model.recipe[keyPath: key]
+        func set(_ hue: Double, _ amount: Double) {
+            let h = (hue * 10).rounded() / 10, a = (amount * 100).rounded() / 100
+            if h != model.recipe[keyPath: key].hue || a != model.recipe[keyPath: key].amount {
+                // Leaf writes: a whole-wheel write would drop its unknown fields.
+                model.change { $0[keyPath: key.appending(path: \.hue)] = h; $0[keyPath: key.appending(path: \.amount)] = a }
+            }
+        }
+        return GradeWheelView(title: title, hue: w.hue, amount: w.amount,
+                              begin: model.beginGesture, move: set, end: model.endGesture,
+                              reset: { model.change { $0[keyPath: key.appending(path: \.amount)] = 0 } },
+                              nudge: { dh, da in
+                                  let hue = (w.hue + dh).truncatingRemainder(dividingBy: 360)
+                                  set(hue < 0 ? hue + 360 : hue, min(1, max(0, w.amount + da)))
+                              })
     }
 
     private var curve: some View {

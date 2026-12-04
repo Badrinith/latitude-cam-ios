@@ -1,0 +1,93 @@
+import LatitudeKit
+import SwiftUI
+
+/// The wheel's geometry: 0 degrees at +x, angles counter-clockwise on screen (y is negated).
+enum GradeWheelMath {
+    /// The puck's offset from the centre.
+    static func point(hue: Double, amount: Double, radius: CGFloat) -> CGPoint {
+        let a = hue * .pi / 180, r = Double(radius) * amount
+        return CGPoint(x: r * cos(a), y: -r * sin(a))
+    }
+
+    /// Hue 0..<360 and amount 0...1 for a touch at `offset` from the centre; at the centre the hue stays as it was.
+    static func value(at offset: CGPoint, radius: CGFloat, previousHue: Double) -> (hue: Double, amount: Double) {
+        let d = Double(hypot(offset.x, offset.y))
+        guard d > 0 else { return (previousHue, 0) }
+        var h = atan2(-Double(offset.y), Double(offset.x)) * 180 / .pi
+        if h < 0 { h += 360 }
+        if h >= 360 { h -= 360 }
+        return (h, min(1, d / Double(radius)))
+    }
+}
+
+/// One grade wheel: a hue ring with a puck. A drag sets hue and amount, a double tap sets the amount to 0.
+struct GradeWheelView: View {
+    let title: String
+    let hue: Double
+    let amount: Double
+    let begin: () -> Void
+    let move: (Double, Double) -> Void
+    let end: () -> Void
+    let reset: () -> Void
+    /// VoiceOver: change in hue (degrees) and amount.
+    let nudge: (Double, Double) -> Void
+
+    @State private var dragging = false
+
+    private static let ring: CGFloat = 8
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(title).font(.system(size: 13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+            GeometryReader { geo in
+                let side = min(geo.size.width, geo.size.height), radius = side / 2 - Self.ring
+                let centre = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+                let p = GradeWheelMath.point(hue: hue, amount: amount, radius: radius)
+                ZStack {
+                    Circle().fill(.white.opacity(0.06))
+                    Circle().strokeBorder(AngularGradient(colors: Self.rim, center: .center), lineWidth: Self.ring)
+                    Circle().fill(.white).frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(Color.amber, lineWidth: dragging ? 3 : 1.5))
+                        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+                        .offset(x: p.x, y: p.y)
+                }
+                .frame(width: side, height: side)
+                .position(centre)
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        if !dragging { dragging = true; begin() }
+                        let v = GradeWheelMath.value(at: CGPoint(x: g.location.x - centre.x, y: g.location.y - centre.y),
+                                                     radius: radius, previousHue: hue)
+                        move(v.hue, v.amount)
+                    }
+                    .onEnded { _ in dragging = false; end() })
+                .onTapGesture(count: 2, perform: reset)
+                .onDisappear { if dragging { dragging = false; end() } }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(amount == 0 ? "None" : "Hue \(Int(hue.rounded()) % 360)\u{00B0}, \(Int((amount * 100).rounded()))%")
+        .accessibilityAdjustableAction { d in
+            switch d {
+            case .increment: nudge(0, 0.05)
+            case .decrement: nudge(0, -0.05)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: "Turn hue left") { nudge(-15, 0) }
+        .accessibilityAction(named: "Turn hue right") { nudge(15, 0) }
+        .accessibilityAction(named: "Reset", reset)
+    }
+
+    /// The ring's colours: OKLCH hue around at L 0.7, C 0.12, in Display P3. Angle 0 is at +x, as the puck's.
+    private static let rim: [Color] = stride(from: 0, through: 360, by: 30).map { deg in
+        let a = -Double(deg) * .pi / 180   // the gradient runs clockwise on screen, hue counter-clockwise
+        let c = OKLab.p3(SIMD3(0.7, 0.12 * Float(cos(a)), 0.12 * Float(sin(a))))
+        return Color(.displayP3, red: Double(EditorScreen.encode(c.x)), green: Double(EditorScreen.encode(c.y)), blue: Double(EditorScreen.encode(c.z)))
+    }
+}

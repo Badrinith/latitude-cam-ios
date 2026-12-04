@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class EditorScreenTests: XCTestCase {
     func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour"])
+        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade"])
     }
 
     func testToolsOfEachGroup() {
@@ -65,6 +65,26 @@ final class EditorScreenTests: XCTestCase {
                 XCTAssertTrue(t.range.contains(Recipe.neutral[keyPath: t.key]), t.label)
             }
         }
+        for b in MixerBand.allCases {
+            for t in Tool.mixer(b) {
+                XCTAssertTrue(t.range.contains(Recipe.neutral[keyPath: t.key]), "\(b) \(t.label)")
+            }
+        }
+    }
+
+    func testMixerToolsFollowTheBand() {
+        let tools = Tool.mixer(.blue)
+        XCTAssertEqual(tools.map(\.label), ["Hue", "Saturation", "Brightness"])
+        var r = Recipe.neutral
+        r[keyPath: tools[1].key] = 0.5
+        XCTAssertEqual(r.mixer[.blue].saturation, 0.5)
+        XCTAssertEqual(r.mixer[.red].saturation, 0)
+        XCTAssertEqual(Tool.readout(0.12, tools[0]), "+12")
+        XCTAssertTrue(Tool.tools(.mixer).isEmpty)
+    }
+
+    func testGradeHasBalance() {
+        XCTAssertEqual(Tool.tools(.grade).map(\.label), ["Balance"])
     }
     @MainActor func testTheStockCardsRedrawForFadeAndPushButNotForTheFilmsOwnSettings() {
         var r = Recipe.neutral; r.exposure = 0.4

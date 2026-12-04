@@ -4,7 +4,7 @@ import UIKit
 
 /// The editor's groups of tools, in the mockup's order. The mockup's later eight groups come in later phases.
 enum EditorGroup: CaseIterable {
-    case film, light, curve, colour
+    case film, light, curve, colour, mixer, grade
 
     var title: String {
         switch self {
@@ -12,6 +12,8 @@ enum EditorGroup: CaseIterable {
         case .light: "Light"
         case .curve: "Curve"
         case .colour: "Colour"
+        case .mixer: "Mixer"
+        case .grade: "Grade"
         }
     }
 }
@@ -37,11 +39,20 @@ struct Tool {
             return [Tool(label: "Exposure", key: \.exposure, range: -3...3, step: 0.05),
                     signed("Contrast", \.contrast), signed("Highlights", \.highlights), signed("Shadows", \.shadows),
                     signed("Whites", \.whites), signed("Blacks", \.blacks)]
-        case .curve:
+        case .curve, .mixer:
             return []
         case .colour:
             return [signed("Tint", \.tint), signed("Vibrance", \.vibrance), signed("Saturation", \.saturation)]
+        case .grade:
+            return [signed("Balance", \.grade.balance)]
         }
+    }
+
+    /// The mixer's three sliders for one band; the panel builds them as the band changes.
+    static func mixer(_ band: MixerBand) -> [Tool] {
+        [Tool(label: "Hue", key: \.mixer[band].hue, range: -1...1, step: 0.01),
+         Tool(label: "Saturation", key: \.mixer[band].saturation, range: -1...1, step: 0.01),
+         Tool(label: "Brightness", key: \.mixer[band].brightness, range: -1...1, step: 0.01)]
     }
 
     /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of

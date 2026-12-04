@@ -85,12 +85,24 @@ import LatitudeKit
         b.undo(); XCTAssertFalse(b.canUndo); XCTAssertEqual(b.recipe, b.opened)
     }
 
+    func testMixerAndGradeCopyPasteAndUndo() throws {
+        let (a, d) = try make()
+        let (b, _) = try make(on: d)
+        a.change { $0.mixer[.blue].saturation = -0.4; $0.grade.shadows = GradeWheel(hue: 220, amount: 0.5); $0.grade.balance = 0.2 }
+        a.copy(); b.paste()
+        XCTAssertEqual(b.recipe.mixer[.blue].saturation, -0.4)
+        XCTAssertEqual(b.recipe.grade.shadows.hue, 220)
+        XCTAssertEqual(b.recipe.grade.balance, 0.2)
+        b.undo(); XCTAssertTrue(b.recipe.mixer.isNeutral); XCTAssertTrue(b.recipe.grade.isNeutral)
+        b.redo(); XCTAssertEqual(b.recipe.mixer[.blue].saturation, -0.4)
+    }
+
     func testSavingRaisesOldVersionsButNeverLowers() throws {
         var old = Recipe.neutral; old.version = 1
-        XCTAssertEqual(try make(old).0.saving.version, 3)
-        var future = Recipe.neutral; future.version = 4; future.unknown["bloom"] = .number(1)
+        XCTAssertEqual(try make(old).0.saving.version, RecipeFormat.version)
+        var future = Recipe.neutral; future.version = RecipeFormat.version + 1; future.unknown["bloom"] = .number(1)
         let s = try make(future).0.saving
-        XCTAssertEqual(s.version, 4); XCTAssertEqual(s.unknown["bloom"], .number(1))
+        XCTAssertEqual(s.version, RecipeFormat.version + 1); XCTAssertEqual(s.unknown["bloom"], .number(1))
     }
 
     func testChangedFollowsUndo() throws {
