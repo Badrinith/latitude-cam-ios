@@ -8,7 +8,8 @@ import LatitudeKit
         let cam = SyntheticFeed(); cam.start(); defer { cam.stop() }
         let m = ControlsModel(camera: cam, feel: Quiet(), reduceMotion: { false }); try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(m.buttonLadder.title, "Shutter"); XCTAssertEqual(m.buttonLadder.labels.first, "A"); XCTAssertEqual(m.buttonLadder.selected, 0)
-        m.step(4); XCTAssertEqual(m.buttonLadder.selected, 4); XCTAssertEqual(m.buttonLadder.labels[4], "1/60")
+        let i = try XCTUnwrap(m.buttonLadder.labels.firstIndex(of: "1/60"))   // the ladder runs past 1/30 since 2D, so find the stop by name
+        m.step(i); XCTAssertEqual(m.buttonLadder.selected, i); XCTAssertEqual(m.buttonLadder.labels[i], "1/60")
         m.light(.whiteBalance); XCTAssertEqual(m.buttonLadder.title, "White Balance"); XCTAssertEqual(m.buttonLadder.labels.last, "A")
     }
     func testAFixedApertureOffersOneChoice() async throws {
