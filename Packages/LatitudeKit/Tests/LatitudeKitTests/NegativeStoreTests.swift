@@ -219,6 +219,47 @@ final class NegativeStoreTests: XCTestCase {
         XCTAssertFalse(text.contains("\"lost\"")); XCTAssertTrue(text.contains("\"foo\""))
     }
 
+    func testASourceRoundTripsAndOldRecordsHaveNone() async throws {
+        let root = try temporaryDirectory(), src = try temporaryDirectory(), store = try NegativeStore(root: root)
+        let n = make(layers: [.sensorRAW, .proRAW])
+        try await store.add(n, files: [.sensorRAW: try file(1, in: src, "a.dng"), .proRAW: try file(1, in: src, "b.dng")])
+        try await store.setSource(.proRAW, for: n.id)
+        let source = try await store.negative(n.id).source
+        XCTAssertEqual(source, .proRAW)
+        let old = #"{"id":"\#(UUID().uuidString)","rollID":"\#(UUID().uuidString)","shotAt":1,"foo":"bar"}"#
+        let back = try JSONDecoder().decode(Negative.self, from: Data(old.utf8))
+        XCTAssertNil(back.source)
+        let text = String(decoding: try JSONEncoder().encode(back), as: UTF8.self)
+        XCTAssertFalse(text.contains("\"source\"")); XCTAssertTrue(text.contains("\"foo\""))
+    }
+    func testASourceWhoseLayerIsMissingIsRefused() async throws {
+        let store = try NegativeStore(root: try temporaryDirectory()), src = try temporaryDirectory()
+        let n = make()
+        try await store.add(n, files: [.sensorRAW: try file(1, in: src, "a.dng")])
+        do { try await store.setSource(.proRAW, for: n.id); XCTFail("expected layerMissing") }
+        catch { XCTAssertEqual(error as? StoreError, .layerMissing(.proRAW)) }
+    }
+    func testDeletingTheSourceLayerFallsBack() async throws {
+        let store = try NegativeStore(root: try temporaryDirectory()), src = try temporaryDirectory()
+        let n = make(layers: [.sensorRAW, .proRAW])
+        try await store.add(n, files: [.sensorRAW: try file(1, in: src, "a.dng"), .proRAW: try file(1, in: src, "b.dng")])
+        try await store.setSource(.proRAW, for: n.id)
+        try await store.delete(layer: .proRAW, of: n.id)
+        let back = try await store.negative(n.id)
+        XCTAssertNil(back.source)
+        XCTAssertEqual(Source.chosen(for: back), .sensorRAW)
+    }
+    func testBytesPerLayer() async throws {
+        let store = try NegativeStore(root: try temporaryDirectory()), src = try temporaryDirectory()
+        let n = make(layers: [.sensorRAW, .proRAW])
+        try await store.add(n, files: [.sensorRAW: try file(10, in: src, "a.dng"), .proRAW: try file(20, in: src, "b.dng")])
+        let sizes = try await store.bytes(of: n.id)
+        XCTAssertEqual(sizes, [.sensorRAW: 10, .proRAW: 20])
+        try FileManager.default.removeItem(at: try await store.url(for: .proRAW, of: n.id))
+        let after = try await store.bytes(of: n.id)
+        XCTAssertEqual(after, [.sensorRAW: 10, .proRAW: 0])
+    }
+
     // MARK: listing every negative (final fix item 4)
 
     func testEveryNegativeIsListedOldestFirstWhateverItsRoll() async throws {

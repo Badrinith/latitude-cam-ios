@@ -78,7 +78,7 @@ actor FrameImages {
 
     /// The long edge, in pixels, of the picture the frame is developed from; nil when it cannot be read.
     func fullLongEdge(_ id: UUID) async -> Int? {
-        guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Source.best(for: n)) else { return nil }
+        guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Source.chosen(for: n)) else { return nil }
         return Int(max(size.width, size.height))
     }
 
@@ -90,7 +90,7 @@ actor FrameImages {
         }
         guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
         developsRun += 1
-        guard let texture = try? await developer.preview(id, recipe: recipe, source: Source.best(for: n), longEdge: longEdge),
+        guard let texture = try? await developer.preview(id, recipe: recipe, source: Source.chosen(for: n), longEdge: longEdge),
               let img = cgImage(texture) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
         guard let k, (try? await store.negative(id)) != nil else { return img }

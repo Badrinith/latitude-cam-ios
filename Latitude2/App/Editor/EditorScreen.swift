@@ -93,7 +93,7 @@ struct EditorScreen: View {
         // Once: a second open would drop the recipe shown to the first.
         guard longEdge > 0, !opened, let renderer else { return }
         opened = true
-        let source = Source.best(for: negative)
+        let source = Source.chosen(for: negative)
         if let s = try? await darkroom.developer.fullSize(negative.id, source: source), s.width > 0, s.height > 0 {
             aspect = s.width / s.height
         }

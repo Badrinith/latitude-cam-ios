@@ -324,7 +324,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private func developQueued(_ shot: Negative, frame: Int, metadata: CaptureMetadata?) async {
         // Read again: an edit saved while this waited changed the recipe, or already put the frame in Photos.
         guard let n = try? await store.negative(shot.id), n.photosAssetID == nil else { return }
-        let source = Source.best(for: n)
+        let source = Source.chosen(for: n)
         // Nil if the file cannot be found or read; the export below then fails and is logged.
         let file = try? await store.url(for: source.layer, of: n.id)
         let metadata = metadata ?? file.flatMap { Self.metadata(of: $0, shotAt: n.shotAt) }

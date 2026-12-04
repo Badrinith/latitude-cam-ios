@@ -169,4 +169,15 @@ final class DeveloperTests: XCTestCase {
         let cb2 = try XCTUnwrap(gpu.developQueue.makeCommandBuffer())
         XCTAssertTrue(try open.scaled(toLongEdge: 1024, gpu: gpu, on: cb2).image.texture === t, "never scaled up")
     }
+    func testChosenPrefersTheStoredSource() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.sensorRAW, .proRAW], processed: false, photosAssetID: nil)
+        XCTAssertEqual(Source.chosen(for: n), .sensorRAW)
+        n.source = .proRAW
+        XCTAssertEqual(Source.chosen(for: n), .proRAW)
+    }
+    func testChosenFallsBackWithoutItsLayer() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        n.source = .proRAW
+        XCTAssertEqual(Source.chosen(for: n), .sensorRAW)
+    }
 }

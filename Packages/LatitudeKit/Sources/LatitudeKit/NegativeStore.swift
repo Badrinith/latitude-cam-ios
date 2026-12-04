@@ -185,6 +185,12 @@ public actor NegativeStore {
         var n = try negative(id); n.match = match; try write(n)
     }
 
+    public func setSource(_ source: Source?, for id: UUID) throws {
+        var n = try negative(id)
+        if let source, !n.layers.contains(source.layer) { throw StoreError.layerMissing(source.layer) }
+        n.source = source; try write(n)
+    }
+
     public func setProcessed(_ processed: Bool, of id: UUID) throws {
         var n = try negative(id); n.processed = processed; try write(n)
     }
@@ -208,8 +214,16 @@ public actor NegativeStore {
         var n = try negative(id)
         if n.layers == [layer] { throw StoreError.lastLayer }
         n.layers.remove(layer)
+        if n.source?.layer == layer { n.source = nil }
         try write(n)
         try? fm.removeItem(at: fileURL(layer, id))
+    }
+
+    /// The size of each listed layer's file; a missing file counts 0.
+    public func bytes(of id: UUID) throws -> [Layer: Int64] {
+        Dictionary(uniqueKeysWithValues: try negative(id).layers.map { l in
+            (l, (try? fm.attributesOfItem(atPath: fileURL(l, id).path)[.size] as? NSNumber)?.int64Value ?? 0)
+        })
     }
 
     public func bytes(inRoll rollID: UUID) -> Int64 {

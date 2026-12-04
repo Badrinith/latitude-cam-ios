@@ -65,7 +65,7 @@ extension Darkroom {
     private func sendToPhotos(_ id: UUID) async throws {
         guard library.access != .refused else { throw LibraryError.refused }
         let n = try await store.negative(id)
-        let source = Source.best(for: n)
+        let source = Source.chosen(for: n)
         let file = try? await store.url(for: source.layer, of: id)
         let heif = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-develop-\(UUID().uuidString).heic")
         defer { try? FileManager.default.removeItem(at: heif) }

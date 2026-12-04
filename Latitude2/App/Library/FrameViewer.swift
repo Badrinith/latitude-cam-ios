@@ -125,7 +125,7 @@ struct FrameViewer: View {
 
     private func share() {
         guard let n = negative else { return }
-        let source = Source.best(for: n)
+        let source = Source.chosen(for: n)
         let name = "\(model.rolls.first { $0.id == rollID }?.title ?? "Latitude") Frame \(String(format: "%02d", (index ?? 0) + 1)).heic"
         let folder = URL.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
         let url = folder.appendingPathComponent(name)

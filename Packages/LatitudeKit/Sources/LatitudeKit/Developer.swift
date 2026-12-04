@@ -5,12 +5,18 @@ import Metal
 import MetalPerformanceShaders
 
 /// Which layer of a negative to develop: a RAW one, or the camera's own HEIF or JPEG.
-public enum Source: Sendable { case sensorRAW, proRAW, processed }
+public enum Source: String, Codable, Sendable { case sensorRAW, proRAW, processed }
 
 extension Source {
     /// The best layer a negative has: its sensor RAW, else its ProRAW, else the camera's processed picture.
     public static func best(for n: Negative) -> Source {
         n.layers.contains(.sensorRAW) ? .sensorRAW : n.layers.contains(.proRAW) ? .proRAW : .processed
+    }
+
+    /// The layer the frame was set to develop from when it is still there, else the best one.
+    public static func chosen(for n: Negative) -> Source {
+        if let s = n.source, n.layers.contains(s.layer) { return s }
+        return best(for: n)
     }
 
     /// The store's layer this source is read from.

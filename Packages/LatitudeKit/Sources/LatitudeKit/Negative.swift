@@ -37,6 +37,8 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var lost: Double?
     /// The mean ΔE 2000 between the viewfinder at the shutter and the developed still; nil until measured, and on older records.
     public var match: Double?
+    /// The layer this frame develops from; nil to take the best one, and on older records.
+    public var source: Source?
 
     /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
     var schema = Negative.currentSchema
@@ -58,7 +60,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "source"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -75,6 +77,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         white = try c.decodeIfPresent(CapturedWhite.self, forKey: Key("white"))
         lost = try c.decodeIfPresent(Double.self, forKey: Key("lost"))
         match = try c.decodeIfPresent(Double.self, forKey: Key("match"))
+        source = try c.decodeIfPresent(Source.self, forKey: Key("source"))
         let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
         layers = Set(names.compactMap(Layer.init(rawValue:)))
         unknownLayers = names.filter { Layer(rawValue: $0) == nil }
@@ -99,6 +102,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(white, forKey: Key("white"))
         try c.encodeIfPresent(lost, forKey: Key("lost"))
         try c.encodeIfPresent(match, forKey: Key("match"))
+        try c.encodeIfPresent(source, forKey: Key("source"))
     }
 }
 
