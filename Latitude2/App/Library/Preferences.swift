@@ -22,6 +22,11 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.pro") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.pro") }
     }
+    /// Each photo is shown for a moment on the camera screen after it is taken.
+    static var quickPreview: Bool {
+        get { defaults.object(forKey: "latitude2.quickPreview") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.quickPreview") }
+    }
     /// Stored as "12" or "48" under the key earlier versions used.
     static var size: StillSize {
         get { defaults.string(forKey: "latitude2.size") == "48" ? .proRAW48 : .sensor12 }

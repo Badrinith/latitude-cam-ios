@@ -139,17 +139,17 @@ struct FilmCartridge: View {
         return Group {
             if vertical {
                 VStack(spacing: 0) {
-                    speed.frame(maxWidth: .infinity).frame(height: 40).background(bandFill)
+                    speed.upright(fit: 0.9).frame(maxWidth: .infinity).frame(height: 40).background(bandFill)
                     Rectangle().fill(band.opacity(0.6)).frame(height: 2).padding(.top, 2)
-                    VStack(spacing: 3) { name; family }.padding(.horizontal, 4).frame(maxHeight: .infinity)
+                    VStack(spacing: 3) { name; family }.upright(fit: 0.9).padding(.horizontal, 4).frame(maxHeight: .infinity)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.4))
                         .padding(.bottom, 6)
                 }
             } else {
                 HStack(spacing: 0) {
-                    speed.frame(width: 44).frame(maxHeight: .infinity).background(bandFill)
+                    speed.upright(fit: 0.9).frame(width: 44).frame(maxHeight: .infinity).background(bandFill)
                     Rectangle().fill(band.opacity(0.6)).frame(width: 2).padding(.leading, 2)
-                    VStack(spacing: 3) { name; family }.padding(.horizontal, 4).frame(maxWidth: .infinity)
+                    VStack(spacing: 3) { name; family }.upright(fit: 0.65).padding(.horizontal, 4).frame(maxWidth: .infinity)
                     Image(systemName: "chevron.left.chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.4))
                         .padding(.trailing, 6)
                 }
@@ -168,6 +168,7 @@ struct FilmCartridge: View {
         }
         .fixedSize()
         .padding(.horizontal, 12).padding(.vertical, 9)
+        .upright()
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.72)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
     }

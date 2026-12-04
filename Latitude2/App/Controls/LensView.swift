@@ -222,6 +222,7 @@ struct LensView: View {
             .fixedSize()
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
+            .upright()
             .background(Capsule().fill(.black.opacity(0.55)))
             .position(x: min(max(layout.lens.midX, 150), max(150, width - 150)),   // kept on screen beside a corner dial
                       y: layout.dialCentre.y - layout.dialRadius - 12 - 20)

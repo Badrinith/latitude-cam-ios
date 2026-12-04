@@ -112,6 +112,24 @@ enum ProcessedHEIF {
         XCTAssertEqual(m.lastMatch, expected)
         try await drain(m)
     }
+    func testAFireWithASnapshotOffersItAsTheQuickPreviewAtOnceAndWithoutOneOffersNothing() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, develop: { _, _ in nil })
+        await m.start()
+        _ = await m.fire()
+        XCTAssertNil(m.quick)                                 // no snapshot hook: nothing to show
+        let live = grey(100); m.snapshot = { { live } }
+        _ = await m.fire()
+        try await waitFor("the quick preview") { m.quick != nil }
+        let roll = try XCTUnwrap(m.roll).id
+        XCTAssertEqual(m.quick?.roll, roll)
+        let ids = await darkroom.store.negatives(inRoll: roll).map(\.id)
+        XCTAssertTrue(ids.contains(try XCTUnwrap(m.quick).id))
+        m.snapshot = { { nil } }
+        _ = await m.fire()                                    // the next shot clears it, and its own snapshot never comes
+        XCTAssertNil(m.quick)
+        try await drain(m)
+    }
     func testAFireWithoutASnapshotOrDevelopLeavesNoMatch() async throws {
         let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
         let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.01 }, develop: { _, _ in nil })

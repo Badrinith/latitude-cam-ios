@@ -49,6 +49,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     /// The viewfinder as it is at the shutter, taken as it fires, to compare with the developed still; set by the screen.
     /// Returns at once with a way to wait for the picture, which may come later or never (nil): the shutter never waits for it.
     @ObservationIgnored var snapshot: (@MainActor () -> (@Sendable () async -> CGImage?))?
+    /// The newest shot's picture as the viewfinder showed it at the shutter, for the quick preview; nil at each fire, until (and unless) the
+    /// snapshot arrives. A shot whose snapshot never comes, or that fails, leaves it nil.
+    struct Preview: Identifiable { let id: UUID; let roll: UUID; let image: CGImage }   // id: the shot's negative
+    private(set) var quick: Preview?
     /// How close the last shot's viewfinder was to its developed still (mean ΔE 2000); nil until known, and when it could not be worked out.
     private(set) var lastMatch: Double?
     /// Only results that arrive later, from the develop queue: `fire()` returns its own.
@@ -155,8 +159,13 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         defer { firing = false }
         let white = self.white?()
         let liveBins = bins?()
-        let live = snapshot?()
-        lastMatch = nil; newestMatch = nil
+        // One request, waited on by the match and the preview alike: a request keeps only one waiter.
+        let asked = snapshot?()
+        let live = asked.map { request -> @Sendable () async -> CGImage? in
+            let picture = Task { await request() }
+            return { await picture.value }
+        }
+        lastMatch = nil; newestMatch = nil; quick = nil
         let still: CapturedStill
         do { still = try await camera.capture(size) }
         catch { return finish(.notSaved(Self.sentence(error))) }
@@ -179,7 +188,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
         if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }   // whatever Photos says
-        if let live { match(n, live: live) }
+        if let live { match(n, live: live); showQuick(n, live: live) }
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
         if library.access == .refused, !toldPhotosOff {
             toldPhotosOff = true
@@ -220,6 +229,15 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             guard let figure, figure.isFinite else { return }
             do { try await store.setMatch(figure, for: n.id) } catch { log.error("the match of \(n.id, privacy: .public) was not written: \(error, privacy: .public)"); return }
             if newestMatch == n.id { lastMatch = figure }
+        }
+    }
+
+    /// Keeps the snapshot as the quick preview once it arrives, unless a later shot has fired meanwhile.
+    private func showQuick(_ n: Negative, live: @escaping @Sendable () async -> CGImage?) {
+        Task { [weak self] in
+            guard let image = await live() else { return }
+            guard let self, newestMatch == n.id else { return }
+            quick = Preview(id: n.id, roll: n.rollID, image: image)
         }
     }
 

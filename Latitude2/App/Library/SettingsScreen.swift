@@ -43,6 +43,7 @@ struct SettingsScreen: View {
     @State private var insets = EdgeInsets()
     @State private var clicks = Preferences.clicks
     @State private var tilt = Preferences.tilt
+    @State private var quickPreview = Preferences.quickPreview
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
@@ -245,6 +246,9 @@ struct SettingsScreen: View {
             Toggle("Layers move with tilt", isOn: $tilt)
                 .frame(minHeight: 52)
                 .onChange(of: tilt) { _, on in Preferences.tilt = on }
+            Toggle("Show each photo after taking it", isOn: $quickPreview)
+                .frame(minHeight: 52)
+                .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
         }
         .tint(.amberDeep)
     }
