@@ -192,7 +192,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// Reads the current roll again from the book: the gallery may have changed its film.
     func refreshRoll() async {
-        guard let id = roll?.id, let fresh = await rolls.all().first(where: { $0.id == id }), fresh != roll else { return }
+        guard let id = roll?.id, let fresh = await rolls.all().first(where: { $0.id == id }) else { return }
+        // A pick or shot that changed the roll during the await wins over this older read.
+        guard roll?.id == id, !firing, fresh != roll else { return }
         roll = fresh
     }
 
