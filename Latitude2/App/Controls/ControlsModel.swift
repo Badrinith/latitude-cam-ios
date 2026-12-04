@@ -177,6 +177,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// A button going down under the finger: the click is felt on the way down.
     func press() { feel.play(.keyClick) }
 
+    /// A swipe passing a detent, such as the next film on the cartridge.
+    func detent() { feel.play(.tick) }
+
     func lensRested() {
         guard !isLocked else { return }
         guard lensIsRefusing == nil else { return feel.play(.refused) }

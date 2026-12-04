@@ -221,17 +221,28 @@ struct CameraScreen: View {
         return capture.size == .proRAW48 ? (abilities.proRAW ? .proRAW48 : nil) : (abilities.sensorRAW ? .sensor12 : nil)
     }
 
-    /// The film pill opens the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
-    private func openFilm() {
+    /// The film pill and the cartridge open the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
+    private func openFilm() { if filmCanChange() { choosingFilm = true } }
+
+    /// A swipe on the cartridge lifted on another film: load it. Refused, or failing, the viewfinder goes back to the roll's film.
+    private func pickFilm(_ stock: FilmStock) {
+        guard filmCanChange(), let capture else { renderer.recipe = capture?.liveRecipe ?? renderer.recipe; return }
+        Task {
+            do { try await capture.load(stock) } catch { controls?.show("NOT LOADED", saying: ScreenText.filmNotLoaded) }
+            renderer.recipe = capture.liveRecipe
+        }
+    }
+
+    private func filmCanChange() -> Bool {
         guard capture != nil else {
             controls?.show(captureFailed ? "CANNOT KEEP" : "GETTING READY", saying: captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady)
-            return
+            return false
         }
         if let controls, controls.isCapturing {
             controls.show("SAVING", saying: ScreenText.savingStill)
-            return
+            return false
         }
-        choosingFilm = true
+        return true
     }
 
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap) -> some View {
@@ -286,7 +297,10 @@ struct CameraScreen: View {
         .place(layout.tools[1])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery) }
         .place(layout.tools[2])
-        FilmKey(stock: FilmStock.stock(id: capture?.roll?.stockID ?? FilmStock.neutral200.id), onPress: { controls?.press() }) { openFilm() }
+        FilmCartridge(stock: FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock), vertical: layout.film.height > layout.film.width,
+                      onDown: { controls?.press() },
+                      onStep: { stock in controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(stock) },
+                      onPick: pickFilm, onTap: openFilm)
         .place(layout.film)
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {

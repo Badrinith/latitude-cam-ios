@@ -24,7 +24,7 @@ public struct CameraLayout: Sendable, Equatable {
     public let dialIndex: CGFloat       // radians, the direction of the index mark from the centre (y grows downward)
     public let keys: [CGRect]           // five: shutter, ISO, aperture, focus, white balance
     public let lens: CGRect
-    /// The film key, 44 pt round, just outside the dial's rim beside the key cluster.
+    /// The film cartridge, 44 by 84 (84 by 44 when the tools run across the top), under the gallery: swipe along it to change film.
     public let film: CGRect
     /// Zero height when no clean place gives it at least 120 pt; the view hides a zero-height meter.
     public let meter: CGRect
@@ -90,16 +90,19 @@ public struct CameraLayout: Sendable, Equatable {
             return CGRect(x: c.x - lensRadius, y: c.y - lensRadius, width: 2 * lensRadius, height: 2 * lensRadius)
         }
 
-        // The film key: just outside the dial's rim, 35 degrees round from the index on the open side (upper left upright; along the
-        // bottom away from the corner on a wide screen), clear of the ring's 12 pt touch margin. If that is off the safe area it
-        // slides round the rim toward the index until it fits.
+        // The film cartridge: 44 by 84, under the gallery (under the swap key when it has one); along the row past the last tool when
+        // the tools run across the top. Where that reaches the dial's ring it stands beside the gallery, left of the column, instead.
         func film(_ R: CGFloat) -> CGRect {
-            let away: CGFloat = dialLeft ? 1 : -1, distance = R + 12 + 22 * 1.42 + 2
-            let tries = stride(from: 35.0, through: 5.0, by: -2.5).map { deg -> CGRect in
-                let p = along(index + away * CGFloat(deg) * .pi / 180, distance)
-                return CGRect(x: p.x - 22, y: p.y - 22, width: 44, height: 44)
+            let last = tools[wide ? 3 : 2], across = wide && stripTop == nil
+            let tries = across
+                ? [CGRect(x: dialLeft ? last.maxX + 8 : last.minX - 92, y: last.minY, width: 84, height: 44)]
+                : [CGRect(x: last.minX, y: last.maxY + 8, width: 44, height: 84),
+                   CGRect(x: tools[2].minX - 52, y: tools[2].minY, width: 44, height: 84)]
+            func offDial(_ f: CGRect) -> Bool {
+                hypot(max(abs(centre.x - f.midX) - f.width / 2, 0), max(abs(centre.y - f.midY) - f.height / 2, 0)) > R + 12
             }
-            return tries.first { safeRect.contains($0) && !(obstacles + tools).contains(where: $0.intersects) } ?? tries[0]
+            let screen = CGRect(x: 0, y: 0, width: w, height: bottom)
+            return tries.first { screen.contains($0) && offDial($0) && !obstacles.contains(where: $0.intersects) } ?? tries[0]
         }
 
         // Keys on a circle about the dial centre, symmetric about the index. If the table's circle puts them on the lens

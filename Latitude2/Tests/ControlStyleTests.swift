@@ -71,4 +71,14 @@ final class ControlStyleTests: XCTestCase {
             XCTAssertTrue(CGRect(origin: .zero, size: size).contains(mark), "\(size) \(hand): \(mark) off screen")
         } }
     }
+
+    /// One film every 26 pt of swipe, part of a step does nothing, and the list goes round at both ends.
+    func testTheCartridgeSwipesOneFilmPerStrideRoundTheList() {
+        let all = FilmStock.all, first = all[0], last = all[all.count - 1]
+        XCTAssertEqual(FilmCartridge.film(from: first, by: 25).id, first.id)
+        XCTAssertEqual(FilmCartridge.film(from: first, by: 26).id, all[1].id)
+        XCTAssertEqual(FilmCartridge.film(from: first, by: 60).id, all[2].id)
+        XCTAssertEqual(FilmCartridge.film(from: first, by: -26).id, last.id)
+        XCTAssertEqual(FilmCartridge.film(from: last, by: 26).id, first.id)
+    }
 }

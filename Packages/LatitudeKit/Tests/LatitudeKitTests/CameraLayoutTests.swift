@@ -49,7 +49,7 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.dial, wide ? .quarter : .half, file: file, line: line)
         XCTAssertEqual(L.swap != nil, wide, "\(tag): swap key only on a wide screen", file: file, line: line)
         var named: [(String, CGRect)] = L.keys.enumerated().map { ("key \($0.offset)", $0.element) }
-        named += [("lens", L.lens), ("film", L.film), ("meter", L.meter), ("reading", L.reading), ("status", L.status)]
+        named += [("lens", L.lens), ("meter", L.meter), ("reading", L.reading), ("status", L.status)]
         let bottomLimit = s.size.height - (s.homeBar ? max(34, s.safe.bottom) : s.safe.bottom)
         let safeRect = CGRect(x: s.safe.left, y: s.safe.top, width: s.size.width - s.safe.left - s.safe.right, height: bottomLimit - s.safe.top)
         for (i, a) in named.enumerated() {
@@ -62,9 +62,10 @@ final class CameraLayoutTests: XCTestCase {
         let screen = CGRect(origin: .zero, size: s.size)
         XCTAssertEqual(L.tools.count, 4, file: file, line: line)
         if let sw = L.swap { XCTAssertEqual(sw, L.tools[3], file: file, line: line) }
-        let tools: [(String, CGRect)] = L.tools.enumerated().map { ("tool \($0.offset)", $0.element) }
+        // tool 3 is only on screen as the swap key; the film cartridge stands with the tools and may reach into the strip
+        let tools: [(String, CGRect)] = L.tools.prefix(L.swap == nil ? 3 : 4).enumerated().map { ("tool \($0.offset)", $0.element) } + [("film", L.film)]
         for (i, t) in tools.enumerated() {
-            XCTAssertTrue(screen.contains(t.1) && (t.1.minX >= safeRect.maxX || safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1)), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
+            XCTAssertTrue(screen.contains(t.1) && (t.1.maxX > safeRect.maxX || safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1)), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
             for b in named + tools[(i + 1)...] { XCTAssertFalse(t.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(t.0) overlaps \(b.0)", file: file, line: line) }
         }
@@ -72,10 +73,10 @@ final class CameraLayoutTests: XCTestCase {
         for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "film" || n == "status" || n.hasPrefix("tool") {
             XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(tag): \(n) under 44 pt", file: file, line: line)
         }
-        // the film key sits off the dial: every corner past the ring's 12 pt touch margin, so a turn never starts on it
+        // the film cartridge sits off the dial: every corner past the ring's 12 pt touch margin, so a turn never starts on it
         let f = L.film
         let near = hypot(max(abs(L.dialCentre.x - f.midX) - f.width / 2, 0), max(abs(L.dialCentre.y - f.midY) - f.height / 2, 0))
-        XCTAssertGreaterThan(near, L.dialRadius + 12, "\(tag): film key on the dial's ring", file: file, line: line)
+        XCTAssertGreaterThan(near, L.dialRadius + 12, "\(tag): film cartridge on the dial's ring", file: file, line: line)
         // keys stay inside the dial's label band, and clear of the lens's socket
         for (i, k) in L.keys.enumerated() {
             for p in [CGPoint(x: k.minX, y: k.minY), CGPoint(x: k.maxX, y: k.minY), CGPoint(x: k.minX, y: k.maxY), CGPoint(x: k.maxX, y: k.maxY)] {

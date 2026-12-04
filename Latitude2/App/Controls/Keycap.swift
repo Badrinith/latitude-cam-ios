@@ -44,45 +44,111 @@ struct Keycap: ButtonStyle {
     }
 }
 
-/// The film key: the loaded film's name over its speed, like the end of a canister, with a rim in the family's colour.
-/// A tap opens the film sheet.
-struct FilmKey: View {
-    let stock: FilmStock
-    let onPress: () -> Void
-    let action: () -> Void
+/// The film cartridge: the loaded film's box end, its speed on a band in the family's colour over its name. Swipe along it to
+/// run through the films (each one shows in the viewfinder as it passes, and loads when the finger lifts); a tap opens the film sheet.
+/// Raised on a side wall like the other keys, and sinks flush while the finger is down.
+struct FilmCartridge: View {
+    let stock: FilmStock                      // the loaded film
+    let vertical: Bool                        // in a column (swipe up and down) or along a row (swipe left and right)
+    let onDown: () -> Void                    // the finger lands
+    let onStep: (FilmStock) -> Void           // the swipe reaches another film
+    let onPick: (FilmStock) -> Void           // the finger lifts on a film other than the loaded one
+    let onTap: () -> Void
+
+    @GestureState private var down = false
+    @State private var passing: FilmStock?    // the film under the finger while swiping
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private static let stride: CGFloat = 26   // points of swipe per film
 
     var body: some View {
-        let words = stock.name.uppercased().split(separator: " ").map(String.init)
-        Button(action: action) {
-            VStack(spacing: 0) {
-                Text(words.dropLast().joined(separator: " "))
-                    .font(.system(size: 7.5, weight: .bold, design: .monospaced)).tracking(0.3)
-                    .opacity(0.8)
-                Text(words.last ?? "")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced)).monospacedDigit()
-            }
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .padding(.horizontal, 5)
-            .foregroundStyle(.white)
-            .frame(width: 44, height: 44)
-            .overlay { Circle().inset(by: 3).strokeBorder(Self.rim(stock.family).opacity(0.85), lineWidth: 2) }
+        let shown = passing ?? stock, shape = RoundedRectangle(cornerRadius: 10, style: .continuous), wall = ControlStyle.wall
+        ZStack {
+            Self.face(shown, vertical: vertical)
+                .id(shown.id)
+                .transition(reduceMotion ? .identity : .push(from: vertical ? .bottom : .trailing))
         }
-        .buttonStyle(Keycap(onPress: onPress))
-        .dynamicTypeSize(...DynamicTypeSize.large)
+        .clipShape(shape)
+        .overlay { shape.inset(by: 0.5).stroke(LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
+        .overlay { shape.strokeBorder(contrast == .increased ? .white : .black.opacity(0.5), lineWidth: 1) }
+        .overlay { if down { shape.fill(.black.opacity(0.18)) } }
+        .offset(y: down ? wall : 0)
+        .background {
+            shape.fill(LinearGradient(colors: [Color(hex: 0x2A2C31), Color(hex: 0x0B0C0E)], startPoint: .top, endPoint: .bottom))
+                .offset(y: wall)
+                .outerShadow(shape, color: contrast == .increased ? nil : .black.opacity(down ? 0.4 : 0.6), radius: down ? 1.5 : 5, y: wall + (down ? 0.5 : 2.5))
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.75), value: down)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: shown.id)
+        .contentShape(shape)
+        .gesture(DragGesture(minimumDistance: 0)
+            .updating($down) { _, d, _ in d = true }
+            .onChanged { v in
+                let next = Self.film(from: stock, by: vertical ? -v.translation.height : -v.translation.width)
+                if next.id != shown.id { passing = next; onStep(next) }
+            }
+            .onEnded { v in
+                let moved = hypot(v.translation.width, v.translation.height)
+                if moved < 8 { onTap() } else if let p = passing, p.id != stock.id { onPick(p) }
+                passing = nil
+            })
+        .onChange(of: down) { _, d in if d { onDown() } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Film")
         .accessibilityValue(stock.name)
-        .accessibilityHint("Double-tap to choose the film.")
+        .accessibilityHint("Swipe up or down to change the film. Double-tap to choose it from the list.")
+        .accessibilityAdjustableAction { d in onPick(Self.film(from: stock, by: d == .increment ? Self.stride : -Self.stride)) }
+        .accessibilityAction { onTap() }
         .accessibilityShowsLargeContentViewer { Text(stock.name) }
     }
 
-    /// The canister rim: one colour a family, so the family reads at a glance.
-    static func rim(_ family: FilmFamily) -> Color {
+    /// The film a swipe of `distance` points lands on from `stock`, one film every `stride` points, round the list both ways.
+    static func film(from stock: FilmStock, by distance: CGFloat) -> FilmStock {
+        let all = FilmStock.all, at = all.firstIndex { $0.id == stock.id } ?? 0
+        let steps = Int((distance / stride).rounded(.towardZero))
+        return all[((at + steps) % all.count + all.count) % all.count]
+    }
+
+    /// The box end: the speed (the name's last word) on the family band, the rest of the name under it, and a hint of the swipe.
+    private static func face(_ stock: FilmStock, vertical: Bool) -> some View {
+        let words = stock.name.uppercased().split(separator: " ").map(String.init)
+        let (band, ink) = colours(stock.family)
+        let speed = Text(words.last ?? "").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundStyle(ink)
+            .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 3)
+        let name = Text(words.dropLast().joined(separator: " ")).font(.system(size: 8, weight: .heavy, design: .rounded)).tracking(0.4)
+            .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
+        let body = LinearGradient(colors: [Color(hex: 0x24262B), Color(hex: 0x111214)], startPoint: .top, endPoint: .bottom)
+        let bandFill = LinearGradient(colors: [band, band.opacity(0.82)], startPoint: .top, endPoint: .bottom)
+        return Group {
+            if vertical {
+                VStack(spacing: 0) {
+                    speed.frame(maxWidth: .infinity).frame(height: 32).background(bandFill)
+                    Rectangle().fill(band.opacity(0.6)).frame(height: 2).padding(.top, 2)
+                    name.padding(.horizontal, 3).frame(maxHeight: .infinity)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+                        .padding(.bottom, 5)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    speed.frame(width: 38).frame(maxHeight: .infinity).background(bandFill)
+                    Rectangle().fill(band.opacity(0.6)).frame(width: 2).padding(.leading, 2)
+                    name.padding(.horizontal, 3).frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .background(body)
+    }
+
+    /// The band colour a family, and the ink that reads on it.
+    static func colours(_ family: FilmFamily) -> (Color, Color) {
         switch family {
-        case .negative: .amber
-        case .cinema: Color(hex: 0xE5484D)
-        case .slide: Color(hex: 0x4C9AFF)
-        case .blackAndWhite: .white
-        case .instant: Color(hex: 0xF1E3C2)
+        case .negative: (.amber, .black)
+        case .cinema: (Color(hex: 0xE5484D), .white)
+        case .slide: (Color(hex: 0x3D7FE0), .white)
+        case .blackAndWhite: (Color(hex: 0xF2F2F2), .black)
+        case .instant: (Color(hex: 0xF1E3C2), .black)
         }
     }
 }
