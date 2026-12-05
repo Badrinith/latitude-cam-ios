@@ -99,23 +99,31 @@ struct RollView: View {
         return HStack(spacing: 12) {
             if selecting {
                 let frames = Self.chosen(roll.frames, selected: selected), n = frames.count
-                Button("Export \(n) \(n == 1 ? "photo" : "photos")") {
-                    exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames)
+                Button { exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames) } label: {
+                    key("Export \(n) \(n == 1 ? "photo" : "photos")").foregroundStyle(Color.onAmber).background { SettingsStyle.lit(.capsule) }
                 }
-                .disabled(n == 0).buttonStyle(.borderedProminent).tint(.amber).foregroundStyle(Color.onAmber)
+                .disabled(n == 0).opacity(n == 0 ? 0.5 : 1)
             } else {
-                Button("Share recipe") {
+                Button {
                     do { sharedRecipe = try model.recipeFile(for: roll.id).map { [$0] } }
                     catch { notice = "The recipe could not be shared." }
+                } label: { key("Share recipe").foregroundStyle(ControlStyle.text) }
+                .instrumentGlass(in: .capsule, interactive: true)
+                .disabled(empty)
+                Button { choosingFilm = true } label: {
+                    key("Develop roll").foregroundStyle(Color.onAmber).background { SettingsStyle.lit(.capsule) }     // the primary key
                 }
-                .disabled(empty).foregroundStyle(ControlStyle.text).instrumentGlass(in: .capsule, interactive: true)
-                Button("Develop roll") { choosingFilm = true }
-                    .disabled(empty).buttonStyle(.borderedProminent).tint(.amber).foregroundStyle(Color.onAmber)
-                    .accessibilityHint("Changes the film of every frame in this roll.")
+                .disabled(empty).opacity(empty ? 0.5 : 1)
+                .accessibilityHint("Changes the film of every frame in this roll.")
             }
         }
-        .controlSize(.large).font(.system(size: 16, weight: .semibold))
+        .buttonStyle(.plain)
         .padding(.bottom, 8)
+    }
+
+    private func key(_ title: String) -> some View {
+        Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1).fixedSize()
+            .padding(.horizontal, 20).frame(minHeight: 50).contentShape(.capsule)
     }
 
     private func rows(_ roll: GalleryRoll) -> some View {
