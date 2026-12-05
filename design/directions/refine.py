@@ -36,6 +36,7 @@ REFINE = {
 & .ruler-ix,& .needle{background:var(--acct)}
 """,
  "glass": """
+.light & .tr{background:var(--line)}
 & .stk.on{box-shadow:inset 0 0 0 2px var(--acc)}
 & .ms.on .msp{outline-color:var(--acc)}
 & .ck{display:grid;place-items:center;position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);z-index:2;box-shadow:0 0 0 var(--olw) var(--fg)}
@@ -139,7 +140,7 @@ def arc(d, W=390, base=845, lit=0, vals=None, auto=(), lens_state="", walls=Fals
     s.append(f'<path d="M{cx} 9l-7-9h14z" class="idx"/>')
     keys = ""
     for i, ((l, _), v, a) in enumerate(zip(B.KEYS, vals, (-62, -31, 0, 31, 62))):
-        x, y = polar(cx, base, 138, a)
+        x, y = polar(cx, base, 132, a)  # 132 keeps a clear gap below the ring's numbers
         keys += key2(d, l, v, i == lit, i in auto, f"left:{x-29:.0f}px;top:{y-22:.0f}px")
     top = base - 215
     return (f'<div class="abs ringbd" style="left:{cx-205}px;top:{base-205}px"></div>'
@@ -344,13 +345,13 @@ CSS2 = r"""
 .vmeta{left:20px;right:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .vbar{left:12px;right:12px;display:flex;align-items:center}
 .sr.sel{background:var(--surf2);box-shadow:inset 3px 0 0 var(--acct)}
-.duos .grpbox{margin-bottom:0}
+.duos .grpbox{margin-bottom:14px}
 .iv-dark svg{filter:brightness(.55) contrast(1.15)}.iv-dark{background:#000}
 .iv-tint{background:#1A1A1A}.iv-tint svg{filter:grayscale(1) sepia(1) hue-rotate(-12deg) saturate(2.2) brightness(.9);mix-blend-mode:screen}
 .iv-clear{background:linear-gradient(160deg,#5B6C8A,#C99A6A)}.iv-clear svg{filter:grayscale(1) contrast(1.2);opacity:.55;mix-blend-mode:luminosity}
 .a11y-rt .key,.a11y-rt .pill,.a11y-rt .sheet,.a11y-rt .read,.a11y-rt .grpbox,.a11y-rt .chip,.a11y-rt .toast{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--surf)!important;border:1px solid var(--line)!important}
 .a11y-rt .key.on{background:var(--acc)!important}.a11y-rt .read{color:var(--fg)!important}.a11y-rt .ringbd{display:none}.a11y-rt .dial .band{fill:var(--surf)!important}.a11y-rt .bd{filter:brightness(.15)!important}
-.a11y-ic .key,.a11y-ic .pill,.a11y-ic .read,.a11y-ic .btn,.a11y-ic .shut{outline:2px solid var(--fg)!important;outline-offset:0}.a11y-ic .dial .band{stroke:var(--fg)!important;stroke-width:2.5}.a11y-ic .lab,.a11y-ic .key i{color:var(--fg)}
+.a11y-ic .key,.a11y-ic .pill,.a11y-ic .read,.a11y-ic .btn,.a11y-ic .shut{outline:2px solid var(--fg)!important;outline-offset:0}.a11y-ic .dial .band{stroke:var(--fg)!important;stroke-width:2.5}.a11y-ic .lab,.a11y-ic .key i{color:var(--fg)}.a11y-ic .key.on i{color:var(--onacc)}
 .ax .st{font-size:23px}.ax .sr{min-height:64px}.ax .rv{font-size:20px}.ax .ttl{font-size:40px}
 .tilt .read{translate:calc(var(--tx,0) * 2px) calc(var(--ty,0) * 2px)}
 .tilt .pill{translate:calc(var(--tx,0) * 4px) calc(var(--ty,0) * 4px)}

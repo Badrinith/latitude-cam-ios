@@ -409,7 +409,7 @@ def assets(d):
     glyphs = "".join(f'<span class="gc">{gl(g,28)}<i class="lab">{g}</i></span>' for g in ["camera", "aperture", "focus", "wb", "film", "roll", "recipe", "develop", "share", "compare", "undo", "settings", "swap", "layers"])
     return (f'<div class="board scr0"><div class="bc"><div class="lab">Empty states</div><div class="emps">'
             + empt("roll", "No rolls yet", "Take a picture and it lands here, with its negative.", '<span class="btn">Open camera</span>')
-            + empt("nocam", "Camera is off", "Latitude can't see through the lens until you allow it.", '<span class="btn sec">Open iPhone Settings</span>')
+            + empt("nocam", "Camera is off", "Latitude can't see through the lens until you allow it.", '<span class="btn sec">Open Settings</span>')
             + empt("recipe", "No recipes", "Save an edit as a recipe to use it on any frame, or paste one a friend shared.", "")
             + f'</div></div><div class="bc"><div class="lab">Badges</div><div class="bdgs">{"".join(badges)}</div>'
             f'<div class="lab" style="margin-top:22px">Glyphs · {d["gw"]} pt stroke, {d["cap"]} caps</div><div class="gls">{glyphs}</div></div>'
@@ -633,12 +633,12 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .wm{font-size:42px}
 .ib{display:inline-block;border-radius:22.4%;overflow:hidden;flex:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .ib svg{display:block;width:100%;height:100%}
-.tour{left:28px;right:28px;top:70px;bottom:24px;display:flex;flex-direction:column;gap:14px}
+.tour{left:28px;right:28px;top:70px;bottom:40px;display:flex;flex-direction:column;gap:14px}
 .till{height:300px;display:flex;align-items:center;justify-content:center}
 .tvar{stroke:var(--surf2)}.arr{fill:none;stroke:var(--acct);stroke-width:3;stroke-linecap:round}
 .tour .tk{stroke:var(--mut);stroke-width:1.5}
 .tl{position:relative;width:150px;height:150px}
-.tla{position:absolute;right:calc(100% + 14px);top:30px;white-space:nowrap}.tlb{position:absolute;left:calc(100% + 14px);bottom:30px;white-space:nowrap}
+.tla,.tlb{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}.tla{bottom:calc(100% + 8px)}.tlb{top:calc(100% + 8px)}
 .tc{width:180px;height:180px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surf);border:var(--bw) solid var(--line);color:var(--acct)}
 .dots{display:flex;gap:8px;justify-content:center;margin-top:auto}
 .dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--acct);width:22px;border-radius:4px}
