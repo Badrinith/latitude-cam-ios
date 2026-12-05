@@ -380,6 +380,11 @@ def export(d):
             f'<div class="btn" style="margin-top:10px">Export</div><div class="btn sec" style="margin-top:10px">{gl("share",20)} Share</div></div>')
 
 def splash(d):
+    if d["slug"] == "glass":
+        # Spec: the photo, with one glass card.
+        sb = statusbar().replace('class="sb"', 'class="sb tsb"')
+        return (f'<div class="abs tph">{scene()}</div>{sb}<div class="abs glass tcard scard">{iconbox(d,104)}<div class="ttl wm">Latitude <span class="acct">2</span></div>'
+                f'<div class="lab">One renderer · every negative kept</div></div>')
     return (f'{statusbar()}<div class="abs spl">{iconbox(d,120)}<div class="ttl wm">Latitude <span class="acct">2</span></div>'
             f'<div class="lab">One renderer · every negative kept</div></div>')
 
@@ -665,6 +670,7 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .tdots i{width:8px;height:8px;border-radius:50%;background:var(--mut)}.tdots i.on{width:22px;border-radius:4px;background:var(--acc);box-shadow:0 0 0 var(--olw) var(--fg)}
 .tskip{min-height:44px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:var(--fg)}
 .tfoot{min-height:44px;display:flex;align-items:center;justify-content:center}
+.scard{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);align-items:center;gap:14px;padding:28px 30px 24px;white-space:nowrap}
 /* board */
 .board{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;background:var(--surf);border:1px solid var(--line);border-radius:calc(var(--r) * .7 + 4px);padding:24px;color:var(--fg);font-family:var(--fb)}
 .board .bc:first-child{grid-column:1/-1}
