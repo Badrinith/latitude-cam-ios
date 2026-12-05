@@ -299,12 +299,14 @@ def frame_of(inner, cap, cls="", kind=""):
     return phone(inner, cap, cls)
 
 def icon_variants(d):
-    svg = B.icon(d)
-    return (f'<div class="icons"><figure>{iconbox(d,200)}<figcaption>Default</figcaption></figure>'
-            f'<figure><span class="ib iv-dark" style="width:200px;height:200px">{svg}</span><figcaption>Dark</figcaption></figure>'
-            f'<figure><span class="ib iv-tint" style="width:200px;height:200px">{svg}</span><figcaption>Tinted</figcaption></figure>'
-            f'<figure><span class="ib iv-clear" style="width:200px;height:200px">{svg}</span><figcaption>Clear</figcaption></figure>'
-            + "".join(f'<figure>{iconbox(d,s)}<figcaption>{s}</figcaption></figure>' for s in (120, 60, 40, 29)) + '</div>')
+    if d["slug"] == "glass":  # real variants, not filters: the amber line stays bright in dark mode
+        vs = [iconbox(d, 200, v, "iv-wall" if v == "clear" else "") for v in ("default", "dark", "tinted", "clear")]
+    else:
+        svg = B.icon(d)
+        vs = [iconbox(d, 200)] + [f'<span class="ib iv-{c}" style="width:200px;height:200px">{svg}</span>' for c in ("dark", "tint", "clear")]
+    caps = ("Default", "Dark", "Tinted", "Clear")
+    return (f'<div class="icons">' + "".join(f'<figure>{v}<figcaption>{c}</figcaption></figure>' for v, c in zip(vs, caps)) + '</div>'
+            '<div class="icons" style="margin-top:28px">' + "".join(f'<figure>{iconbox(d,s)}<figcaption>{s}</figcaption></figure>' for s in (120, 60, 40, 29)) + '</div>')
 
 CSS2 = r"""
 .am{display:block;font:700 7.5px/1 var(--fm);letter-spacing:.08em;color:var(--mut);font-style:normal;margin-top:1px}.key.on .am{color:var(--onacc)}.key:has(.am){gap:0}.key:has(.am) b{line-height:1.1}
@@ -357,7 +359,7 @@ CSS2 = r"""
 .duos .grpbox{margin-bottom:14px}
 .iv-dark svg{filter:brightness(.55) contrast(1.15)}.iv-dark{background:#000}
 .iv-tint{background:#1A1A1A}.iv-tint svg{filter:grayscale(1) sepia(1) hue-rotate(-12deg) saturate(2.2) brightness(.9);mix-blend-mode:screen}
-.iv-clear{background:linear-gradient(160deg,#5B6C8A,#C99A6A)}.iv-clear svg{filter:grayscale(1) contrast(1.2);opacity:.55;mix-blend-mode:luminosity}
+.iv-clear,.iv-wall{background:linear-gradient(160deg,#5B6C8A,#C99A6A)}.iv-clear svg{filter:grayscale(1) contrast(1.2);opacity:.55;mix-blend-mode:luminosity}
 .a11y-rt .key,.a11y-rt .pill,.a11y-rt .sheet,.a11y-rt .read,.a11y-rt .grpbox,.a11y-rt .chip,.a11y-rt .toast{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--surf)!important;border:1px solid var(--line)!important}
 .a11y-rt .key.on{background:var(--acc)!important}.a11y-rt .read{color:var(--fg)!important}.a11y-rt .ringbd{display:none}.a11y-rt .dial .band{fill:var(--surf)!important}.a11y-rt .bd{filter:brightness(.15)!important}
 .a11y-ic .key,.a11y-ic .pill,.a11y-ic .read,.a11y-ic .btn,.a11y-ic .shut{outline:2px solid var(--fg)!important;outline-offset:0}.a11y-ic .dial .band{stroke:var(--fg)!important;stroke-width:2.5}.a11y-ic .lab,.a11y-ic .key i{color:var(--fg)}.a11y-ic .key.on i{color:var(--onacc)}

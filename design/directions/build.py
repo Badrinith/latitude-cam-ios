@@ -89,8 +89,68 @@ def gl(name, size=24, cls=""):
 
 # ---------- icons -------------------------------------------------------------------------------------
 
-def icon(d):
-    i = f"i{d['n']}"; s = d["slug"]
+def latitude_icon(i, variant="default", size=1024):
+    """Liquid Glass icon: a lens whose front element is a glass sphere showing only parallels; one amber
+    parallel is the horizon. A knurled barrel with a focus scale and an amber index mark makes it a camera lens.
+    variant: default | dark | tinted | clear. Below 60 pt the detail drops to barrel, rim and amber line."""
+    C, R, K = 512, 282, .3
+    small = size < 60
+    if small: R = 300
+    pal = {"default": dict(bg=("#24406E", "#060A12"), rim=("#fff", .85, .08, .45), par="#fff", pa=.32, amb="#FFB057", core="#FFE3B0", glass=.09, bar="#121A28", knurl="#33435F", tick="#AEB9C9"),
+           "dark":    dict(bg=("#0B0F17", "#000000"), rim=("#fff", .55, .05, .25), par="#fff", pa=.2, amb="#FFB057", core="#FFE3B0", glass=.06, bar="#0C0E12", knurl="#262A31", tick="#8A9099"),
+           "tinted":  dict(bg=("#121417", "#050506"), rim=("#9CC8FF", .7, .1, .35), par="#9CC8FF", pa=.28, amb="#CFE5FF", core="#FFFFFF", glass=.06, bar="#14171C", knurl="#2E3C4E", tick="#9CC8FF"),
+           "clear":   dict(bg=None, rim=("#fff", .9, .15, .5), par="#fff", pa=.4, amb="#FFFFFF", core="#FFFFFF", glass=.16, bar="rgba(255,255,255,.16)", knurl="rgba(255,255,255,.42)", tick="#FFFFFF")}[variant]
+    def par(lat):  # (centre y, rx, ry) of a parallel seen from a little above the equator
+        a = math.radians(lat); rx = R * math.cos(a); return C - R * math.sin(a) * .94, rx, rx * K
+    def arc(lat, front):
+        y, rx, ry = par(lat)
+        return f"M{C-rx:.1f} {y:.1f}A{rx:.1f} {ry:.1f} 0 0 {0 if front else 1} {C+rx:.1f} {y:.1f}"
+    rc, r1, r2, r3 = pal["rim"]
+    o = ['<defs>']
+    if pal["bg"]:
+        o.append(f'<linearGradient id="{i}b" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="{pal["bg"][0]}"/><stop offset="1" stop-color="{pal["bg"][1]}"/></linearGradient>')
+    o.append(f'<linearGradient id="{i}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{rc}" stop-opacity="{r1}"/><stop offset=".55" stop-color="{rc}" stop-opacity="{r2}"/><stop offset="1" stop-color="{rc}" stop-opacity="{r3}"/></linearGradient>'
+             f'<radialGradient id="{i}g" cx=".5" cy=".78" r=".75"><stop offset="0" stop-color="#fff" stop-opacity="{pal["glass"]*1.8}"/><stop offset="1" stop-color="#fff" stop-opacity="{pal["glass"]*.3}"/></radialGradient>'
+             f'<radialGradient id="{i}w" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="{pal["amb"]}" stop-opacity=".55"/><stop offset="1" stop-color="{pal["amb"]}" stop-opacity="0"/></radialGradient>'
+             f'<filter id="{i}f" x="-.2" y="-.6" width="1.4" height="2.2"><feGaussianBlur stdDeviation="{6 if small else 14}"/></filter>'
+             f'<clipPath id="{i}c"><circle cx="{C}" cy="{C}" r="{R}"/></clipPath></defs>')
+    o.append(f'<rect width="1024" height="1024" fill="url(#{i}b)"/>' if pal["bg"] else '')
+    # lens barrel: smooth inner band with the focus scale, knurled outer grip, amber index mark at 12 o'clock
+    o.append(f'<circle cx="{C}" cy="{C}" r="{R+50}" fill="none" stroke="{pal["bar"]}" stroke-width="{108 if small else 100}"/>')
+    if small:
+        o.append(f'<circle cx="{C}" cy="{C}" r="{R+72}" fill="none" stroke="{pal["knurl"]}" stroke-width="52" stroke-dasharray="14 16"/>')
+    else:
+        o.append(f'<circle cx="{C}" cy="{C}" r="{R+74}" fill="none" stroke="{pal["knurl"]}" stroke-width="48" stroke-dasharray="7 9"/>'
+                 f'<circle cx="{C}" cy="{C}" r="{R+100}" fill="none" stroke="url(#{i}r)" stroke-width="4"/>'
+                 f'<circle cx="{C}" cy="{C}" r="{R+48}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="3"/>')
+        for k in range(-7, 8):
+            if k == 0: continue
+            x1, y1 = polar(C, C, R + 14, k * 9); x2, y2 = polar(C, C, R + (38 if k % 3 == 0 else 28), k * 9)
+            o.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{pal["tick"]}" stroke-opacity=".7" stroke-width="{6 if k % 3 == 0 else 4}" stroke-linecap="round"/>')
+    t = 30 if small else 20
+    o.append(f'<path d="M{C} {C-R-12}l{t} {-t*1.5}h{-2*t}z" fill="{pal["amb"]}"/>')
+    o.append(f'<circle cx="{C}" cy="{C}" r="{R}" fill="url(#{i}g)"/>')
+    y, rx, ry = par(-24)
+    o.append(f'<g clip-path="url(#{i}c)"><ellipse cx="{C}" cy="{y+ry*1.6:.1f}" rx="{rx*.95:.1f}" ry="{ry*2.4:.1f}" fill="url(#{i}w)"/>')
+    if not small:
+        for lat in (58, 32, 6, -50):
+            o.append(f'<path d="{arc(lat, False)}" fill="none" stroke="{pal["par"]}" stroke-opacity="{pal["pa"]*.35:.2f}" stroke-width="5"/>'
+                     f'<path d="{arc(lat, True)}" fill="none" stroke="{pal["par"]}" stroke-opacity="{pal["pa"]}" stroke-width="7" stroke-linecap="round"/>')
+        o.append(f'<path d="{arc(-24, False)}" fill="none" stroke="{pal["amb"]}" stroke-opacity=".14" stroke-width="6"/>')
+    o.append('</g>')
+    w = 70 if small else 30
+    o.append(f'<path d="{arc(-24, True)}" fill="none" stroke="{pal["amb"]}" stroke-width="{w*2.2}" opacity=".55" filter="url(#{i}f)"/>'
+             f'<path d="{arc(-24, True)}" fill="none" stroke="{pal["amb"]}" stroke-width="{w}"/>'
+             f'<path d="{arc(-24, True)}" fill="none" stroke="{pal["core"]}" stroke-width="{w*.32:.0f}" opacity=".9"/>')
+    o.append(f'<circle cx="{C}" cy="{C}" r="{R}" fill="none" stroke="url(#{i}r)" stroke-width="{30 if small else 12}"/>')
+    if not small:
+        o.append(f'<path d="M{C-R*.74:.0f} {C-R*.3:.0f}A{R*.82:.0f} {R*.82:.0f} 0 0 1 {C-R*.3:.0f} {C-R*.74:.0f}" fill="none" stroke="#fff" stroke-opacity="{.32 if variant != "dark" else .2}" stroke-width="12" stroke-linecap="round"/>')
+    return "".join(o)
+
+def icon(d, variant="default", size=1024):
+    i = f"i{d['n']}{variant}{'s' if size < 60 else ''}"; s = d["slug"]
+    if s == "glass":
+        return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Latitude 2 icon, {d["name"]} direction">{latitude_icon(i, variant, size)}</svg>'
     body = {
      "instrument": f'''<defs><radialGradient id="{i}a" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#4A4E55"/><stop offset="1" stop-color="#111214"/></radialGradient></defs>
 <rect width="1024" height="1024" fill="url(#{i}a)"/><circle cx="512" cy="540" r="352" fill="none" stroke="#8D9096" stroke-width="64" stroke-dasharray="7 11"/>
@@ -104,11 +164,7 @@ def icon(d):
      "safelight": f'''<defs><radialGradient id="{i}g"><stop offset="0" stop-color="#FF5A4D"/><stop offset=".45" stop-color="#B3170C"/><stop offset="1" stop-color="#0A0505" stop-opacity="0"/></radialGradient></defs>
 <rect width="1024" height="1024" fill="#0A0505"/><circle cx="512" cy="470" r="420" fill="url(#{i}g)"/><circle cx="512" cy="470" r="150" fill="#FF3B2F"/>
 <rect x="0" y="720" width="1024" height="10" fill="#FF3B2F"/><text x="512" y="880" text-anchor="middle" font-family="Menlo,monospace" font-size="92" fill="#FF9C8F" letter-spacing="20">2</text>''',
-     "glass": f'''<defs><linearGradient id="{i}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B4470"/><stop offset="1" stop-color="#05070A"/></linearGradient>
-<radialGradient id="{i}d"><stop offset="0" stop-color="#FFD48A"/><stop offset=".6" stop-color="#FFB340"/><stop offset="1" stop-color="#FFB340" stop-opacity="0"/></radialGradient>
-<linearGradient id="{i}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient></defs>
-<rect width="1024" height="1024" fill="url(#{i}b)"/><circle cx="512" cy="512" r="310" fill="#FFFFFF" fill-opacity=".1"/><circle cx="512" cy="512" r="310" fill="none" stroke="url(#{i}r)" stroke-width="14"/>
-<ellipse cx="420" cy="350" rx="150" ry="60" fill="#fff" opacity=".18" transform="rotate(-28 420 350)"/><circle cx="512" cy="512" r="120" fill="url(#{i}d)"/>''',
+     "glass": "",
      "rangefinder": f'''<defs><pattern id="{i}p" width="18" height="18" patternUnits="userSpaceOnUse"><rect width="18" height="18" fill="#1B1917"/><circle cx="9" cy="9" r="4" fill="#24211E"/></pattern>
 <linearGradient id="{i}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F4F2"/><stop offset=".5" stop-color="#9C9C98"/><stop offset="1" stop-color="#E2E2DE"/></linearGradient></defs>
 <rect width="1024" height="1024" fill="url(#{i}p)"/><rect y="150" width="1024" height="300" fill="url(#{i}c)"/><rect y="440" width="1024" height="10" fill="#6B6A66"/>
@@ -129,8 +185,8 @@ def icon(d):
     }[s]
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Latitude 2 icon, {d["name"]} direction">{body}</svg>'
 
-def iconbox(d, size):
-    return f'<span class="ib" style="width:{size}px;height:{size}px">{icon(d)}</span>'
+def iconbox(d, size, variant="default", cls=""):
+    return f'<span class="ib {cls}" style="width:{size}px;height:{size}px">{icon(d, variant, size)}</span>'
 
 # ---------- controls ----------------------------------------------------------------------------------
 

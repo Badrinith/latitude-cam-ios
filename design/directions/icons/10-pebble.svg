@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Latitude 2 icon, Pebble direction"><defs><radialGradient id="i10c" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#FFA08C"/><stop offset="1" stop-color="#D9533C"/></radialGradient>
-<filter id="i10s" x="-.3" y="-.3" width="1.6" height="1.6"><feDropShadow dx="0" dy="36" stdDeviation="40" flood-color="#5A3A2C" flood-opacity=".35"/></filter></defs>
-<rect width="1024" height="1024" fill="#EDE8E3"/><ellipse cx="512" cy="530" rx="320" ry="290" fill="url(#i10c)" filter="url(#i10s)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Latitude 2 icon, Pebble direction"><defs><radialGradient id="i10defaultc" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#FFA08C"/><stop offset="1" stop-color="#D9533C"/></radialGradient>
+<filter id="i10defaults" x="-.3" y="-.3" width="1.6" height="1.6"><feDropShadow dx="0" dy="36" stdDeviation="40" flood-color="#5A3A2C" flood-opacity=".35"/></filter></defs>
+<rect width="1024" height="1024" fill="#EDE8E3"/><ellipse cx="512" cy="530" rx="320" ry="290" fill="url(#i10defaultc)" filter="url(#i10defaults)"/>
 <circle cx="512" cy="530" r="118" fill="#2B2622"/><circle cx="512" cy="530" r="118" fill="none" stroke="#F7F4F0" stroke-width="14"/><circle cx="470" cy="488" r="26" fill="#F7F4F0" opacity=".7"/></svg>
