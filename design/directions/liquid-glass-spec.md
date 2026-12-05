@@ -70,7 +70,7 @@ Amber glass on the light background is only 1.55:1. A lit control in light mode 
 |---|---|
 | `ControlStyle.swift` | Add the new colours above as light/dark pairs. Keep `pressDepth` 3 and `wall` 3. Keep `PressedDepth`, but drive it with the key-press spring below. |
 | `ZoneColours.swift` | Add a light variant of `Glass.instrument` and a `Glass.lit` (amber tint). Remove the one-off 0.5 tint. |
-| `Keycap.swift`, `KeyView.swift` | The lit key uses `Glass.lit` and text in `onAmber`. Draw the state mark (AUTO / HELD / FIXED / CARD) as a small caps label under the value, in muted text, and in amber text when the key is lit. In light mode a lit key gets the 1.5 pt edge. Add `contentShape(Circle())`. |
+| `Keycap.swift`, `KeyView.swift` | The lit key uses `Glass.lit` and text in `onAmber`. Draw the state mark (AUTO / HELD / FIXED / CARD) as a small caps label inside the key, under the value: muted text, or `onAmber` text when the key is lit. In light mode a lit key gets the 1.5 pt edge. Add `contentShape(Circle())`. |
 | `DialView.swift` | One glass ring with knurl ticks. The amber needle is the only tint. Third stops are short ticks, full stops long ticks with a label. Use `Glass.instrument` on the quarter dial. |
 | `LensView` (release) | Glass disc. At rest it is neutral. While the shot runs, it has an amber ring. When refused, it has a red ring for 0.6 s, with the warning haptic. |
 | `CameraScreen.swift:418` (status pill) | Keep the glass. Muted text. The lock glyph is amber when on. |

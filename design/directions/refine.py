@@ -298,7 +298,7 @@ def icon_variants(d):
             + "".join(f'<figure>{iconbox(d,s)}<figcaption>{s}</figcaption></figure>' for s in (120, 60, 40, 29)) + '</div>')
 
 CSS2 = r"""
-.am{position:absolute;top:-7px;right:-6px;font:700 8.5px var(--fm);letter-spacing:.04em;padding:2px 4px;border-radius:5px;background:var(--fg);color:var(--bg);font-style:normal}
+.am{display:block;font:700 7.5px/1 var(--fm);letter-spacing:.08em;color:var(--mut);font-style:normal;margin-top:1px}.key.on .am{color:var(--onacc)}.key:has(.am){gap:0}.key:has(.am) b{line-height:1.1}
 .toast{left:50%;transform:translateX(-50%);max-width:340px;padding:10px 14px;border-radius:14px;background:var(--surf);color:var(--fg);font-size:14px;font-weight:600;text-align:center;border:var(--bw) solid var(--line);white-space:nowrap}
 .toast.bad{color:var(--fg);box-shadow:0 0 0 2px var(--clip)}
 .ringbd{width:410px;height:410px;border-radius:50%;-webkit-mask:radial-gradient(circle,transparent 0 175px,#000 176px 205px,transparent 206px);mask:radial-gradient(circle,transparent 0 175px,#000 176px 205px,transparent 206px);pointer-events:none}
