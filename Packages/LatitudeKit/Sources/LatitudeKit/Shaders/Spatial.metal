@@ -8,6 +8,53 @@ struct SpatialParams {   // each tool already clamped on the CPU; a tool at 0 is
     float sharpen, texture, clarity, dehaze, noise, colourNoise;
 };
 
+struct WarpParams {   // as WarpParams in SpatialPass.swift
+    float2 fullSize, outOrigin, outStep, srcOrigin, srcScale;
+    float distortion;
+};
+
+// Lens distortion. For each output pixel at full-frame position p, read the source at q, bilinearly, edges clamped. The picture
+// need not be the whole frame: srcOrigin and srcScale place the source texture in it. A source the size of the output, with no
+// distortion, reads every pixel at its own centre, so the result is that source exactly.
+kernel void spatialWarp(texture2d<float, access::sample> src [[texture(0)]],
+                        texture2d<float, access::write> out [[texture(1)]],
+                        constant WarpParams& w [[buffer(0)]],
+                        uint2 gid [[thread_position_in_grid]]) {
+    constexpr sampler linearClamp(coord::pixel, filter::linear, address::clamp_to_edge);
+    float2 p = w.outOrigin + (float2(gid) + 0.5) * w.outStep;
+    float2 c = 0.5 * w.fullSize, u = (p - c) / (0.5 * length(w.fullSize));
+    float kd = -0.15 * w.distortion, s = 1.0 / (1.0 + max(kd, 0.0));
+    float2 q = c + 0.5 * length(w.fullSize) * u * s * (1.0 + kd * dot(u, u));
+    out.write(src.sample(linearClamp, (q - w.srcOrigin) * w.srcScale), gid);
+}
+
+struct FringeParams {   // as FringeParams in SpatialPass.swift
+    float3x3 toLMS, toLab, fromLab, fromLMS;   // as DevelopParams, from OKLab.swift
+    float fringe;
+};
+
+// Purple and green fringes sit on edges. Where the log luminance differs from its blur (pack.x against gf.x), the chroma of purple and
+// green pixels is turned down. Everything else is passed through untouched, negatives included.
+kernel void spatialFringe(texture2d<float, access::read> src [[texture(0)]],
+                          texture2d<float, access::read> pack [[texture(1)]],
+                          texture2d<float, access::read> gf [[texture(2)]],
+                          texture2d<float, access::write> out [[texture(3)]],
+                          constant FringeParams& f [[buffer(0)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    float4 px = src.read(gid);
+    float3 rgb = clamp(px.rgb, -65504.0, 65504.0);
+    float e = smoothstep(0.1, 0.5, abs(pack.read(gid).x - gf.read(gid).x));
+    float3 lms = f.toLMS * rgb, lab = f.toLab * (sign(lms) * pow(abs(lms), 1.0 / 3.0));
+    float hue = atan2(lab.z, lab.y) * (180.0 / M_PI_F);
+    if (hue < 0.0) hue += 360.0;
+    float wPurple = smoothstep(270.0, 285.0, hue) * (1.0 - smoothstep(330.0, 345.0, hue));
+    float wGreen = smoothstep(110.0, 125.0, hue) * (1.0 - smoothstep(165.0, 180.0, hue));
+    float k = 1.0 - f.fringe * e * max(wPurple, wGreen);
+    if (k >= 1.0) { out.write(float4(rgb, px.a), gid); return; }
+    float3 c = f.fromLab * float3(lab.x, lab.yz * k);
+    out.write(float4(clamp(f.fromLMS * (c * c * c), -65504.0, 65504.0), px.a), gid);
+}
+
 // (log2 luminance, min channel, luminance, 0): the three things the blurs and the bilateral read.
 kernel void spatialPack(texture2d<float, access::read> src [[texture(0)]],
                         texture2d<float, access::write> pack [[texture(1)]],

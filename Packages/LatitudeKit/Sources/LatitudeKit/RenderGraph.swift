@@ -76,7 +76,9 @@ public struct RenderGraph: Sendable {
     /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
     func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, display: Display = .sdr,
                 frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil) throws -> MTLTexture {
-        let output = try gpu.texture(width: image.width, height: image.height)
+        let whole = CGRect(origin: .zero, size: image.fullSize), shown = frame ?? whole
+        let (w, h) = spatial && SpatialPass.needed(recipe) ? SpatialPass.outputSize(source: image.texture, sourceFrame: sourceFrame ?? shown, frame: shown) : (image.width, image.height)
+        let output = try gpu.texture(width: w, height: h)
         guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
         try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed,
                    spatial: spatial, sourceFrame: sourceFrame)
@@ -140,10 +142,11 @@ public struct RenderGraph: Sendable {
             fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)),
             vignette: tool(recipe.optics.vignette), vignetteMid: Float(min(max(recipe.optics.midpoint, 0), 1)))
 
-        // The pre-pass writes a picture the size of the source; the command buffer keeps that texture alive until it completes.
+        // The pre-pass writes the frame, at the source's scale; the command buffer keeps that texture alive until it completes.
         var source = source
         if spatial && SpatialPass.needed(recipe) {
-            let detailed = try gpu.texture(width: source.width, height: source.height)
+            let (w, h) = SpatialPass.outputSize(source: source, sourceFrame: sourceFrame ?? frame, frame: frame)
+            let detailed = try gpu.texture(width: w, height: h)
             try spatialPass.encode(source, sourceFrame: sourceFrame ?? frame, into: detailed, frame: frame, fullSize: fullSize, recipe: recipe, on: commandBuffer)
             source = detailed
         }

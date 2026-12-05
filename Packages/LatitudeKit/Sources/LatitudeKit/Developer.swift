@@ -157,7 +157,11 @@ struct DevelopSession {
         let pad = CGFloat(SpatialPass.halo(recipe, fullSize: fullSize))
         let outer = region.insetBy(dx: -pad, dy: -pad).intersection(CGRect(origin: .zero, size: fullSize))
         // The outer rect as `frame` puts the tile's grain where it falls in the whole picture.
-        let rendered = try autoreleasepool { try graph.render(decoder.decode(image, region: outer), recipe: recipe, asShot: asShot, frame: outer, seed: seed) }
+        // A distorted picture reads from beyond `outer`, so that is what gets decoded; `frame` is still `outer`, which sets the output.
+        let source = SpatialPass.sourceRect(for: outer, recipe: recipe, fullSize: fullSize)
+        let rendered = try autoreleasepool {
+            try graph.render(decoder.decode(image, region: source), recipe: recipe, asShot: asShot, frame: outer, seed: seed, sourceFrame: source)
+        }
         guard pad > 0 else { return rendered }
         return try graph.crop(rendered, to: MTLRegionMake2D(Int(region.minX - outer.minX), Int(region.minY - outer.minY), Int(region.width), Int(region.height)))
     }

@@ -6,7 +6,7 @@ import Metal
 /// Sharpen, texture, clarity, dehaze and the two noise tools all work on blurs of the picture and bring it back to the same size.
 struct SpatialPass: Sendable {
     private let gpu: GPU
-    private let pack, ratio, bilateral, blurPass, boxPass, apply: MTLComputePipelineState
+    private let pack, ratio, bilateral, blurPass, boxPass, apply, warp, fringe: MTLComputePipelineState
 
     init(gpu: GPU) throws {
         guard let url = Bundle.module.url(forResource: "Spatial", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
@@ -19,6 +19,7 @@ struct SpatialPass: Sendable {
         }
         self.gpu = gpu
         pack = try make("spatialPack"); ratio = try make("spatialRatio"); bilateral = try make("spatialBilateral"); blurPass = try make("spatialBlur"); boxPass = try make("spatialBox"); apply = try make("spatialApply")
+        warp = try make("spatialWarp"); fringe = try make("spatialFringe")
     }
 
     /// Must match SpatialParams in Spatial.metal. Clamped here, as the recipe decodes any number.
@@ -40,33 +41,106 @@ struct SpatialPass: Sendable {
         }
     }
 
-    static func needed(_ r: Recipe) -> Bool { !Params(r.detail).isNeutral || r.optics.warps }
+    /// The optics the pre-pass acts on, clamped: a negative fringe is nothing, and the recipe decodes any number.
+    private static func optics(_ o: Optics) -> (fringe: Float, distortion: Double) {
+        (Float(min(max(o.fringe, 0), 1)), min(max(o.distortion, -1), 1))
+    }
+
+    static func needed(_ r: Recipe) -> Bool {
+        let o = optics(r.optics)
+        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0
+    }
 
     /// Full-size pixels of context a tile needs on every side so it matches the whole frame: three sigmas of the widest blur, which is the reach of the blur kernel, and 4.
-    /// (The bilateral reaches 2 full-size pixels at most when exporting.)
+    /// (The bilateral reaches 2 full-size pixels at most when exporting.) Fringe removal sits before the Detail steps and reaches 3 sigma of 2 more.
     static func halo(_ r: Recipe, fullSize: CGSize) -> Int {
         guard needed(r) else { return 0 }
         let s = Params(r.detail).sigmas(edge: Double(max(fullSize.width, fullSize.height)))
-        return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4
+        return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4 + (optics(r.optics).fringe > 0 ? 6 : 0)
     }
 
-    /// Writes the detailed picture into `target`, which is the size of `source`. `sourceFrame` is where `source` sits in the full
-    /// frame; for now it must be the frame being rendered. Every intermediate texture lives as long as the command buffer.
+    /// Where the warp reads for the output pixel at full-frame position `p` (pixel centres at .5), in full-frame pixels.
+    /// Must match spatialWarp in Spatial.metal.
+    static func warp(_ p: SIMD2<Double>, fullSize: CGSize, distortion: Double) -> SIMD2<Double> {
+        let c = SIMD2(Double(fullSize.width), Double(fullSize.height)) / 2, r = 0.5 * (4 * (c * c).sum()).squareRoot()
+        let u = (p - c) / r, kd = -0.15 * min(max(distortion, -1), 1)
+        return c + r * u / (1 + max(kd, 0)) * (1 + kd * (u * u).sum())
+    }
+
+    /// The full-size region whose pixels the warp reads for `outer`, with a margin for the bilinear read. `outer` itself with no distortion.
+    static func sourceRect(for outer: CGRect, recipe: Recipe, fullSize: CGSize) -> CGRect {
+        let d = optics(recipe.optics).distortion
+        guard d != 0 else { return outer }
+        var lo = SIMD2(Double.infinity, Double.infinity), hi = -lo
+        func add(_ x: Double, _ y: Double) {
+            let q = warp(SIMD2(x, y), fullSize: fullSize, distortion: d)
+            lo = pointwiseMin(lo, q); hi = pointwiseMax(hi, q)
+        }
+        // The warp is radial and smooth, so the footprint's extremes lie on the perimeter: every 8 px, and the far corner.
+        for x in stride(from: outer.minX, to: outer.maxX, by: 8) + [outer.maxX] { add(x, outer.minY); add(x, outer.maxY) }
+        for y in stride(from: outer.minY, to: outer.maxY, by: 8) + [outer.maxY] { add(outer.minX, y); add(outer.maxX, y) }
+        return CGRect(x: floor(lo.x - 4), y: floor(lo.y - 4), width: ceil(hi.x + 4) - floor(lo.x - 4), height: ceil(hi.y + 4) - floor(lo.y - 4))
+            .intersection(CGRect(origin: .zero, size: fullSize))
+    }
+
+    /// The size of the picture the pass writes: `frame` at the scale `source` has over `sourceFrame`.
+    static func outputSize(source: MTLTexture, sourceFrame: CGRect, frame: CGRect) -> (width: Int, height: Int) {
+        if sourceFrame == frame { return (source.width, source.height) }
+        return (max(1, Int((frame.width * Double(source.width) / sourceFrame.width).rounded())),
+                max(1, Int((frame.height * Double(source.height) / sourceFrame.height).rounded())))
+    }
+
+    /// Must match WarpParams in Spatial.metal.
+    private struct WarpParams {
+        var fullSize, outOrigin, outStep, srcOrigin, srcScale: SIMD2<Float>
+        var distortion: Float
+    }
+    /// Must match FringeParams in Spatial.metal.
+    private struct FringeParams {
+        var toLMS = OKLab.fromLinearP3, toLab = OKLab.toLab, fromLab = OKLab.fromLab, fromLMS = OKLab.fromLMS
+        var fringe: Float
+    }
+
+    /// Writes the picture into `target`, which is `frame` at the scale of `source`. `sourceFrame` is where `source` sits in the full
+    /// frame: it is the frame itself, or a larger region when distortion reads from outside it (see `sourceRect`). Order: warp,
+    /// fringe removal, then the Detail steps. Every intermediate texture lives as long as the command buffer.
     func encode(_ source: MTLTexture, sourceFrame: CGRect, into target: MTLTexture, frame: CGRect, fullSize: CGSize,
                 recipe: Recipe, on cb: MTLCommandBuffer) throws {
-        precondition(sourceFrame == frame, "a source larger than the frame comes in Task 4")
-        let p = Params(recipe.detail), w = source.width, h = source.height
-        let k = Double(w) / Double(sourceFrame.width), edge = Double(max(fullSize.width, fullSize.height))
+        let p = Params(recipe.detail), o = Self.optics(recipe.optics), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
+        let k = Double(w) / Double(frame.width), edge = Double(max(fullSize.width, fullSize.height))
         let full = p.sigmas(edge: edge)
         func sigma(_ fullSizeSigma: Double) -> Float { Float(max(fullSizeSigma * k, 0.5)) }
-
+        let grid = MTLSize(width: w, height: h, depth: 1)
         func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], _ setup: (MTLComputeCommandEncoder) -> Void = { _ in }) throws {
-            try self.run(pipeline, textures, grid: MTLSize(width: w, height: h, depth: 1), on: cb, setup)
+            try self.run(pipeline, textures, grid: grid, on: cb, setup)
         }
         let scratch = try gpu.texture(width: w, height: h)
         func blur(_ input: MTLTexture, _ s: Float) throws -> MTLTexture {
             try self.blur(input, sigma: s, scratch: scratch, on: cb)
         }
+
+        // A warp or fringe pass that is the last step writes straight into `target`: it must change nothing but what it is for.
+        var source = source
+        if o.distortion != 0 || sourceFrame != frame {
+            var wp = WarpParams(fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)), outOrigin: SIMD2(Float(frame.minX), Float(frame.minY)),
+                                outStep: SIMD2(Float(frame.width) / Float(w), Float(frame.height) / Float(h)),
+                                srcOrigin: SIMD2(Float(sourceFrame.minX), Float(sourceFrame.minY)),
+                                srcScale: SIMD2(Float(source.width) / Float(sourceFrame.width), Float(source.height) / Float(sourceFrame.height)),
+                                distortion: Float(o.distortion))
+            let warped = o.fringe == 0 && p.isNeutral ? target : try gpu.texture(width: w, height: h)
+            try run(warp, [source, warped]) { $0.setBytes(&wp, length: MemoryLayout<WarpParams>.stride, index: 0) }
+            source = warped
+        }
+        if o.fringe > 0 {
+            let packed = try gpu.texture(width: w, height: h)
+            try run(pack, [source, packed])
+            let gf = try blur(packed, sigma(2))
+            let fixed = p.isNeutral ? target : try gpu.texture(width: w, height: h)
+            var fp = FringeParams(fringe: o.fringe)
+            try run(fringe, [source, packed, gf, fixed]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
+            source = fixed
+        }
+        guard !p.isNeutral else { return }
 
         let packed = try gpu.texture(width: w, height: h)
         try run(pack, [source, packed])
