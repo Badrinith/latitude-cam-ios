@@ -78,6 +78,7 @@ G = {  # 24 x 24 line glyphs, drawn with the direction's stroke width and cap
     "settings": '<path d="M4 6.5h9M17.5 6.5H20M4 12h3M11.5 12H20M4 17.5h11M19.5 17.5h.5"/><circle cx="15.2" cy="6.5" r="2.2"/><circle cx="9.2" cy="12" r="2.2"/><circle cx="17.2" cy="17.5" r="2.2"/>',
     "swap": '<path d="M5 8h14l-3.5-3.5M19 16H5l3.5 3.5"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "lock": '<path d="M6.5 11h11v9h-11zM9 11V8a3 3 0 016 0v3"/>',
     "chev": '<path d="M9 5l7 7-7 7"/>', "back": '<path d="M15 5l-7 7 7 7"/>', "close": '<path d="M6 6l12 12M18 6L6 18"/>',
     "layers": '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', "storage": '<path d="M4 6h16v5H4zM4 13h16v5H4zM7 8.5h.01M7 15.5h.01"/>',
     "haptic": '<path d="M9 4h6v16H9zM5 8v8M19 8v8M2 10v4M22 10v4"/>', "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
@@ -477,14 +478,15 @@ def duo_frame(d, cap):
 
 def assets(d):
     empt = lambda g, t, p, b: f'<div class="emp">{gl(g,44)}<div class="ttl" style="font-size:22px">{t}</div><p class="p">{p}</p>{b}</div>'
-    badges = ['<span class="bdg">AUTO</span>', '<span class="bdg">RAW</span>', '<span class="bdg">48 MP</span>', '<span class="bdg">HDR</span>',
+    badges = ['<span class="bdg">AUTO</span>', f'<span class="bdg">{gl("lock",12)}HELD</span>', '<span class="bdg out">FIXED</span>', '<span class="bdg">CARD</span>',
+              '<span class="bdg out"><i class="cd"></i>Lost highlights</span>', '<span class="bdg">RAW</span>', '<span class="bdg">48 MP</span>', '<span class="bdg">HDR</span>',
               '<span class="bdg on">Frame 12</span>', '<span class="bdg out">Not calibrated</span>', '<span class="bdg">ΔE 1.8 avg · 4.2 max</span>',
               '<span class="bdg clip">2.1% clipped</span>', '<span class="bdg out">In the style of</span>', '<span class="bdg">Modelled on · stage B</span>']
-    glyphs = "".join(f'<span class="gc">{gl(g,28)}<i class="lab">{g}</i></span>' for g in ["camera", "aperture", "focus", "wb", "film", "roll", "recipe", "develop", "share", "compare", "undo", "settings", "swap", "layers"])
+    glyphs = "".join(f'<span class="gc">{gl(g,28)}<i class="lab">{g}</i></span>' for g in ["camera", "aperture", "focus", "wb", "film", "roll", "recipe", "develop", "share", "compare", "undo", "settings", "swap", "layers", "lock"])
     return (f'<div class="board scr0"><div class="bc"><div class="lab">Empty states</div><div class="emps">'
             + empt("roll", "No rolls yet", "Take a picture and it lands here, with its negative.", '<span class="btn">Open camera</span>')
             + empt("nocam", "Camera is off", "Latitude can't see through the lens until you allow it.", '<span class="btn sec">Open Settings</span>')
-            + empt("recipe", "No recipes", "Save an edit as a recipe to use it on any frame, or paste one a friend shared.", "")
+            + empt("recipe", "No recipes", "Save an edit as a recipe to use it on any frame, or paste one a friend shared.", '<span class="btn sec">Paste recipe</span>')
             + f'</div></div><div class="bc"><div class="lab">Badges</div><div class="bdgs">{"".join(badges)}</div>'
             f'<div class="lab" style="margin-top:22px">Glyphs · {d["gw"]} pt stroke, {d["cap"]} caps</div><div class="gls">{glyphs}</div></div>'
             f'<div class="bc"><div class="lab">Recipe notice</div><div class="notice"><div class="nt">Recipe added</div><p class="p">“Golden hour” is in your recipes. It uses Gold 200 at 80% with a warm grade.</p>'
@@ -731,10 +733,11 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .board{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;background:var(--surf);border:1px solid var(--line);border-radius:calc(var(--r) * .7 + 4px);padding:24px;color:var(--fg);font-family:var(--fb)}
 .board .bc:first-child{grid-column:1/-1}
 .emps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}
-.emp{display:flex;flex-direction:column;gap:10px;padding:18px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);color:var(--fg)}
+.emp{display:flex;flex-direction:column;gap:10px;padding:18px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);color:var(--fg)}.emp>.btn{margin-top:auto}
 .emp .gl{color:var(--mut)}.emp .p{font-size:14px}
 .bdgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .bdg{font:700 11px var(--fm);letter-spacing:.06em;text-transform:uppercase;padding:6px 9px;border-radius:calc(var(--r) * .4);background:var(--surf2);color:var(--fg)}
+.bdg .gl{width:12px;height:12px;vertical-align:-2px;margin-right:5px}.bdg .cd{position:static;display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px;box-shadow:none}
 .bdg.on{background:var(--acc);color:var(--onacc)}.bdg.out{background:transparent;border:1px solid var(--mut);color:var(--mut)}.bdg.clip{background:transparent;border:1px solid var(--clip);color:var(--fg)}
 .gls{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-top:12px}
 .gc{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--fg)}.gc .lab{font-size:9px;text-transform:none;letter-spacing:0}
