@@ -214,6 +214,10 @@ def readings(top, left=12, right=12):
 def statusbar():
     return '<div class="sb"><span>9:41</span><span class="bt"><i></i></span></div><div class="island"></div>'
 
+def under(inner):
+    """The screen a sheet opened from, dimmed behind it."""
+    return f'<div class="abs under" aria-hidden="true">{inner}</div><i class="abs scrim"></i>'
+
 def camera(d):
     dial = {"arc": dial_arc, "ruler": dial_ruler, "drum": lambda d: dial_ruler(d, True), "segment": dial_segment}[d["dial"]](d)
     return (f'<div class="abs bd">{scene()}</div>{statusbar()}'
@@ -314,7 +318,7 @@ def stock(d, name, iso, on=False, fam="Colour negative"):
 def picker(d):
     fams = "".join(f'<span class="chip{" on" if i == 0 else ""}">{f} <em>{n}</em></span>' for i, (f, n) in enumerate([("Colour negative", 8), ("Cinema", 2), ("Slide", 4), ("B&W", 5), ("Instant", 2)]))
     cards = "".join(stock(d, n, i, n == "Gold 200") for n, i in [("Gold 200", 200), ("Portrait 160", 160), ("Portrait 400", 400), ("Ultra 400", 400), ("Vivid 100", 100), ("Mint 400", 400)])
-    return (f'<div class="abs bd">{scene()}</div>{statusbar()}<div class="abs sheet" style="top:236px"><i class="grab"></i>'
+    return (f'{under(camera(d))}{statusbar()}<div class="abs sheet" style="top:236px"><i class="grab"></i>'
             f'<div class="ttl" style="font-size:28px">Film</div><div class="lab" style="margin-top:4px">21 stocks · in the style of, not a match</div>'
             f'<div class="chips">{fams}</div><div class="stks">{cards}</div>{slider(d, "Strength", "80%", .6)}'
             f'<div class="btn" style="margin-top:12px">Use for this roll</div></div>')
@@ -368,7 +372,7 @@ def settings(d):
 def export(d):
     dest = "".join(f'<span{" class=on" if i == 0 else ""}>{t}</span>' for i, t in enumerate(["Web", "Wide colour", "HDR", "Print"]))
     def row(t, v): return f'<div class="sr"><span class="st">{t}</span><span class="rv">{v}</span>{gl("chev",16)}</div>'
-    return (f'<div class="abs bd">{scene()}</div>{statusbar()}<div class="abs sheet" style="top:190px"><i class="grab"></i>'
+    return (f'{under(editor(d, "light"))}{statusbar()}<div class="abs sheet" style="top:190px"><i class="grab"></i>'
             f'<div class="ttl" style="font-size:28px">Export</div><div class="lab" style="margin-top:4px">1 frame · Roll 04 / 12</div>'
             f'<div class="segc" style="margin-top:18px">{dest}</div><div class="grpbox" style="margin-top:14px">{row("Format","HEIF 10-bit")}{row("Size","12 MP")}{row("Fit colours","Perceptual")}</div>'
             f'<div class="oor"><div class="slh"><span class="lab">Out of range after render</span><span class="sv">0.8%</span></div><div class="oorb"><i style="width:8%"></i></div></div>'
@@ -473,6 +477,7 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .bi{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--r);color:var(--fg)}
 /* camera */
 .bd{inset:0;filter:var(--bdf);transform:scale(1.2)}
+.under{inset:0;background:var(--bg);overflow:hidden}.under .sb,.under .home{display:none}.scrim{inset:0;background:rgba(0,0,0,.4)}
 .frame{left:0;width:390px;overflow:hidden}
 .pill{left:50%;transform:translateX(-50%);height:32px;padding:0 14px;display:flex;align-items:center;border-radius:999px;background:var(--surf);color:var(--fg);font:600 12px var(--fm);letter-spacing:.04em;white-space:nowrap;border:var(--bw) solid var(--line)}
 .meter{padding:6px;border-radius:8px;background:rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -676,7 +681,7 @@ def scoped(css, n):
             p = p.strip()
             if p.startswith(".light & "):
                 # Glass keeps the viewfinder dark, so its light-mode rules skip camera screens.
-                q = p[9:] + (":not(.scr:has(.vf) *)" if n == 5 else "")
+                q = p[9:] + (":not(:is(.scr:not(:has(.sheet)),.under):has(.vf) *)" if n == 5 else "")
                 parts += [f".light .d{n} " + q, f".d{n}.light " + q]
             else:
                 parts.append(p.replace("& ", f".d{n} "))
@@ -694,7 +699,7 @@ def vars_block(d):
     return (f"{c}{{{common}{v(d['dark'])}--bdf:blur(26px) brightness(.38);}}\n"
             f".light {c},{c}.light{{{v(d['light'])}--bdf:blur(26px) saturate(.5) brightness(1.5) opacity(.3);}}\n"
             # Glass decision 2026-12-04: the viewfinder (any screen with a .vf scene) stays dark in light mode.
-            + (f".light {c} .scr:has(.vf),{c}.light .scr:has(.vf){{{v(d['dark'])}--bdf:blur(26px) brightness(.38);}}\n" if d["slug"] == "glass" else "")
+            + (f".light {c} :is(.scr:not(:has(.sheet)),.under):has(.vf),{c}.light :is(.scr:not(:has(.sheet)),.under):has(.vf),.light {c} .scr:has(>.under .vf)>.sb,{c}.light .scr:has(>.under .vf)>.sb{{{v(d['dark'])}color:var(--fg);--bdf:blur(26px) brightness(.38);}}\n" if d["slug"] == "glass" else "")
             + scoped(d["extra"], d["n"]))
 
 TOGGLE_JS = """<script>

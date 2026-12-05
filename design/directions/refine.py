@@ -244,7 +244,7 @@ def recipes(d):
     rs = [("Golden hour", "Gold 200 · 80% · warm grade", "Gold 200"), ("Blue hour", "Tungsten 500 · −0.3 EV", "Tungsten 500"),
           ("Contact", "Hamp 400 · push +1", "Hamp 400"), ("Slide day", "Velvet 50 · Mixer: sky −10", "Velvet 50")]
     rows = "".join(f'<div class="sr"><span class="rth">{scene(250, style="filter:" + FILM[f])}</span><span class="st"><b>{n}</b><i class="lab">{s}</i></span>{gl("chev",16)}</div>' for n, s, f in rs)
-    return (f'<div class="abs bd">{scene()}</div>{statusbar()}<div class="abs sheet" style="top:200px"><i class="grab"></i>'
+    return (f'{B.under(B.editor(d, "light"))}{statusbar()}<div class="abs sheet" style="top:200px"><i class="grab"></i>'
             f'<div class="ttl" style="font-size:28px">Recipes</div><div class="lab" style="margin-top:4px">Every edit and the film, as one value</div>'
             f'<div class="two2"><span class="btn sec">Copy this edit</span><span class="btn sec">Paste</span></div><div class="grpbox">{rows}</div>'
             f'<div class="btn">Save this edit as a recipe</div></div>')
