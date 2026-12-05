@@ -36,6 +36,23 @@ final class DeveloperTests: XCTestCase {
         } }
         XCTAssertLessThan(worst, 0.03)
     }
+    func testTilesMatchTheWholeFrame() async throws {
+        // Detail is spatial: a tile is rendered with a halo, so its pixels must agree with the same pixels of the whole frame.
+        let (dev, _, id, gpu) = try await stored()
+        var r = Recipe.neutral; r.film.grain = 0
+        r.detail = Detail(sharpen: 1, clarity: 1, texture: -0.5, dehaze: 0.6, noise: 1, colourNoise: 1)
+        let full = try await dev.fullSize(id), w = Int(full.width), h = Int(full.height)
+        let session = try await dev.session(id, recipe: r)
+        let whole = gpu.read(try session.tile(CGRect(origin: .zero, size: full)))
+        for region in [CGRect(x: 1024, y: 1024, width: 512, height: 512), CGRect(x: w - 512, y: h - 512, width: 512, height: 512)] {
+            let tile = gpu.read(try session.tile(region)), x0 = Int(region.minX), y0 = Int(region.minY)
+            var worst: Float = 0
+            for y in 0..<512 { for x in 0..<512 { for c in 0..<3 {
+                worst = max(worst, abs(tile[(y * 512 + x) * 4 + c] - whole[((y0 + y) * w + x0 + x) * 4 + c]))
+            } } }
+            XCTAssertLessThanOrEqual(worst, 2.0 / 255, "\(region)")
+        }
+    }
     func testRecipeChangesThePictureAndTheSavedRecipeIsTheDefault() async throws {
         let (dev, store, id, gpu) = try await stored()
         let plain = gpu.read(try await dev.preview(id, longEdge: 128))

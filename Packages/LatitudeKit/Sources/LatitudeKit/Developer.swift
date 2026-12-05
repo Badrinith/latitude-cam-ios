@@ -152,8 +152,13 @@ struct DevelopSession {
     var fullSize: CGSize { image.extent.size }
 
     /// One region at full size, in full-size pixels with the origin top-left.
+    /// Detail looks at neighbours, so the region is decoded with a halo of context, rendered, and cropped back.
     func tile(_ region: CGRect) throws -> MTLTexture {
-        // The region as `frame` puts the tile's grain where it falls in the whole picture.
-        try autoreleasepool { try graph.render(decoder.decode(image, region: region), recipe: recipe, asShot: asShot, frame: region, seed: seed) }
+        let pad = CGFloat(SpatialPass.halo(recipe, fullSize: fullSize))
+        let outer = region.insetBy(dx: -pad, dy: -pad).intersection(CGRect(origin: .zero, size: fullSize))
+        // The outer rect as `frame` puts the tile's grain where it falls in the whole picture.
+        let rendered = try autoreleasepool { try graph.render(decoder.decode(image, region: outer), recipe: recipe, asShot: asShot, frame: outer, seed: seed) }
+        guard pad > 0 else { return rendered }
+        return try graph.crop(rendered, to: MTLRegionMake2D(Int(region.minX - outer.minX), Int(region.minY - outer.minY), Int(region.width), Int(region.height)))
     }
 }

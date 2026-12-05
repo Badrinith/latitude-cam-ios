@@ -142,10 +142,10 @@ final class ViewfinderRenderer: @unchecked Sendable {
             guard made == kCVReturnSuccess, let cvTexture, let source = CVMetalTextureGetTexture(cvTexture) else { throw DrawError.textureCache(made) }
             guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
-            try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb)
+            try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
             if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
             if !claim.wanted.isEmpty, let t = snapshotTarget(for: frame.size) {
-                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: t, on: cb, grain: false)
+                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: t, on: cb, grain: false, spatial: false)
                 small = t
             }
             commandBuffer = cb
@@ -245,7 +245,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let commandBuffer: MTLCommandBuffer, source: MTLTexture
         do {
             guard let centre, let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
-            try graph.encode(centre, fullSize: claim.fullSize, recipe: claim.recipe, into: target, on: cb, frame: claim.crop)
+            try graph.encode(centre, fullSize: claim.fullSize, recipe: claim.recipe, into: target, on: cb, frame: claim.crop, spatial: false)
             commandBuffer = cb
             source = centre
         } catch {

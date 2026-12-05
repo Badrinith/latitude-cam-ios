@@ -50,6 +50,7 @@ private struct DevelopParams {
 public struct RenderGraph: Sendable {
     private let gpu: GPU
     private let pipeline: MTLComputePipelineState
+    private let spatialPass: SpatialPass
 
     /// Compiles Develop.metal once.
     public init(gpu: GPU) throws {
@@ -60,23 +61,25 @@ public struct RenderGraph: Sendable {
         guard let function = library.makeFunction(name: "develop") else { throw RenderGraphError.shaderMissing }
         self.gpu = gpu
         self.pipeline = try gpu.device.makeComputePipelineState(function: function)
+        self.spatialPass = try SpatialPass(gpu: gpu)
     }
 
     /// `frame` says where this image sits in the full frame, so a tile gets the same grain as the whole.
     /// `seed` picks the grain field: give every render of one photograph the same seed.
     /// `asShot` is the white the camera measured; the recipe's temperature and tint move away from it.
     public func render(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint = .d65, display: Display = .sdr,
-                       frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
+                       frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil) throws -> MTLTexture {
         try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot, display: display,
-                   frame: frame, grain: grain, seed: seed)
+                   frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame)
     }
 
     /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
     func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, display: Display = .sdr,
-                frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws -> MTLTexture {
+                frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil) throws -> MTLTexture {
         let output = try gpu.texture(width: image.width, height: image.height)
         guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
-        try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed)
+        try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed,
+                   spatial: spatial, sourceFrame: sourceFrame)
         cb.commit()
         cb.waitUntilCompleted()
         if let error = cb.error { throw error }
@@ -87,14 +90,17 @@ public struct RenderGraph: Sendable {
     /// `source`: linear rgba16Float in the working space. `target`: any texture the device can write from a compute
     /// kernel, any size; the source is sampled smoothly when the sizes differ.
     /// `fullSize` and `frame` place the picture in the full frame for grain, as in `render`.
+    /// `spatial: false` skips the Detail pre-pass (the viewfinder never runs it); `sourceFrame` is where `source` sits, `frame` when nil.
     public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, asShot: WhitePoint = .d65, into target: MTLTexture,
-                       on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws {
+                       on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
+                       spatial: Bool = true, sourceFrame: CGRect? = nil) throws {
         try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot,
-                   into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed)
+                   into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame)
     }
 
     func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, into target: MTLTexture,
-                on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0) throws {
+                on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
+                spatial: Bool = true, sourceFrame: CGRect? = nil) throws {
         let film = recipe.film
         let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
         let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
@@ -134,6 +140,13 @@ public struct RenderGraph: Sendable {
             fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)),
             vignette: tool(recipe.optics.vignette), vignetteMid: Float(min(max(recipe.optics.midpoint, 0), 1)))
 
+        // The pre-pass writes a picture the size of the source; the command buffer keeps that texture alive until it completes.
+        var source = source
+        if spatial && SpatialPass.needed(recipe) {
+            let detailed = try gpu.texture(width: source.width, height: source.height)
+            try spatialPass.encode(source, sourceFrame: sourceFrame ?? frame, into: detailed, frame: frame, fullSize: fullSize, recipe: recipe, on: commandBuffer)
+            source = detailed
+        }
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(source, index: 0)
@@ -151,5 +164,18 @@ public struct RenderGraph: Sendable {
         let group = MTLSize(width: 16, height: 16, depth: 1)
         encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
         encoder.endEncoding()
+    }
+
+    /// The `region` part of `texture`, as a texture of its own: a tile's halo comes off here.
+    func crop(_ texture: MTLTexture, to region: MTLRegion) throws -> MTLTexture {
+        let out = try gpu.texture(width: region.size.width, height: region.size.height)
+        guard let cb = gpu.developQueue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { throw RenderGraphError.couldNotStart }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: region.origin, sourceSize: region.size,
+                  to: out, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        blit.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        if let error = cb.error { throw error }
+        return out
     }
 }
