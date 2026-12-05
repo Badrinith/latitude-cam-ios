@@ -519,7 +519,8 @@ private struct KeysLayer: View {
                 } else {
                     ForEach(ControlKey.allCases, id: \.self) { key in
                         let rect = layout.keys[key.rawValue]
-                        KeyView(face: faces[key.rawValue], scale: max(1, rect.height / 44)) { model.light(key) }.place(rect)
+                        KeyView(face: faces[key.rawValue], scale: max(1, rect.height / 44), action: { model.light(key) },
+                                adjust: { model.light(key); model.step($0) }).place(rect)
                     }
                 }
             }

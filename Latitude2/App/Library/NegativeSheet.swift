@@ -64,15 +64,17 @@ struct NegativeSheet: View {
                         if loaded != nil { Text(Self.summary(layers: present.count, bytes: bytes.values.reduce(0, +))).foregroundStyle(.secondary) }
                         if n.processed { Text(Self.processedLine).foregroundStyle(.secondary) }
                     }
+                    .listRowBackground(ControlStyle.plate)
                     Section {
                         Menu {
                             ForEach([Source.sensorRAW, .proRAW, .processed].filter { n.layers.contains($0.layer) }, id: \.self) { s in
                                 Button(Self.name(s)) { develop(s) }
                             }
                         } label: {
-                            HStack { Text("Develop from"); Spacer(); Text(Self.name(chosen)).foregroundStyle(.secondary) }
+                            HStack { Text("Develop from").foregroundStyle(ControlStyle.text); Spacer(); Text(Self.name(chosen)).foregroundStyle(Color.amberText) }
                         }
                     }
+                    .listRowBackground(ControlStyle.plate)
                     Section {
                         ForEach(plates) { p in
                             HStack {
@@ -82,13 +84,16 @@ struct NegativeSheet: View {
                                 }
                                 Spacer()
                                 if loaded != nil, let b = p.bytes { Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file)).foregroundStyle(.secondary) }
-                                if p.canSwitchOff {
-                                    Button("Switch off", role: .destructive) { doomed = p }.buttonStyle(.borderless)
-                                }
+                                // A kept layer is on; switching it off asks first. A layer that can't go, or isn't there, is a disabled toggle.
+                                Toggle(p.title, isOn: Binding(get: { p.present && doomed?.id != p.id },
+                                                              set: { if !$0, p.canSwitchOff { doomed = p } }))
+                                    .labelsHidden().tint(.amber).disabled(!p.canSwitchOff)
                             }
+                            .listRowBackground(ControlStyle.plate)
                         }
                     }
                 }
+                .scrollContentBackground(.hidden)              // the sheet's own glass shows behind the plates
                 .navigationTitle("The negative").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
                 .confirmationDialog(doomed.map(Self.deleteTitle) ?? "", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),

@@ -7,6 +7,7 @@ struct KeyView: View {
     let face: KeyFace
     var scale: CGFloat = 1                    // the key's height over 44 pt: on a large dial the key, and its type, grow with the dial
     let action: () -> Void
+    var adjust: (Int) -> Void = { _ in }      // VoiceOver's swipe up or down: lights the key and turns it a stop
 
     @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,6 +27,13 @@ struct KeyView: View {
             .accessibilityLabel(ControlStyle.fullName(face.name))
             .accessibilityValue([ControlStyle.spoken(face.value, focus: face.name == "FOCUS"), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(face.isLit ? .isSelected : [])
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: adjust(1)
+                case .decrement: adjust(-1)
+                @unknown default: break
+                }
+            }
             .contentShape(Circle())
     }
 

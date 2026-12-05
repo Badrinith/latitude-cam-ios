@@ -102,7 +102,7 @@ public struct DialModel: Sendable, Equatable {
         let dt = min(max(Self.finite(dt), 0), 0.04)
         wallFelt = false                                 // a coast that reaches the end always ends on a wall
         var feels = move(by: velocity * dt)
-        velocity *= pow(0.994, dt * 1000)
+        velocity *= pow(0.985, dt * 1000)              // the spec's decelerationRate: a light, quick coast
         if pastEnd != 0 {
             _ = settle()
             if feels.last != .wall { feels.append(.wall) }
