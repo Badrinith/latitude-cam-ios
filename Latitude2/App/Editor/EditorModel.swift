@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import LatitudeKit
@@ -121,8 +122,65 @@ import LatitudeKit
 
     func reset() { endGesture(); set(unedited) }
     func copy() { darkroom.copied = recipe }
-    func paste() { endGesture(); if let r = darkroom.copied { set(r) } }
-    func apply(_ named: NamedRecipe) { endGesture(); set(named.recipe) }
+    // A crop belongs to its frame (builder's call 6): a pasted or named look keeps this frame's.
+    func paste() { endGesture(); if var r = darkroom.copied { r.crop = recipe.crop; set(r) } }
+    func apply(_ named: NamedRecipe) { endGesture(); var r = named.recipe; r.crop = recipe.crop; set(r) }
+
+    // MARK: Crop. `fullSize` is the upright picture's, in pixels.
+
+    /// Only the crop, keeping its unknown fields; one undo step.
+    func resetCrop() { endGesture(); change { $0.crop = Crop(unknown: $0.crop.unknown) } }
+
+    /// A change to the picture's geometry (straighten, perspective, rotate, flip): the window follows the picture from where it
+    /// was when the gesture began, and stays inside the source.
+    func changeCrop(fullSize: CGSize, _ edit: (inout Crop) -> Void) {
+        var c = recipe.crop
+        edit(&c)
+        c.rect = CropWindowMath.refit(c, from: (gestureStart ?? recipe).crop, fullSize: fullSize)
+        if c != recipe.crop { change { $0.crop = c } }
+    }
+
+    /// A quarter turn clockwise of the picture on screen. The keystone turns with it: the top edge becomes the right one.
+    func rotate(fullSize: CGSize) {
+        endGesture()
+        changeCrop(fullSize: fullSize) { c in
+            c.quarterTurns = (c.quarterTurns + 1) % 4
+            (c.vertical, c.horizontal) = (-c.horizontal, c.vertical)
+        }
+    }
+
+    /// Mirrors the picture on screen left to right. The recipe's flip comes first, on the source, so mirroring what is shown
+    /// also mirrors the later steps: the turns run the other way, and the straighten and the horizontal keystone change sign.
+    func flip(fullSize: CGSize) {
+        endGesture()
+        var c = recipe.crop
+        c.flipped.toggle()
+        c.quarterTurns = (4 - c.quarterTurns) % 4
+        c.straighten = -c.straighten
+        c.horizontal = -c.horizontal
+        c.rect.origin.x = 1 - c.rect.maxX
+        c.rect = CropGeometry.clampedRect(c, fullSize: fullSize)
+        change { $0.crop = c }
+    }
+
+    /// The largest centred window of `aspect`, in the picture's orientation.
+    func pick(_ aspect: CropAspect, fullSize: CGSize) { centre(fullSize: fullSize) { $0.aspect = aspect; $0.turned = false } }
+    /// The ratio against the picture's orientation, or back.
+    func turn(fullSize: CGSize) { centre(fullSize: fullSize) { $0.turned.toggle() } }
+
+    private func centre(fullSize: CGSize, _ edit: (inout Crop) -> Void) {
+        endGesture()
+        var c = recipe.crop
+        edit(&c)
+        if c.aspect == .original {
+            // The photo's own shape, turned, not the straightened box's: the same window whichever is tapped first.
+            c.rect = CropWindowMath.refit(c, from: Crop(quarterTurns: c.quarterTurns, flipped: c.flipped), fullSize: fullSize)
+        } else {
+            c.rect = CropGeometry.centredRect(aspect: c.aspect, turned: c.turned, transformedSize: CropGeometry(crop: c, fullSize: fullSize).transformedSize)
+            c.rect = CropGeometry.clampedRect(c, fullSize: fullSize)
+        }
+        change { $0.crop = c }
+    }
 
     private func set(_ new: Recipe) { change { $0 = new } }
 

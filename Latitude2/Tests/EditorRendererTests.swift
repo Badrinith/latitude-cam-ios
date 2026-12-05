@@ -227,3 +227,14 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
     }
 }
+
+extension EditorRendererTests {
+    /// The offscreen and thumbnail targets take the canvas's shape: an odd quarter turn swaps it rather than stretching.
+    @MainActor func testTheCanvasSizeFollowsAQuarterTurn() {
+        let full = CGSize(width: 4000, height: 3000)
+        XCTAssertTrue(EditorRenderer.canvasSize(Crop(), fullSize: full, longEdge: 400) == (400, 300))
+        XCTAssertTrue(EditorRenderer.canvasSize(Crop(quarterTurns: 1), fullSize: full, longEdge: 400) == (300, 400))
+        // The crop's window does not change the canvas: it shows the whole box.
+        XCTAssertTrue(EditorRenderer.canvasSize(Crop(aspect: .square, rect: CGRect(x: 0.2, y: 0, width: 0.6, height: 1)), fullSize: full, longEdge: 400) == (400, 300))
+    }
+}

@@ -9,11 +9,13 @@ struct SpatialParams {   // each tool already clamped on the CPU; a tool at 0 is
 };
 
 struct WarpParams {   // as WarpParams in SpatialPass.swift
-    float2 fullSize, outOrigin, outStep, srcOrigin, srcScale;
+    float3x3 homography;   // output pixels to source pixels, the crop's (plan 6C); read only when project is 1
+    float2 fullSize, outOrigin, outStep, srcOrigin, srcScale;   // fullSize: the source's
     float distortion;
+    uint project;
 };
 
-// Lens distortion. For each output pixel at full-frame position p, read the source at q, bilinearly, edges clamped. The picture
+// The crop, then lens distortion: q = radial(H p). With no crop (project 0) p is already a source position. For each output pixel at full-frame position p, read the source at q, bilinearly, edges clamped. The picture
 // need not be the whole frame: srcOrigin and srcScale place the source texture in it. A source the size of the output, with no
 // distortion, reads every pixel at its own centre, so the result is that source exactly.
 kernel void spatialWarp(texture2d<float, access::sample> src [[texture(0)]],
@@ -22,6 +24,7 @@ kernel void spatialWarp(texture2d<float, access::sample> src [[texture(0)]],
                         uint2 gid [[thread_position_in_grid]]) {
     constexpr sampler linearClamp(coord::pixel, filter::linear, address::clamp_to_edge);
     float2 p = w.outOrigin + (float2(gid) + 0.5) * w.outStep;
+    if (w.project != 0) { float3 h = w.homography * float3(p, 1.0); p = h.xy / h.z; }
     float2 c = 0.5 * w.fullSize, u = (p - c) / (0.5 * length(w.fullSize));
     float kd = -0.15 * w.distortion, s = 1.0 / (1.0 + max(kd, 0.0));
     float2 q = c + 0.5 * length(w.fullSize) * u * s * (1.0 + kd * dot(u, u));

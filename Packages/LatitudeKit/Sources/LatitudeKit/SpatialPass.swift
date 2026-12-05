@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Metal
 import Synchronization
+import simd
 
 /// The Detail tools, run on the linear picture before `develop`: they need neighbouring pixels, which `develop` does not read.
 /// Sharpen, texture, clarity, dehaze and the two noise tools all work on blurs of the picture and bring it back to the same size.
@@ -50,13 +51,21 @@ struct SpatialPass: Sendable {
         (Float(min(max(o.fringe, 0), 1)), min(max(o.distortion, -1), 1))
     }
 
-    static func needed(_ r: Recipe) -> Bool {
+    /// Whether the pre-pass runs: for Detail, fringe or distortion, or for a crop that is not neutral (nil is none).
+    static func needed(_ r: Recipe, geometry: CropGeometry? = nil) -> Bool {
         let o = optics(r.optics)
-        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0
+        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0 || cropping(geometry) != nil
     }
 
-    /// Full-size pixels of context a tile needs on every side so it matches the whole frame: three sigmas of the widest blur, which is the reach of the blur kernel, and 4.
+    /// The geometry when it changes the picture; nil for none or a neutral crop, which take the path they took before crops.
+    static func cropping(_ g: CropGeometry?) -> CropGeometry? {
+        g.flatMap { $0.crop.isNeutral ? nil : $0 }
+    }
+
+    /// Output pixels of context a tile needs on every side so it matches the whole frame: three sigmas of the widest blur, which is the reach of the blur kernel, and 4.
     /// (The bilateral reaches 2 full-size pixels at most when exporting.) Fringe removal sits before the Detail steps and reaches 3 sigma of 2, and 1 more for the gradient.
+    /// `fullSize` is the output's size (the crop's, when there is one): the blurs run after the warp, on output pixels. The warp
+    /// itself needs no halo, since each output pixel reads the source directly.
     static func halo(_ r: Recipe, fullSize: CGSize) -> Int {
         guard needed(r) else { return 0 }
         let s = Params(r.detail).sigmas(edge: Double(max(fullSize.width, fullSize.height)))
@@ -71,9 +80,13 @@ struct SpatialPass: Sendable {
         return c + r * u / (1 + max(kd, 0)) * (1 + kd * (u * u).sum())
     }
 
-    /// The full-size region whose pixels the warp reads for `outer`, with a margin for the bilinear read. `outer` itself with no distortion.
-    static func sourceRect(for outer: CGRect, recipe: Recipe, fullSize: CGSize) -> CGRect {
+    /// The full-size region whose pixels the warp reads for `outer`, with a margin for the bilinear read. `outer` itself with no
+    /// distortion and no crop. With a crop, `outer` is in output pixels: the crop's footprint in whole source pixels, then the
+    /// distortion's footprint of that, since the warp reads q = radial(H(p)).
+    static func sourceRect(for outer: CGRect, recipe: Recipe, fullSize: CGSize, geometry: CropGeometry? = nil) -> CGRect {
         let d = optics(recipe.optics).distortion
+        var outer = outer
+        if let g = cropping(geometry) { outer = g.sourceRect(forOutput: outer).integral.intersection(CGRect(origin: .zero, size: fullSize)) }
         guard d != 0 else { return outer }
         var lo = SIMD2(Double.infinity, Double.infinity), hi = -lo
         func add(_ x: Double, _ y: Double) {
@@ -96,8 +109,10 @@ struct SpatialPass: Sendable {
 
     /// Must match WarpParams in Spatial.metal.
     private struct WarpParams {
+        var homography = matrix_identity_float3x3
         var fullSize, outOrigin, outStep, srcOrigin, srcScale: SIMD2<Float>
         var distortion: Float
+        var project: UInt32 = 0
     }
     /// Must match FringeParams in Spatial.metal.
     private struct FringeParams {
@@ -108,10 +123,12 @@ struct SpatialPass: Sendable {
     /// Writes the picture into `target`, which is `frame` at the scale of `source`. `sourceFrame` is where `source` sits in the full
     /// frame: it is the frame itself, or a larger region when distortion reads from outside it (see `sourceRect`). Order: warp,
     /// fringe removal, then the Detail steps. Every intermediate texture lives as long as the command buffer.
+    /// With a crop (`geometry`), `frame` is in output pixels and `sourceFrame` in source pixels; the blurs measure the output.
     func encode(_ source: MTLTexture, sourceFrame: CGRect, into target: MTLTexture, frame: CGRect, fullSize: CGSize,
-                recipe: Recipe, on cb: MTLCommandBuffer) throws {
+                recipe: Recipe, geometry: CropGeometry? = nil, on cb: MTLCommandBuffer) throws {
         let p = Params(recipe.detail), o = Self.optics(recipe.optics), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
-        let k = Double(w) / Double(frame.width), edge = Double(max(fullSize.width, fullSize.height))
+        let g = Self.cropping(geometry), out = g?.outputSize ?? fullSize
+        let k = Double(w) / Double(frame.width), edge = Double(max(out.width, out.height))
         let full = p.sigmas(edge: edge)
         func sigma(_ fullSizeSigma: Double) -> Float { Float(max(fullSizeSigma * k, 0.5)) }
         Self.largestEdge.withLock { $0 = max($0, w, h) }
@@ -126,12 +143,13 @@ struct SpatialPass: Sendable {
 
         // A warp or fringe pass that is the last step writes straight into `target`: it must change nothing but what it is for.
         var source = source
-        if o.distortion != 0 || sourceFrame != frame {
+        if o.distortion != 0 || sourceFrame != frame || g != nil {
             var wp = WarpParams(fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)), outOrigin: SIMD2(Float(frame.minX), Float(frame.minY)),
                                 outStep: SIMD2(Float(frame.width) / Float(w), Float(frame.height) / Float(h)),
                                 srcOrigin: SIMD2(Float(sourceFrame.minX), Float(sourceFrame.minY)),
                                 srcScale: SIMD2(Float(source.width) / Float(sourceFrame.width), Float(source.height) / Float(sourceFrame.height)),
                                 distortion: Float(o.distortion))
+            if let g { wp.homography = g.homography; wp.project = 1 }
             let warped = o.fringe == 0 && p.isNeutral ? target : try gpu.texture(width: w, height: h)
             try run(warp, [source, warped]) { $0.setBytes(&wp, length: MemoryLayout<WarpParams>.stride, index: 0) }
             source = warped

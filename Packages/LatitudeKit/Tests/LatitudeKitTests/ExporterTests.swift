@@ -28,6 +28,22 @@ final class ExporterTests: XCTestCase {
         XCTAssertEqual(img.colorSpace?.name, CGColorSpace.displayP3)
         XCTAssertGreaterThanOrEqual(img.bitsPerComponent, 10)
     }
+    func testACroppedExportIsTheCropsSizeAndUpright() async throws {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        var r = Recipe.neutral; r.crop = Crop(quarterTurns: 1, straighten: 5)
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: r, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: try ProcessedNegativeTests.greyHEIF(119, w: 1200, h: 900, in: try temporaryDirectory())])
+        let dev = try Developer(gpu: gpu, store: store), out = try temporaryDirectory().appendingPathComponent("a.jpg")
+        let size = try await Exporter(developer: dev, gpu: gpu).export(n.id, source: .processed, format: .jpeg, to: out)
+        let expected = CropGeometry(crop: r.crop, fullSize: CGSize(width: 1200, height: 900)).outputSize
+        XCTAssertEqual(size, expected)
+        XCTAssertGreaterThan(size.height, size.width)                  // turned
+        let fullSize = try await dev.fullSize(n.id, source: .processed); XCTAssertEqual(fullSize, expected)
+        let src = try XCTUnwrap(CGImageSourceCreateWithURL(out as CFURL, nil))
+        let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
+        XCTAssertEqual(props[kCGImagePropertyOrientation] as? Int, 1)
+        XCTAssertEqual(props[kCGImagePropertyPixelWidth] as? Int, Int(expected.width))
+    }
     func testTilesMeetWithNoSeam() async throws {
         // A column either side of the first tile boundary must differ no more than neighbours elsewhere do.
         let (ex, _, id, _) = try await setUp(), out = try temporaryDirectory().appendingPathComponent("a.jpg")

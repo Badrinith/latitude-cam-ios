@@ -162,6 +162,8 @@ public struct Recipe: Codable, Equatable, Sendable {
     // Format 5. A missing key reads as neutral.
     public var detail = Detail.neutral
     public var optics = Optics()
+    // Format 6. A missing key reads as neutral.
+    public var crop = Crop()
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -242,12 +244,17 @@ public struct Recipe: Codable, Equatable, Sendable {
                 guard let o = Optics(json: opticsJSON) else { throw RecipeError.notARecipe }
                 optics = o
             }
+            var crop = Crop()
+            if let cropJSON = rest.removeValue(forKey: "crop") {
+                guard let c = Crop(json: cropJSON) else { throw RecipeError.notARecipe }
+                crop = c
+            }
             self.init(version: version, film: film, exposure: exposure, unknown: rest)
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
             self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
-            self.detail = detail; self.optics = optics
+            self.detail = detail; self.optics = optics; self.crop = crop
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -274,5 +281,6 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(grade, forKey: Key("grade"))
         try c.encode(detail, forKey: Key("detail"))
         try c.encode(optics, forKey: Key("optics"))
+        try c.encode(crop, forKey: Key("crop"))
     }
 }

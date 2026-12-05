@@ -102,7 +102,7 @@ public struct Exporter: Sendable {
             // meanwhile cannot reach later tiles. It is released when this block ends, before the file is written.
             // Only whole-frame decodes check for a blank frame, so a corrupt file fails here instead of exporting black.
             let session = try await developer.session(id, recipe: recipe, source: source, checkWholeFrame: true)
-            full = session.fullSize
+            full = session.outputSize        // the cropped picture's; the source's for a neutral crop
             let width = Int(full.width), height = Int(full.height), edge = Self.tileEdge
             let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 6)     // RGB, 16 bits a channel
             let (byteCount, sizeOverflow) = rowBytes.multipliedReportingOverflow(by: height)

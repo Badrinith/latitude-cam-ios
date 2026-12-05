@@ -52,6 +52,24 @@ struct EditorScreen: View {
     }
     private var failed: Bool { renderer == nil || renderer?.state == .failed }
 
+    /// The upright picture's size in pixels; read by the crop tools only once the picture is open (they are disabled before).
+    private var fullSize: CGSize { renderer?.fullSize ?? CGSize(width: 1, height: 1) }
+
+    /// The canvas's shape follows the picture shown: a quarter turn makes it tall, a straighten makes the box larger.
+    private var canvasAspect: CGFloat {
+        guard let s = renderer?.fullSize else { return aspect }
+        return Self.pictureAspect(model.shown.crop, fullSize: s)
+    }
+
+    /// Width over height of the whole transformed box the editor draws (`crop: false`): swapped by an odd quarter turn.
+    static func pictureAspect(_ crop: Crop, fullSize: CGSize) -> CGFloat {
+        let s = CropGeometry(crop: crop, fullSize: fullSize).uncropped().outputSize
+        return s.width / s.height
+    }
+
+    /// Turn swaps a ratio against the picture; Original and Square have nothing to swap.
+    static func canTurn(_ crop: Crop) -> Bool { crop.aspect != .original && crop.aspect != .square }
+
     var body: some View {
         // The insets come from a reader inside the safe area: one that ignores it reports zeros.
         GeometryReader { outer in
@@ -59,7 +77,7 @@ struct EditorScreen: View {
             GeometryReader { geo in
                 let (fold, cutouts) = Self.reserved(geo)
                 let layout = EditorLayout.resolve(size: geo.size, safe: Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing),
-                                                  fold: fold, cutouts: cutouts, pictureAspect: aspect)
+                                                  fold: fold, cutouts: cutouts, pictureAspect: canvasAspect)
                 screen(layout)
                     .animation(reduceMotion ? nil : .smooth, value: layout)
                     .onChange(of: max(geo.size.width, geo.size.height), initial: true) { _, long in
@@ -95,7 +113,7 @@ struct EditorScreen: View {
         guard longEdge > 0, !opened, let renderer else { return }
         opened = true
         let source = Source.chosen(for: negative)
-        if let s = try? await darkroom.developer.fullSize(negative.id, source: source, lensCorrection: model.shown.optics.lensCorrection), s.width > 0, s.height > 0 {
+        if let s = try? await darkroom.developer.fullSize(negative.id, source: source, lensCorrection: model.shown.optics.lensCorrection, cropped: false), s.width > 0, s.height > 0 {
             aspect = s.width / s.height
         }
         renderer.show(model.shown)
@@ -191,7 +209,8 @@ struct EditorScreen: View {
                 GlassKey(title: "Recipes") { recipes = true }
                 GlassKey(title: "Copy", action: model.copy)
                 GlassKey(title: "Paste", action: model.paste).opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
-                GlassKey(title: "Reset", action: model.reset)
+                GlassKey(title: "Reset") { if group == .crop { model.resetCrop() } else { model.reset() } }
+                    .accessibilityHint(group == .crop ? "Resets the crop only." : "")
             }
             .disabled(!ready)
             .place(layout.actions)
@@ -203,6 +222,11 @@ struct EditorScreen: View {
         ZStack {
             Color.black
             if let renderer { EditorCanvas(renderer: renderer) }
+            // The window over the whole picture: handles in the Crop group, a thin line elsewhere. Compare shows no crop.
+            if asShot != nil, renderer?.fullSize != nil, !model.comparing,
+               group == .crop || model.recipe.crop.rect != CropWindowMath.unit {
+                CropWindow(model: model, fullSize: fullSize, editing: group == .crop && !saving)
+            }
             if failed {
                 Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
                     .multilineTextAlignment(.center).padding(20)
@@ -267,6 +291,7 @@ struct EditorScreen: View {
                         if group == .mixer { mixerBands }
                         if group == .grade { gradeWheels }
                         if group == .optics { lensCorrection }
+                        if group == .crop { cropKeys }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.key) { slider($0) }
                     }
@@ -297,15 +322,49 @@ struct EditorScreen: View {
 
     private func slider(_ t: Tool) -> some View {
         let lo = t.range.lowerBound, span = t.range.upperBound - lo
-        let v = model.recipe[keyPath: t.key]
+        let v = model.recipe[keyPath: t.key], crop = group == .crop
         func set(_ new: Double) {
             let snapped = Tool.snap(new, t)
-            if snapped != model.recipe[keyPath: t.key] { model.change { $0[keyPath: t.key] = snapped } }
+            guard snapped != model.recipe[keyPath: t.key] else { return }
+            // The crop's geometry moves the window with it and keeps it inside the picture.
+            if crop { model.changeCrop(fullSize: fullSize) { c in var r = Recipe.neutral; r.crop = c; r[keyPath: t.key] = snapped; c = r.crop } }
+            else { model.change { $0[keyPath: t.key] = snapped } }
         }
         return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: (v - lo) / span, origin: lo < 0 ? 0.5 : 0,
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
-                          reset: { model.resetTool(t.key) },
-                          adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) })
+                          reset: { if crop { model.endGesture(); set(Recipe.neutral[keyPath: t.key]) } else { model.resetTool(t.key) } },
+                          adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint)
+    }
+
+    /// The aspects, then Turn, Rotate and Flip; each one undo step.
+    private var cropKeys: some View {
+        let c = model.recipe.crop, box = CropGeometry(crop: c, fullSize: fullSize).transformedSize
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(CropAspect.allCases, id: \.self) { a in
+                    GlassKey(title: a.title, on: a == c.aspect, size: 13) { model.pick(a, fullSize: fullSize) }
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(CropKey.allCases, id: \.self) { k in
+                    switch k {
+                    case .turn:
+                        GlassKey(title: k.rawValue, on: c.turned, size: 13) { model.turn(fullSize: fullSize) }
+                            .opacity(Self.canTurn(c) ? 1 : 0.38).disabled(!Self.canTurn(c))
+                            .accessibilityValue(CropWindowMath.isTall(c.rect, in: box) ? "Tall" : "Wide")
+                    case .rotate:
+                        GlassKey(title: k.rawValue, size: 13) { model.rotate(fullSize: fullSize) }
+                            .accessibilityValue("\(c.quarterTurns * 90) degrees")
+                            .accessibilityHint("Turns the picture a quarter turn clockwise.")
+                    case .flip:
+                        GlassKey(title: k.rawValue, on: c.flipped, size: 13) { model.flip(fullSize: fullSize) }
+                            .accessibilityValue(c.flipped ? "On" : "Off")
+                            .accessibilityHint("Mirrors the picture left to right.")
+                    }
+                }
+            }
+        }
+        .padding(.top, 8)
     }
 
     /// Absolute Kelvin; with none set the frame is as shot, which is also where the fill starts and where a double tap returns.
