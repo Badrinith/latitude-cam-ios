@@ -459,7 +459,7 @@ section{margin-top:56px}
 section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line);padding-top:16px;margin:0 0 20px}
 .row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
 .card{background:var(--surf);border:1px solid var(--line);border-radius:calc(var(--r) * .7 + 4px);padding:22px}
-.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0 16px}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin:10px 0 16px}
 .pal span{display:flex;flex-direction:column;justify-content:flex-end;height:72px;border-radius:8px;padding:6px;font:500 11px var(--fm);border:1px solid rgba(127,127,127,.25)}
 .ct{width:100%;border-collapse:collapse;font-size:13px}
 .ct td{padding:5px 4px;border-top:1px solid var(--line)}

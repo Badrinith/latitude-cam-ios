@@ -36,6 +36,7 @@ REFINE = {
 & .ruler-ix,& .needle{background:var(--acct)}
 """,
  "glass": """
+& .sheet{border-radius:22px 22px 0 0}
 & .notice{position:relative;background:linear-gradient(rgba(36,46,60,.55),rgba(36,46,60,.55)) padding-box,linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.08) 45%,rgba(255,255,255,.22)) border-box;border:1px solid transparent;backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .light & .notice{background:linear-gradient(rgba(255,255,255,.72),rgba(255,255,255,.72)) padding-box,linear-gradient(160deg,#fff,rgba(255,255,255,.2) 45%,rgba(11,18,32,.18)) border-box;box-shadow:0 10px 30px rgba(11,18,32,.14)}
 & .notice::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc)}
@@ -388,10 +389,25 @@ def handoff(d):
              "acc": "litFill", "onacc": "onLit", "acct": "accent", "clip": "clip"}
     use = {"bg": "Screen", "surf": "Plates, sheets, keys", "surf2": "Pressed, selected rows", "fg": "Text, glyphs", "mut": "Labels, secondary text",
            "line": "Hairlines, outlines", "acc": "Lit key, main action", "onacc": "Text on lit fill", "acct": "Accent text and marks", "clip": "Lost highlights"}
-    rows = "".join(f'<tr><td><code>Color.lat.{names[k]}</code></td><td><span class="sq" style="background:{d["dark"][k]}"></span><code>{d["dark"][k]}</code></td>'
-                   f'<td><span class="sq" style="background:{d["light"][k]}"></span><code>{d["light"][k]}</code></td><td>{use[k]}</td></tr>' for k in names)
-    swift = "extension Color {\n  enum lat {\n" + "".join(
-        f'    static let {names[k]} = Color(light: 0x{d["light"][k][1:]}, dark: 0x{d["dark"][k][1:]})\n' for k in names) + "  }\n}"
+    if d["slug"] == "glass":
+        # Map onto the names the app already has (liquid-glass-spec.md); clip is the system red, not a token.
+        ex = {"bg": ("GalleryStyle.background", "make light/dark"), "surf": ("ControlStyle.plate", "make light/dark"),
+              "surf2": ("ControlStyle.plateRaised", "new"), "fg": (".primary", "system"), "mut": ("GalleryStyle.labelColour", "make light/dark"),
+              "line": ("ControlStyle.hairline", "new"), "acc": ("Color.amber", "keep"), "onacc": ("SettingsStyle.onAmber", "keep"),
+              "acct": ("Color.amberText", "new"), "clip": ("Color.red", "system")}
+        hx = lambda k, m: "system" if k == "clip" else d[m][k]
+        rows = "".join(f'<tr><td><code>{ex[k][0]}</code><br><span class="lab">{ex[k][1]}</span></td><td><span class="sq" style="background:{d["dark"][k]}"></span><code>{hx(k, "dark")}</code></td>'
+                       f'<td><span class="sq" style="background:{d["light"][k]}"></span><code>{hx(k, "light")}</code></td><td>{use[k]}</td></tr>' for k in names)
+        c = lambda k: f'Color(light: 0x{d["light"][k][1:]}, dark: 0x{d["dark"][k][1:]})'
+        swift = ("// Keep as they are\nColor.amber              // 0xFFB057\nColor.amberDeep          // 0xFF8F2B, gradient end\nSettingsStyle.onAmber    // 0x1C1305\n\n"
+                 f"// Make these light/dark pairs\nGalleryStyle.background  = {c('bg')}\nControlStyle.plate       = {c('surf')}\nGalleryStyle.labelColour = {c('mut')}\n\n"
+                 f"// New\nControlStyle.plateRaised = {c('surf2')}\nControlStyle.hairline    = {c('line')}\nColor.amberText          = {c('acct')}\n\n"
+                 "// System: text is .primary; clip, refusal and the red lens are .red")
+    else:
+      rows = "".join(f'<tr><td><code>Color.lat.{names[k]}</code></td><td><span class="sq" style="background:{d["dark"][k]}"></span><code>{d["dark"][k]}</code></td>'
+                     f'<td><span class="sq" style="background:{d["light"][k]}"></span><code>{d["light"][k]}</code></td><td>{use[k]}</td></tr>' for k in names)
+      swift = "extension Color {\n  enum lat {\n" + "".join(
+          f'    static let {names[k]} = Color(light: 0x{d["light"][k][1:]}, dark: 0x{d["dark"][k][1:]})\n' for k in names) + "  }\n}"
     fd = d["fd"].split(",")[0].strip('"'); fb = d["fb"].split(",")[0].strip('"'); fm = d["fm"].split(",")[0].strip('"')
     sys = {"-apple-system": "SF Pro", "ui-rounded": "SF Pro Rounded", "ui-monospace": "SF Mono"}
     fd, fb, fm = (sys.get(x, x) for x in (fd, fb, fm))
@@ -403,9 +419,9 @@ def handoff(d):
     return (f'<div class="row3"><div class="card" style="grid-column:1/-1"><div class="lab">Colour tokens · both modes pass WCAG AA (see top)</div>'
             f'<table class="ho"><tr><th>Token</th><th>Dark</th><th>Light</th><th>Use</th></tr>{rows}</table>'
             f'<pre class="code">{swift}</pre></div>'
-            f'<div class="card"><div class="lab">Type scale · Dynamic Type relative</div><table class="ho"><tr><th>Role</th><th>Face</th><th>pt</th><th>Weight</th><th>Tracking</th></tr>'
+            f'<div class="card" style="grid-column:1/-1"><div class="lab">Type scale · Dynamic Type relative</div><table class="ho"><tr><th>Role</th><th>Face</th><th>pt</th><th>Weight</th><th>Tracking</th></tr>'
             + "".join(f'<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{e}</td><td>{f}</td></tr>' for a, b, c, e, f in type_rows) + '</table>'
-            f'<div class="lab" style="margin-top:16px">Shape</div><table class="ho"><tr><td>Corner radius</td><td><code>{d["r"]} pt</code> controls · <code>{d["r"]+10} pt</code> sheets</td></tr>'
+            f'<div class="lab" style="margin-top:16px">Shape</div><table class="ho"><tr><td>Corner radius</td><td><code>{d["r"]} pt</code> controls · <code>{d["r"] if d["slug"] == "glass" else d["r"]+10} pt</code> sheets</td></tr>'
             f'<tr><td>Hairline</td><td><code>{d["bw"]} pt</code></td></tr><tr><td>Glyph stroke</td><td><code>{d["gw"]} pt, {d["cap"]} caps</code></td></tr>'
             f'<tr><td>Spacing</td><td><code>4 · 8 · 12 · 16 · 24 · 32</code></td></tr><tr><td>Minimum target</td><td><code>44 × 44 pt</code></td></tr></table></div>'
             f'<div class="card"><div class="lab">Motion</div><table class="ho"><tr><th>Where</th><th>SwiftUI</th><th>Feel</th></tr>'

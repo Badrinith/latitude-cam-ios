@@ -16,14 +16,14 @@ The app is close to this already. `glassEffect(.instrument)` is used on most con
 |---|---|---|---|
 | Background | `#05070A` | `#E9EEF4` | `GalleryStyle.background` (`#0D0E11`, dark only) |
 | Plate (solid surface) | `#1C2430` | `#FFFFFF` | `ControlStyle.plate` (`#15171C`), `GalleryStyle.plate` |
-| Plate 2 | `#2A3442` | `#D5DDE7` | new |
+| Plate 2 | `#2A3442` | `#D5DDE7` | new: `ControlStyle.plateRaised` |
 | Text | `#F4F7FB` | `#0B1220` | `.primary` |
 | Muted text | `#AAB4C2` | `#4D5869` | `GalleryStyle.labelColour` (`#B9B8BD`) |
-| Hairline | `#3A4656` | `#C2CCD8` | new |
+| Hairline | `#3A4656` | `#C2CCD8` | new: `ControlStyle.hairline` |
 | Accent (lit glass, needle) | `#FFB057` | `#FFB057` | `Color.amber` — keep it |
 | Accent deep (gradient end) | `#FF8F2B` | `#FF8F2B` | `Color.amberDeep` — keep it |
 | Text on accent | `#1C1305` | `#1C1305` | `SettingsStyle.onAmber` — keep it |
-| Accent as text | `#FFB057` | `#8F5300` | new for light |
+| Accent as text | `#FFB057` | `#8F5300` | new: `Color.amberText` |
 | Clip / refusal / red lens | system `.red` | system `.red` | `Color.red` — no new token (decided 2026-12-04) |
 
 The mockup first used `#FFB340`. It now uses the shipped `#FFB057`, so the code keeps the amber it already has.
