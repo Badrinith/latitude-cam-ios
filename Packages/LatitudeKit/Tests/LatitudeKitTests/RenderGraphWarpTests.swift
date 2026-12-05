@@ -104,6 +104,7 @@ final class RenderGraphWarpTests: XCTestCase {
         let off = try render(img), on = try render(img, fringe: 1)
         XCTAssertLessThan(chroma(lab(on, 124, 100)), 0.5 * chroma(lab(off, 124, 100)))
         for y in 15..<25 { for x in 15..<25 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 1.0 / 255) } } }
+        // Red is outside both hue windows, so this checks the hue gate, not the edge mask.
         for y in 180..<200 { for x in 112..<124 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 2.0 / 255) } } }
     }
 
@@ -111,7 +112,7 @@ final class RenderGraphWarpTests: XCTestCase {
         let green = SIMD3<Float>(0.1, 0.5, 0.1)
         let l = OKLab.lab(green); var h = atan2(l.z, l.y) * 180 / .pi; if h < 0 { h += 360 }
         XCTAssertTrue((125...165).contains(h), "\(h)")
-        let img = try image { x, y in green * (((x / 2 + y / 2) % 2 == 0) ? 1.05 : 0.95) }   // +-5 % linear brightness
+        let img = try image { x, y in green * (((x / 2 + y / 2) % 2 == 0) ? 1.3 : 0.7) }   // +-30 % linear: over 0.1 in log2 stops, well under it in OKLab L
         let off = try render(img), on = try render(img, fringe: 1)
         for y in 8..<(n - 8) { for x in 8..<(n - 8) {
             XCTAssertEqual(chroma(lab(on, x, y)), chroma(lab(off, x, y)), accuracy: 2.0 / 255, "\(x),\(y)")
