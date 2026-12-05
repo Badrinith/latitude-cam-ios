@@ -243,16 +243,17 @@ def duo(d):
             f'<div class="abs key kv-{d["keys"]} sw44" style="left:826px;top:12px;width:44px;height:44px;padding:0" role="button" aria-label="Move dial to the left">{gl("swap",22)}</div>'
             + lens(d, 822, 542, 42) + '<i class="abs fold"></i>')
 
-def slider(d, lab, val, v, grad=None, kind=None):
+def slider(d, lab, val, v, grad=None, kind=None, start=50):
+    """start: where the fill begins, in % (50 for +/- values, 0 for a level like Haptic strength)."""
     k = kind or d["slider"]; x = 50 + v * 50
     trk = f' style="background:{grad}"' if grad else ""
     if k == "track":
-        lo, hi = sorted((50, x)); fill = "" if grad else f'<i class="fl" style="left:{lo}%;width:{hi-lo}%"></i>'
+        lo, hi = sorted((start, x)); fill = "" if grad else f'<i class="fl" style="left:{lo}%;width:{hi-lo}%"></i>'
         inner = f'<i class="tr"{trk}></i>{fill}<i class="kb" style="left:{x}%"></i>'
     elif k == "ruler":
         inner = f'<i class="ru"{trk}></i><i class="nd" style="left:{x}%"></i>'
     elif k == "bar":
-        lo, hi = sorted((50, x)); fill = "" if grad else f'<i class="fl" style="left:{lo}%;width:{hi-lo}%"></i>'
+        lo, hi = sorted((start, x)); fill = "" if grad else f'<i class="fl" style="left:{lo}%;width:{hi-lo}%"></i>'
         inner = f'<i class="bx"{trk}></i>{fill}<i class="bm" style="left:{x}%"></i>'
     else:
         inner = f'<i class="dt"{trk}></i><i class="dm" style="left:{x}%"></i>'

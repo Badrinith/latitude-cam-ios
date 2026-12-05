@@ -36,6 +36,8 @@ REFINE = {
 & .ruler-ix,& .needle{background:var(--acct)}
 """,
  "glass": """
+& .tg i{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08)}
+& .tg.on i{background:#fff}
 .light & .tr{background:var(--line)}
 & .stk.on{box-shadow:inset 0 0 0 2px var(--acc)}
 & .ms.on .msp{outline-color:var(--acc)}
@@ -273,7 +275,7 @@ def duo_settings(d):
     right = (f'<div class="ttl" style="font-size:28px;margin-bottom:16px">Controls</div><div class="lab" style="margin:0 6px 8px">Dial side</div>'
              f'<div class="segc"><span>Left</span><span class="on">Right</span></div><div class="grpbox" style="margin-top:16px">'
              f'<div class="sr"><span class="st">Flick keeps turning</span>{toggle(True)}</div><div class="sr"><span class="st">Camera Control turns the dial</span>{toggle(True)}</div>'
-             f'<div class="sr"><span class="st">Show the meter</span>{toggle(True)}</div></div>' + slider(d, "Haptic strength", "Medium", 0))
+             f'<div class="sr"><span class="st">Show the meter</span>{toggle(True)}</div></div>' + slider(d, "Haptic strength", "Medium", 0, start=0))
     return (f'<div class="abs" style="left:24px;top:24px;width:392px"><div class="ttl" style="margin-bottom:14px">Settings</div><div class="grpbox">{left}</div></div>'
             f'<div class="abs" style="left:464px;top:24px;width:392px">{right}</div><i class="abs fold"></i>')
 
