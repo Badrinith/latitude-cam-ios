@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class EditorScreenTests: XCTestCase {
     func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics"])
+        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop"])
     }
 
     func testToolsOfEachGroup() {
@@ -161,3 +161,104 @@ extension EditorScreenTests {
         XCTAssertEqual(GradeWheelView.value(hue: 375, amount: 0.25), "Hue 15\u{00B0}, 25%")
     }
 }
+
+// MARK: Crop
+
+extension EditorScreenTests {
+    private static let full = CGSize(width: 4000, height: 3000)
+
+    @MainActor private func model(_ recipe: Recipe = .neutral, on d: Darkroom? = nil) throws -> (EditorModel, Darkroom) {
+        let d = try d ?? Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+        return (EditorModel(negative: n, darkroom: d), d)
+    }
+
+    func testCropToolsAndCopy() {
+        XCTAssertEqual(CropAspect.allCases.map(\.title), ["Original", "Square", "2:3", "4:5", "9:16"])
+        XCTAssertEqual(CropKey.allCases.map(\.rawValue), ["Turn", "Rotate", "Flip"])
+        let tools = Tool.tools(.crop)
+        XCTAssertEqual(tools.map(\.label), ["Straighten", "Vertical", "Horizontal"])
+        XCTAssertEqual(tools.map(\.range), [-45...45, -1...1, -1...1])
+        XCTAssertEqual(tools[0].step, 0.1)
+        XCTAssertEqual(Tool.readout(2.5, tools[0]), "+2.5°")
+        XCTAssertEqual(Tool.readout(-1e19, tools[0]), "\u{2212}45.0°")
+        XCTAssertEqual(Tool.readout(0.3, tools[1]), "+30")
+        XCTAssertNotNil(tools[1].hint); XCTAssertNotNil(tools[2].hint)
+    }
+
+    @MainActor func testRotateSwapsTheCanvasShape() throws {
+        let (m, _) = try model()
+        XCTAssertEqual(EditorScreen.pictureAspect(m.recipe.crop, fullSize: Self.full), 4.0 / 3, accuracy: 1e-9)
+        m.rotate(fullSize: Self.full)
+        XCTAssertEqual(m.recipe.crop.quarterTurns, 1)
+        XCTAssertEqual(EditorScreen.pictureAspect(m.recipe.crop, fullSize: Self.full), 3.0 / 4, accuracy: 1e-9)
+        for _ in 0..<3 { m.rotate(fullSize: Self.full) }
+        XCTAssertEqual(m.recipe.crop.quarterTurns, 0)
+    }
+
+    @MainActor func testPasteKeepsThisFramesCrop() throws {
+        let (source, d) = try model()
+        source.pick(.square, fullSize: Self.full)
+        source.change { $0.exposure = 0.5 }
+        source.copy()
+        let (target, _) = try model(on: d)
+        target.pick(.fourFive, fullSize: Self.full)
+        let crop = target.recipe.crop
+        target.paste()
+        XCTAssertEqual(target.recipe.exposure, 0.5)
+        XCTAssertEqual(target.recipe.crop, crop)
+        target.apply(NamedRecipe(name: "Look", recipe: source.recipe))
+        XCTAssertEqual(target.recipe.crop, crop)
+        target.change { $0.contrast = 0.2 }
+        target.resetCrop()
+        XCTAssertTrue(target.recipe.crop.isNeutral)
+        XCTAssertEqual(target.recipe.contrast, 0.2)
+        XCTAssertEqual(target.recipe.exposure, 0.5)
+    }
+
+    @MainActor func testStraightenClampsTheWindow() throws {
+        let (m, _) = try model()
+        m.changeCrop(fullSize: Self.full) { $0.straighten = 30 }
+        XCTAssertEqual(m.recipe.crop.straighten, 30)
+        XCTAssertLessThan(m.recipe.crop.rect.width, 1)
+        XCTAssertEqual(m.recipe.crop.rect, CropGeometry.clampedRect(m.recipe.crop, fullSize: Self.full))
+        // A 4:5 window keeps its shape in pixels through a straighten.
+        let (f, _) = try model()
+        f.pick(.fourFive, fullSize: Self.full)
+        f.changeCrop(fullSize: Self.full) { $0.straighten = -12 }
+        let box = CropGeometry(crop: f.recipe.crop, fullSize: Self.full).transformedSize, r = f.recipe.crop.rect
+        XCTAssertEqual(Double(r.width * box.width / (r.height * box.height)), 1.25, accuracy: 1e-6)
+    }
+
+    @MainActor func testCropUndoIsOneStep() throws {
+        let (m, _) = try model()
+        m.pick(.square, fullSize: Self.full)
+        let before = m.recipe
+        m.beginGesture()
+        var r = m.recipe.crop.rect
+        for _ in 0..<5 {
+            r = CropWindowMath.moved(r, by: CGSize(width: 0.02, height: 0), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            m.change { $0.crop.rect = r }
+        }
+        m.endGesture()
+        XCTAssertNotEqual(m.recipe, before)
+        m.undo()
+        XCTAssertEqual(m.recipe, before)
+    }
+
+    @MainActor func testTurnIsOffOnOriginalAndSquareAndJudgedInPixels() throws {
+        let (m, _) = try model()
+        XCTAssertFalse(EditorScreen.canTurn(m.recipe.crop))
+        m.pick(.square, fullSize: Self.full)
+        XCTAssertFalse(EditorScreen.canTurn(m.recipe.crop))
+        m.pick(.twoThree, fullSize: Self.full)
+        XCTAssertTrue(EditorScreen.canTurn(m.recipe.crop))
+        XCTAssertFalse(CropWindowMath.isTall(m.recipe.crop.rect, in: CGSize(width: 4000, height: 3000)))
+        m.turn(fullSize: Self.full)
+        XCTAssertTrue(m.recipe.crop.turned)
+        XCTAssertTrue(CropWindowMath.isTall(m.recipe.crop.rect, in: CGSize(width: 4000, height: 3000)))
+        // 0.5 × 0.6 of a 4:3 picture is wide in pixels.
+        XCTAssertFalse(CropWindowMath.isTall(CGRect(x: 0, y: 0, width: 0.5, height: 0.6), in: CGSize(width: 4000, height: 3000)))
+    }
+}
+

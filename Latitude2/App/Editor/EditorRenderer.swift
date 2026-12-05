@@ -7,7 +7,7 @@ import os
 import QuartzCore
 
 /// The editor's live picture. The negative is decoded once by `open`; each `show` re-runs only the render graph, into the
-/// attached layer's next drawable (or, with no layer, an offscreen texture of the image's size). One render at a time:
+/// attached layer's next drawable (or, with no layer, an offscreen texture of the decode's scale and the canvas's shape). One render at a time:
 /// while one is on the GPU only the newest recipe shown waits, so a fast drag never queues behind itself.
 @MainActor @Observable final class EditorRenderer {
     enum State: Equatable { case opening, ready(asShot: WhitePoint), failed }
@@ -35,6 +35,9 @@ import QuartzCore
     @ObservationIgnored private(set) var opens: [Bool] = []
     /// The upright full size after a lens-correction reopen (it can change with the flag), so the screen can follow it.
     private(set) var reopenedSize: CGSize?
+    /// The open negative's upright full size, in pixels (kept through a reopen until the new one is open). The crop's geometry
+    /// and the canvas's shape follow from it.
+    private(set) var fullSize: CGSize?
     @ObservationIgnored private(set) var sizeRequests: [Bool] = []   // test hook: the flag of each size asked for after a reopen
     @ObservationIgnored private(set) var reopening: Task<Void, Never>?
     private static let retryLimit = 60                     // × 16 ms: about a second
@@ -75,6 +78,7 @@ import QuartzCore
         switch result {
         case .success(let o):
             negative = o
+            fullSize = o.image.fullSize
             state = .ready(asShot: o.asShot)
         case .failure(let error):
             log.error("editor could not open the negative: \(error, privacy: .public)")
@@ -117,9 +121,9 @@ import QuartzCore
         guard let opened = negative, longEdge > 0, let cb = gpu.developQueue.makeCommandBuffer(),
               let negative = try? opened.scaled(toLongEdge: longEdge * 2, gpu: gpu, on: cb) else { return none }
         let mine = generation
-        let w = negative.image.width, h = negative.image.height, k = Double(longEdge) / Double(max(w, h))
         let targets = recipes.map { r -> MTLTexture? in
-            guard let t = try? gpu.texture(width: max(1, Int((Double(w) * k).rounded())), height: max(1, Int((Double(h) * k).rounded()))),
+            let size = Self.canvasSize(r.crop, fullSize: negative.image.fullSize, longEdge: longEdge)
+            guard let t = try? gpu.texture(width: size.width, height: size.height),
                   (try? developer.encode(negative, recipe: r, into: t, on: cb, crop: false)) != nil else { return nil }
             return t
         }
@@ -147,10 +151,16 @@ import QuartzCore
         await withCheckedContinuation { idlers.append($0) }
     }
 
+    /// The canvas's shape in pixels, `longEdge` on its long side: the whole transformed box, so an odd turn is not stretched.
+    static func canvasSize(_ crop: Crop, fullSize: CGSize, longEdge: Int) -> (width: Int, height: Int) {
+        let s = CropGeometry(crop: crop, fullSize: fullSize).uncropped().outputSize, k = Double(longEdge) / Double(max(s.width, s.height))
+        return (max(1, Int((Double(s.width) * k).rounded())), max(1, Int((Double(s.height) * k).rounded())))
+    }
+
     private func drawNext() {
         guard !inFlight, !retryPending else { return }
         guard let negative, let recipe = waiting else { return settle() }
-        guard let target = nextTarget(for: negative) else { return retryLater() }
+        guard let target = nextTarget(for: negative, recipe: recipe) else { return retryLater() }
         guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
         do {
             try developer.encode(negative, recipe: recipe, into: target.texture, on: cb, crop: false)
@@ -197,12 +207,13 @@ import QuartzCore
     }
 
     /// The layer's next drawable, or the offscreen texture with no layer. Nil for a zero-size layer: draw nothing and wait.
-    private func nextTarget(for negative: OpenNegative) -> (texture: MTLTexture, drawable: CAMetalDrawable?)? {
+    private func nextTarget(for negative: OpenNegative, recipe: Recipe) -> (texture: MTLTexture, drawable: CAMetalDrawable?)? {
         if let layer {
             guard layer.drawableSize.width > 0, layer.drawableSize.height > 0, let drawable = layer.nextDrawable() else { return nil }
             return (drawable.texture, drawable)
         }
-        if offscreen == nil { offscreen = try? gpu.texture(width: negative.image.width, height: negative.image.height) }
+        let size = Self.canvasSize(recipe.crop, fullSize: negative.image.fullSize, longEdge: max(negative.image.width, negative.image.height))
+        if offscreen?.width != size.width || offscreen?.height != size.height { offscreen = try? gpu.texture(width: size.width, height: size.height) }
         return offscreen.map { ($0, nil) }
     }
 

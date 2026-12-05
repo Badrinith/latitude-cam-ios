@@ -4,7 +4,7 @@ import UIKit
 
 /// The editor's groups of tools, in the mockup's order. The mockup's later eight groups come in later phases.
 enum EditorGroup: CaseIterable {
-    case film, light, curve, colour, mixer, grade, detail, optics
+    case film, light, curve, colour, mixer, grade, detail, optics, crop
 
     var title: String {
         switch self {
@@ -16,6 +16,7 @@ enum EditorGroup: CaseIterable {
         case .grade: "Grade"
         case .detail: "Detail"
         case .optics: "Optics"
+        case .crop: "Crop"
         }
     }
 }
@@ -26,6 +27,8 @@ struct Tool {
     let key: WritableKeyPath<Recipe, Double>
     let range: ClosedRange<Double>
     let step: Double
+    /// VoiceOver: what the slider does, where the label alone cannot say.
+    var hint: String?
 
     /// The group's sliders. Curve has none; Colour's temperature is drawn on its own above these, as it may be "as shot".
     static func tools(_ g: EditorGroup) -> [Tool] {
@@ -56,6 +59,11 @@ struct Tool {
             return [Tool(label: "Fringe removal", key: \.optics.fringe, range: 0...1, step: 0.01),
                     signed("Distortion", \.optics.distortion), signed("Vignette", \.optics.vignette),
                     Tool(label: "Midpoint", key: \.optics.midpoint, range: 0...1, step: 0.01)]
+        case .crop:
+            // The signs follow CropGeometry's perspective.
+            return [Tool(label: "Straighten", key: \.crop.straighten, range: -45...45, step: 0.1),
+                    Tool(label: "Vertical", key: \.crop.vertical, range: -1...1, step: 0.01, hint: "Higher widens the top."),
+                    Tool(label: "Horizontal", key: \.crop.horizontal, range: -1...1, step: 0.01, hint: "Higher makes the right edge taller.")]
         }
     }
 
@@ -78,6 +86,10 @@ struct Tool {
             let thirds = Int((v * 3).rounded()), whole = abs(thirds) / 3
             let s = (whole > 0 ? "\(whole)" : "") + ["", "⅓", "⅔"][abs(thirds) % 3]
             return thirds == 0 ? "0" : sign(Double(thirds)) + s
+        }
+        if t.key == \Recipe.crop.straighten {
+            let r = (v * 10).rounded() / 10
+            return sign(r) + String(format: "%.1f", abs(r)) + "°"
         }
         let n = Int((v * 100).rounded())
         if t.key == \Recipe.film.strength || t.key == \Recipe.film.fade { return "\(n)%" }
@@ -108,6 +120,9 @@ struct Tool {
 }
 
 // MARK: Keys
+
+/// The Crop group's keys besides the aspects.
+enum CropKey: String, CaseIterable { case turn = "Turn", rotate = "Rotate", flip = "Flip" }
 
 /// A glass key with a word on it, amber when chosen, as the mockup's keys.
 struct GlassKey: View {
@@ -148,6 +163,7 @@ struct ToolSlider: View {
     let reset: () -> Void
     /// VoiceOver: one step up (+1) or down (−1).
     let adjust: (Int) -> Void
+    var hint: String?
 
     @State private var dragging = false
     @State private var width: CGFloat = 0
@@ -179,6 +195,7 @@ struct ToolSlider: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(readout)
+        .accessibilityHint(hint ?? "")
         .accessibilityAdjustableAction { d in
             switch d {
             case .increment: adjust(1)
