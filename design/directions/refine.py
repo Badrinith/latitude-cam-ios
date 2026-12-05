@@ -100,12 +100,19 @@ SPEC = {
    motion=[("Key press", "spring(response: 0.28, dampingFraction: 0.72)", "Glass flexes and settles"),
            ("Dial flick", "decelerationRate 0.985, snaps to nearest third stop", "Light, quick coast"),
            ("Sheet", ".smooth(duration: 0.35) with glass morph from the key", "Glass grows out of what you touched"),
-           ("Tilt depth", "layers move 2 / 4 / 6 / 9 pt for readings / status / dial / lens", "Always on, no setting. Reduce Motion turns it off")],
+           ("Tilt depth", "layers move 2 / 4 / 6 / 9 pt for readings / status / dial / lens", "Always on, no setting. Reduce Motion turns it off"),
+           ("Reduce Motion", ".opacity, .easeOut(duration: 0.15); no glass morph, no tilt", "Sheets fade in; nothing moves")],
    haptics=[("Third stop", ".selection"), ("Full stop", ".impact(.light)"), ("End of travel", ".impact(.medium)"),
             ("Key lights", ".impact(.light, intensity: 0.6)"), ("Lens rest · lock", ".impact(.soft)"), ("Shot", ".impact(.rigid)"), ("Refused", ".notification(.warning)")],
    notes=["Use the system .glassEffect() for every control surface; the mockup imitates it with blur and a gradient edge.",
           "Amber tints the glass of the control in use; nothing else is tinted.",
-          "Reduce Transparency: glass becomes solid ControlStyle.plate. Increase Contrast: a 2 pt .primary edge on every control."]),
+          "Reduce Transparency: glass becomes solid ControlStyle.plate. Increase Contrast: a 2 pt .primary edge on every control.",
+          "Light mode: a lit key also gets a 1.5 pt .primary edge, because amber glass on the light background is only 1.55:1.",
+          "Every key gets .contentShape(Circle()), so taps on the corner dial go to the key under the finger.",
+          "Sliders: a hairline track, an amber fill from the zero point and a glass thumb.",
+          "Dynamic Type: at AX3 the readout wraps to two rows; above AX3 the dial shows only the lit key. List values move under their label.",
+          "VoiceOver: each key reads name, value and mark, e.g. \u201cSpeed, 1/125, held.\u201d The full strings are in section 9.",
+          "App icon: icons/05-glass.svg; the four variants and small sizes come from latitude_icon() in build.py."]),
  "pebble": dict(
    motion=[("Key press", "spring(response: 0.34, dampingFraction: 0.68)", "Squash 6%, bounce back"),
            ("Dial flick", "decelerationRate 0.99, rubber-band at the ends", "Soft end stops"),
@@ -401,7 +408,7 @@ def handoff(d):
     names = {"bg": "background", "surf": "surface", "surf2": "raised", "fg": "label", "mut": "secondaryLabel", "line": "separator",
              "acc": "litFill", "onacc": "onLit", "acct": "accent", "clip": "clip"}
     use = {"bg": "Screen", "surf": "Plates, sheets, keys", "surf2": "Pressed, selected rows", "fg": "Text, glyphs", "mut": "Labels, secondary text",
-           "line": "Hairlines, outlines", "acc": "Lit key, main action", "onacc": "Text on lit fill", "acct": "Accent text and marks", "clip": "Lost highlights"}
+           "line": "Hairlines, outlines", "acc": "Lit key, main action", "onacc": "Text on lit fill", "acct": "Accent text and marks", "clip": "Clip, refusal, red lens"}
     if d["slug"] == "glass":
         # Map onto the names the app already has (liquid-glass-spec.md); clip is the system red, not a token.
         ex = {"bg": ("GalleryStyle.background", "make light/dark"), "surf": ("ControlStyle.plate", "make light/dark"),
@@ -434,7 +441,9 @@ def handoff(d):
             f'<pre class="code">{swift}</pre></div>'
             f'<div class="card" style="grid-column:1/-1"><div class="lab">Type scale · Dynamic Type relative</div><table class="ho"><tr><th>Role</th><th>Face</th><th>pt</th><th>Weight</th><th>Tracking</th></tr>'
             + "".join(f'<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{e}</td><td>{f}</td></tr>' for a, b, c, e, f in type_rows) + '</table>'
-            f'<div class="lab" style="margin-top:16px">Shape</div><table class="ho"><tr><td>Corner radius</td><td><code>{d["r"]} pt</code> controls · <code>{d["r"] if d["slug"] == "glass" else d["r"]+10} pt</code> sheets</td></tr>'
+            f'<div class="lab" style="margin-top:16px">Shape</div><table class="ho"><tr><td>Corner radius</td><td>'
+            + (f'<code>{d["r"]} pt</code> plates and sheets · keys are circles or capsules' if d["slug"] == "glass" else f'<code>{d["r"]} pt</code> controls · <code>{d["r"]+10} pt</code> sheets')
+            + '</td></tr>'
             f'<tr><td>Hairline</td><td><code>{d["bw"]} pt</code></td></tr><tr><td>Glyph stroke</td><td><code>{d["gw"]} pt, {d["cap"]} caps</code></td></tr>'
             f'<tr><td>Spacing</td><td><code>4 · 8 · 12 · 16 · 24 · 32</code></td></tr><tr><td>Minimum target</td><td><code>44 × 44 pt</code></td></tr></table></div>'
             f'<div class="card" style="grid-column:1/-1"><div class="lab">Motion</div><table class="ho"><tr><th>Where</th><th>SwiftUI</th><th>Feel</th></tr>'

@@ -44,7 +44,7 @@ Glass tints, all in `ZoneColours.swift`:
 | Muted text on plate, dark | 7.5 |
 | Text on amber | 10.1 |
 | Amber on background, dark | 11.1 |
-| Text on background, light | 16.1 |
+| Text on background, light | 16.0 |
 | Muted text on plate, light | 7.2 |
 | Accent text on plate, light | 6.2 |
 
