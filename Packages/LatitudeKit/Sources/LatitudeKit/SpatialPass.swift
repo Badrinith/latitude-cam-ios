@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Metal
+import Synchronization
 
 /// The Detail tools, run on the linear picture before `develop`: they need neighbouring pixels, which `develop` does not read.
 /// Sharpen, texture, clarity, dehaze and the two noise tools all work on blurs of the picture and bring it back to the same size.
@@ -21,6 +22,9 @@ struct SpatialPass: Sendable {
         pack = try make("spatialPack"); ratio = try make("spatialRatio"); bilateral = try make("spatialBilateral"); blurPass = try make("spatialBlur"); boxPass = try make("spatialBox"); apply = try make("spatialApply")
         warp = try make("spatialWarp"); fringe = try make("spatialFringe"); labL = try make("spatialLabL")
     }
+
+    /// Test hook: the largest long edge the pass has run on since the last reset (the pass's textures are all this size or smaller).
+    static let largestEdge = Mutex(0)
 
     /// Must match SpatialParams in Spatial.metal. Clamped here, as the recipe decodes any number.
     private struct Params {
@@ -110,6 +114,7 @@ struct SpatialPass: Sendable {
         let k = Double(w) / Double(frame.width), edge = Double(max(fullSize.width, fullSize.height))
         let full = p.sigmas(edge: edge)
         func sigma(_ fullSizeSigma: Double) -> Float { Float(max(fullSizeSigma * k, 0.5)) }
+        Self.largestEdge.withLock { $0 = max($0, w, h) }
         let grid = MTLSize(width: w, height: h, depth: 1)
         func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], _ setup: (MTLComputeCommandEncoder) -> Void = { _ in }) throws {
             try self.run(pipeline, textures, grid: grid, on: cb, setup)

@@ -79,9 +79,17 @@ public struct Developer: Sendable {
         }
     }
 
+    /// Longest edge the Detail pre-pass runs on whole (the editor's cap); a larger picture is rendered in tiles of `tileEdge`,
+    /// since the pre-pass holds about 15 textures the size of the picture.
+    static let wholeFrameEdge = 2048
+    static let tileEdge = Exporter.tileEdge
+
     /// The whole opened picture through the render graph, at the size it was opened.
     public func render(_ open: OpenNegative, recipe: Recipe, grain: Bool = true) throws -> MTLTexture {
-        try graph.render(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed)
+        if SpatialPass.needed(recipe), max(open.image.width, open.image.height) > Self.wholeFrameEdge {
+            return try graph.renderInTiles(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed, tile: Self.tileEdge)
+        }
+        return try graph.render(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed)
     }
 
     /// As `render`, encoded into `target` (any size) on the caller's command buffer; the caller commits and presents.

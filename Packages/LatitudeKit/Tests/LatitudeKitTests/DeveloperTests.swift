@@ -36,6 +36,45 @@ final class DeveloperTests: XCTestCase {
         } }
         XCTAssertLessThan(worst, 0.03)
     }
+    /// A preview past the editor's size runs the Detail pre-pass in tiles: never on more than a tile plus its halo, and the same picture as the whole frame.
+    func testALargePreviewWithDetailRunsThePrePassInTilesAndMatchesTheWholeFrame() throws {
+        let gpu = try GPU.shared(), w = 2600, h = 1700, full = CGSize(width: 5200, height: 3400)
+        var px = [Float16](repeating: 0, count: w * h * 4)
+        for y in 0..<h { for x in 0..<w {
+            let edge: Float = (x / 97 + y / 61) % 2 == 0 ? 0.6 : 0.2, grain = Float((x &* 7919 &+ y &* 104729) % 64) / 640
+            for c in 0..<3 { px[(y * w + x) * 4 + c] = Float16(edge + grain + Float(c) * 0.02) }
+            px[(y * w + x) * 4 + 3] = 1
+        } }
+        let t = try gpu.texture(width: w, height: h)
+        px.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 8) }
+        let open = OpenNegative(image: LinearImage(texture: t, fullSize: full), asShot: .d65, seed: 5)
+        let dev = try Developer(gpu: gpu, store: try NegativeStore(root: try temporaryDirectory())), graph = try RenderGraph(gpu: gpu)
+        var detail = Recipe.neutral; detail.film.grain = 0.5
+        detail.detail = Detail(sharpen: 1, clarity: 1, texture: -0.5, dehaze: 0.6, noise: 1, colourNoise: 1)
+        var warped = detail; warped.optics.distortion = 0.7; warped.optics.fringe = 1
+        for (name, r) in [("detail", detail), ("detail+warp", warped)] {
+            let whole = gpu.read(try graph.render(open.image, recipe: r, asShot: .d65, seed: 5))
+            SpatialPass.largestEdge.withLock { $0 = 0 }
+            let tiled = gpu.read(try dev.render(open, recipe: r))
+            let reach = SpatialPass.largestEdge.withLock { $0 }
+            // A tile's halo at this scale is at most the full-size halo, plus 2 px; a warp's source margin adds a few more.
+            let halo = SpatialPass.halo(r, fullSize: full) + 2
+            print("prepass largest edge \(name): \(reach)")
+            XCTAssertLessThanOrEqual(reach, Developer.tileEdge + 2 * halo + 64, name)
+            XCTAssertLessThan(reach, w, name)
+            XCTAssertEqual(tiled.count, whole.count)
+            XCTAssertLessThanOrEqual(zip(tiled, whole).map { abs($0 - $1) }.max() ?? 1, 2.0 / 255, name)
+        }
+    }
+    func testAPictureNoLargerThanTheEditorsIsStillOneWholePass() throws {
+        let gpu = try GPU.shared(), t = try gpu.texture(width: 2048, height: 64)
+        let open = OpenNegative(image: LinearImage(texture: t, fullSize: CGSize(width: 4096, height: 128)), asShot: .d65, seed: 1)
+        let dev = try Developer(gpu: gpu, store: try NegativeStore(root: try temporaryDirectory()))
+        var r = Recipe.neutral; r.detail.sharpen = 1
+        SpatialPass.largestEdge.withLock { $0 = 0 }
+        _ = try dev.render(open, recipe: r)
+        XCTAssertEqual(SpatialPass.largestEdge.withLock { $0 }, 2048)
+    }
     func testTilesMatchTheWholeFrame() async throws {
         // Detail is spatial: a tile is rendered with a halo, so its pixels must agree with the same pixels of the whole frame.
         // The second recipe warps too, so each tile reads a source region that is not its own.

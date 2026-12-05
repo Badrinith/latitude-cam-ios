@@ -169,6 +169,43 @@ public struct RenderGraph: Sendable {
         encoder.endEncoding()
     }
 
+    /// As `render` for a picture decoded smaller than its full size, in square tiles of `tile` pixels, each with a halo of context.
+    /// The pre-pass then never works on more than a tile plus its halo, however large the picture is. Each tile is placed in the
+    /// full frame (`frame`, `sourceFrame`), so grain and Detail agree with the whole-frame render.
+    func renderInTiles(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint, grain: Bool, seed: UInt32, tile: Int) throws -> MTLTexture {
+        let (w, h) = (image.width, image.height), full = image.fullSize
+        let kx = Double(w) / full.width, ky = Double(h) / full.height
+        let halo = Int(ceil(Double(SpatialPass.halo(recipe, fullSize: full)) * max(kx, ky))) + 2
+        let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        func inFull(_ r: CGRect) -> CGRect { CGRect(x: r.minX / kx, y: r.minY / ky, width: r.width / kx, height: r.height / ky) }
+        let output = try gpu.texture(width: w, height: h)
+        for y in stride(from: 0, to: h, by: tile) { for x in stride(from: 0, to: w, by: tile) {
+            try autoreleasepool {
+                let region = CGRect(x: x, y: y, width: min(tile, w - x), height: min(tile, h - y))
+                let outer = region.insetBy(dx: -Double(halo), dy: -Double(halo)).intersection(bounds)
+                let frame = inFull(outer)
+                // A distorted picture reads from beyond `outer`: decode that, snapped out to whole pixels.
+                let wanted = SpatialPass.sourceRect(for: frame, recipe: recipe, fullSize: full)
+                let source = wanted == frame ? outer : CGRect(x: floor(wanted.minX * kx), y: floor(wanted.minY * ky),
+                                                              width: ceil(wanted.maxX * kx) - floor(wanted.minX * kx),
+                                                              height: ceil(wanted.maxY * ky) - floor(wanted.minY * ky)).intersection(bounds)
+                let part = try crop(image.texture, to: MTLRegionMake2D(Int(source.minX), Int(source.minY), Int(source.width), Int(source.height)))
+                let rendered = try render(LinearImage(texture: part, fullSize: full), recipe: recipe, asShot: asShot, frame: frame,
+                                          grain: grain, seed: seed, sourceFrame: inFull(source))
+                guard let cb = gpu.developQueue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { throw RenderGraphError.couldNotStart }
+                blit.copy(from: rendered, sourceSlice: 0, sourceLevel: 0,
+                          sourceOrigin: MTLOrigin(x: Int(region.minX - outer.minX), y: Int(region.minY - outer.minY), z: 0),
+                          sourceSize: MTLSize(width: Int(region.width), height: Int(region.height), depth: 1),
+                          to: output, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: x, y: y, z: 0))
+                blit.endEncoding()
+                cb.commit()
+                cb.waitUntilCompleted()
+                if let error = cb.error { throw error }
+            }
+        } }
+        return output
+    }
+
     /// The `region` part of `texture`, as a texture of its own: a tile's halo comes off here.
     func crop(_ texture: MTLTexture, to region: MTLRegion) throws -> MTLTexture {
         let out = try gpu.texture(width: region.size.width, height: region.size.height)
