@@ -14,7 +14,9 @@ struct GalleryScreen: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: () -> Void
     @State private var path: [GalleryRoute] = []
 
-    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: @escaping () -> Void) {
+    /// `start`: a place to open on top of the contact sheet, such as the frame just taken.
+    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, start: GalleryRoute? = nil, onClose: @escaping () -> Void) {
+        _path = State(initialValue: start.map { [$0] } ?? [])
         self.model = model; self.images = images; self.darkroom = darkroom; self.onClose = onClose
     }
 

@@ -11,6 +11,7 @@ struct DialView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.uprightDegrees) private var degrees
 
     @State private var rim = 0.0                 // the rotation drawn: the model's, sprung across jumps made with no finger down
     @State private var flashes = 0               // one more for each stop crossed, unless it came hard on the last
@@ -56,7 +57,7 @@ struct DialView: View {
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            DialIndexLayer(value: automatic ? model.dial.stop.label : face.value,
+            DialIndexLayer(upright: degrees, value: automatic ? model.dial.stop.label : face.value,
                            mark: automatic ? Self.automaticLine(face, stopLabel: model.dial.stop.label) : ControlStyle.markText(for: face),
                            layout: layout, scale: scale, flashes: flashes, strong: strong)
                 .equatable()
@@ -398,6 +399,7 @@ private struct DialFaceLayer: View, Animatable {
 /// The value in use, standing under the index, its mark beneath, and the amber index. Does not move with the rim.
 /// Each lone stop reached brightens the value for 130 ms.
 private struct DialIndexLayer: View, Equatable {
+    let upright: Double              // degrees to turn the value and its mark, about their own place, so they read upright
     let value: String
     let mark: String?
     let layout: CameraLayout
@@ -414,6 +416,7 @@ private struct DialIndexLayer: View, Equatable {
                 // The value's place does not scale: the index above it and the key below it bound it on the smallest quarter dial.
                 v.translateBy(x: c.x + (R - 31) * cos(index), y: c.y + (R - 31) * sin(index))
                 v.rotate(by: .radians(index + .pi / 2))
+                v.rotate(by: .degrees(upright))               // 0 unless the interface is locked, where the index is at the top
                 let text = ControlStyle.valueText(value, size: 17 * scale, weight: .bold)
                 v.draw(text.foregroundStyle(Color.amber), at: .zero, anchor: .center)
                 if glow > 0 {

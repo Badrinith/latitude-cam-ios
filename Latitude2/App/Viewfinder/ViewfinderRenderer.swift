@@ -132,7 +132,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let centreFrame = CGRect(x: CGFloat(crop.x) * sx, y: CGFloat(crop.y) * sy, width: CGFloat(cw) * sx, height: CGFloat(ch) * sy)
 
         let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
-        var small: MTLTexture?
+        var small: [Int: MTLTexture] = [:]
         do {
             if let l = linear, l.width != width || l.height != height { linear = nil }
             let linear = try linear ?? gpu.texture(width: width, height: height)
@@ -144,9 +144,11 @@ final class ViewfinderRenderer: @unchecked Sendable {
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
             try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
             if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
-            if !claim.wanted.isEmpty, let t = snapshotTarget(for: frame.size) {
+            // One small render per distinct size asked for this frame.
+            for edge in Set(claim.wanted.map(\.longEdge)) {
+                guard let t = snapshotTarget(for: frame.size, longEdge: edge) else { continue }
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: t, on: cb, grain: false, spatial: false)
-                small = t
+                small[edge] = t
             }
             commandBuffer = cb
             held = (cvTexture, linear)
@@ -160,12 +162,13 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let committed = CACurrentMediaTime()
         // The handler holds the frame (its pool buffer) and the cache's texture until the GPU is done; both go when it returns.
         nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
-        nonisolated(unsafe) let smallTexture = small
+        nonisolated(unsafe) let smallTextures = small
         commandBuffer.addCompletedHandler { [self] cb in
             withExtendedLifetime(inFlight) {}
             CVMetalTextureCacheFlush(cache, 0)
-            let picture = cb.status == .completed ? smallTexture.flatMap(Self.picture) : nil
-            claim.wanted.forEach { $0.fulfil(picture) }
+            for request in claim.wanted {
+                request.fulfil(cb.status == .completed ? smallTextures[request.longEdge].flatMap(Self.picture) : nil)
+            }
             guard cb.status == .completed else {
                 state.withLock { $0.busy = false }
                 logError("viewfinder GPU work failed: \(cb.error.map { "\($0)" } ?? "status \(cb.status.rawValue)")")
@@ -195,15 +198,18 @@ final class ViewfinderRenderer: @unchecked Sendable {
     /// Asks for a picture of the next frame drawn, developed with the live recipe into 32 × 24 (24 × 32 for an upright frame), in Display P3
     /// as the viewfinder shows it. Returns at once: the next `draw` adds the small render to its own command buffer, and the request's
     /// `value()` gives the picture, or nil if no frame arrives within `timeout` seconds.
-    func requestSnapshot(timeout: Double = 0.5) -> SnapshotRequest {
-        let request = SnapshotRequest()
+    /// `longEdge` 0 is the 32 × 24 the match figure uses; the quick preview asks for a larger one (kept small, so it is cheap at fire time).
+    func requestSnapshot(timeout: Double = 0.5, longEdge: Int = 0) -> SnapshotRequest {
+        let request = SnapshotRequest(longEdge: longEdge)
         state.withLock { $0.wanted.append(request) }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { request.fulfil(nil) }
         return request
     }
 
-    private func snapshotTarget(for frame: CGSize) -> MTLTexture? {
-        let wide = frame.width > frame.height, w = wide ? 32 : 24, h = wide ? 24 : 32
+    private func snapshotTarget(for frame: CGSize, longEdge: Int) -> MTLTexture? {
+        let wide = frame.width > frame.height
+        let long = longEdge > 0 ? min(longEdge, 512) : 32, short = long * 3 / 4
+        let w = wide ? long : short, h = wide ? short : long
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
         return gpu.device.makeTexture(descriptor: d)
@@ -295,6 +301,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
 /// One ask for a small picture of the viewfinder: fulfilled once, by the frame that makes it or by a timeout (with nil).
 final class SnapshotRequest: Sendable {
+    let longEdge: Int
+    init(longEdge: Int = 0) { self.longEdge = longEdge }
     private struct Box { var done = false; var image: CGImage?; var waiter: CheckedContinuation<CGImage?, Never>? }
     private let box = Mutex(Box())
 

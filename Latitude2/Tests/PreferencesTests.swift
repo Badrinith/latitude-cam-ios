@@ -9,12 +9,16 @@ final class PreferencesTests: XCTestCase {
     func testDefaults() {
         XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
         XCTAssertTrue(Preferences.tilt); XCTAssertEqual(Preferences.size, .sensor12)
+        XCTAssertTrue(Preferences.quickPreview)
     }
     func testRoundTrips() {
         Preferences.hand = .left; XCTAssertEqual(Preferences.hand, .left)
         Preferences.clicks = false; XCTAssertFalse(Preferences.clicks)
         Preferences.tilt = false; XCTAssertFalse(Preferences.tilt)
         Preferences.size = .proRAW48; XCTAssertEqual(Preferences.size, .proRAW48)
+        Preferences.quickPreview = false; XCTAssertFalse(Preferences.quickPreview)
+        XCTAssertEqual(Preferences.defaults.object(forKey: "latitude2.quickPreview") as? Bool, false)
+        Preferences.quickPreview = true; XCTAssertTrue(Preferences.quickPreview)
     }
     func testMeterLimitPersistsAndLiveMeterFallsBackTo2_4() {
         XCTAssertNil(Preferences.meterLimit); XCTAssertEqual(LiveMeter.limit, 2.4)

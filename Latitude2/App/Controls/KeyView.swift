@@ -8,6 +8,7 @@ struct KeyView: View {
     var scale: CGFloat = 1                    // the key's height over 44 pt: on a large dial the key, and its type, grow with the dial
     let action: () -> Void
 
+    @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -47,18 +48,21 @@ struct KeyView: View {
             }
         }
         .lineLimit(1)
+        .upright(fit: 0.8)                                     // name and value turn together; on its side 0.8 keeps "APERTURE" inside the 44 pt key
         .padding(.horizontal, 6)
         .offset(y: 3.5 * scale)                                // the same on every key, mark or none: 3 pt clear under a corner mark
         .foregroundStyle(ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             // A lit fixed key leaves FIXED to the dial, which says it under the value.
-            if let mark = ControlStyle.markText(for: face), !(face.isLit && face.mark == .fixed) {
+            // Sideways there is no room for it beside the name on a 44 pt key; VoiceOver still says it.
+            if let mark = ControlStyle.markText(for: face), !(face.isLit && face.mark == .fixed), Int(degrees) % 180 == 0 {
                 Text(mark)
                     .font(.system(size: 6.5 * scale, weight: .bold, design: .monospaced))
                     .tracking(0.6)
                     // Amber belongs to the lit key alone; under Increase Contrast the honesty marks go full strength.
                     .foregroundStyle(face.isLit ? Self.ink.opacity(contrast == .increased ? 1 : 0.6) : .white.opacity(contrast == .increased ? 1 : 0.55))
+                    .upright()
                     .padding(.top, 3)
                     .padding(.trailing, 9)
             }

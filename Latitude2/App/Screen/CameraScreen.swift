@@ -65,12 +65,18 @@ struct CameraScreen: View {
     @State private var hand = Preferences.hand
     @State private var controls: ControlsModel?      // made once, on first appearance
     @State private var tilt = TiltSource()
+    @State private var turn = DeviceTurnSource()     // how the phone is held, for the text while the interface is locked
+    @State private var preview = QuickPreviewModel()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
-    private enum Cover: Identifiable { case gallery, settings; var id: Self { self } }
+    /// The gallery may open on a frame (the quick preview's).
+    private enum Cover: Identifiable {
+        case gallery(start: GalleryRoute?), settings
+        var id: String { if case .gallery = self { "gallery" } else { "settings" } }
+    }
     @State private var choosingFilm = false          // the film sheet is up
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
 
@@ -89,12 +95,16 @@ struct CameraScreen: View {
         // The insets come from a reader inside the safe area: one that ignores it reports zeros.
         GeometryReader { outer in
             let e = outer.safeAreaInsets
+            // The whole screen, safe area included: the outer screen is held to portrait, the inner one rotates (OrientationPolicy).
+            let whole = CGSize(width: outer.size.width + e.leading + e.trailing, height: outer.size.height + e.top + e.bottom)
+            let locked = !OrientationPolicy.isLarge(whole)
             GeometryReader { geo in
                 let (fold, cutouts) = reserved(geo)
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
                 let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand)
                 if let tap {
-                    screen(layout, geo.size, tap)
+                    screen(layout, geo.size, tap, safe: safe, avoid: (fold.map { [$0] } ?? []) + cutouts)
+                        .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
                         .animation(reduceMotion ? nil : .smooth, value: layout)
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
@@ -105,6 +115,7 @@ struct CameraScreen: View {
                 }
             }
             .ignoresSafeArea()
+            .onChange(of: locked, initial: true) { _, _ in OrientationPolicy.refresh() }
         }
         .background(.black)
         .onAppear {
@@ -124,7 +135,8 @@ struct CameraScreen: View {
             }
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
         }
-        .onDisappear { tilt.stop() }
+        .onAppear { turn.start() }
+        .onDisappear { tilt.stop(); turn.stop() }
         .fullScreenCover(isPresented: $firstRun, onDismiss: reopen) {
             FirstRunScreen { firstRun = false }.recipeNotice()
         }
@@ -132,13 +144,14 @@ struct CameraScreen: View {
             Group {
                 if let gallery, let images, let capture {
                     switch c {
-                    case .gallery: GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom) { cover = nil }
+                    case .gallery(let start): GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom, start: start) { cover = nil }
                     case .settings: SettingsScreen(gallery: gallery, capture: capture, abilities: abilities, hand: $hand) { cover = nil }
                     }
                 }
             }
             .recipeNotice()
         }
+        .onChange(of: capture?.quick?.id) { preview.offer(capture?.quick) }
         // The camera stops while the gallery or settings is up.
         .onChange(of: cover != nil) { _, up in
             if up { tap?.stop(); tilt.stop() }
@@ -237,6 +250,11 @@ struct CameraScreen: View {
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0))
             return { await request.value() }
         }
+        // The preview card is 72 pt: about 3 x that, once, at fire time.
+        capture.previewSnapshot = { [renderer, weak controls] in
+            let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0), longEdge: 256)
+            return { await request.value() }
+        }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
@@ -277,7 +295,7 @@ struct CameraScreen: View {
         return true
     }
 
-    private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap) -> some View {
+    private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, avoid: [CGRect]) -> some View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
         // Nearer layers shift more (TiltShift).
         return ZStack(alignment: .topLeading) {
@@ -309,8 +327,16 @@ struct CameraScreen: View {
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
+            // The quick preview: in the first free corner from the top, clear of the lens, the dial and every key, so it never blocks them.
+            if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid) {
+                QuickPreviewCard(shot: shot) { preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .place(card)
+                    .transition(reduceMotion ? .identity : .opacity)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
     }
 
     /// The right-hand panel, in the layout's slots top first: settings, Pro (the manual controls), the gallery, and on a wide screen the hand swap.
@@ -321,13 +347,14 @@ struct CameraScreen: View {
         Button { withAnimation(reduceMotion ? nil : .smooth) { controls?.isPro.toggle() } } label: {
             Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
                 .foregroundStyle(pro ? Color.black : .white)
+                .upright()
         }
         .buttonStyle(Keycap(lit: pro) { controls?.press() })
         .accessibilityLabel("Pro controls")
         .accessibilityValue(pro ? "on" : "off, automatic")
         .accessibilityHint("Shows the manual controls. Off, the camera sets exposure, focus and white balance itself.")
         .place(layout.tools[1])
-        toolButton("photo.on.rectangle", label: "Photos") { open(.gallery) }
+        toolButton("photo.on.rectangle", label: "Photos") { open(.gallery(start: nil)) }
         .place(layout.tools[2])
         FilmCartridge(stock: FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock), vertical: layout.film.height > layout.film.width,
                       onDown: { controls?.press() },
@@ -345,7 +372,7 @@ struct CameraScreen: View {
 
     private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).upright()
         }
         .buttonStyle(Keycap { controls?.press() })
         .accessibilityLabel(label)
@@ -369,6 +396,7 @@ struct CameraScreen: View {
                 }
             }
             .padding(24)
+            .upright()
         }
     }
 
@@ -379,12 +407,7 @@ struct CameraScreen: View {
         let spoken = controls?.noticeSentence ?? text.replacingOccurrences(of: "\n", with: ", ")
         return Button(action: openFilm) {
             // Two lines of at most 17 characters fit the 120 x 44 pill at 0.85 or more of caption 2.
-            Text(text)
-                .font(.caption2.weight(.semibold).monospaced())
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .foregroundStyle(.white)
+            PillLabel(text: text)
                 .padding(.horizontal, 8)
                 .dynamicTypeSize(...DynamicTypeSize.large)   // the pill is 120 pt wide: larger sizes would clip; the large content viewer has the text
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -469,6 +492,28 @@ private struct KeysLayer: View {
     }
 }
 
+/// The status pill's text. Sideways the pill is 44 pt for the text's length, so it keeps only the short part (the frame, or the notice
+/// word), shrunk to fit; VoiceOver has the whole sentence either way.
+private struct PillLabel: View {
+    let text: String
+    @Environment(\.uprightDegrees) private var degrees
+
+    var body: some View {
+        let sideways = Int(degrees) % 180 != 0
+        let lines = text.split(separator: "\n").map(String.init)
+        let shown = sideways && lines.count > 1 ? String(lines[1].split(separator: "·").first ?? "").trimmingCharacters(in: .whitespaces) : text
+        let fit = min(0.9, 40 / (6.6 * CGFloat(max(1, shown.count))))
+        Text(shown)
+            .font(.caption2.weight(.semibold).monospaced())
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.85)
+            .foregroundStyle(.white)
+            .fixedSize(horizontal: sideways, vertical: false)
+            .upright(fit: fit)
+    }
+}
+
 /// The exposure figure, what it means, and what the meter says about lost light, set in one monospaced family.
 private struct ReadingBlock: View {
     let model: ControlsModel
@@ -494,6 +539,7 @@ private struct ReadingBlock: View {
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the block is 64 pt tall: larger sizes would clip
+        .upright(fit: 0.53)                            // the 120 by 64 block on its side: 64 of its 120 pt wide, so it fits its own frame
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trailing ? .topTrailing : .topLeading)
         // A soft dark pool keeps the white legible over a bright picture without a hard shadow.
         .background {

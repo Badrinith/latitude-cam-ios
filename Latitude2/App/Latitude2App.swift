@@ -5,6 +5,7 @@ import SwiftUI
 
 @main
 struct Latitude2App: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate   // the orientations each screen may take
     @State private var source: FrameSource = Self.makeSource()
     @State private var renderer: ViewfinderRenderer? = Self.makeRenderer()
     @State private var capture: CaptureModel?        // set once started; until then the lens says "Getting ready."
