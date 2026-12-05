@@ -42,7 +42,6 @@ struct SettingsScreen: View {
     @State private var screen: CGSize = .zero
     @State private var insets = EdgeInsets()
     @State private var clicks = Preferences.clicks
-    @State private var tilt = Preferences.tilt
     @State private var quickPreview = Preferences.quickPreview
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
@@ -94,7 +93,6 @@ struct SettingsScreen: View {
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
         .background(GalleryStyle.background.ignoresSafeArea())
-        .preferredColorScheme(.dark)
         .task { await gallery.follow() }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
     }
@@ -122,7 +120,7 @@ struct SettingsScreen: View {
                             }
                         }
                         .padding(6)
-                        .glassEffect(.instrument, in: .rect(cornerRadius: 22))
+                        .plate(.rect(cornerRadius: 22))
                     }
                     .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 32)
                 }
@@ -133,7 +131,7 @@ struct SettingsScreen: View {
             Color.clear.frame(width: fold.width)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(chosen.title).font(.system(size: 26, weight: .bold)).tracking(-0.52).foregroundStyle(.white)
+                    Text(chosen.title).font(.system(size: 26, weight: .bold)).tracking(-0.52).foregroundStyle(ControlStyle.text)
                     Text(chosen.subtitle).galleryLabel().padding(.top, 6).padding(.bottom, 20)
                     content(chosen)
                 }
@@ -163,7 +161,7 @@ struct SettingsScreen: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .glassEffect(.instrument, in: .rect(cornerRadius: 22))
+                .plate(.rect(cornerRadius: 22))
             }
             .background(SwipeBack())
             .navigationDestination(for: SettingsCategory.self) { c in
@@ -192,7 +190,7 @@ struct SettingsScreen: View {
     }
 
     private func largeTitle(_ text: String) -> some View {
-        Text(text).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+        Text(text).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
     }
 
     /// A category: amber when it is the one shown beside it; otherwise a plain row that opens it.
@@ -206,7 +204,7 @@ struct SettingsScreen: View {
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(selected ? SettingsStyle.onAmber.opacity(0.7) : GalleryStyle.quietColour)
             }
-            .foregroundStyle(selected ? SettingsStyle.onAmber : .white)
+            .foregroundStyle(selected ? SettingsStyle.onAmber : ControlStyle.text)
             .padding(.horizontal, 14)
             .frame(minHeight: 54)
             .background { if selected { SettingsStyle.lit(.rect(cornerRadius: 16)) } }
@@ -216,7 +214,7 @@ struct SettingsScreen: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var divider: some View { Rectangle().fill(.white.opacity(0.09)).frame(height: 1) }
+    private var divider: some View { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
 
     // MARK: Categories
 
@@ -231,7 +229,7 @@ struct SettingsScreen: View {
 
     private var controls: some View {
         SettingsGroup {
-            HStack(spacing: 12) {
+            RowStack {
                 Text("Dial side")
                 Spacer(minLength: 8)
                 HStack(spacing: 6) {
@@ -243,14 +241,11 @@ struct SettingsScreen: View {
             Toggle("Clicks you can feel", isOn: $clicks)
                 .frame(minHeight: 52)
                 .onChange(of: clicks) { _, on in Preferences.clicks = on }
-            Toggle("Layers move with tilt", isOn: $tilt)
-                .frame(minHeight: 52)
-                .onChange(of: tilt) { _, on in Preferences.tilt = on }
             Toggle("Show each photo after taking it", isOn: $quickPreview)
                 .frame(minHeight: 52)
                 .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
         }
-        .tint(.amberDeep)
+        .tint(.amber)
     }
 
     private func sideKey(_ side: Hand, _ name: String) -> some View {
@@ -260,14 +255,14 @@ struct SettingsScreen: View {
             Preferences.hand = side
         } label: {
             Text(name).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
-                .foregroundStyle(on ? SettingsStyle.onAmber : .white)
+                .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
                 .padding(.horizontal, 18)
                 .frame(minWidth: 72, minHeight: 44)
                 .background { if on { SettingsStyle.lit(.capsule) } }
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.instrument.interactive(), in: .capsule)
+        .instrumentGlass(in: .capsule, interactive: true)
         .accessibilityLabel("Dial on the \(name.lowercased())")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -289,12 +284,12 @@ struct SettingsScreen: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).foregroundStyle(enabled ? .white : GalleryStyle.quietColour)
+                    Text(title).foregroundStyle(enabled ? ControlStyle.text : GalleryStyle.quietColour)
                     if let note { Text(note).font(.footnote).foregroundStyle(GalleryStyle.labelColour) }
                 }
                 Spacer(minLength: 8)
                 if kept == s {
-                    Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.amber)
+                    Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.amberText)
                 }
             }
             .padding(.vertical, 8)
@@ -314,10 +309,10 @@ struct SettingsScreen: View {
     private var storage: some View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
-                HStack {
+                RowStack {
                     Text("Used by Latitude")
                     Spacer(minLength: 8)
-                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }).uppercased() : "…").galleryLabel(.white)
+                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }).uppercased() : "…").galleryLabel(ControlStyle.text)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
@@ -338,7 +333,7 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(roll.title).font(.body.weight(.semibold))
-                    Text(Self.bytes(roll.bytes).uppercased()).galleryLabel(.white)
+                    Text(Self.bytes(roll.bytes).uppercased()).galleryLabel(ControlStyle.text)
                 }
                 // The film is left out: the frames and the date are what tell rolls apart here.
                 Text("\(roll.frames.count) \(roll.frames.count == 1 ? "FRAME" : "FRAMES") · \(roll.dateText)")
@@ -349,12 +344,12 @@ struct SettingsScreen: View {
             .accessibilityValue("\(roll.subtitle.lowercased()), \(Self.bytes(roll.bytes))")
             Spacer(minLength: 8)
             Button { doomed = roll } label: {
-                Text("Delete RAWs").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                Text("Delete RAWs").font(.system(size: 14, weight: .semibold)).foregroundStyle(ControlStyle.text)
                     .padding(.horizontal, 14).frame(minHeight: 44)
                     .contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .glassEffect(.instrument.interactive(), in: .capsule)
+            .instrumentGlass(in: .capsule, interactive: true)
             .accessibilityLabel("Delete the RAWs of \(roll.title)")
             // On the key, so its popover points at the roll it asks about.
             .confirmationDialog(Self.deleteTitle(roll.title),
@@ -382,10 +377,10 @@ struct SettingsScreen: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "1.0", build = info?["CFBundleVersion"] as? String ?? "1"
         return VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
-                HStack {
+                RowStack {
                     Text("Latitude 2")
                     Spacer(minLength: 8)
-                    Text("VERSION \(version) (\(build))").galleryLabel(.white)
+                    Text("VERSION \(version) (\(build))").galleryLabel(ControlStyle.text)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
@@ -401,7 +396,7 @@ struct SettingsScreen: View {
                         Spacer(minLength: 8)
                         Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .semibold))
                     }
-                    .foregroundStyle(Color.amber)
+                    .foregroundStyle(Color.amberText)
                     .frame(minHeight: 52)
                     .contentShape(.rect)
                 }
@@ -411,18 +406,18 @@ struct SettingsScreen: View {
     }
 
     private func accessRow(_ name: String, allowed: Bool) -> some View {
-        HStack {
+        RowStack {
             Text(name)
             Spacer(minLength: 8)
             Text(allowed ? "Allowed" : "Not allowed").fontWeight(allowed ? .regular : .semibold)
-                .foregroundStyle(allowed ? GalleryStyle.labelColour : .white)
+                .foregroundStyle(allowed ? GalleryStyle.labelColour : ControlStyle.text)
         }
         .frame(minHeight: 52)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A glass panel of rows with hairlines between them, as the mockup's groups are.
+/// A plate of rows with hairlines between them, as the mockup's groups are.
 private struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -430,20 +425,20 @@ private struct SettingsGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
-                    if row.id != rows.first?.id { Rectangle().fill(.white.opacity(0.09)).frame(height: 1) }
+                    if row.id != rows.first?.id { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
                     row
                 }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(ControlStyle.text)
         .padding(.horizontal, 16)
-        .glassEffect(.instrument, in: .rect(cornerRadius: 22))
+        .plate(.rect(cornerRadius: 22))
     }
 }
 
 /// The amber the camera's keys light with, for the selected item.
 enum SettingsStyle {
-    static let onAmber = Color(hex: 0x1C1305)
+    static let onAmber = Color.onAmber
 
     static func lit<S: Shape>(_ shape: S) -> some View {
         shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),

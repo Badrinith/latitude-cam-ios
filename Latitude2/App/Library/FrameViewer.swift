@@ -50,6 +50,7 @@ struct FrameViewer: View {
         .background(.black)
         .overlay(alignment: .top) { if chrome { topBar.transition(.opacity) } }
         .overlay(alignment: .bottom) { if chrome { bottomBar.transition(.opacity) } }
+        .environment(\.colorScheme, .dark)   // a photo on black, as the viewfinder: its bars stay dark; the sheets it opens follow the system
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
         .onChange(of: frames.map(\.id)) { old, new in
@@ -74,7 +75,7 @@ struct FrameViewer: View {
             if let index {
                 Text("Frame \(String(format: "%02d", index + 1))").font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 14).frame(minHeight: 44)
-                    .glassEffect(.instrument, in: .capsule)
+                    .instrumentGlass(in: .capsule)
                     .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
@@ -82,7 +83,7 @@ struct FrameViewer: View {
                 let inPhotos = model.inPhotos(negative)
                 Text(inPhotos ? "IN PHOTOS" : "NOT IN PHOTOS").galleryLabel(inPhotos ? .white : GalleryStyle.labelColour)
                     .padding(.horizontal, 12).frame(minHeight: 44)
-                    .glassEffect(.instrument, in: .capsule)
+                    .instrumentGlass(in: .capsule)
             }
         }
     }

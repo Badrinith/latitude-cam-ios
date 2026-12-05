@@ -46,9 +46,12 @@ enum ControlStyle {
         face.mark == .auto && (face.value == "AF" || face.value == "A") ? nil : markText(face.mark)
     }
 
+    /// The name VoiceOver reads for the dial turning a key: "Shutter speed" for the speed key, the key's own name otherwise.
+    static func dialName(_ name: String) -> String { name == "SHUTTER" ? "Shutter speed" : fullName(name) }
+
     /// The full name VoiceOver reads for a key's short name.
     static func fullName(_ name: String) -> String {
-        ["SHUTTER": "Shutter", "ISO": "ISO", "APERTURE": "Aperture", "FOCUS": "Focus", "WB": "White balance"][name] ?? name
+        ["SHUTTER": "Speed", "ISO": "ISO", "APERTURE": "Aperture", "FOCUS": "Focus", "WB": "White balance"][name] ?? name
     }
 
     /// A value as it is shown ("1/60", "400", "5200K", "ƒ1.8", "AF", "45%") in the words VoiceOver should say.
@@ -87,7 +90,15 @@ enum ControlStyle {
         }
     }
 
-    static let plate = Color(hex: 0x15171C)          // Reduce Transparency: solid plates instead of glass
+    // The Liquid Glass tokens, as light/dark pairs. The camera screen is always dark, so it only ever sees the dark half.
+    static let plate = Color(light: 0xFFFFFF, dark: 0x1C2430)        // solid surface; Reduce Transparency's stand-in for glass
+    static let plateRaised = Color(light: 0xD5DDE7, dark: 0x2A3442)
+    static let hairline = Color(light: 0xC2CCD8, dark: 0x3A4656)
+    static let text = Color(light: 0x0B1220, dark: 0xF4F7FB)
+    static let muted = Color(light: 0x4D5869, dark: 0xAAB4C2)
+    static let press = Animation.spring(response: 0.28, dampingFraction: 0.72)   // a key press: the glass flexes and settles
+    static let edge: CGFloat = 1.5                  // a lit control's text-coloured edge in light mode, where amber glass is only 1.55:1
+    static let contrastEdge: CGFloat = 2            // Increase Contrast: every control's edge, in the text colour
     static let pressDepth: CGFloat = 3              // how far a pressed control sinks into the surface: its whole side wall
     static let wall: CGFloat = 3                    // how far a control stands proud of the surface, seen as a dark side wall
 
@@ -174,5 +185,47 @@ struct PressedDepth<S: InsettableShape>: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The instrument glass for the current appearance. Reduce Transparency makes it a solid plate; Increase Contrast adds a 2 pt edge
+/// in the text colour. `lit` tints the glass itself amber, with a 1.5 pt text-coloured edge in light mode, where amber on the
+/// light background is only 1.55:1, so the state never rests on colour alone.
+struct InstrumentGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var interactive = false
+    var lit = false
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let glass = lit ? Glass.lit : Glass.instrument(scheme)
+        Group {
+            if reduceTransparency {
+                content.background(shape.fill(lit ? Color.amber : ControlStyle.plate))
+            } else {
+                content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
+            }
+        }
+        .overlay {
+            if contrast == .increased {
+                shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false)
+            } else if lit && scheme == .light {
+                shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge).allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+extension View {
+    func instrumentGlass<S: InsettableShape>(in shape: S, interactive: Bool = false, lit: Bool = false) -> some View {
+        modifier(InstrumentGlass(shape: shape, interactive: interactive, lit: lit))
+    }
+
+    /// A solid plate, for lists and anything that must read clearly: no glass behind it.
+    func plate<S: InsettableShape>(_ shape: S) -> some View {
+        background(shape.fill(ControlStyle.plate)).overlay(shape.strokeBorder(ControlStyle.hairline, lineWidth: 1).allowsHitTesting(false))
     }
 }

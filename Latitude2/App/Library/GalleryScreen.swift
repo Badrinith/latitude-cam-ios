@@ -34,7 +34,6 @@ struct GalleryScreen: View {
                 }
                 .background(SwipeBack())
         }
-        .preferredColorScheme(.dark)
         .task { await model.follow() }
     }
 
@@ -46,12 +45,13 @@ struct GalleryScreen: View {
 
 /// The gallery's look, from the mockup.
 enum GalleryStyle {
-    static let background = Color(hex: 0x0D0E11)
-    static let plate = Color(hex: 0x1A1B20)
-    static let labelColour = Color(hex: 0xB9B8BD)
-    static let quietColour = Color(hex: 0x7C7B82)
-    static let label = Font.system(size: 11, weight: .semibold, design: .monospaced)
-    static let title = Font.system(size: 34, weight: .bold)
+    static let background = Color(light: 0xE9EEF4, dark: 0x05070A)
+    static let plate = ControlStyle.plate
+    static let text = ControlStyle.text
+    static let labelColour = ControlStyle.muted
+    static let quietColour = ControlStyle.muted
+    static let label = Font.system(.caption2, design: .monospaced).weight(.semibold)   // 11 pt, scaling with Dynamic Type
+    static let title = Font.largeTitle.bold()
 
     /// Pixels for a picture shown `points` tall, rounded up to a multiple of 64 so similar sizes share one cached develop.
     static func longEdge(points: CGFloat, scale: CGFloat) -> Int {
@@ -67,6 +67,17 @@ extension Text {
     }
 }
 
+/// A label and its value side by side; at AX3 and above the value moves under its label, so neither is cut short.
+struct RowStack<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let layout = type >= .accessibility3 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        layout { content }.padding(.vertical, type >= .accessibility3 ? 8 : 0)
+    }
+}
+
 /// A round glass key with a symbol, as the camera's tool buttons are.
 struct GlassSymbolButton: View {
     let symbol: String, label: String
@@ -77,8 +88,8 @@ struct GlassSymbolButton: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
         }
-        .foregroundStyle(.white)
-        .glassEffect(.instrument.interactive(), in: .circle)
+        .foregroundStyle(ControlStyle.text)
+        .instrumentGlass(in: .circle, interactive: true)
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }

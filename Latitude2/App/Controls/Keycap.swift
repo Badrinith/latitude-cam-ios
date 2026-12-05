@@ -18,14 +18,16 @@ struct Keycap: ButtonStyle {
             .frame(width: 44, height: 44)
             .background {
                 ZStack {
-                    if reduceTransparency || lit {
-                        Circle().fill(lit ? Color.white : ControlStyle.plate)
+                    if reduceTransparency {
+                        Circle().fill(lit ? Color.amber : ControlStyle.plate)
+                    } else if lit {
+                        Color.clear.glassEffect(.lit, in: .circle)        // the glass itself tinted amber
                     } else {
                         Color.clear.glassEffect(.instrument, in: .circle)
                         Circle().fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom))
                     }
                     Circle().inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(0.6), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
-                    Circle().strokeBorder(strong ? .white : .white.opacity(0.2), lineWidth: 1)
+                    Circle().strokeBorder(strong ? ControlStyle.text : .white.opacity(0.2), lineWidth: strong ? ControlStyle.contrastEdge : 1)
                 }
             }
             .overlay { if pressed { PressedDepth(shape: Circle(), contact: nil, strong: strong) } }
@@ -38,7 +40,8 @@ struct Keycap: ButtonStyle {
                     .outerShadow(Circle(), color: strong ? nil : .black.opacity(pressed ? 0.4 : 0.6), radius: pressed ? 1.5 : 5, y: wall + (pressed ? 0.5 : 2.5))
             }
             .scaleEffect(pressed ? 0.96 : 1)
-            .animation(reduceMotion ? nil : pressed ? .spring(response: 0.2, dampingFraction: 0.7) : .spring(response: 0.24, dampingFraction: 0.8),
+            .contentShape(Circle())
+            .animation(reduceMotion ? nil : pressed ? ControlStyle.press : .spring(response: 0.24, dampingFraction: 0.8),
                        value: pressed)
             .onChange(of: pressed) { _, down in if down { onPress() } }
     }

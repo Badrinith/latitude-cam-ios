@@ -38,8 +38,8 @@ struct RollView: View {
                         Text("Rolls").font(.system(size: 16, weight: .semibold))
                             .padding(.horizontal, 18).frame(minHeight: 44)
                     }
-                    .foregroundStyle(.white)
-                    .glassEffect(.instrument.interactive(), in: .capsule)
+                    .foregroundStyle(ControlStyle.text)
+                    .instrumentGlass(in: .capsule, interactive: true)
                     .accessibilityHint("Shows every roll.")
                 }
             } trailing: {
@@ -48,8 +48,8 @@ struct RollView: View {
                         Text(selecting ? "Cancel" : "Select").font(.system(size: 16, weight: .semibold))
                             .padding(.horizontal, 18).frame(minHeight: 44)
                     }
-                    .foregroundStyle(.white)
-                    .glassEffect(.instrument.interactive(), in: .capsule)
+                    .foregroundStyle(ControlStyle.text)
+                    .instrumentGlass(in: .capsule, interactive: true)
                 }
             }
         }
@@ -102,15 +102,15 @@ struct RollView: View {
                 Button("Export \(n) \(n == 1 ? "photo" : "photos")") {
                     exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames)
                 }
-                .disabled(n == 0).buttonStyle(.borderedProminent).tint(.amber)
+                .disabled(n == 0).buttonStyle(.borderedProminent).tint(.amber).foregroundStyle(Color.onAmber)
             } else {
                 Button("Share recipe") {
                     do { sharedRecipe = try model.recipeFile(for: roll.id).map { [$0] } }
                     catch { notice = "The recipe could not be shared." }
                 }
-                .disabled(empty).foregroundStyle(.white).glassEffect(.instrument.interactive(), in: .capsule)
+                .disabled(empty).foregroundStyle(ControlStyle.text).instrumentGlass(in: .capsule, interactive: true)
                 Button("Develop roll") { choosingFilm = true }
-                    .disabled(empty).buttonStyle(.borderedProminent).tint(.amber)
+                    .disabled(empty).buttonStyle(.borderedProminent).tint(.amber).foregroundStyle(Color.onAmber)
                     .accessibilityHint("Changes the film of every frame in this roll.")
             }
         }
@@ -126,13 +126,13 @@ struct RollView: View {
             row("Storage", Self.storageCopy(bytes: roll.bytes))
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
-        .glassEffect(.instrument, in: .rect(cornerRadius: 16))
+        .plate(.rect(cornerRadius: 22))
         .padding(.bottom, 24)
     }
 
     private func row(_ title: String, _ value: String) -> some View {
-        HStack { Text(title); Spacer(); Text(value).foregroundStyle(GalleryStyle.quietColour) }
-            .font(.system(size: 15)).foregroundStyle(.white).frame(minHeight: 44)
+        RowStack { Text(title); Spacer(minLength: 8); Text(value).foregroundStyle(GalleryStyle.quietColour) }
+            .font(.system(size: 15)).foregroundStyle(ControlStyle.text).frame(minHeight: 44)
             .accessibilityElement(children: .combine)
     }
 
@@ -141,7 +141,7 @@ struct RollView: View {
                             count: GalleryScreen.columns(width: width))
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(roll.title).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(.white)
+                Text(roll.title).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text)
                 Text(roll.subtitle).galleryLabel()
             }
             .accessibilityElement(children: .combine)
@@ -176,7 +176,6 @@ struct RollView: View {
         let inPhotos = model.inPhotos(n), lostHighlights = (n.lost ?? 0) >= 0.005
         return VStack(alignment: .leading, spacing: 5) {
             FrameThumb(negative: n, images: images)
-                .shadow(color: .black.opacity(0.5), radius: 4, y: 3)
                 .overlay(alignment: .topTrailing) {
                     if lostHighlights { Circle().fill(.red).frame(width: 7, height: 7).padding(5) }
                 }
@@ -189,14 +188,14 @@ struct RollView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Frame \(number)")
-        .accessibilityValue((inPhotos ? "In Photos" : "Not in Photos") + (lostHighlights ? ", highlights lost" : ""))
+        .accessibilityValue((lostHighlights ? "Lost highlights, " : "") + (inPhotos ? "in Photos" : "not in Photos"))
     }
 
     private var empty: some View {
         Text("No photographs yet. Take one with the lens.")
             .font(.callout.weight(.semibold))
             .multilineTextAlignment(.center)
-            .foregroundStyle(.white)
+            .foregroundStyle(ControlStyle.text)
             .padding(32)
     }
 }

@@ -78,6 +78,8 @@ struct CameraScreen: View {
         var id: String { if case .gallery = self { "gallery" } else { "settings" } }
     }
     @State private var choosingFilm = false          // the film sheet is up
+    @State private var filmFrom = "pill"             // the key the film sheet grows out of: "pill" or "cartridge"
+    @Namespace private var sheetSource
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
 
     init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
@@ -104,6 +106,7 @@ struct CameraScreen: View {
                 let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand)
                 if let tap {
                     screen(layout, geo.size, tap, safe: safe, avoid: (fold.map { [$0] } ?? []) + cutouts)
+                        .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
                         .animation(reduceMotion ? nil : .smooth, value: layout)
                         #if DEBUG
@@ -158,7 +161,7 @@ struct CameraScreen: View {
             else if let capture { Task { await capture.refreshRoll() } }   // the gallery may have changed this roll's film
         }
         .sheet(isPresented: $choosingFilm) {
-            Group { if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } } }.recipeNotice()
+            filmSheet
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
         .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
@@ -272,6 +275,12 @@ struct CameraScreen: View {
     }
 
     /// The film pill and the cartridge open the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
+    /// The film sheet: its glass grows out of the key you touched; with Reduce Motion it comes up plainly.
+    @ViewBuilder private var filmSheet: some View {
+        let sheet = Group { if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } } }.recipeNotice()
+        if reduceMotion { sheet } else { sheet.navigationTransition(.zoom(sourceID: filmFrom, in: sheetSource)) }
+    }
+
     private func openFilm() { if filmCanChange() { choosingFilm = true } }
 
     /// A swipe on the cartridge lifted on another film: load it. Refused, or failing, the viewfinder goes back to the roll's film.
@@ -297,7 +306,8 @@ struct CameraScreen: View {
 
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, avoid: [CGRect]) -> some View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
-        // Nearer layers shift more (TiltShift).
+        // Nearer layers shift more (TiltShift): 2 / 4 / 6 / 9 pt for readings / status / dial / lens at full tilt (0.09 pt a unit of depth);
+        // touchable layers are still held to 6 pt.
         return ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap)
                 .overlay { FocusTap(feed: source as? CameraFeed) }
@@ -310,19 +320,19 @@ struct CameraScreen: View {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
                     if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, match: capture?.lastMatch, trailing: away).place(layout.reading) }
                 }
-                .tilted(tilt, depth: 40)
+                .tilted(tilt, depth: 22)
             }
             message.frame(width: size.width, height: size.height)   // centred on the screen: the frame runs off its edges
-            statusPill.place(layout.status).tilted(tilt, depth: 70, touchable: true)
+            statusPill.place(layout.status).tilted(tilt, depth: 44, touchable: true)
             if let controls {
                 if controls.isPro {
-                    DialView(model: controls, layout: layout, screen: size).tilted(tilt, depth: 100, touchable: true)
+                    DialView(model: controls, layout: layout, screen: size).tilted(tilt, depth: 67, touchable: true)
                         .transition(.opacity)
-                    KeysLayer(model: controls, layout: layout).tilted(tilt, depth: 140, touchable: true)
+                    KeysLayer(model: controls, layout: layout).tilted(tilt, depth: 67, touchable: true)
                         .transition(.opacity)
                 }
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
-                LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 190, touchable: true)
+                LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 100, touchable: true)
             }
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -346,7 +356,7 @@ struct CameraScreen: View {
         .place(layout.tools[0])
         Button { withAnimation(reduceMotion ? nil : .smooth) { controls?.isPro.toggle() } } label: {
             Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
-                .foregroundStyle(pro ? Color.black : .white)
+                .foregroundStyle(pro ? Color.onAmber : .white)
                 .upright()
         }
         .buttonStyle(Keycap(lit: pro) { controls?.press() })
@@ -359,7 +369,8 @@ struct CameraScreen: View {
         FilmCartridge(stock: FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock), vertical: layout.film.height > layout.film.width,
                       onDown: { controls?.press() },
                       onStep: { stock in controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(stock) },
-                      onPick: pickFilm, onTap: openFilm)
+                      onPick: pickFilm, onTap: { filmFrom = "cartridge"; openFilm() })
+        .matchedTransitionSource(id: "cartridge", in: sheetSource)
         .place(layout.film)
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
@@ -405,9 +416,9 @@ struct CameraScreen: View {
         let text = controls?.notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) }
             ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, size: takenSize, developing: capture?.developing ?? 0, live: live)
         let spoken = controls?.noticeSentence ?? text.replacingOccurrences(of: "\n", with: ", ")
-        return Button(action: openFilm) {
+        return Button { filmFrom = "pill"; openFilm() } label: {
             // Two lines of at most 17 characters fit the 120 x 44 pill at 0.85 or more of caption 2.
-            PillLabel(text: text)
+            PillLabel(text: text, locked: controls?.isLocked ?? false)
                 .padding(.horizontal, 8)
                 .dynamicTypeSize(...DynamicTypeSize.large)   // the pill is 120 pt wide: larger sizes would clip; the large content viewer has the text
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -415,7 +426,8 @@ struct CameraScreen: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.instrument, in: .capsule)
+        .instrumentGlass(in: .capsule)
+        .matchedTransitionSource(id: "pill", in: sheetSource)
         // Nearer than the meter, so lighter: the same glass as the dial, with its top edge catching the light.
         .overlay {
             Capsule().inset(by: 0.5).stroke(LinearGradient(colors: [.white.opacity(0.4), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)),
@@ -480,12 +492,36 @@ private struct KeysLayer: View {
     let model: ControlsModel
     let layout: CameraLayout
 
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         let faces = model.keys
-        ZStack(alignment: .topLeading) {
-            ForEach(ControlKey.allCases, id: \.self) { key in
-                let rect = layout.keys[key.rawValue]
-                KeyView(face: faces[key.rawValue], scale: max(1, rect.height / 44)) { model.light(key) }.place(rect)
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                if type > .accessibility3 {
+                    // Above AX3 the 44 pt keys cannot carry the type: they hide, and the lit key is one large amber plate above the dial.
+                    // The dial still turns it, and VoiceOver reads the dial.
+                    let face = faces[model.dial.lit.rawValue]
+                    VStack(spacing: 2) {
+                        Text(ControlStyle.fullName(face.name)).font(.headline)
+                        ControlStyle.valueText(face.value, size: 34, weight: .bold)
+                        if let mark = ControlStyle.markText(for: face) { Text(mark).font(.caption.monospaced().weight(.bold)) }
+                    }
+                    .foregroundStyle(Color.onAmber)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .frame(maxWidth: min(geo.size.width - 32, 360))
+                    .instrumentGlass(in: .rect(cornerRadius: 22), lit: true)
+                    .upright()
+                    .position(x: geo.size.width / 2,
+                              y: max(geo.safeAreaInsets.top + 60, layout.dialCentre.y - layout.dialRadius - 70))
+                    .accessibilityHidden(true)
+                } else {
+                    ForEach(ControlKey.allCases, id: \.self) { key in
+                        let rect = layout.keys[key.rawValue]
+                        KeyView(face: faces[key.rawValue], scale: max(1, rect.height / 44)) { model.light(key) }.place(rect)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -496,6 +532,7 @@ private struct KeysLayer: View {
 /// word), shrunk to fit; VoiceOver has the whole sentence either way.
 private struct PillLabel: View {
     let text: String
+    var locked = false
     @Environment(\.uprightDegrees) private var degrees
 
     var body: some View {
@@ -508,8 +545,12 @@ private struct PillLabel: View {
             .multilineTextAlignment(.center)
             .lineLimit(2)
             .minimumScaleFactor(0.85)
-            .foregroundStyle(.white)
+            .foregroundStyle(ControlStyle.muted)
             .fixedSize(horizontal: sideways, vertical: false)
+            .overlay(alignment: .leading) {
+                // Exposure and focus locked: the lock glyph in amber, the one tint on the pill.
+                if locked { Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.amber).offset(x: -11) }
+            }
             .upright(fit: fit)
     }
 }

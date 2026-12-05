@@ -40,7 +40,7 @@ struct ExportSheet: View {
                             let on = model.destination == d
                             Button { model.choose(d) } label: {
                                 Text(d.title).font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                                    .foregroundStyle(on ? Color.black : Color.primary)
+                                    .foregroundStyle(on ? Color.onAmber : Color.primary)
                                     .background(on ? Color.amber : Color.clear, in: .rect(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
@@ -82,8 +82,13 @@ struct ExportSheet: View {
                 }
                 Section {
                     Button { start() } label: {
-                        Text(Self.buttonTitle(photos: model.frames.count, state: model.state)).frame(maxWidth: .infinity, minHeight: 44)
+                        Text(Self.buttonTitle(photos: model.frames.count, state: model.state)).font(.body.weight(.semibold))
+                            .foregroundStyle(Color.onAmber).frame(maxWidth: .infinity, minHeight: 44)
+                            .background { SettingsStyle.lit(.capsule) }
                     }
+                    .buttonStyle(.plain)
+                    .opacity(busy ? 0.5 : 1)
+                    .listRowBackground(Color.clear)
                     .disabled(busy)
                     if busy { Button("Cancel", role: .cancel) { task?.cancel(); model.cancel() } }
                 }

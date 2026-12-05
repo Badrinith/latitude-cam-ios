@@ -41,9 +41,9 @@ struct StockStrip: View {
                 }
                 .frame(width: 64, height: 64)
                 .clipShape(.rect(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color.amber : .white.opacity(0.08), lineWidth: on ? 2 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color.amber : ControlStyle.hairline, lineWidth: on ? 2 : 1))
                 Text(stock.name).font(.system(size: 11, weight: on ? .semibold : .regular))
-                    .foregroundStyle(on ? Color.amber : .white).lineLimit(1)
+                    .foregroundStyle(on ? Color.amberText : ControlStyle.text).lineLimit(1)
             }
             .frame(width: 72)
             .contentShape(.rect)

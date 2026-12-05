@@ -34,7 +34,10 @@ struct FirstRunScreen: View {
                     }
                 }
             }
-            .font(.system(size: 16)).padding(.horizontal, 32)
+            .font(.system(size: 16))
+            .padding(24)
+            .instrumentGlass(in: .rect(cornerRadius: 22))    // one glass card
+            .padding(.horizontal, 20)
             Spacer()
             Button(action: allow) {
                 Text(Self.key).font(.system(size: 18, weight: .semibold)).foregroundStyle(SettingsStyle.onAmber)
@@ -46,6 +49,7 @@ struct FirstRunScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)   // it opens onto the viewfinder, which stays dark
     }
 
     /// A glass half-ring, a lens circle and an amber pointer.

@@ -22,13 +22,13 @@ struct LensView: View {
 
     @GestureState private var isDown = false
     @State private var resting = false     // a finger is on the lens and has not been lifted or cancelled
+    @State private var refusedFlash = 0     // counts refused touches: each shows the red ring for 0.6 s
     @GestureState private var finger: CGPoint?   // where the finger is, in the lens space, for the contact light
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    static let refusedRed = Color(hex: 0xE23E30)
 
     init(model: ControlsModel, renderer: ViewfinderRenderer, layout: CameraLayout) {
         self.model = model
@@ -80,6 +80,7 @@ struct LensView: View {
             .updating($finger) { value, finger, _ in finger = value.location }
             .onChanged { _ in
                 guard !resting else { return }
+                if model.lensIsRefusing != nil { refusedFlash += 1 }   // the model plays the warning haptic
                 resting = true
                 model.lensRested()
             }
@@ -109,8 +110,8 @@ struct LensView: View {
     private var strong: Bool { contrast == .increased }
 
     private var orb: some View {
-        let d = layout.lens.width, refused = model.lensIsRefusing != nil
-        let rim: Color = refused ? Self.refusedRed : .white
+        let d = layout.lens.width
+        let rim: Color = .white
         let locked = resting && model.isLocked
         let aspect = layout.frame.height > 0 ? layout.frame.width / layout.frame.height : 3.0 / 4
         return ZStack {
@@ -122,6 +123,7 @@ struct LensView: View {
                 .clipShape(.circle)
             if !reduceTransparency { glare(d) }
             if !strong { innerShadows }
+            if locked { horizon(d).transition(.opacity) }
             // Held: the bevel turns inward and a soft light sits under the finger.
             if resting {
                 PressedDepth(shape: Circle(), contact: finger.map { CGPoint(x: $0.x - layout.lens.minX, y: $0.y - layout.lens.minY) },
@@ -133,15 +135,14 @@ struct LensView: View {
                 if !strong {
                     Circle().fill(.black.opacity(0.55)).blur(radius: resting ? 6 : 15).offset(y: resting ? 4 : 14)
                 }
-                // Locked: the state is said in colour, a 2 pt amber ring at the socket's inner edge with a soft glow.
-                if locked {
-                    Circle().strokeBorder(Color.amber, lineWidth: 2).padding(-6)
-                        .shadow(color: strong ? .clear : Color.amber.opacity(0.35), radius: 6)
-                }
+                // The shot: an amber ring at the socket's inner edge while it runs.
+                ring(.amber, trigger: model.shots, hold: 0.3)
+                // Refused: a red ring for 0.6 s, with the warning haptic.
+                ring(.red, trigger: refusedFlash, hold: 0.6)
                 if strong {
-                    Circle().strokeBorder(rim, lineWidth: 1).padding(-1)                 // Increase Contrast: one 1 pt full rim
+                    Circle().strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).padding(-2)   // Increase Contrast: a 2 pt edge
                 } else {
-                    Circle().fill(rim.opacity(refused ? 0.4 : 0.12)).padding(-4)
+                    Circle().fill(rim.opacity(0.12)).padding(-4)
                     // Lit from above: bright at the top, half as bright at the foot; dimmed while locked so the amber reads.
                     Circle().fill(LinearGradient(colors: [rim.opacity(0.9), rim.opacity(0.45)], startPoint: .top, endPoint: .bottom))
                         .opacity(locked ? 0.6 / 0.9 : 1)
@@ -151,15 +152,16 @@ struct LensView: View {
         }
         .scaleEffect(resting ? 0.9 : 1)
         .offset(y: resting ? ControlStyle.pressDepth : 0)
-        .animation(reduceMotion ? nil : resting ? .spring(response: 0.28, dampingFraction: 0.72) : .spring(response: 0.22, dampingFraction: 0.8),
-                   value: resting)
+        .animation(reduceMotion ? nil : resting ? ControlStyle.press : .spring(response: 0.22, dampingFraction: 0.8), value: resting)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: locked)
         .contentShape(.circle)
         .gesture(touch)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Shutter release")
-        .accessibilityHint("Rest to lock exposure and focus. Lift to shoot." + (model.canSetWhiteFromGreyCard ? " Hold on a grey card to set white balance." : ""))
-        .accessibilityValue(model.isLocked ? "locked" : "")
+        .accessibilityLabel("Release")
+        .accessibilityHint(model.isLocked ? "" : "Rest to lock exposure and focus, press to take the picture."
+                           + (model.canSetWhiteFromGreyCard ? " Hold on a grey card to set white balance." : ""))
+        .accessibilityValue(model.isLocked ? "Exposure and focus locked." : "")
         .accessibilityAction {
             model.lensRested()
             model.lensLifted(fired: true)
@@ -169,6 +171,36 @@ struct LensView: View {
                 Button("Set white from grey card") { model.setWhiteFromGreyCard() }
             }
         }
+    }
+
+    /// Locked: the app icon's horizon, a thin amber parallel across the lower half of the sphere, with a soft amber glow under it.
+    private func horizon(_ d: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors: [Color.amber.opacity(0.32), .clear], center: UnitPoint(x: 0.5, y: 0.66),
+                                         startRadius: 0, endRadius: d * 0.45))
+            Path { p in
+                // The front of a parallel below the equator, seen a little from above: the lower half of a flat ellipse.
+                p.addArc(center: .zero, radius: 1, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+            }
+            .applying(CGAffineTransform(scaleX: d * 0.43, y: d * 0.09).concatenating(CGAffineTransform(translationX: d / 2, y: d * 0.62)))
+            .stroke(Color.amber, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            .shadow(color: strong ? .clear : Color.amber.opacity(0.8), radius: 3)
+        }
+        .frame(width: d, height: d)
+        .clipShape(.circle)
+        .allowsHitTesting(false)
+    }
+
+    /// A 2 pt ring at the socket's inner edge, shown for `hold` seconds each time `trigger` changes; with Reduce Motion it appears and goes without fading.
+    private func ring(_ colour: Color, trigger: Int, hold: Double) -> some View {
+        Circle().strokeBorder(colour, lineWidth: 2).padding(-6)
+            .shadow(color: strong ? .clear : colour.opacity(0.4), radius: 6)
+            .keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, opacity in view.opacity(opacity) } keyframes: { _ in
+                MoveKeyframe(1)
+                LinearKeyframe(1, duration: hold)
+                LinearKeyframe(0, duration: reduceMotion ? 0.01 : 0.15)
+            }
+            .allowsHitTesting(false)
     }
 
     /// The glass: a cool highlight high and a little left (the screen's one light), a warm reflection low on the right that lightens, never stains.
@@ -218,12 +250,14 @@ struct LensView: View {
     private func refusalLine(_ text: String, width: CGFloat) -> some View {
         Text(text)
             .font(.caption.weight(.semibold).monospaced())
-            .foregroundStyle(.white)
+            .foregroundStyle(ControlStyle.text)
             .fixedSize()
-            .padding(.horizontal, 10)
+            .padding(.leading, 14)
+            .padding(.trailing, 10)
             .padding(.vertical, 6)
+            .overlay(alignment: .leading) { Capsule().fill(.red).frame(width: 3).padding(.vertical, 5).padding(.leading, 5) }   // the red leading bar
+            .instrumentGlass(in: .rect(cornerRadius: 12))
             .upright()
-            .background(Capsule().fill(.black.opacity(0.55)))
             .position(x: min(max(layout.lens.midX, 150), max(150, width - 150)),   // kept on screen beside a corner dial
                       y: layout.dialCentre.y - layout.dialRadius - 12 - 20)
             .allowsHitTesting(false)

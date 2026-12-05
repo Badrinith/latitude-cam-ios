@@ -13,10 +13,6 @@ enum Preferences {
         get { defaults.object(forKey: "clicks") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "clicks") }
     }
-    static var tilt: Bool {
-        get { defaults.object(forKey: "tilt") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "tilt") }
-    }
     /// The manual controls are shown and used; off, the camera shoots on automatic exposure, focus and white balance.
     static var pro: Bool {
         get { defaults.object(forKey: "latitude2.pro") as? Bool ?? true }

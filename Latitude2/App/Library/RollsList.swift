@@ -13,7 +13,7 @@ struct RollsList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Rolls").font(GalleryStyle.title).tracking(-0.68).foregroundStyle(.white)
+                    Text("Rolls").font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text)
                     let n = model.rolls.count
                     Text("\(n) \(n == 1 ? "ROLL" : "ROLLS") · \(Self.size(model.rolls.reduce(0) { $0 + $1.bytes }).uppercased())")
                         .galleryLabel()
@@ -39,13 +39,13 @@ struct RollsList: View {
     private var list: some View {
         VStack(spacing: 0) {
             ForEach(Array(model.rolls.enumerated()), id: \.element.id) { i, roll in
-                if i > 0 { Rectangle().fill(.white.opacity(0.1)).frame(height: 1).padding(.leading, 58) }
+                if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1).padding(.leading, 58) }
                 NavigationLink(value: GalleryRoute.roll(roll.id)) { row(roll) }
                     .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 14)
-        .glassEffect(.instrument, in: .rect(cornerRadius: 20))
+        .plate(.rect(cornerRadius: 22))
         .frame(maxWidth: 560)     // a readable column on the open Duo
     }
 
@@ -56,9 +56,9 @@ struct RollsList: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(roll.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                    Text(roll.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    Text(Self.size(roll.bytes).uppercased()).galleryLabel(.white)
+                    Text(Self.size(roll.bytes).uppercased()).galleryLabel(ControlStyle.text)
                 }
                 Text(roll.subtitle).galleryLabel().lineLimit(1).minimumScaleFactor(0.75)
             }

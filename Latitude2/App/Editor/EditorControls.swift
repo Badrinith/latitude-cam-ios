@@ -109,7 +109,7 @@ struct Tool {
 
 // MARK: Keys
 
-/// A glass key with a word on it, amber when chosen, as the mockup's keys.
+/// A glass capsule with a word on it, its glass lit amber when chosen.
 struct GlassKey: View {
     let title: String
     var on = false
@@ -119,14 +119,13 @@ struct GlassKey: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: size, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(on ? SettingsStyle.onAmber : .white)
+                .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
                 .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background { if on { SettingsStyle.lit(.capsule) } }
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.instrument.interactive(), in: .capsule)
+        .instrumentGlass(in: .capsule, interactive: true, lit: on)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -159,7 +158,7 @@ struct ToolSlider: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.system(size: 13)).foregroundStyle(.white)
+                Text(label).font(.system(size: 13)).foregroundStyle(ControlStyle.text)
                 Spacer(minLength: 8)
                 Text(readout).font(.system(size: 12, weight: .semibold, design: .monospaced)).monospacedDigit()
                     .foregroundStyle(Color.amber)
@@ -200,18 +199,20 @@ struct ToolSlider: View {
             let span = geo.size.width - 2 * Self.inset, y = geo.size.height / 2 + 1
             let x = Self.inset + span * position, o = Self.inset + span * origin
             ZStack {
-                Capsule().fill(.white.opacity(0.16)).frame(width: max(0, span), height: 4).position(x: geo.size.width / 2, y: y)
+                // A hairline track; the amber runs from the zero point to the value.
+                Capsule().fill(ControlStyle.hairline).frame(width: max(0, span), height: 1).position(x: geo.size.width / 2, y: y)
                 if origin > 0 {
-                    Rectangle().fill(.white.opacity(0.35)).frame(width: 1, height: 10).position(x: o, y: y)
+                    Rectangle().fill(ControlStyle.muted).frame(width: 1, height: 10).position(x: o, y: y)
                 }
                 Capsule()
                     .fill(LinearGradient(colors: [.amberDeep, .amber], startPoint: .leading, endPoint: .trailing))
                     .frame(width: abs(x - o), height: 4)
                     .position(x: (x + o) / 2, y: y)
-                Circle().fill(.white)
-                    .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.5), radius: 5, y: 3)
+                Color.clear
                     .frame(width: 26, height: 26)
+                    .instrumentGlass(in: .circle)                    // a glass thumb
+                    .overlay(Circle().strokeBorder(ControlStyle.hairline, lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
                     .scaleEffect(dragging && !reduceMotion ? 1.22 : 1)
                     .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55), value: dragging)
                     .position(x: x, y: y)
@@ -294,7 +295,7 @@ struct CurvePlate: View {
                     grid.move(to: CGPoint(x: gx, y: 0)); grid.addLine(to: CGPoint(x: gx, y: size.height))
                     grid.move(to: CGPoint(x: 0, y: gy)); grid.addLine(to: CGPoint(x: size.width, y: gy))
                 }
-                ctx.stroke(grid, with: .color(.white.opacity(0.12)), lineWidth: 1)
+                ctx.stroke(grid, with: .color(ControlStyle.hairline), lineWidth: 1)
                 // The line the picture follows: the same Catmull-Rom table the render graph uses.
                 let lut = ToneCurve.lut(points, size: 129)
                 var line = Path()
@@ -307,8 +308,8 @@ struct CurvePlate: View {
             }
             .overlay {
                 ForEach(0..<5, id: \.self) { i in
-                    Circle().fill(.white)
-                        .shadow(color: .black.opacity(0.5), radius: 4, y: 2)
+                    Circle().fill(ControlStyle.text)
+                        .overlay(Circle().strokeBorder(ControlStyle.plate, lineWidth: 1.5))
                         .frame(width: 14, height: 14)
                         .scaleEffect(held == i && !reduceMotion ? 1.3 : 1)
                         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: held)
@@ -331,9 +332,8 @@ struct CurvePlate: View {
             .onDisappear { if held != nil { held = nil; end() } }
             .onTapGesture(count: 2, perform: reset)
         }
-        .background(RoundedRectangle(cornerRadius: 14).fill(GalleryStyle.plate))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.08)))
-        .clipShape(.rect(cornerRadius: 14))
+        .plate(.rect(cornerRadius: 22))          // a solid plate, not glass, so the curve reads clearly
+        .clipShape(.rect(cornerRadius: 22))
         .opacity(enabled ? 1 : 0.38)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(channel) curve")

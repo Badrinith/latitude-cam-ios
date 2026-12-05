@@ -35,7 +35,7 @@ struct FilmSheet: View {
             HStack {
                 Text("Film").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: onClose).frame(minWidth: 44, minHeight: 44).tint(.amber)
+                Button("Done", action: onClose).frame(minWidth: 44, minHeight: 44).tint(.amberText)
             }
             .padding(.horizontal, 20).padding(.top, 8)
             ScrollViewReader { proxy in
@@ -57,10 +57,9 @@ struct FilmSheet: View {
             }
             if let capture, let abilities { sizeSwitch(capture, abilities).padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 8) }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(ControlStyle.text)
         .presentationBackground(GalleryStyle.background)
         .presentationDetents([.large])
-        .preferredColorScheme(.dark)
         .confirmationDialog(pending.flatMap(confirmation) ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             titleVisibility: .visible) {
             Button(capture == nil ? "Change film" : "Start new roll") { if let stock = pending { choose(stock) } }
@@ -94,9 +93,13 @@ struct FilmSheet: View {
                     Text(stock.character).font(.footnote).foregroundStyle(GalleryStyle.quietColour)
                 }
                 Spacer(minLength: 8)
-                if on { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.amber) }
+                if on { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.amberText) }
             }
             .frame(minHeight: 56)
+            // The loaded film: a 2 pt amber edge as well as the check, so it is not told by colour alone.
+            .padding(.horizontal, 12)
+            .overlay { if on { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.amber, lineWidth: 2).padding(.vertical, 4) } }
+            .padding(.horizontal, -12)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -113,7 +116,7 @@ struct FilmSheet: View {
                 sizeKey(capture, "48 MP", .proRAW48, enabled: abilities.proRAW)
             }
             .padding(4)
-            .glassEffect(.instrument, in: .capsule)
+            .instrumentGlass(in: .capsule)
             if !abilities.proRAW {
                 Text(ScreenText.needsProRAWSentence).font(.footnote).foregroundStyle(GalleryStyle.quietColour).multilineTextAlignment(.center)
             }
@@ -124,7 +127,7 @@ struct FilmSheet: View {
         let on = capture.size == size
         return Button { capture.size = size } label: {
             Text(name).font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(on ? SettingsStyle.onAmber : .white.opacity(enabled ? 1 : 0.35))
+                .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text.opacity(enabled ? 1 : 0.35))
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background { if on { SettingsStyle.lit(.capsule) } }
                 .contentShape(.capsule)
@@ -137,7 +140,7 @@ struct FilmSheet: View {
     }
 }
 
-/// A glass panel of rows with hairlines between them, as the settings screen's groups are.
+/// A plate of rows with hairlines between them, as the settings screen's groups are.
 private struct FilmGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -145,12 +148,12 @@ private struct FilmGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
-                    if row.id != rows.first?.id { Rectangle().fill(.white.opacity(0.09)).frame(height: 1) }
+                    if row.id != rows.first?.id { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
                     row
                 }
             }
         }
         .padding(.horizontal, 16)
-        .glassEffect(.instrument, in: .rect(cornerRadius: 22))
+        .plate(.rect(cornerRadius: 22))
     }
 }

@@ -19,7 +19,7 @@ enum Tilt {
 }
 
 /// Shifts a layer by the hand's tilt. Its own modifier, so a change of tilt redraws only the offsets, not the layers' contents.
-/// Nothing moves with Reduce Motion. Touchable layers are held to 6 pt so the layout's no-overlap rules still hold.
+/// Always on, with no setting; nothing moves with Reduce Motion. Touchable layers are held to 6 pt so the layout's no-overlap rules still hold.
 struct TiltShift: ViewModifier {
     let tilt: TiltSource
     let depth: Double
@@ -54,7 +54,7 @@ extension View {
     @ObservationIgnored private var smooth = (roll: 0.0, pitch: 0.0)   // the filter's state; published only when it moves enough to see
 
     func start() {
-        guard Preferences.tilt, motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
         reference = nil
         motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in

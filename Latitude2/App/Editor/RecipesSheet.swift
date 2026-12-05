@@ -20,7 +20,7 @@ struct RecipesSheet: View {
             List {
                 Section {
                     Button { name = ""; naming = true } label: {
-                        Label("Save This Recipe", systemImage: "plus.circle.fill").foregroundStyle(Color.amber)
+                        Label("Save This Recipe", systemImage: "plus.circle.fill").foregroundStyle(Color.amberText)
                     }
                     .frame(minHeight: 44)
                 }
@@ -31,7 +31,7 @@ struct RecipesSheet: View {
                     ForEach(shelf.recipes) { r in
                         Button { model.apply(r); dismiss() } label: {
                             HStack {
-                                Text(r.name).foregroundStyle(.white)
+                                Text(r.name).foregroundStyle(ControlStyle.text)
                                 Spacer()
                                 Text(FilmStock.stock(id: r.recipe.film.stockID).name.uppercased()).galleryLabel()
                             }
@@ -77,7 +77,6 @@ struct RecipesSheet: View {
             .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
         }
         .presentationDetents([.medium, .large])
-        .preferredColorScheme(.dark)
         .tint(.amber)
     }
 

@@ -39,7 +39,8 @@ struct DialView: View {
             plate(shape)
                 .place(drawn)
                 .accessibilityElement()
-                .accessibilityLabel("\(ControlStyle.fullName(face.name)) dial")
+                .accessibilityLabel(ControlStyle.dialName(face.name))
+                .accessibilityHint("Swipe up or down to change it.")
                 .accessibilityValue([ControlStyle.spoken(face.value, iso: lit == .iso, focus: lit == .focus), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
@@ -191,8 +192,7 @@ struct DialView: View {
             if reduceTransparency {
                 shape.fill(ControlStyle.plate)
             } else {
-                // The quarter dial sits over the brightest part of the ambient: a darker tint keeps it from showing through as a patch.
-                Color.clear.glassEffect(layout.dial == .quarter ? .clear.tint(.black.opacity(0.5)) : .instrument, in: shape)
+                Color.clear.glassEffect(.instrument, in: shape)
                 shape.fill(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom))
                 if !strong {
                     // The deep shade at the foot: the outside, moved up into the collar, blurred, kept inside.
@@ -418,7 +418,8 @@ private struct DialIndexLayer: View, Equatable {
                 v.rotate(by: .radians(index + .pi / 2))
                 v.rotate(by: .degrees(upright))               // 0 unless the interface is locked, where the index is at the top
                 let text = ControlStyle.valueText(value, size: 17 * scale, weight: .bold)
-                v.draw(text.foregroundStyle(Color.amber), at: .zero, anchor: .center)
+                let fixed = mark == ControlStyle.markText(.fixed)     // a fixed value is not set here: muted, and no needle
+                v.draw(text.foregroundStyle(fixed ? ControlStyle.muted : Color.amber), at: .zero, anchor: .center)
                 if glow > 0 {
                     var w = v
                     w.opacity = glow * 0.4
@@ -428,7 +429,7 @@ private struct DialIndexLayer: View, Equatable {
                     v.draw(Text(mark).font(.system(size: 8 * scale, weight: .semibold, design: .monospaced)).foregroundStyle(.white.opacity(strong ? 1 : 0.6)),
                            at: CGPoint(x: 0, y: 15 * scale), anchor: .center)
                 }
-                g.fill(tri, with: .color(.amber))
+                if !fixed { g.fill(tri, with: .color(.amber)) }
             }
         } keyframes: { _ in
             MoveKeyframe(0.9)

@@ -69,8 +69,7 @@ struct EditorScreen: View {
             }
             .ignoresSafeArea()
         }
-        .background(.black)
-        .preferredColorScheme(.dark)
+        .background(GalleryStyle.background)
         .tint(.amber)
         .task(id: longEdge) { await open() }
         .onChange(of: model.shown) { _, r in renderer?.show(r) }
@@ -208,7 +207,7 @@ struct EditorScreen: View {
                 Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
                     .multilineTextAlignment(.center).padding(20)
             } else if asShot == nil {
-                ProgressView().tint(.white)
+                ProgressView().tint(Color.white)
             }
         }
         .clipShape(.rect(cornerRadius: 12))
@@ -219,10 +218,10 @@ struct EditorScreen: View {
     private var compareKey: some View {
         let held = model.comparing
         return Image(systemName: "circle.lefthalf.filled").font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(held ? SettingsStyle.onAmber : .white)
+            .foregroundStyle(held ? SettingsStyle.onAmber : ControlStyle.text)
             .frame(width: 44, height: 44)
             .background { if held { SettingsStyle.lit(.circle) } }
-            .glassEffect(.instrument.interactive(), in: .circle)
+            .instrumentGlass(in: .circle, interactive: true)
             .contentShape(.circle)
             .gesture(DragGesture(minimumDistance: 0).updating($holdingCompare) { _, h, _ in h = true })
             .onChange(of: holdingCompare) { _, h in model.comparing = h }
@@ -245,7 +244,7 @@ struct EditorScreen: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.instrument.interactive(), in: .capsule)
+        .instrumentGlass(in: .capsule, interactive: true)
         .accessibilityLabel(saving ? "Saving" : "Done")
     }
 
@@ -291,7 +290,7 @@ struct EditorScreen: View {
     private var lensCorrection: some View {
         Toggle("Lens correction", isOn: Binding(get: { model.recipe.optics.lensCorrection },
                                                  set: { on in model.change { $0.optics.lensCorrection = on } }))
-            .font(.system(size: 13)).foregroundStyle(.white)
+            .font(.system(size: 13)).foregroundStyle(ControlStyle.text)
             .frame(minHeight: 44)
             .accessibilityHint("Changes RAW pictures only.")
     }

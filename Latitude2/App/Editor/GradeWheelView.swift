@@ -44,17 +44,17 @@ struct GradeWheelView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(title).font(.system(size: 13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+            Text(title).font(.system(size: 13)).foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.75)
             GeometryReader { geo in
                 let side = min(geo.size.width, geo.size.height), radius = side / 2 - Self.ring
                 let centre = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
                 let p = GradeWheelMath.point(hue: hue, amount: amount, radius: radius)
                 ZStack {
-                    Circle().fill(.white.opacity(0.06))
+                    Color.clear.instrumentGlass(in: .circle)             // a glass disc
                     Circle().strokeBorder(AngularGradient(colors: Self.rim, center: .center), lineWidth: Self.ring)
-                    Circle().fill(.white).frame(width: 18, height: 18)
-                        .overlay(Circle().strokeBorder(Color.amber, lineWidth: dragging ? 3 : 1.5))
-                        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+                    Circle().fill(Color.amber).frame(width: 18, height: 18)    // the amber puck
+                        .overlay(Circle().strokeBorder(Color.onAmber.opacity(0.6), lineWidth: dragging ? 2 : 1))
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
                         .offset(x: p.x, y: p.y)
                 }
                 .frame(width: side, height: side)
@@ -73,6 +73,8 @@ struct GradeWheelView: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(minWidth: 44, minHeight: 44)
+            Text(Self.value(hue: hue, amount: amount)).font(.system(size: 11, weight: .semibold, design: .monospaced)).monospacedDigit()
+                .foregroundStyle(ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
