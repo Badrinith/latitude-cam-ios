@@ -161,7 +161,7 @@ struct ToolSlider: View {
                 Text(label).font(.system(size: 13)).foregroundStyle(ControlStyle.text)
                 Spacer(minLength: 8)
                 Text(readout).font(.system(size: 12, weight: .semibold, design: .monospaced)).monospacedDigit()
-                    .foregroundStyle(Color.amber)
+                    .foregroundStyle(Color.amberText)
             }
             .padding(.top, 6)
             track.frame(height: 30)
