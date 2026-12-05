@@ -115,6 +115,35 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertNil(r.lastDrawn)
     }
 
+    func testLensCorrectionChangeReopens() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        r.show(.neutral); await r.idle()
+        XCTAssertEqual(r.opens, [true])
+        r.show(exposure(0.2)); await r.idle()
+        XCTAssertEqual(r.opens, [true])                       // not a lens change: no second open
+        var off = exposure(0.2); off.optics.lensCorrection = false
+        r.show(off)
+        await r.reopening?.value
+        await r.idle()
+        XCTAssertEqual(r.opens, [true, false])
+        XCTAssertEqual(r.state, .ready(asShot: .d65))
+        XCTAssertEqual(r.lastDrawn, off)                      // the recipe shown is drawn on the new open
+    }
+
+    func testALateResultFromTheOldLensOpenIsDropped() async throws {
+        let id = try await grey(), r = try renderer()
+        let first = Task { await r.open(id, source: .processed, longEdge: 512) }
+        await Task.yield()
+        var off = Recipe.neutral; off.optics.lensCorrection = false
+        r.show(off)
+        await r.reopening?.value
+        await first.value
+        await r.idle()
+        XCTAssertEqual(r.opens, [true, false])
+        XCTAssertEqual(r.lastDrawn, off)
+    }
+
     func testExposureChangesTheOffscreenPicture() async throws {
         let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
         await r.open(id, source: .processed, longEdge: 64)

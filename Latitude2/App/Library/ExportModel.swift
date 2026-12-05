@@ -64,7 +64,7 @@ enum ExportState: Equatable {
 
     func loadSize() async {
         guard let first = frames.first else { return }
-        let size = try? await darkroom.developer.fullSize(first.negative.id, source: Source.chosen(for: first.negative))
+        let size = try? await darkroom.developer.fullSize(first.negative.id, source: Source.chosen(for: first.negative), lensCorrection: first.negative.recipe.optics.lensCorrection)
         megapixels = size.map { Int(($0.width * $0.height / 1_000_000).rounded()) }
     }
 

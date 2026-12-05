@@ -95,11 +95,11 @@ struct EditorScreen: View {
         guard longEdge > 0, !opened, let renderer else { return }
         opened = true
         let source = Source.chosen(for: negative)
-        if let s = try? await darkroom.developer.fullSize(negative.id, source: source), s.width > 0, s.height > 0 {
+        if let s = try? await darkroom.developer.fullSize(negative.id, source: source, lensCorrection: model.shown.optics.lensCorrection), s.width > 0, s.height > 0 {
             aspect = s.width / s.height
         }
         renderer.show(model.shown)
-        await renderer.open(negative.id, source: source, longEdge: longEdge)
+        await renderer.open(negative.id, source: source, longEdge: longEdge, lensCorrection: model.shown.optics.lensCorrection)
     }
 
     /// What the strip's pictures depend on: the recipe outside the Film group, with its fade and push. Nil (wait) until the
@@ -266,6 +266,7 @@ struct EditorScreen: View {
                         if group == .colour { temperature }
                         if group == .mixer { mixerBands }
                         if group == .grade { gradeWheels }
+                        if group == .optics { lensCorrection }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.key) { slider($0) }
                     }
@@ -283,6 +284,15 @@ struct EditorScreen: View {
         .id(group)
         .transition(.opacity)
         .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.2), value: group)
+    }
+
+    /// Reopens the negative with the new flag (the renderer does it); one undo step. RAW pictures only.
+    private var lensCorrection: some View {
+        Toggle("Lens correction", isOn: Binding(get: { model.recipe.optics.lensCorrection },
+                                                 set: { on in model.change { $0.optics.lensCorrection = on } }))
+            .font(.system(size: 13)).foregroundStyle(.white)
+            .frame(minHeight: 44)
+            .accessibilityHint("Changes RAW pictures only.")
     }
 
     private func slider(_ t: Tool) -> some View {

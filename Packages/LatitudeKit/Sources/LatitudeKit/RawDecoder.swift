@@ -25,6 +25,8 @@ public struct RawDecoder: Sendable {
 
     /// Test hook: how many times a RAW file has been opened (a CIRAWFilter made), process-wide.
     static let filesOpened = Mutex(0)
+    /// Test hook: the lens-correction flag of the last RAW file opened, process-wide.
+    static let lastLensCorrection = Mutex<Bool?>(nil)
 
     private let gpu: GPU
     private let context: CIContext
@@ -149,6 +151,7 @@ public struct RawDecoder: Sendable {
     /// Opens the file: one CIRAWFilter with the camera's look switched off. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
+        Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
         guard let f = CIRAWFilter(imageURL: url), f.nativeSize.width > 0, f.nativeSize.height > 0 else {
             throw RawError.unreadable
         }

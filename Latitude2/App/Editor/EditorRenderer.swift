@@ -30,6 +30,10 @@ import QuartzCore
     @ObservationIgnored private var retries = 0            // since the last render started; bounded so a dead layer stops trying
     @ObservationIgnored private var generation = 0         // bumped by each open; a stale decode or render writes nothing
     @ObservationIgnored private var opened = false
+    @ObservationIgnored private var source: (id: UUID, source: Source, longEdge: Int, lens: Bool)?   // the last open, for a reopen
+    /// Test hooks: the lens-correction flag of each open started, and the reopen a change of that flag started.
+    @ObservationIgnored private(set) var opens: [Bool] = []
+    @ObservationIgnored private(set) var reopening: Task<Void, Never>?
     private static let retryLimit = 60                     // × 16 ms: about a second
     @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "editor")
@@ -41,17 +45,24 @@ import QuartzCore
 
     /// Decodes the negative; a recipe shown before this finishes is drawn when it does. A later open wins: this one's late
     /// result is dropped. Opening another negative forgets the last one's recipes; the first open keeps a recipe shown before it.
-    func open(_ id: UUID, source: Source, longEdge: Int) async {
+    func open(_ id: UUID, source: Source, longEdge: Int, lensCorrection: Bool = true) async {
+        await open(id, source: source, longEdge: longEdge, lensCorrection: lensCorrection, keepingRecipes: false)
+    }
+
+    private func open(_ id: UUID, source: Source, longEdge: Int, lensCorrection: Bool, keepingRecipes: Bool) async {
         generation += 1
         let mine = generation
-        if opened { waiting = nil; current = nil }
+        if opened && !keepingRecipes { waiting = nil; current = nil }
+        if keepingRecipes { waiting = current }
         opened = true
+        self.source = (id, source, longEdge, lensCorrection)
+        opens.append(lensCorrection)
         state = .opening
         negative = nil
         offscreen = nil
         lastDrawn = nil
         let result: Result<OpenNegative, Error>
-        do { result = .success(try await developer.open(id, source: source, longEdge: longEdge)) } catch { result = .failure(error) }
+        do { result = .success(try await developer.open(id, source: source, longEdge: longEdge, lensCorrection: lensCorrection)) } catch { result = .failure(error) }
         guard mine == generation else { return }
         switch result {
         case .success(let o):
@@ -77,10 +88,16 @@ import QuartzCore
     func detach(_ layer: CAMetalLayer) { if self.layer === layer { self.layer = nil } }
 
     /// Latest wins: replaces any recipe still waiting.
+    /// A change of `optics.lensCorrection` reopens the negative, as the decode is where it is applied; the recipes shown carry over.
     func show(_ recipe: Recipe) {
         waiting = recipe
         current = recipe
         retries = 0
+        if var s = source, s.lens != recipe.optics.lensCorrection {
+            s.lens = recipe.optics.lensCorrection; source = s     // at once: a second change before the task runs must not reopen twice
+            reopening = Task { await open(s.id, source: s.source, longEdge: s.longEdge, lensCorrection: recipe.optics.lensCorrection, keepingRecipes: true) }
+            return
+        }
         drawNext()
     }
 

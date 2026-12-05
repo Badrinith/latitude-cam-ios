@@ -4,7 +4,7 @@ import UIKit
 
 /// The editor's groups of tools, in the mockup's order. The mockup's later eight groups come in later phases.
 enum EditorGroup: CaseIterable {
-    case film, light, curve, colour, mixer, grade
+    case film, light, curve, colour, mixer, grade, detail, optics
 
     var title: String {
         switch self {
@@ -14,6 +14,8 @@ enum EditorGroup: CaseIterable {
         case .colour: "Colour"
         case .mixer: "Mixer"
         case .grade: "Grade"
+        case .detail: "Detail"
+        case .optics: "Optics"
         }
     }
 }
@@ -45,6 +47,15 @@ struct Tool {
             return [signed("Tint", \.tint), signed("Vibrance", \.vibrance), signed("Saturation", \.saturation)]
         case .grade:
             return [signed("Balance", \.grade.balance)]
+        case .detail:
+            return [Tool(label: "Sharpen", key: \.detail.sharpen, range: 0...1, step: 0.01),
+                    signed("Clarity", \.detail.clarity), signed("Texture", \.detail.texture), signed("Dehaze", \.detail.dehaze),
+                    Tool(label: "Noise reduction", key: \.detail.noise, range: 0...1, step: 0.01),
+                    Tool(label: "Colour noise", key: \.detail.colourNoise, range: 0...1, step: 0.01)]
+        case .optics:
+            return [Tool(label: "Fringe removal", key: \.optics.fringe, range: 0...1, step: 0.01),
+                    signed("Distortion", \.optics.distortion), signed("Vignette", \.optics.vignette),
+                    Tool(label: "Midpoint", key: \.optics.midpoint, range: 0...1, step: 0.01)]
         }
     }
 

@@ -150,6 +150,22 @@ final class DeveloperTests: XCTestCase {
         let worst = zip(editor, export).map { abs($0 - $1) }.max() ?? 1
         XCTAssertLessThanOrEqual(worst, 1 / 1023)
     }
+    /// The recipe's lens-correction flag reaches the decoder from every entry point. The file is only opened, not judged.
+    func testTheRecipesLensCorrectionFlagReachesTheDecoder() async throws {
+        let (dev, _, id, _) = try await stored()
+        for flag in [false, true, false] {
+            var r = Recipe.neutral; r.optics.lensCorrection = flag
+            RawDecoder.lastLensCorrection.withLock { $0 = nil }
+            _ = try await dev.preview(id, recipe: r, longEdge: 64)
+            XCTAssertEqual(RawDecoder.lastLensCorrection.withLock { $0 }, flag, "preview")
+            RawDecoder.lastLensCorrection.withLock { $0 = nil }
+            _ = try await dev.session(id, recipe: r)
+            XCTAssertEqual(RawDecoder.lastLensCorrection.withLock { $0 }, flag, "session")
+            RawDecoder.lastLensCorrection.withLock { $0 = nil }
+            _ = try await dev.fullSize(id, lensCorrection: flag)
+            XCTAssertEqual(RawDecoder.lastLensCorrection.withLock { $0 }, flag, "fullSize")
+        }
+    }
     func testOpenReadsTheAsShotWhite() async throws {
         let (dev, _, id, gpu) = try await stored()
         let open = try await dev.open(id, source: .sensorRAW, longEdge: 256)

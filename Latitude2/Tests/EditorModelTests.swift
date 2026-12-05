@@ -118,6 +118,35 @@ import LatitudeKit
         b.redo(); XCTAssertEqual(b.recipe.mixer[.blue].saturation, -0.4)
     }
 
+    func testDetailAndOpticsCopyPasteAndUndo() throws {
+        let (a, d) = try make()
+        let (b, _) = try make(on: d)
+        a.change { $0.detail.sharpen = 0.6; $0.detail.dehaze = -0.3; $0.optics.vignette = 0.2; $0.optics.midpoint = 0.7; $0.optics.lensCorrection = false }
+        a.copy(); b.paste()
+        XCTAssertEqual(b.recipe.detail.sharpen, 0.6); XCTAssertEqual(b.recipe.detail.dehaze, -0.3)
+        XCTAssertEqual(b.recipe.optics.midpoint, 0.7); XCTAssertFalse(b.recipe.optics.lensCorrection)
+        b.undo(); XCTAssertTrue(b.recipe.detail.isNeutral); XCTAssertTrue(b.recipe.optics.lensCorrection)
+        b.redo(); XCTAssertEqual(b.recipe.detail.sharpen, 0.6); XCTAssertFalse(b.recipe.optics.lensCorrection)
+    }
+
+    func testResettingAnOpticsToolKeepsTheGroupsUnknownFields() throws {
+        var r = Recipe.neutral
+        r.optics.unknown["bloom"] = .number(2); r.detail.unknown["grit"] = .bool(true)
+        let (m, _) = try make(r)
+        m.change { $0.optics.midpoint = 0.9; $0.detail.sharpen = 0.5 }
+        m.resetTool(\.optics.midpoint); m.resetTool(\.detail.sharpen)
+        XCTAssertEqual(m.recipe.optics.unknown["bloom"], .number(2))
+        XCTAssertEqual(m.recipe.detail.unknown["grit"], .bool(true))
+        XCTAssertEqual(m.recipe.optics.midpoint, 0.5)
+    }
+
+    func testTheLensCorrectionToggleIsOneUndoStep() throws {
+        let (m, _) = try make()
+        m.change { $0.optics.lensCorrection = false }
+        XCTAssertFalse(m.recipe.optics.lensCorrection)
+        m.undo(); XCTAssertTrue(m.recipe.optics.lensCorrection); XCTAssertFalse(m.canUndo)
+    }
+
     func testSavingRaisesOldVersionsButNeverLowers() throws {
         var old = Recipe.neutral; old.version = 1
         XCTAssertEqual(try make(old).0.saving.version, RecipeFormat.version)

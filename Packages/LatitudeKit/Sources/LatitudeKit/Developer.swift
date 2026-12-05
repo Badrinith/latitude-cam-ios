@@ -120,9 +120,10 @@ public struct Developer: Sendable {
         }
     }
 
-    /// The upright size of the full picture, in pixels, without decoding it.
-    public func fullSize(_ id: UUID, source: Source = .sensorRAW) async throws -> CGSize {
-        try decoder.fullSize(try await store.url(for: source.layer, of: id))
+    /// The upright size of the full picture, in pixels, without decoding it. Pass the recipe's lens-correction flag so the
+    /// size is the one that is rendered and exported.
+    public func fullSize(_ id: UUID, source: Source = .sensorRAW, lensCorrection: Bool = true) async throws -> CGSize {
+        try decoder.fullSize(try await store.url(for: source.layer, of: id), .init(lensCorrection: lensCorrection))
     }
 
     /// The layer's file and the recipe to use (the given one, else the negative's saved one).

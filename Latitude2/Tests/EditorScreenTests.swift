@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class EditorScreenTests: XCTestCase {
     func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade"])
+        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics"])
     }
 
     func testToolsOfEachGroup() {
@@ -81,6 +81,40 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(r.mixer[.red].saturation, 0)
         XCTAssertEqual(Tool.readout(0.12, tools[0]), "+12")
         XCTAssertTrue(Tool.tools(.mixer).isEmpty)
+    }
+
+    func testDetailTools() {
+        let tools = Tool.tools(.detail)
+        XCTAssertEqual(tools.map(\.label), ["Sharpen", "Clarity", "Texture", "Dehaze", "Noise reduction", "Colour noise"])
+        var r = Recipe.neutral
+        r[keyPath: tools[3].key] = 0.4
+        XCTAssertEqual(r.detail.dehaze, 0.4)
+    }
+
+    func testOpticsTools() {
+        XCTAssertEqual(Tool.tools(.optics).map(\.label), ["Fringe removal", "Distortion", "Vignette", "Midpoint"])
+        XCTAssertEqual(Tool.readout(Recipe.neutral.optics.midpoint, Tool.tools(.optics)[3]), "50")
+    }
+
+    @MainActor func testMidpointResetsToHalf() throws {
+        let d = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        let m = EditorModel(negative: n, darkroom: d)
+        m.change { $0.optics.midpoint = 0.9 }
+        m.resetTool(\.optics.midpoint)
+        XCTAssertEqual(m.recipe.optics.midpoint, 0.5)
+    }
+
+    func testHugeValuesReadOutAtTheEndsOfTheRange() {
+        for g in [EditorGroup.detail, .optics] {
+            for t in Tool.tools(g) {
+                let hi = Tool.readout(1e19, t), lo = Tool.readout(-1e19, t)
+                XCTAssertEqual(hi, Tool.readout(t.range.upperBound, t), t.label)
+                XCTAssertEqual(lo, Tool.readout(t.range.lowerBound, t), t.label)
+            }
+        }
+        XCTAssertEqual(Tool.readout(1e19, Tool.tools(.detail)[0]), "100")
+        XCTAssertEqual(Tool.readout(-1e19, Tool.tools(.detail)[1]), "\u{2212}100")
     }
 
     func testGradeHasBalance() {
