@@ -36,6 +36,8 @@ REFINE = {
 & .ruler-ix,& .needle{background:var(--acct)}
 """,
  "glass": """
+& .tcard{background:rgba(22,28,38,.84)!important}
+.light & .tcard{background:rgba(255,255,255,.84)!important}
 & .tg i{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08)}
 & .tg.on i{background:#fff}
 .light & .tr{background:var(--line)}

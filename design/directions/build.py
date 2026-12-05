@@ -396,6 +396,15 @@ def tour(d, step):
         ill = f'<div class="tc">{gl("camera",88)}</div>'
         h, b = "Allow the camera", "Latitude needs the camera to take pictures. There is no account, and your photos stay on this iPhone."
     dots = "".join(f'<i class="{"on" if s == step else ""}"></i>' for s in (1, 2, 3))
+    foot = "One payment. No subscription." if step == 3 else "Skip"
+    if d["slug"] == "glass":
+        # Spec: a full-bleed photo with one glass card; glass page dots, the current one amber.
+        sb = statusbar().replace('class="sb"', 'class="sb tsb"')
+        return (f'<div class="abs tph">{scene()}</div>{sb}'
+                f'<div class="abs till tgill" style="top:96px;left:0;right:0">{ill}</div>'
+                f'<div class="abs glass tcard"><div class="lab">{step} of 3</div><div class="ttl" style="font-size:28px">{h}</div><p class="p">{b}</p>'
+                f'<div class="glass tdots" role="img" aria-label="Page {step} of 3">{dots}</div><div class="btn">{"Allow camera" if step == 3 else "Next"}</div>'
+                + (f'<div class="tfoot lab">{foot}</div>' if step == 3 else f'<div class="tskip" role="button">{foot}</div>') + '</div>')
     return (f'{statusbar()}<div class="abs tour"><div class="lab">{step} of 3</div><div class="till">{ill}</div><div class="ttl" style="font-size:31px">{h}</div>'
             f'<p class="p">{b}</p><div class="dots">{dots}</div><div class="btn">{"Allow camera" if step == 3 else "Next"}</div>'
             f'<div class="lab" style="text-align:center;margin-top:12px">{"One payment. No subscription." if step == 3 else "Skip"}</div></div>')
@@ -648,6 +657,14 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .tc{width:180px;height:180px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surf);border:var(--bw) solid var(--line);color:var(--acct)}
 .dots{display:flex;gap:8px;justify-content:center;margin-top:auto}
 .dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--acct);width:22px;border-radius:4px}
+.tph{inset:0}.tsb{color:#fff}
+.tgill .tvar{stroke:rgba(255,255,255,.28)}.tgill .arr{stroke:#FFB057}.tgill .idx{fill:#FFB057}.tgill .tk{stroke:#fff}.tgill .lab{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.tgill .tc{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.6);color:#fff;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.tcard{left:14px;right:14px;bottom:30px;padding:20px 20px 6px;border-radius:30px;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6)}
+.tcard .p{margin:0}.tdots{align-self:center;display:flex;gap:7px;padding:8px 12px;border-radius:999px;margin:4px 0}
+.tdots i{width:8px;height:8px;border-radius:50%;background:var(--mut)}.tdots i.on{width:22px;border-radius:4px;background:var(--acc);box-shadow:0 0 0 var(--olw) var(--fg)}
+.tskip{min-height:44px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:var(--fg)}
+.tfoot{min-height:44px;display:flex;align-items:center;justify-content:center}
 /* board */
 .board{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;background:var(--surf);border:1px solid var(--line);border-radius:calc(var(--r) * .7 + 4px);padding:24px;color:var(--fg);font-family:var(--fb)}
 .board .bc:first-child{grid-column:1/-1}
