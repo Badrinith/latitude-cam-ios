@@ -72,7 +72,7 @@ Amber glass on the light background is only 1.55:1. A lit control in light mode 
 | `ZoneColours.swift` | Add a light variant of `Glass.instrument` and a `Glass.lit` (amber tint). Remove the one-off 0.5 tint. |
 | `Keycap.swift`, `KeyView.swift` | The lit key uses `Glass.lit` and text in `onAmber`. Draw the state mark (AUTO / HELD / FIXED / CARD) as a small caps label inside the key, under the value: muted text, or `onAmber` text when the key is lit. In light mode a lit key gets the 1.5 pt edge. Add `contentShape(Circle())`. |
 | `DialView.swift` | One glass ring with knurl ticks. The amber needle is the only tint. Third stops are short ticks, full stops long ticks with a label. Use `Glass.instrument` on the quarter dial. |
-| `LensView` (release) | Glass disc. At rest it is neutral. While the shot runs, it has an amber ring. When refused, it has a red ring for 0.6 s, with the warning haptic. |
+| `LensView` (release) | Glass disc. At rest it is neutral. When locked, it shows the amber horizon (see States). While the shot runs, it has an amber ring. When refused, it has a red ring for 0.6 s, with the warning haptic. |
 | `CameraScreen.swift:418` (status pill) | Keep the glass. Muted text. The lock glyph is amber when on. |
 | `FilmSheet.swift` | The sheet grows out of the key you touched (`glassEffectID` with a namespace). Stock swatches on 22-radius plates. The selected stock gets a 2 pt amber edge plus a check glyph. |
 | `EditorControls.swift` (`GlassKey`, `ToolSlider`, `CurvePlate`) | Group chips are glass capsules, at least 44 pt high. The active group is lit amber. The slider is a hairline track with an amber fill from the zero point and a glass thumb. `CurvePlate` uses a solid plate, not glass, so the curve reads clearly. |
@@ -92,7 +92,7 @@ Amber glass on the light background is only 1.55:1. A lit control in light mode 
 | HELD | `HELD` mark plus a small lock glyph |
 | FIXED | `FIXED` mark, value in muted text, no needle |
 | CARD | `CARD` mark, the value comes from the recipe card |
-| Locked | Status-pill lock is amber. The lens shows `.impact(.soft)` on rest. |
+| Locked | The lens shows the amber horizon from the app icon: a thin amber parallel across its lower half, with a soft amber glow. The status-pill lock is amber. `.impact(.soft)` on rest. |
 | Refused | Toast in a glass plate with a red leading bar, the red lens ring and a warning haptic |
 | Clipping | Red zebra stripes in the clip colour, at 40 % |
 

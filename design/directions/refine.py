@@ -60,6 +60,8 @@ REFINE = {
 & .ringbd{backdrop-filter:blur(16px) saturate(1.8) brightness(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.8)}
 & .shut.sh-lens{background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.5),rgba(255,255,255,.08) 45%,rgba(255,255,255,.18));border:1px solid rgba(255,255,255,.55)}
 & .shut.sh-lens::after{content:"";position:absolute;left:18%;top:8%;width:46%;height:22%;border-radius:50%;background:rgba(255,255,255,.35);filter:blur(2px);transform:rotate(-20deg)}
+& .shut.sh-lens.locked::before{content:"";position:absolute;z-index:1;left:4%;right:4%;top:46%;height:30%;border-radius:50%;border-bottom:5px solid #FFB057;filter:drop-shadow(0 0 4px rgba(255,176,87,1))}
+& .shut.sh-lens.locked{box-shadow:0 0 0 1px rgba(255,255,255,.55),0 0 16px rgba(255,176,87,.35)}
 """,
  "pebble": """
 & .key,& .grpbox,& .pill,& .chip,& .stk,& .bi,& .tg{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(80,50,30,.16),0 6px 14px rgba(80,50,30,.10)}

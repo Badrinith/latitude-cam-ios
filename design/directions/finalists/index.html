@@ -375,6 +375,8 @@ pre.code{background:var(--surf);border:1px solid var(--line);border-radius:12px;
 .d5 .ringbd{backdrop-filter:blur(16px) saturate(1.8) brightness(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.8)}
 .d5 .shut.sh-lens{background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.5),rgba(255,255,255,.08) 45%,rgba(255,255,255,.18));border:1px solid rgba(255,255,255,.55)}
 .d5 .shut.sh-lens::after{content:"";position:absolute;left:18%;top:8%;width:46%;height:22%;border-radius:50%;background:rgba(255,255,255,.35);filter:blur(2px);transform:rotate(-20deg)}
+.d5 .shut.sh-lens.locked::before{content:"";position:absolute;z-index:1;left:4%;right:4%;top:46%;height:30%;border-radius:50%;border-bottom:5px solid #FFB057;filter:drop-shadow(0 0 4px rgba(255,176,87,1))}
+.d5 .shut.sh-lens.locked{box-shadow:0 0 0 1px rgba(255,255,255,.55),0 0 16px rgba(255,176,87,.35)}
 .d10{--fd:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;--fb:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;--fm:ui-rounded,"SF Pro Rounded",ui-monospace,sans-serif;--r:24px;--bw:1px;--gw:2;--cap:round;--trk:8px;--knob:28px;--clipd:#FF6B6B;--accd:#FF9C87;--bg:#1E1B19;--surf:#2A2623;--surf2:#36312D;--fg:#F3EDE7;--mut:#B3A99F;--line:#504840;--acc:#FF8A72;--onacc:#2B1009;--acct:#FF9C87;--clip:#FF6B6B;--olw:0px;--bdf:blur(26px) brightness(.38);}
 .light .d10,.d10.light{--bg:#EDE8E3;--surf:#F7F4F0;--surf2:#E0D9D2;--fg:#2B2622;--mut:#6B625A;--line:#C9BFB4;--acc:#E8664F;--onacc:#2B1009;--acct:#B23E28;--clip:#B3261E;--olw:2px;--bdf:blur(26px) saturate(.5) brightness(1.5) opacity(.3);}
 .d10 .key,.d10 .btn,.d10 .sw,.d10 .stk,.d10 .row{box-shadow:0 2px 0 rgba(0,0,0,.06),0 6px 14px rgba(0,0,0,.08);border:1px solid var(--line)}
