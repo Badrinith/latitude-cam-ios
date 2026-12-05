@@ -6,7 +6,7 @@ import Metal
 /// Sharpen, texture, clarity, dehaze and the two noise tools all work on blurs of the picture and bring it back to the same size.
 struct SpatialPass: Sendable {
     private let gpu: GPU
-    private let pack, ratio, bilateral, blurPass, apply: MTLComputePipelineState
+    private let pack, ratio, bilateral, blurPass, boxPass, apply: MTLComputePipelineState
 
     init(gpu: GPU) throws {
         guard let url = Bundle.module.url(forResource: "Spatial", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
@@ -18,7 +18,7 @@ struct SpatialPass: Sendable {
             return try gpu.device.makeComputePipelineState(function: f)
         }
         self.gpu = gpu
-        pack = try make("spatialPack"); ratio = try make("spatialRatio"); bilateral = try make("spatialBilateral"); blurPass = try make("spatialBlur"); apply = try make("spatialApply")
+        pack = try make("spatialPack"); ratio = try make("spatialRatio"); bilateral = try make("spatialBilateral"); blurPass = try make("spatialBlur"); boxPass = try make("spatialBox"); apply = try make("spatialApply")
     }
 
     /// Must match SpatialParams in Spatial.metal. Clamped here, as the recipe decodes any number.
@@ -61,28 +61,11 @@ struct SpatialPass: Sendable {
         func sigma(_ fullSizeSigma: Double) -> Float { Float(max(fullSizeSigma * k, 0.5)) }
 
         func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], _ setup: (MTLComputeCommandEncoder) -> Void = { _ in }) throws {
-            guard let e = cb.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
-            e.setComputePipelineState(pipeline)
-            for (i, t) in textures.enumerated() { e.setTexture(t, index: i) }
-            setup(e)
-            e.dispatchThreads(MTLSize(width: w, height: h, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
-            e.endEncoding()
+            try self.run(pipeline, textures, grid: MTLSize(width: w, height: h, depth: 1), on: cb, setup)
         }
         let scratch = try gpu.texture(width: w, height: h)
-        // A separable Gaussian to 3 sigma: the same taps wherever a tile sits, so a tile with its halo matches the whole frame.
         func blur(_ input: MTLTexture, _ s: Float) throws -> MTLTexture {
-            let out = try gpu.texture(width: w, height: h)
-            var radius = Int32(ceil(3 * s))
-            var weights = (0...Int(radius)).map { exp(-Double($0 * $0) / (2 * Double(s) * Double(s))) }
-            let total = weights[0] + 2 * weights.dropFirst().reduce(0, +)
-            let floats = weights.map { Float($0 / total) }
-            weights = []
-            guard let buffer = gpu.device.makeBuffer(bytes: floats, length: floats.count * 4, options: .storageModeShared) else { throw GPUError.outOfMemory }
-            for (from, to, axis) in [(input, scratch, SIMD2<Int32>(1, 0)), (scratch, out, SIMD2<Int32>(0, 1))] {
-                var axis = axis
-                try run(blurPass, [from, to]) { $0.setBuffer(buffer, offset: 0, index: 0); $0.setBytes(&radius, length: 4, index: 1); $0.setBytes(&axis, length: 8, index: 2) }
-            }
-            return out
+            try self.blur(input, sigma: s, scratch: scratch, on: cb)
         }
 
         let packed = try gpu.texture(width: w, height: h)
@@ -110,4 +93,90 @@ struct SpatialPass: Sendable {
     }
 
     private struct Bilateral { let texture: MTLTexture }
+
+    private func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], grid: MTLSize, on cb: MTLCommandBuffer,
+                     _ setup: (MTLComputeCommandEncoder) -> Void) throws {
+        guard let e = cb.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
+        e.setComputePipelineState(pipeline)
+        for (i, t) in textures.enumerated() { e.setTexture(t, index: i) }
+        setup(e)
+        e.dispatchThreads(grid, threadsPerThreadgroup: MTLSize(width: min(grid.height > 1 ? 16 : 64, grid.width), height: grid.height > 1 ? 16 : 1, depth: 1))
+        e.endEncoding()
+    }
+
+    /// A Gaussian blur of `input` into a new texture, edges clamped. `scratch` is the same size and is overwritten.
+    func blur(_ input: MTLTexture, sigma: Float, scratch: MTLTexture, on cb: MTLCommandBuffer) throws -> MTLTexture {
+        let w = input.width, h = input.height, out = try gpu.texture(width: w, height: h)
+        let both = [SIMD2<Int32>(1, 0), SIMD2<Int32>(0, 1)]
+        switch BlurPlan(sigma: sigma) {
+        case .taps(let radius):
+            let taps = BlurPlan.pairs(sigma: sigma, radius: radius)
+            guard let buffer = gpu.device.makeBuffer(bytes: taps, length: taps.count * MemoryLayout<SIMD2<Float>>.stride, options: .storageModeShared) else { throw GPUError.outOfMemory }
+            var count = Int32(taps.count)
+            for (from, to, axis) in [(input, scratch, both[0]), (scratch, out, both[1])] {
+                var axis = axis
+                try run(blurPass, [from, to], grid: MTLSize(width: w, height: h, depth: 1), on: cb) {
+                    $0.setBuffer(buffer, offset: 0, index: 0); $0.setBytes(&count, length: 4, index: 1); $0.setBytes(&axis, length: 8, index: 2)
+                }
+            }
+        case .boxes(let radius):
+            // Six passes ping-pong between `scratch` and `out`, three per axis, and end in `out`.
+            var from = input, r = Int32(radius)
+            for (i, axis) in (both.flatMap { [$0, $0, $0] }).enumerated() {
+                let to = i % 2 == 0 ? scratch : out
+                var axis = axis
+                let lines = axis.x != 0 ? h : w
+                try run(boxPass, [from, to], grid: MTLSize(width: lines, height: 1, depth: 1), on: cb) {
+                    $0.setBytes(&r, length: 4, index: 0); $0.setBytes(&axis, length: 8, index: 1)
+                }
+                from = to
+            }
+        }
+        return out
+    }
+}
+
+/// How a blur of a given sigma (texture pixels) is done. Small sigmas are an exact Gaussian by bilinear tap pairs; above `tapsLimit`
+/// the cost of that grows with sigma, so three box passes per axis stand in, at a cost that does not.
+enum BlurPlan: Equatable {
+    case taps(radius: Int)
+    case boxes(radius: Int)
+    static let tapsLimit: Float = 8
+
+    init(sigma: Float) {
+        if sigma <= Self.tapsLimit { self = .taps(radius: Int(ceil(3 * sigma))); return }
+        // Three boxes of odd width w have variance (w^2 - 1) / 4.
+        self = .boxes(radius: Int(((4 * sigma * sigma + 1).squareRoot() - 1) / 2 + 0.5))
+    }
+
+    /// How far the blur reaches, per axis, in pixels. The tile halo has to cover it.
+    var reach: Int {
+        switch self { case .taps(let r): r; case .boxes(let r): 3 * r }
+    }
+
+    /// Texture reads per pixel for both axes, for a picture whose rows are `rowLength` long.
+    func readsPerPixel(rowLength: Int) -> Double {
+        switch self {
+        case .taps(let r): 2 * Double(1 + 2 * ((r + 1) / 2))
+        case .boxes(let r): 2 * 3 * (2 + Double(2 * r + 1) / Double(rowLength))
+        }
+    }
+
+    /// (offset, weight) for the centre, then one entry per pair of neighbouring one-sided taps, merged into one linear fetch.
+    static func pairs(sigma: Float, radius: Int) -> [SIMD2<Float>] {
+        let w = (0...radius).map { exp(-Double($0 * $0) / (2 * Double(sigma) * Double(sigma))) }
+        let total = w[0] + 2 * w.dropFirst().reduce(0, +)
+        var taps = [SIMD2<Float>(0, Float(w[0] / total))]
+        var i = 1
+        while i <= radius {
+            if i + 1 <= radius {
+                let sum = w[i] + w[i + 1]
+                taps.append(SIMD2(Float((Double(i) * w[i] + Double(i + 1) * w[i + 1]) / sum), Float(sum / total)))
+                i += 2
+            } else {
+                taps.append(SIMD2(Float(i), Float(w[i] / total))); i += 1
+            }
+        }
+        return taps
+    }
 }

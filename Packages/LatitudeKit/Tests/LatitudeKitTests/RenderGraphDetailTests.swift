@@ -138,4 +138,66 @@ final class RenderGraphDetailTests: XCTestCase {
             XCTAssertTrue(try render(img, d).allSatisfy(\.isFinite))
         }
     }
+
+    func testNegativeLuminanceDoesNotSpeckle() throws {
+        // Out of gamut: a negative luminance used to turn black into a bright speck when colour noise was between 0 and 1.
+        let img = try image { x, y in (x + y) % 5 == 0 ? SIMD3(repeating: -0.01) : SIMD3(repeating: 0.001) }
+        let a = try render(img, .neutral), b = try render(img, Detail(colourNoise: 0.5))
+        XCTAssertTrue(b.allSatisfy(\.isFinite))
+        for y in 0..<n { for x in 0..<n { XCTAssertEqual(lum(b, x, y), lum(a, x, y), accuracy: 2.0 / 255, "\(x),\(y)") } }
+    }
+
+    func testFlatBlackWithDehazeIsFiniteAndBlack() throws {
+        let img = try image { _, _ in SIMD3(repeating: 0) }
+        let a = try render(img, .neutral), b = try render(img, Detail(dehaze: 1))
+        XCTAssertTrue(b.allSatisfy(\.isFinite))
+        XCTAssertEqual(b, a)
+    }
+
+    // MARK: the blur
+
+    private func blurred(_ size: Int, sigma: Float) throws -> (values: [Float], seconds: Double) {
+        let gpu = try GPU.shared(), t = try gpu.texture(width: size, height: size), scratch = try gpu.texture(width: size, height: size)
+        var px = [Float16](repeating: 0, count: size * size * 4)
+        px[((size / 2) * size + size / 2) * 4] = 1
+        px.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: size * 8) }
+        guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
+        let out = try SpatialPass(gpu: gpu).blur(t, sigma: sigma, scratch: scratch, on: cb)
+        let t0 = Date()
+        cb.commit(); cb.waitUntilCompleted()
+        return (gpu.read(out), Date().timeIntervalSince(t0))
+    }
+
+    func testBlurKeepsTheTotalAndHasTheAskedSigma() throws {
+        // 4 is an exact Gaussian by tap pairs; 20 is three box passes.
+        for sigma: Float in [0.5, 4, 20] {
+            let size = 257, v = try blurred(size, sigma: sigma).values
+            var total = 0.0, spread = 0.0
+            for y in 0..<size { for x in 0..<size {
+                let p = Double(v[(y * size + x) * 4]); total += p; spread += p * Double((x - size / 2) * (x - size / 2))
+            } }
+            XCTAssertEqual(total, 1, accuracy: 0.03, "sigma \(sigma)")
+            XCTAssertEqual((spread / total).squareRoot(), Double(sigma), accuracy: Double(sigma) * 0.05 + 0.1, "sigma \(sigma)")
+        }
+    }
+
+    func testBlurCostIsBoundedAtTheLargestSigma() throws {
+        var worst = 0.0
+        for s in stride(from: Float(0.5), through: 400, by: 0.25) { worst = max(worst, BlurPlan(sigma: s).readsPerPixel(rowLength: 1000)) }
+        print("BLUR_MAX_READS_PER_PIXEL \(worst) (both axes; an exact two-sided Gaussian at sigma 160 would be \(2 * (1 + 2 * 480)))")
+        XCTAssertLessThanOrEqual(worst, 50)
+        XCTAssertLessThan(BlurPlan(sigma: 160).readsPerPixel(rowLength: 1000), BlurPlan(sigma: 8).readsPerPixel(rowLength: 1000))
+        // The halo covers the reach at every long edge, so a tile stays equal to the whole.
+        for edge in [500.0, 1200, 4000, 8000, 16000] {
+            var r = Recipe.neutral; r.detail.clarity = 1; r.detail.texture = 1; r.detail.colourNoise = 1
+            let sigmas = [1, 0.002 * edge, 0.01 * edge, 3].map { Float(max($0, 0.5)) }
+            XCTAssertGreaterThanOrEqual(SpatialPass.halo(r, fullSize: CGSize(width: edge, height: edge * 0.75)), sigmas.map { BlurPlan(sigma: $0).reach }.max()! + 2, "edge \(edge)")
+        }
+    }
+
+    func testBlurTimeDoesNotGrowWithSigma() throws {
+        let small = try blurred(2048, sigma: 8), large = try blurred(2048, sigma: 160)
+        print("BLUR_SECONDS_2048_SIGMA_8 \(small.seconds) SIGMA_160 \(large.seconds)")
+        XCTAssertLessThan(large.seconds, small.seconds * 3 + 0.05)   // an exact blur would be 20x
+    }
 }
