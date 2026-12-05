@@ -114,7 +114,7 @@ public struct Developer: Sendable {
         withUnsafeBytes(of: id.uuid) { $0.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 } }
     }
 
-    /// One tile of the full-size picture. `region` is in full-size pixels, origin top-left.
+    /// One tile of the output picture. `region` is in output pixels (after the crop), origin top-left.
     /// For many tiles of one picture, `session` opens the file once instead.
     public func tile(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, region: CGRect) async throws -> MTLTexture {
         _ = try RawDecoder.pixelAligned(region)        // a bad region fails before the store or the file is touched
