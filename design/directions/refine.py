@@ -95,12 +95,12 @@ SPEC = {
    motion=[("Key press", "spring(response: 0.28, dampingFraction: 0.72)", "Glass flexes and settles"),
            ("Dial flick", "decelerationRate 0.985, snaps to nearest third stop", "Light, quick coast"),
            ("Sheet", ".smooth(duration: 0.35) with glass morph from the key", "Glass grows out of what you touched"),
-           ("Tilt depth", "layers move 2 / 4 / 6 / 9 pt for readings / status / dial / lens", "Off with Reduce Motion")],
+           ("Tilt depth", "layers move 2 / 4 / 6 / 9 pt for readings / status / dial / lens", "Always on, no setting. Reduce Motion turns it off")],
    haptics=[("Third stop", ".selection"), ("Full stop", ".impact(.light)"), ("End of travel", ".impact(.medium)"),
             ("Key lights", ".impact(.light, intensity: 0.6)"), ("Lens rest · lock", ".impact(.soft)"), ("Shot", ".impact(.rigid)"), ("Refused", ".notification(.warning)")],
    notes=["Use the system .glassEffect() for every control surface; the mockup imitates it with blur and a gradient edge.",
           "Amber tints the glass of the control in use; nothing else is tinted.",
-          "Reduce Transparency: glass becomes solid --surf plates. Increase Contrast: a 2 pt --fg edge on every control."]),
+          "Reduce Transparency: glass becomes solid ControlStyle.plate. Increase Contrast: a 2 pt .primary edge on every control."]),
  "pebble": dict(
    motion=[("Key press", "spring(response: 0.34, dampingFraction: 0.68)", "Squash 6%, bounce back"),
            ("Dial flick", "decelerationRate 0.99, rubber-band at the ends", "Soft end stops"),
@@ -424,9 +424,9 @@ def handoff(d):
             f'<div class="lab" style="margin-top:16px">Shape</div><table class="ho"><tr><td>Corner radius</td><td><code>{d["r"]} pt</code> controls · <code>{d["r"] if d["slug"] == "glass" else d["r"]+10} pt</code> sheets</td></tr>'
             f'<tr><td>Hairline</td><td><code>{d["bw"]} pt</code></td></tr><tr><td>Glyph stroke</td><td><code>{d["gw"]} pt, {d["cap"]} caps</code></td></tr>'
             f'<tr><td>Spacing</td><td><code>4 · 8 · 12 · 16 · 24 · 32</code></td></tr><tr><td>Minimum target</td><td><code>44 × 44 pt</code></td></tr></table></div>'
-            f'<div class="card"><div class="lab">Motion</div><table class="ho"><tr><th>Where</th><th>SwiftUI</th><th>Feel</th></tr>'
+            f'<div class="card" style="grid-column:1/-1"><div class="lab">Motion</div><table class="ho"><tr><th>Where</th><th>SwiftUI</th><th>Feel</th></tr>'
             + "".join(f'<tr><td>{a}</td><td><code>{b}</code></td><td>{c}</td></tr>' for a, b, c in sp["motion"]) + '</table></div>'
-            f'<div class="card"><div class="lab">Haptics · from MechanismHaptics events</div><table class="ho"><tr><th>Event</th><th>Feedback</th></tr>'
+            f'<div class="card" style="grid-column:1/-1"><div class="lab">Haptics · from MechanismHaptics events</div><table class="ho"><tr><th>Event</th><th>Feedback</th></tr>'
             + "".join(f'<tr><td>{a}</td><td><code>{b}</code></td></tr>' for a, b in sp["haptics"]) + '</table>'
             f'<div class="lab" style="margin-top:16px">Build notes</div><ul class="fl2" style="padding-left:18px;margin:10px 0 0">' + "".join(f"<li>{n}</li>" for n in sp["notes"]) + '</ul></div></div>')
 
