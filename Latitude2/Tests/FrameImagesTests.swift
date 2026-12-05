@@ -181,6 +181,21 @@ final class FrameImagesTests: XCTestCase {
         var r = Recipe.neutral; r.mixer[.red].hue = 0.1
         XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFourRedHue))
     }
+    func testNeutralCropRoundTripsAndIsOmittedFromTheDigest() throws {
+        XCTAssertTrue(Recipe.neutral.crop.isNeutral)
+        XCTAssertEqual(try Recipe(data: Recipe.neutral.encoded()), .neutral)
+        XCTAssertEqual(FrameImages.digest(.neutral), CaptureModelTests.fnv(CaptureModelTests.formatTwoNeutral))  // what 4061fd3 hashed
+        var r = Recipe.neutral; r.optics.vignette = -0.3
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFiveDefault))
+    }
+    func testACropChangesTheDigest() {
+        for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
+            var r = Recipe.neutral; change(&r.crop)
+            XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+            r.optics.vignette = -0.3
+            XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFiveDefault))
+        }
+    }
     func testAVignetteChangesTheDigest() {
         var r = Recipe.neutral; r.optics.vignette = -0.3
         XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
