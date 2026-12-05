@@ -121,9 +121,20 @@ Amber glass on the light background is only 1.55:1. A lit control in light mode 
 
 - **Reduce Transparency.** Every glass surface becomes a solid plate. `ControlStyle.plate` already does this. Extend it to light mode with `#FFFFFF`. Readings stay in the text colour.
 - **Increase Contrast.** Every control gets a 2 pt edge in the text colour.
-- **Reduce Motion.** Turn tilt depth off. Sheets fade instead of morphing.
-- **Dynamic Type.** Readings scale up to AX3. Above that, the dial shows only the value of the lit key.
-- **VoiceOver.** Each key reads its name, its value and its mark, for example "Speed, 1/125, held".
+- **Reduce Motion.** Turn tilt depth off. Sheets fade in over 150 ms instead of morphing out of the key.
+- **Dynamic Type.** Readings scale up to AX3; at AX3 the readout wraps to two rows. Above AX3, the keys hide and the dial shows only the lit key, as one large amber plate above the lens. In lists, at AX3 and above, a row's value moves under its label.
+- **VoiceOver.** Each key reads its name, its value and its mark, for example "Speed, 1/125, held". The strings:
+
+| Element | Spoken |
+|---|---|
+| Speed key | "Speed, 1/125. Selected. Adjustable." |
+| ISO key on automatic | "ISO, 640, automatic. Adjustable." |
+| A held key | "Speed, 1/125, held." |
+| Aperture on a fixed lens | "Aperture, ƒ1.8, fixed." |
+| Dial | "Shutter speed, 1/125. Adjustable. Swipe up or down to change it." |
+| Lens | "Release. Rest to lock exposure and focus, press to take the picture." |
+| Lens when locked | "Release. Exposure and focus locked." |
+| Lost-highlights badge | "Frame 4. Lost highlights." |
 
 ## Decisions (owner, 2026-12-04)
 

@@ -368,7 +368,13 @@ CSS2 = r"""
 .a11y-rt .key,.a11y-rt .pill,.a11y-rt .sheet,.a11y-rt .read,.a11y-rt .grpbox,.a11y-rt .chip,.a11y-rt .toast{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--surf)!important;border:1px solid var(--line)!important}
 .a11y-rt .key.on{background:var(--acc)!important}.a11y-rt .read{color:var(--fg)!important}.a11y-rt .ringbd{display:none}.a11y-rt .dial .band{fill:var(--surf)!important}.a11y-rt .bd{filter:brightness(.15)!important}
 .a11y-ic .key,.a11y-ic .pill,.a11y-ic .read,.a11y-ic .btn,.a11y-ic .shut{outline:2px solid var(--fg)!important;outline-offset:0}.a11y-ic .dial .band{stroke:var(--fg)!important;stroke-width:2.5}.a11y-ic .lab,.a11y-ic .key i{color:var(--fg)}.a11y-ic .key.on i{color:var(--onacc)}
-.ax .st{font-size:23px}.ax .sr{min-height:64px}.ax .rv{font-size:20px}.ax .ttl{font-size:40px}
+.ax .st{font-size:34px;line-height:1.15;flex:1 1 60%}.ax .sr{flex-wrap:wrap;min-height:64px;padding:12px 16px;row-gap:2px}.ax .rv{font-size:28px;order:3;flex-basis:100%;padding-left:34px;color:var(--mut)}.ax .sr>svg:last-child{order:2}.ax .ttl{font-size:44px}
+.ax3 .frame .read{top:auto!important;bottom:10px;height:auto;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:8px 10px;font-size:22px}
+.ax5 .key{display:none}.ax5 .tv:not(.on){display:none}.ax5 .tv.on{font-size:20px}
+.axkey{left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;padding:8px 22px;border-radius:999px;background:var(--acc);color:var(--onacc);outline:var(--olw) solid var(--fg)}.axkey i{font:700 15px var(--fm);letter-spacing:.06em;text-transform:uppercase;font-style:normal}.axkey b{font:700 34px var(--fm)}
+.a11y-rm .sheet{opacity:.82}.rmnote{left:50%;top:120px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.7);color:#fff;font:600 12px var(--fm);white-space:nowrap}
+.vofocus{border-radius:14px;box-shadow:0 0 0 3px #000,0 0 0 6px #fff,0 0 0 8px #000;z-index:5}
+.vocap{left:60px;right:16px;padding:12px 14px;border-radius:12px;background:rgba(0,0,0,.82);color:#fff;font:500 15px/1.35 var(--fd);z-index:5}
 .tilt .read{translate:calc(var(--tx,0) * 2px) calc(var(--ty,0) * 2px)}
 .tilt .pill{translate:calc(var(--tx,0) * 4px) calc(var(--ty,0) * 4px)}
 .tilt .key,.tilt .dial,.tilt .ringbd,.tilt .toast{translate:calc(var(--tx,0) * 6px) calc(var(--ty,0) * 6px)}
@@ -452,7 +458,21 @@ def fpage(d):
              frame_of(corner(d, 844, 390, Rk=162, Rb=(206, 236), lr=34, dk=46, duo=False), "iPhone sideways · corner dial", kind="land"),
              frame_of(corner(d, 880, 600), "Open Duo · dial right", kind="duo"),
              frame_of(corner(d, 880, 600, side="left"), "Open Duo · dial left", kind="duo")]
-    a11y = [ph(cam(d), "Reduce Transparency · solid plates", "a11y-rt"), ph(cam(d), "Increase Contrast · hard edges", "a11y-ic"), ph(B.settings(d), "Largest text · AX1", "ax")]
+    vo = ('<div class="abs vofocus" style="left:44px;top:756px;width:68px;height:54px"></div>'
+          '<div class="abs vocap" style="top:150px">Speed, 1/125. Selected. Adjustable. Swipe up or down to change it.</div>')
+    a11y = [ph(cam(d), "Reduce Transparency · solid plates", "a11y-rt"), ph(cam(d), "Increase Contrast · hard edges", "a11y-ic"),
+            ph(cam(d), "Text at AX3 · readings at full size, in two rows", "ax3"),
+            ph(cam(d, extra='<div class="abs axkey" style="top:676px"><i>Speed</i><b>1/125</b></div>'), "Text above AX3 · the dial shows only the lit key", "ax3 ax5"),
+            ph(B.settings(d), "Text at AX3 · values move under the label", "ax"),
+            ph(B.picker(d) + '<div class="abs rmnote">Fades in · 150 ms · no glass morph</div>', "Reduce Motion · sheets fade, tilt is off", "a11y-rm"),
+            ph(cam(d, extra=vo), "VoiceOver · the Speed key in focus, caption shows the spoken text", "a11y-vo")]
+    vo_rows = [("Speed key", "Speed, 1/125. Selected. Adjustable."), ("ISO key on automatic", "ISO, 640, automatic. Adjustable."),
+               ("A held key", "Speed, 1/125, held."), ("Aperture on a fixed lens", "Aperture, ƒ1.8, fixed."),
+               ("Dial", "Shutter speed, 1/125. Adjustable. Swipe up or down to change it."),
+               ("Lens", "Release. Rest to lock exposure and focus, press to take the picture."),
+               ("Lens when locked", "Release. Exposure and focus locked."), ("Lost-highlights badge", "Frame 4. Lost highlights.")]
+    a11y_note = ('<div class="card" style="margin-top:28px"><div class="lab">VoiceOver strings · name, value, mark</div><table class="ho">'
+                 '<tr><th>Element</th><th>Spoken</th></tr>' + "".join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in vo_rows) + '</table></div>')
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Latitude 2 · finalist · {d['name']}</title><style>{css_for([d])}</style></head>
 <body class="d{d['n']}" data-start="{d['mode']}">{B.DEFS}{DEFS2}<div class="page">
@@ -472,7 +492,7 @@ def fpage(d):
 <section><h2>6 · Editor</h2><div class="phones">{ph(B.editor(d,'light'),'Light')}{ph(ed_compare(d),'Hold to compare')}{ph(ed_curve(d),'Curve')}{ph(B.editor(d,'mixer'),'Mixer')}{ph(B.editor(d,'grade'),'Grade')}{ph(ed_crop(d),'Crop')}{ph(ed_masks(d),'Masks')}{ph(recipes(d),'Recipes')}</div></section>
 <section><h2>7 · Library</h2><div class="phones">{ph(B.gallery(d),'Rolls')}{ph(B.roll(d),'Roll')}{ph(viewer(d),'Frame')}{ph(negative(d),'The negative')}{ph(B.export(d),'Export')}</div></section>
 <section><h2>8 · Settings</h2><div class="phones">{ph(B.settings(d),'iPhone')}{frame_of(duo_settings(d),'Open Duo · categories left of the fold', kind='duo')}</div></section>
-<section><h2>9 · Accessibility modes</h2><div class="phones">{''.join(a11y)}</div></section>
+<section><h2>9 · Accessibility modes</h2><div class="phones">{''.join(a11y)}</div>{a11y_note if d["slug"] == "glass" else ""}</section>
 <section><h2>10 · Empty states, badges, glyphs, recipe notice</h2>{B.assets(d)}</section>
 <section><h2>11 · Handoff</h2>{handoff(d)}</section>
 </div>{B.TOGGLE_JS}{TILT_JS}</body></html>"""
