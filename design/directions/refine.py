@@ -62,6 +62,9 @@ REFINE = {
 & .shut.sh-lens::after{content:"";position:absolute;left:18%;top:8%;width:46%;height:22%;border-radius:50%;background:rgba(255,255,255,.35);filter:blur(2px);transform:rotate(-20deg)}
 & .shut.sh-lens.locked::before{content:"";position:absolute;z-index:1;left:4%;right:4%;top:46%;height:30%;border-radius:50%;border-bottom:5px solid #FFB057;filter:drop-shadow(0 0 4px rgba(255,176,87,1))}
 & .shut.sh-lens.locked{box-shadow:0 0 0 1px rgba(255,255,255,.55),0 0 16px rgba(255,176,87,.35)}
+& .fl{background:var(--acc)}
+& .kb{background:linear-gradient(rgba(255,255,255,.95),rgba(255,255,255,.72));border:1px solid rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(0,0,0,.35),inset 0 -2px 3px rgba(0,0,0,.12)}
+.light & .kb{border-color:#fff;box-shadow:0 0 0 1px rgba(11,18,32,.4),0 2px 8px rgba(11,18,32,.2),inset 0 -2px 3px rgba(11,18,32,.08)}
 """,
  "pebble": """
 & .key,& .grpbox,& .pill,& .chip,& .stk,& .bi,& .tg{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(80,50,30,.16),0 6px 14px rgba(80,50,30,.10)}
@@ -279,7 +282,7 @@ def viewer(d):
 
 def duo_settings(d):
     cats = [("aperture", "Controls"), ("layers", "Saved layers"), ("film", "Film and develop"), ("display", "Display and HDR"),
-            ("storage", "Storage"), ("haptic", "Haptics and sound"), ("info", "About")]
+            ("haptic", "Haptics and sound"), ("storage", "Storage"), ("info", "About")]
     left = "".join(f'<div class="sr{" sel" if i == 0 else ""}">{gl(g,22)}<span class="st">{t}</span>{gl("chev",16)}</div>' for i, (g, t) in enumerate(cats))
     right = (f'<div class="ttl" style="font-size:28px;margin-bottom:16px">Controls</div><div class="lab" style="margin:0 6px 8px">Dial side</div>'
              f'<div class="segc"><span>Left</span><span class="on">Right</span></div><div class="grpbox" style="margin-top:16px">'

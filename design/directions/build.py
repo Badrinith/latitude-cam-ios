@@ -421,10 +421,8 @@ def settings(d):
         return f'<div class="sr">{gl(g,22)}<span class="st">{t}</span>{right}</div>'
     return (f'{statusbar()}<div class="abs hd" style="top:56px"><div class="ttl">Settings</div></div><div class="abs set" style="top:130px">'
             f'<div class="grpbox">{row("aperture","Controls","Dial right")}{row("layers","Saved layers","RAW + HEIF")}{row("film","Film and develop","Gold 200")}</div>'
-            f'<div class="grpbox">{row("display","Display and HDR",tg=True)}{row("haptic","Haptics and sound",tg=True)}{row("storage","Storage","1.2 GB")}</div>'
-            f'<div class="grpbox">{row("info","About","2.0 (114)")}</div>'
-            f'<div class="lab" style="margin:18px 6px 8px">Dial side on the open Duo</div><div class="segc"><span>Left</span><span class="on">Right</span></div>'
-            f'<p class="p" style="margin:10px 6px">The key in the camera\'s top corner also moves it. The side is remembered.</p></div>')
+            f'<div class="grpbox">{row("display","Display and HDR","HDR on")}{row("haptic","Haptics and sound","Medium")}{row("storage","Storage","1.2 GB")}</div>'
+            f'<div class="grpbox">{row("info","About","2.0 (114)")}</div></div>')
 
 def export(d):
     dest = "".join(f'<span{" class=on" if i == 0 else ""}>{t}</span>' for i, t in enumerate(["Web", "Wide colour", "HDR", "Print"]))
