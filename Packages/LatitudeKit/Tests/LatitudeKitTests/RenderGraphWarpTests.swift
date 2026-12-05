@@ -126,6 +126,20 @@ final class RenderGraphWarpTests: XCTestCase {
         } }
     }
 
+    func testFringeLeavesASoftLightnessStepInDarkGreenAlone() throws {
+        // One stop (x2 linear) over a 6 px ramp. In log2 stops the blurred step height h is about 0.7, so a log2 mask would fire fully;
+        // in OKLab L the step is under 0.08 and h about 0.06, below the 0.1 threshold, so the mask stays at 0.
+        let dark = SIMD3<Float>(0.007, 0.035, 0.007), bright = 2 * dark
+        let l = OKLab.lab(dark); var h = atan2(l.z, l.y) * 180 / .pi; if h < 0 { h += 360 }
+        XCTAssertTrue((125...165).contains(h), "\(h)")
+        XCTAssertLessThan(OKLab.lab(bright).x - l.x, 0.08)
+        let img = try image { x, _ in dark * (1 + min(max(Float(x - 120) / 6, 0), 1)) }
+        let off = try render(img), on = try render(img, fringe: 1)
+        for y in 8..<(n - 8) { for x in 8..<(n - 8) {
+            XCTAssertEqual(chroma(lab(on, x, y)), chroma(lab(off, x, y)), accuracy: 2.0 / 255, "\(x),\(y)")
+        } }
+    }
+
     func testANegativeFringeIsNotAPass() throws {
         var r = Recipe.neutral; r.optics.fringe = -1
         XCTAssertFalse(SpatialPass.needed(r))
