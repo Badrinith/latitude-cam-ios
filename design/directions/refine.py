@@ -252,7 +252,7 @@ def negative(d):
     rows = "".join(f'<div class="sr{" dim" if on is None else ""}"><span class="lyr" style="--k:{i}"></span><span class="st"><b>{n}</b><i class="lab">{s}</i></span>'
                    f'{toggle(bool(on)) if on is not None else "<span class=lab>Not recorded</span>"}</div>' for i, (n, s, on, _) in enumerate(L))
     return (f'{statusbar()}<div class="abs hd" style="top:52px">{btn_icon("back","Frame")}<div style="flex:1;margin-left:6px"><div class="ttl" style="font-size:28px">The negative</div>'
-            f'<div class="lab">Frame 12 · Roll 04 · 96 MB</div></div></div><div class="abs set" style="top:132px"><div class="grpbox">{rows}</div>'
+            f'<div class="lab">Frame 12 · Roll 04 · 96 MB</div></div></div><div class="abs set" style="top:132px"><div class="grpbox negl">{rows}</div>'
             f'<div class="lab" style="margin:4px 6px 8px">Develop from</div><div class="segc"><span class="on">Sensor RAW</span><span>ProRAW 48 MP</span></div>'
             f'<p class="p" style="margin:10px 6px 14px;font-size:14px">The negative is never changed. Developing again makes a new photo with any film.</p>'
             f'<div class="grpbox"><div class="sr"><span class="st">In Photos</span><span class="rv">Yes · 3 Dec 18:42</span></div></div>'
@@ -339,6 +339,8 @@ CSS2 = r"""
 .lyr::before,.lyr::after{content:"";position:absolute;left:3px;right:3px;height:14px;border-radius:4px;border:1.5px solid var(--fg);background:var(--surf2)}
 .lyr::before{top:4px;opacity:.55}.lyr::after{top:12px}
 .sr.dim{opacity:1}.sr.dim .st b,.sr.dim .lyr{opacity:.5}
+.negl .sr{min-height:60px;padding:9px 14px;gap:14px}.negl .st{min-width:0;line-height:1.25}.negl .st .lab{display:block;margin-top:3px;line-height:1.35}.negl .tg,.negl .sr>.lab{flex:none}
+.negl .sr.dim .st b{opacity:1;color:var(--mut)}
 .vmeta{left:20px;right:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .vbar{left:12px;right:12px;display:flex;align-items:center}
 .sr.sel{background:var(--surf2);box-shadow:inset 3px 0 0 var(--acct)}
