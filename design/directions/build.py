@@ -385,7 +385,7 @@ def gallery(d):
     k = d["gallery"]; items = []
     for i, (n, f, c, dt, sun) in enumerate(ROLLS):
         ph = lambda s=sun, f=f: scene(s, style="filter:" + FILM[f])
-        meta = f'<span class="lab">{f} · {c} frames · {dt}</span>'
+        meta = f'<span class="lab">{f}<br>{c} frames · {dt}</span>'
         if k == "grid":
             items.append(f'<div class="rc"><span class="rcp">{ph()}</span><b>{n}</b>{meta}</div>')
         elif k == "list":
@@ -408,7 +408,8 @@ def roll(d):
         fr += f'<span class="cf">{scene(60 + (j * 37) % 300, style="filter:" + FILM["Gold 200"])}{dot}<em>{j+1:02d}</em></span>'
     return (f'{statusbar()}<div class="abs hd" style="top:52px">{btn_icon("back","Rolls")}<div style="flex:1;margin-left:6px"><div class="ttl" style="font-size:28px">Roll 04</div>'
             f'<div class="lab">Gold 200 · 24 frames · 3 Dec</div></div>{btn_icon("develop","The negative")}</div>'
-            f'<div class="abs cs{" sp" if d["gallery"] == "sheet" else ""}" style="top:136px">{fr}</div>'
+            f'<div class="abs cleg lab" style="top:138px"><i class="cd"></i>Lost highlights</div>'
+            f'<div class="abs cs{" sp" if d["gallery"] == "sheet" else ""}" style="top:166px">{fr}</div>'
             f'<div class="abs two" style="top:742px"><span class="btn sec">{gl("share",20)} Share recipe</span><span class="btn">Develop roll</span></div>')
 
 def toggle(on=True):
@@ -681,13 +682,14 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .gal-spread .sx{display:inline-block;width:calc(50% - 6px);vertical-align:top;margin-bottom:18px}
 .gal-spread .sx:nth-child(3){margin-left:12px}
 .gal-spread .sx.big{width:100%}.gal-spread .sx.big b{font-size:28px;font-weight:400}
-.cs{left:7px;right:7px;bottom:108px;overflow:hidden;align-content:start;display:grid;grid-template-columns:repeat(3,1fr);gap:22px 5px}
+.cs{left:7px;right:7px;bottom:108px;overflow:hidden;align-content:start;display:grid;grid-template-columns:repeat(3,1fr);gap:26px 5px}
 .cs.sp{background:#120E0C;padding:14px 6px;border-radius:4px;gap:20px 4px}
 .cf{position:relative;aspect-ratio:4/3}
 .cf .sc{border-radius:calc(var(--r) * .2)}
-.cf em{right:auto;left:0;bottom:-17px;color:var(--mut);text-shadow:none;font-size:11px}
+.cf em{right:auto;left:0;bottom:-20px;color:var(--mut);text-shadow:none;font-size:13px}
 .cs.sp .cf em{color:#E9B98A}
-.cd{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:var(--clip);box-shadow:0 0 0 1.5px #fff}
+.cd{position:absolute;top:5px;right:5px;width:16px;height:16px;border-radius:50%;background:repeating-linear-gradient(135deg,var(--clip) 0 3px,#fff 3px 5px);box-shadow:0 0 0 1.5px #fff}
+.cleg{left:16px;display:flex;align-items:center;gap:8px}.cleg .cd{position:static;flex:none}
 .two{left:16px;right:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 /* settings, export */
 .set{left:16px;right:16px}
@@ -822,7 +824,7 @@ def page(d):
 <section><h2>3 · Camera</h2><div class="phones">{ph(camera(d),'iPhone · dial, five keys, lens, meter')}{duo_frame(d,'Open Duo · corner dial on the right, side key top right')}</div></section>
 <section><h2>4 · Film picker</h2><div class="phones">{ph(picker(d),'Film sheet · family chips, stock swatches, strength')}</div></section>
 <section><h2>5 · Editor</h2><div class="phones">{ph(editor(d,'light'),'Light · group row and sliders')}{ph(editor(d,'mixer'),'Mixer · eight swatches, OKLCH')}{ph(editor(d,'grade'),'Grade · three wheels and balance')}</div></section>
-<section><h2>6 · Gallery and roll</h2><div class="phones">{ph(gallery(d),'Rolls')}{ph(roll(d),'Roll · contact sheet, red dot = lost highlights')}</div></section>
+<section><h2>6 · Gallery and roll</h2><div class="phones">{ph(gallery(d),'Rolls')}{ph(roll(d),'Roll · contact sheet, striped badge = lost highlights')}</div></section>
 <section><h2>7 · Settings and export</h2><div class="phones">{ph(settings(d),'Settings')}{ph(export(d),'Export sheet')}</div></section>
 <section><h2>8 · Empty states, badges, glyphs, recipe notice</h2>{assets(d)}</section>
 <section><h2>Accessibility</h2><p class="p" style="max-width:900px">Every target in these mockups is at least 44 × 44 pt. Every text pair above meets WCAG AA in both modes (checked by build.py). Reduce Motion removes tilt, flick and springs; Reduce Transparency puts controls on solid plates; Increase Contrast adds hard 1 pt edges. VoiceOver reads each key as name and value, and the dial as an adjustable control.</p></section>
