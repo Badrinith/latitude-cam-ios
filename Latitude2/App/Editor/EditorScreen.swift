@@ -355,8 +355,8 @@ struct EditorScreen: View {
                             .accessibilityValue(CropWindowMath.isTall(c.rect, in: box) ? "Tall" : "Wide")
                     case .rotate:
                         GlassKey(title: k.rawValue, size: 13) { model.rotate(fullSize: fullSize) }
-                            .accessibilityValue("\(c.quarterTurns * 90) degrees")
-                            .accessibilityHint("Turns the picture a quarter turn clockwise.")
+                            .accessibilityValue("\((4 - c.quarterTurns) % 4 * 90) degrees anti-clockwise")
+                            .accessibilityHint("Turns the picture a quarter turn anti-clockwise.")
                     case .flip:
                         GlassKey(title: k.rawValue, on: c.flipped, size: 13) { model.flip(fullSize: fullSize) }
                             .accessibilityValue(c.flipped ? "On" : "Off")

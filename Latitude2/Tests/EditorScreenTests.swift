@@ -190,7 +190,7 @@ extension EditorScreenTests {
         let (m, _) = try model()
         XCTAssertEqual(EditorScreen.pictureAspect(m.recipe.crop, fullSize: Self.full), 4.0 / 3, accuracy: 1e-9)
         m.rotate(fullSize: Self.full)
-        XCTAssertEqual(m.recipe.crop.quarterTurns, 1)
+        XCTAssertEqual(m.recipe.crop.quarterTurns, 3)     // anti-clockwise, as Photos turns
         XCTAssertEqual(EditorScreen.pictureAspect(m.recipe.crop, fullSize: Self.full), 3.0 / 4, accuracy: 1e-9)
         for _ in 0..<3 { m.rotate(fullSize: Self.full) }
         XCTAssertEqual(m.recipe.crop.quarterTurns, 0)
@@ -287,7 +287,7 @@ extension EditorScreenTests {
                     XCTAssertEqual(a.y, b.y, accuracy: 1e-3, "k \(k), \(straighten)°, \(u)")
                 }
                 m.flip(fullSize: Self.full)
-                XCTAssertEqual(m.recipe.crop.quarterTurns, k)
+                XCTAssertEqual(m.recipe.crop.quarterTurns, (4 - k) % 4)     // k anti-clockwise presses
                 XCTAssertEqual(m.recipe.crop.straighten, straighten)
             }
         }
@@ -305,16 +305,16 @@ extension EditorScreenTests {
         XCTAssertEqual(Double(sa.width / sa.height), 4.0 / 3, accuracy: 0.002)
     }
 
-    /// A clockwise turn carries the keystone with the picture: the whole canvas after it is the one before, turned.
+    /// An anti-clockwise turn carries the keystone with the picture: the whole canvas after it is the one before, turned.
     @MainActor func testRotateCarriesThePerspective() throws {
         let (m, _) = try model()
         m.changeCrop(fullSize: Self.full) { $0.vertical = 0.5; $0.horizontal = -0.3; $0.straighten = 4 }
         let before = CropGeometry(crop: m.recipe.crop, fullSize: Self.full).uncropped()
         m.rotate(fullSize: Self.full)
-        XCTAssertEqual(m.recipe.crop.vertical, 0.3); XCTAssertEqual(m.recipe.crop.horizontal, 0.5)
+        XCTAssertEqual(m.recipe.crop.vertical, -0.3); XCTAssertEqual(m.recipe.crop.horizontal, -0.5)
         let after = CropGeometry(crop: m.recipe.crop, fullSize: Self.full).uncropped()
-        for u in Self.samples {      // turned clockwise, (x, y) of the old canvas lands at (1 - y, x)
-            let a = source(after, CGPoint(x: 1 - u.y, y: u.x)), b = source(before, u)
+        for u in Self.samples {      // turned anti-clockwise, (x, y) of the old canvas lands at (y, 1 - x)
+            let a = source(after, CGPoint(x: u.y, y: 1 - u.x)), b = source(before, u)
             XCTAssertEqual(a.x, b.x, accuracy: 1e-3, "\(u)"); XCTAssertEqual(a.y, b.y, accuracy: 1e-3, "\(u)")
         }
     }
