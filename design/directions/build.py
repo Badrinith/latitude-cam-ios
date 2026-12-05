@@ -77,6 +77,7 @@ G = {  # 24 x 24 line glyphs, drawn with the direction's stroke width and cap
     "redo": '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/>',
     "settings": '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.3 2.3M16.4 16.4l2.3 2.3M5.3 18.7l2.3-2.3M16.4 7.6l2.3-2.3"/>',
     "swap": '<path d="M5 8h14l-3.5-3.5M19 16H5l3.5 3.5"/>',
+    "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     "chev": '<path d="M9 5l7 7-7 7"/>', "back": '<path d="M15 5l-7 7 7 7"/>', "close": '<path d="M6 6l12 12M18 6L6 18"/>',
     "layers": '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', "storage": '<path d="M4 6h16v5H4zM4 13h16v5H4zM7 8.5h.01M7 15.5h.01"/>',
     "haptic": '<path d="M9 4h6v16H9zM5 8v8M19 8v8M2 10v4M22 10v4"/>', "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
@@ -306,7 +307,8 @@ def stock(d, name, iso, on=False, fam="Colour negative"):
         inner = f'<span class="sp sp-q">{ph}<em>{name}</em></span><i class="lab">ISO {iso}</i>'
     else:
         inner = f'<span class="sp sp-r">{ph}</span><b>{name}</b><i class="lab">ISO {iso}</i>'
-    return f'<div class="stk{" on" if on else ""}" role="button" aria-label="{name}">{inner}</div>'
+    ck = f'<i class="ck">{gl("check", 14)}</i>' if on else ""
+    return f'<div class="stk{" on" if on else ""}" role="button" aria-label="{name}"{' aria-pressed="true"' if on else ""}>{ck}{inner}</div>'
 
 def picker(d):
     fams = "".join(f'<span class="chip{" on" if i == 0 else ""}">{f} <em>{n}</em></span>' for i, (f, n) in enumerate([("Colour negative", 8), ("Cinema", 2), ("Slide", 4), ("B&W", 5), ("Instant", 2)]))
@@ -569,6 +571,7 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .stks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;margin-bottom:12px}
 .stk{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px 8px;border-radius:calc(var(--r) * .6);min-height:44px}
 .stk.on{background:var(--surf2);box-shadow:inset 0 0 0 2px var(--acct)}
+.stk{position:relative}.ck{display:none}
 .stk b{font:600 14px var(--fd);color:var(--fg);white-space:nowrap}
 .sp{display:block;position:relative;overflow:hidden;width:100%}
 .sp-r{aspect-ratio:4/3;border-radius:calc(var(--r) * .4)}

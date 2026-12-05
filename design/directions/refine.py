@@ -36,6 +36,11 @@ REFINE = {
 & .ruler-ix,& .needle{background:var(--acct)}
 """,
  "glass": """
+& .stk.on{box-shadow:inset 0 0 0 2px var(--acc)}
+& .ms.on .msp{outline-color:var(--acc)}
+& .ck{display:grid;place-items:center;position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);z-index:2;box-shadow:0 0 0 var(--olw) var(--fg)}
+& .ms .ck{top:-6px;right:-6px;width:18px;height:18px}
+& .ck .gl{stroke:currentColor;stroke-width:3;fill:none}
 & .glass,& .key,& .sheet,& .pill,& .grpbox,& .chip,& .read,& .toast{background:linear-gradient(rgba(36,46,60,.48),rgba(36,46,60,.48)) padding-box,linear-gradient(160deg,rgba(255,255,255,.62),rgba(255,255,255,.06) 42%,rgba(255,255,255,.28)) border-box!important;border:1px solid transparent!important;backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .light & .glass,.light & .key,.light & .sheet,.light & .pill,.light & .grpbox,.light & .chip,.light & .read,.light & .toast{background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,.6)) padding-box,linear-gradient(160deg,#fff,rgba(255,255,255,.2) 45%,rgba(11,18,32,.18)) border-box!important;box-shadow:0 10px 30px rgba(11,18,32,.14)}
 .light & .read{color:var(--fg)}
@@ -193,7 +198,7 @@ def ed_shell(d, act, body, pic=None, picextra=""):
             f'<div class="abs btm" style="top:768px"><span>Recipes</span><span>Copy</span><span>Paste</span><span>Reset</span></div>')
 
 def ed_film(d):
-    strip = "".join(f'<span class="ms{" on" if n == "Gold 200" else ""}"><span class="msp">{scene(220, style="filter:" + FILM[n])}</span><i>{n}</i></span>'
+    strip = "".join(f'<span class="ms{" on" if n == "Gold 200" else ""}">{B.gl("check", 12).join(('<i class="ck">', '</i>')) if n == "Gold 200" else ""}<span class="msp">{scene(220, style="filter:" + FILM[n])}</span><i>{n}</i></span>'
                     for n in ["Gold 200", "Portrait 400", "Ultra 400", "Hamp 400", "Velvet 50"])
     return ed_shell(d, "Film", f'<div class="mss">{strip}</div>' + slider(d, "Strength", "80%", .6) + slider(d, "Grain", "30", .3)
                     + slider(d, "Halation", "20", .2) + slider(d, "Push / pull", "+1", .33))
@@ -308,7 +313,7 @@ CSS2 = r"""
 .se-sb{height:20px;padding:2px 10px 0;font-size:12px}
 .scr.land{width:844px;height:390px}
 .mss{display:flex;gap:10px;margin-bottom:10px}
-.ms{display:flex;flex-direction:column;gap:4px;width:64px;align-items:center}
+.ms{position:relative;display:flex;flex-direction:column;gap:4px;width:64px;align-items:center}
 .msp{display:block;width:64px;height:48px;overflow:hidden;border-radius:calc(var(--r) * .35)}
 .ms i{font:600 10.5px var(--fm);color:var(--mut);font-style:normal;white-space:nowrap}
 .ms.on .msp{outline:2.5px solid var(--acct);outline-offset:2px}.ms.on i{color:var(--fg)}
