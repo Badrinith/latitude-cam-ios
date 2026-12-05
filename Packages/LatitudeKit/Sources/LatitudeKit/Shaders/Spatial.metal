@@ -33,18 +33,30 @@ struct FringeParams {   // as FringeParams in SpatialPass.swift
     float fringe;
 };
 
-// Purple and green fringes sit on edges. Where the log luminance differs from its blur (pack.x against gf.x), the chroma of purple and
+static float3 labOf(constant FringeParams& f, float3 rgb) {
+    float3 lms = f.toLMS * rgb;
+    return f.toLab * (sign(lms) * pow(abs(lms), 1.0 / 3.0));
+}
+
+// OKLab L alone, for the fringe edge blur.
+kernel void spatialLabL(texture2d<float, access::read> src [[texture(0)]],
+                        texture2d<float, access::write> out [[texture(1)]],
+                        constant FringeParams& f [[buffer(0)]],
+                        uint2 gid [[thread_position_in_grid]]) {
+    out.write(float4(labOf(f, clamp(src.read(gid).rgb, -65504.0, 65504.0)).x, 0.0, 0.0, 1.0), gid);
+}
+
+// Purple and green fringes sit on edges. Where OKLab L differs from its blur (lab.x against gf.x), the chroma of purple and
 // green pixels is turned down. Everything else is passed through untouched, negatives included.
 kernel void spatialFringe(texture2d<float, access::read> src [[texture(0)]],
-                          texture2d<float, access::read> pack [[texture(1)]],
-                          texture2d<float, access::read> gf [[texture(2)]],
-                          texture2d<float, access::write> out [[texture(3)]],
+                          texture2d<float, access::read> gf [[texture(1)]],
+                          texture2d<float, access::write> out [[texture(2)]],
                           constant FringeParams& f [[buffer(0)]],
                           uint2 gid [[thread_position_in_grid]]) {
     float4 px = src.read(gid);
     float3 rgb = clamp(px.rgb, -65504.0, 65504.0);
-    float e = smoothstep(0.1, 0.5, abs(pack.read(gid).x - gf.read(gid).x));
-    float3 lms = f.toLMS * rgb, lab = f.toLab * (sign(lms) * pow(abs(lms), 1.0 / 3.0));
+    float3 lab = labOf(f, rgb);
+    float e = smoothstep(0.1, 0.5, abs(lab.x - gf.read(gid).x));
     float hue = atan2(lab.z, lab.y) * (180.0 / M_PI_F);
     if (hue < 0.0) hue += 360.0;
     float wPurple = smoothstep(270.0, 285.0, hue) * (1.0 - smoothstep(330.0, 345.0, hue));

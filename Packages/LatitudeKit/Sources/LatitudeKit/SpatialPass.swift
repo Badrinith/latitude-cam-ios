@@ -6,7 +6,7 @@ import Metal
 /// Sharpen, texture, clarity, dehaze and the two noise tools all work on blurs of the picture and bring it back to the same size.
 struct SpatialPass: Sendable {
     private let gpu: GPU
-    private let pack, ratio, bilateral, blurPass, boxPass, apply, warp, fringe: MTLComputePipelineState
+    private let pack, ratio, bilateral, blurPass, boxPass, apply, warp, fringe, labL: MTLComputePipelineState
 
     init(gpu: GPU) throws {
         guard let url = Bundle.module.url(forResource: "Spatial", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
@@ -19,7 +19,7 @@ struct SpatialPass: Sendable {
         }
         self.gpu = gpu
         pack = try make("spatialPack"); ratio = try make("spatialRatio"); bilateral = try make("spatialBilateral"); blurPass = try make("spatialBlur"); boxPass = try make("spatialBox"); apply = try make("spatialApply")
-        warp = try make("spatialWarp"); fringe = try make("spatialFringe")
+        warp = try make("spatialWarp"); fringe = try make("spatialFringe"); labL = try make("spatialLabL")
     }
 
     /// Must match SpatialParams in Spatial.metal. Clamped here, as the recipe decodes any number.
@@ -132,12 +132,12 @@ struct SpatialPass: Sendable {
             source = warped
         }
         if o.fringe > 0 {
-            let packed = try gpu.texture(width: w, height: h)
-            try run(pack, [source, packed])
-            let gf = try blur(packed, sigma(2))
-            let fixed = p.isNeutral ? target : try gpu.texture(width: w, height: h)
             var fp = FringeParams(fringe: o.fringe)
-            try run(fringe, [source, packed, gf, fixed]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
+            let lightness = try gpu.texture(width: w, height: h)
+            try run(labL, [source, lightness]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
+            let gf = try blur(lightness, sigma(2))
+            let fixed = p.isNeutral ? target : try gpu.texture(width: w, height: h)
+            try run(fringe, [source, gf, fixed]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             source = fixed
         }
         guard !p.isNeutral else { return }

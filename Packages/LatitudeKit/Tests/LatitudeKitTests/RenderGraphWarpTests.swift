@@ -91,20 +91,31 @@ final class RenderGraphWarpTests: XCTestCase {
     }
 
     func testFringeRemovesPurpleAtAnEdge() throws {
-        let purple = SIMD3<Float>(0.4, 0.1, 0.8), red = SIMD3<Float>(0.8, 0.05, 0.05), grey = SIMD3<Float>(repeating: 0.8)
+        let purple = SIMD3<Float>(0.15, 0.02, 0.4), red = SIMD3<Float>(0.8, 0.05, 0.05), grey = SIMD3<Float>(repeating: 1)
         let hue = { (c: SIMD3<Float>) -> Float in let l = OKLab.lab(c); var h = atan2(l.z, l.y) * 180 / .pi; if h < 0 { h += 360 }; return h }
         XCTAssertTrue((285...330).contains(hue(purple)), "\(hue(purple))")
         let img = try image { x, y in
             if x >= 128 { return SIMD3(repeating: 0.02) }              // dark side of the edge
-            if (120...121).contains(x) { return purple }               // a thin purple line beside it
+            if (124...125).contains(x) { return purple }               // a thin purple line beside it
             if x < 40 && y < 40 { return purple }                      // a broad purple patch, far from the edge
-            if (100...127).contains(x) && (160...220).contains(y) { return red }
+            if (100...123).contains(x) && (160...220).contains(y) { return red }
             return grey
         }
         let off = try render(img), on = try render(img, fringe: 1)
-        XCTAssertLessThan(chroma(lab(on, 120, 100)), 0.5 * chroma(lab(off, 120, 100)))
+        XCTAssertLessThan(chroma(lab(on, 124, 100)), 0.5 * chroma(lab(off, 124, 100)))
         for y in 15..<25 { for x in 15..<25 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 1.0 / 255) } } }
-        for y in 180..<200 { for x in 112..<128 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 2.0 / 255) } } }
+        for y in 180..<200 { for x in 112..<124 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 2.0 / 255) } } }
+    }
+
+    func testFringeLeavesGreenFoliageTextureAlone() throws {
+        let green = SIMD3<Float>(0.1, 0.5, 0.1)
+        let l = OKLab.lab(green); var h = atan2(l.z, l.y) * 180 / .pi; if h < 0 { h += 360 }
+        XCTAssertTrue((125...165).contains(h), "\(h)")
+        let img = try image { x, y in green * (((x / 2 + y / 2) % 2 == 0) ? 1.05 : 0.95) }   // +-5 % linear brightness
+        let off = try render(img), on = try render(img, fringe: 1)
+        for y in 8..<(n - 8) { for x in 8..<(n - 8) {
+            XCTAssertEqual(chroma(lab(on, x, y)), chroma(lab(off, x, y)), accuracy: 2.0 / 255, "\(x),\(y)")
+        } }
     }
 
     func testANegativeFringeIsNotAPass() throws {
