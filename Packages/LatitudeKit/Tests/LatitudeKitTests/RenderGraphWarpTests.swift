@@ -95,17 +95,24 @@ final class RenderGraphWarpTests: XCTestCase {
         let hue = { (c: SIMD3<Float>) -> Float in let l = OKLab.lab(c); var h = atan2(l.z, l.y) * 180 / .pi; if h < 0 { h += 360 }; return h }
         XCTAssertTrue((285...330).contains(hue(purple)), "\(hue(purple))")
         let img = try image { x, y in
-            if x >= 128 { return SIMD3(repeating: 0.02) }              // dark side of the edge
-            if (124...125).contains(x) { return purple }               // a thin purple line beside it
+            if x >= 130 { return SIMD3(repeating: 0.02) }              // dark side of the edge
+            if (128...129).contains(x) { return purple }               // a 2 px purple fringe on the dark side, touching the edge
             if x < 40 && y < 40 { return purple }                      // a broad purple patch, far from the edge
-            if (100...123).contains(x) && (160...220).contains(y) { return red }
+            if (100...127).contains(x) && (160...220).contains(y) { return red }
             return grey
         }
         let off = try render(img), on = try render(img, fringe: 1)
-        XCTAssertLessThan(chroma(lab(on, 124, 100)), 0.5 * chroma(lab(off, 124, 100)))
+        for x in 128...129 { XCTAssertLessThan(chroma(lab(on, x, 100)), 0.5 * chroma(lab(off, x, 100)), "x=\(x)") }
         for y in 15..<25 { for x in 15..<25 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 1.0 / 255) } } }
         // Red is outside both hue windows, so this checks the hue gate, not the edge mask.
-        for y in 180..<200 { for x in 112..<124 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 2.0 / 255) } } }
+        for y in 180..<200 { for x in 112..<128 { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 2.0 / 255) } } }
+    }
+
+    func testFringeStopsSpreadingBeyondThreeSigma() throws {
+        // Purple fills the right of a bright-to-dark step at x = 128. sigma_f is 2 px here, so 8 px away (4 sigma) it must be left alone.
+        let img = try image { x, _ in x < 128 ? SIMD3(repeating: 1) : SIMD3(0.15, 0.02, 0.4) }
+        let off = try render(img), on = try render(img, fringe: 1)
+        for y in 0..<n { for x in 136..<n { for c in 0..<3 { XCTAssertEqual(at(on, x, y, c), at(off, x, y, c), accuracy: 1.0 / 255, "\(x),\(y)") } } }
     }
 
     func testFringeLeavesGreenFoliageTextureAlone() throws {

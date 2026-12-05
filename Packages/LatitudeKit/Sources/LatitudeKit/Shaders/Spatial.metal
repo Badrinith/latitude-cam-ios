@@ -30,7 +30,7 @@ kernel void spatialWarp(texture2d<float, access::sample> src [[texture(0)]],
 
 struct FringeParams {   // as FringeParams in SpatialPass.swift
     float3x3 toLMS, toLab, fromLab, fromLMS;   // as DevelopParams, from OKLab.swift
-    float fringe;
+    float fringe, sigma;   // sigma: the blur's, in texture pixels
 };
 
 static float3 labOf(constant FringeParams& f, float3 rgb) {
@@ -46,7 +46,7 @@ kernel void spatialLabL(texture2d<float, access::read> src [[texture(0)]],
     out.write(float4(labOf(f, clamp(src.read(gid).rgb, -65504.0, 65504.0)).x, 0.0, 0.0, 1.0), gid);
 }
 
-// Purple and green fringes sit on edges. Where OKLab L differs from its blur (lab.x against gf.x), the chroma of purple and
+// Purple and green fringes sit on edges. Where the blurred OKLab L (gf) has a gradient, the chroma of purple and
 // green pixels is turned down. Everything else is passed through untouched, negatives included.
 kernel void spatialFringe(texture2d<float, access::read> src [[texture(0)]],
                           texture2d<float, access::read> gf [[texture(1)]],
@@ -56,9 +56,14 @@ kernel void spatialFringe(texture2d<float, access::read> src [[texture(0)]],
     float4 px = src.read(gid);
     float3 rgb = clamp(px.rgb, -65504.0, 65504.0);
     float3 lab = labOf(f, rgb);
-    float e = smoothstep(0.1, 0.5, abs(lab.x - gf.read(gid).x));
     float hue = atan2(lab.z, lab.y) * (180.0 / M_PI_F);
     if (hue < 0.0) hue += 360.0;
+    // Edge strength: a blurred step of height H has gradient H / (sqrt(2 pi) sigma) at its middle, so this estimates H, in OKLab L. Unlike
+    // |L - blur|, it is large on a thin fringe lying between a bright and a dark side.
+    int2 size = int2(gf.get_width(), gf.get_height()), g = int2(gid);
+    float2 grad = 0.5 * float2(gf.read(uint2(min(g + int2(1, 0), size - 1))).x - gf.read(uint2(max(g - int2(1, 0), 0))).x,
+                               gf.read(uint2(min(g + int2(0, 1), size - 1))).x - gf.read(uint2(max(g - int2(0, 1), 0))).x);
+    float e = smoothstep(0.1, 0.5, 2.5066283 * f.sigma * length(grad));
     float wPurple = smoothstep(270.0, 285.0, hue) * (1.0 - smoothstep(330.0, 345.0, hue));
     float wGreen = smoothstep(110.0, 125.0, hue) * (1.0 - smoothstep(165.0, 180.0, hue));
     float k = 1.0 - f.fringe * e * max(wPurple, wGreen);

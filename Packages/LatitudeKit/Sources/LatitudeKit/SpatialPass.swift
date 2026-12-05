@@ -52,11 +52,11 @@ struct SpatialPass: Sendable {
     }
 
     /// Full-size pixels of context a tile needs on every side so it matches the whole frame: three sigmas of the widest blur, which is the reach of the blur kernel, and 4.
-    /// (The bilateral reaches 2 full-size pixels at most when exporting.) Fringe removal sits before the Detail steps and reaches 3 sigma of 2 more.
+    /// (The bilateral reaches 2 full-size pixels at most when exporting.) Fringe removal sits before the Detail steps and reaches 3 sigma of 2, and 1 more for the gradient.
     static func halo(_ r: Recipe, fullSize: CGSize) -> Int {
         guard needed(r) else { return 0 }
         let s = Params(r.detail).sigmas(edge: Double(max(fullSize.width, fullSize.height)))
-        return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4 + (optics(r.optics).fringe > 0 ? 6 : 0)
+        return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4 + (optics(r.optics).fringe > 0 ? 7 : 0)
     }
 
     /// Where the warp reads for the output pixel at full-frame position `p` (pixel centres at .5), in full-frame pixels.
@@ -98,7 +98,7 @@ struct SpatialPass: Sendable {
     /// Must match FringeParams in Spatial.metal.
     private struct FringeParams {
         var toLMS = OKLab.fromLinearP3, toLab = OKLab.toLab, fromLab = OKLab.fromLab, fromLMS = OKLab.fromLMS
-        var fringe: Float
+        var fringe, sigma: Float
     }
 
     /// Writes the picture into `target`, which is `frame` at the scale of `source`. `sourceFrame` is where `source` sits in the full
@@ -132,7 +132,7 @@ struct SpatialPass: Sendable {
             source = warped
         }
         if o.fringe > 0 {
-            var fp = FringeParams(fringe: o.fringe)
+            var fp = FringeParams(fringe: o.fringe, sigma: sigma(2))
             let lightness = try gpu.texture(width: w, height: h)
             try run(labL, [source, lightness]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             let gf = try blur(lightness, sigma(2))
