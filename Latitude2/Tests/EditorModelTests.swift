@@ -147,6 +147,17 @@ import LatitudeKit
         m.undo(); XCTAssertTrue(m.recipe.optics.lensCorrection); XCTAssertFalse(m.canUndo)
     }
 
+    func testCompareKeepsTheLensCorrectionSoItNeverReopens() throws {
+        var r = Recipe.neutral; r.optics.lensCorrection = false
+        let (m, _) = try make(r)
+        m.change { $0.exposure = 1 }
+        m.comparing = true
+        XCTAssertFalse(m.shown.optics.lensCorrection)
+        XCTAssertEqual(m.shown.exposure, 0)
+        m.comparing = false
+        XCTAssertEqual(m.shown, m.recipe)
+    }
+
     func testSavingRaisesOldVersionsButNeverLowers() throws {
         var old = Recipe.neutral; old.version = 1
         XCTAssertEqual(try make(old).0.saving.version, RecipeFormat.version)

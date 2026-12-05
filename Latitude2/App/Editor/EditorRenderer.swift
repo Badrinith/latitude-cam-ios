@@ -33,6 +33,9 @@ import QuartzCore
     @ObservationIgnored private var source: (id: UUID, source: Source, longEdge: Int, lens: Bool)?   // the last open, for a reopen
     /// Test hooks: the lens-correction flag of each open started, and the reopen a change of that flag started.
     @ObservationIgnored private(set) var opens: [Bool] = []
+    /// The upright full size after a lens-correction reopen (it can change with the flag), so the screen can follow it.
+    private(set) var reopenedSize: CGSize?
+    @ObservationIgnored private(set) var sizeRequests: [Bool] = []   // test hook: the flag of each size asked for after a reopen
     @ObservationIgnored private(set) var reopening: Task<Void, Never>?
     private static let retryLimit = 60                     // × 16 ms: about a second
     @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
@@ -63,6 +66,11 @@ import QuartzCore
         lastDrawn = nil
         let result: Result<OpenNegative, Error>
         do { result = .success(try await developer.open(id, source: source, longEdge: longEdge, lensCorrection: lensCorrection)) } catch { result = .failure(error) }
+        if keepingRecipes {
+            sizeRequests.append(lensCorrection)
+            let size = try? await developer.fullSize(id, source: source, lensCorrection: lensCorrection)
+            if mine == generation, let size, size.width > 0, size.height > 0 { reopenedSize = size }
+        }
         guard mine == generation else { return }
         switch result {
         case .success(let o):

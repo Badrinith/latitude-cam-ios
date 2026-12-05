@@ -57,7 +57,12 @@ import LatitudeKit
         return u
     }
 
-    var shown: Recipe { comparing ? unedited : recipe }
+    /// Compare keeps the current lens correction: that is how the negative is read, not an edit, so holding it never reopens.
+    var shown: Recipe {
+        guard comparing else { return recipe }
+        var r = unedited; r.optics.lensCorrection = recipe.optics.lensCorrection
+        return r
+    }
     var changed: Bool { recipe != opened }
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }

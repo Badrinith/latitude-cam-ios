@@ -74,6 +74,7 @@ struct EditorScreen: View {
         .tint(.amber)
         .task(id: longEdge) { await open() }
         .onChange(of: model.shown) { _, r in renderer?.show(r) }
+        .onChange(of: renderer?.reopenedSize) { _, s in if let s { aspect = s.width / s.height } }
         .task(id: thumbnailKey) { await renderThumbnails() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", action: close)

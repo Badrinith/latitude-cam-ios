@@ -128,7 +128,26 @@ final class EditorRendererTests: XCTestCase {
         await r.idle()
         XCTAssertEqual(r.opens, [true, false])
         XCTAssertEqual(r.state, .ready(asShot: .d65))
+        XCTAssertEqual(r.sizeRequests, [false])               // the size is asked for again with the new flag
+        XCTAssertNotNil(r.reopenedSize)
         XCTAssertEqual(r.lastDrawn, off)                      // the recipe shown is drawn on the new open
+    }
+
+    func testHoldingCompareWithLensCorrectionOffStartsNoSecondOpen() async throws {
+        let id = try await grey(), r = try renderer()
+        var off = Recipe.neutral; off.optics.lensCorrection = false
+        let n = Negative(id: id, rollID: UUID(), shotAt: Date(), recipe: off, layers: [.processed], processed: true, photosAssetID: nil)
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let m = EditorModel(negative: n, darkroom: darkroom)
+        m.change { $0.exposure = 0.5 }
+        r.show(m.shown)
+        await r.open(id, source: .processed, longEdge: 256, lensCorrection: false)
+        m.comparing = true
+        r.show(m.shown); await r.idle()
+        m.comparing = false
+        r.show(m.shown); await r.idle()
+        XCTAssertNil(r.reopening)
+        XCTAssertEqual(r.opens, [false])
     }
 
     func testALateResultFromTheOldLensOpenIsDropped() async throws {
