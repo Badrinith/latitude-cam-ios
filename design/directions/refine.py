@@ -36,6 +36,10 @@ REFINE = {
 & .ruler-ix,& .needle{background:var(--acct)}
 """,
  "glass": """
+& .notice{position:relative;background:linear-gradient(rgba(36,46,60,.55),rgba(36,46,60,.55)) padding-box,linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.08) 45%,rgba(255,255,255,.22)) border-box;border:1px solid transparent;backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.light & .notice{background:linear-gradient(rgba(255,255,255,.72),rgba(255,255,255,.72)) padding-box,linear-gradient(160deg,#fff,rgba(255,255,255,.2) 45%,rgba(11,18,32,.18)) border-box;box-shadow:0 10px 30px rgba(11,18,32,.14)}
+& .notice::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc)}
+& .notice.warn::before{background:var(--clip)}
 & .tcard{background:rgba(22,28,38,.84)!important}
 .light & .tcard{background:rgba(255,255,255,.84)!important}
 & .tg i{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08)}

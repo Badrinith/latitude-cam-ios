@@ -75,7 +75,7 @@ G = {  # 24 x 24 line glyphs, drawn with the direction's stroke width and cap
     "compare": '<path d="M4 5h16v14H4zM12 3v18"/><path d="M4 5h8v14H4z" fill="currentColor" stroke="none" opacity=".35"/>',
     "undo": '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',
     "redo": '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/>',
-    "settings": '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.3 2.3M16.4 16.4l2.3 2.3M5.3 18.7l2.3-2.3M16.4 7.6l2.3-2.3"/>',
+    "settings": '<path d="M4 6.5h9M17.5 6.5H20M4 12h3M11.5 12H20M4 17.5h11M19.5 17.5h.5"/><circle cx="15.2" cy="6.5" r="2.2"/><circle cx="9.2" cy="12" r="2.2"/><circle cx="17.2" cy="17.5" r="2.2"/>',
     "swap": '<path d="M5 8h14l-3.5-3.5M19 16H5l3.5 3.5"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     "chev": '<path d="M9 5l7 7-7 7"/>', "back": '<path d="M15 5l-7 7 7 7"/>', "close": '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -434,7 +434,7 @@ def assets(d):
             f'<div class="lab" style="margin-top:22px">Glyphs · {d["gw"]} pt stroke, {d["cap"]} caps</div><div class="gls">{glyphs}</div></div>'
             f'<div class="bc"><div class="lab">Recipe notice</div><div class="notice"><div class="nt">Recipe added</div><p class="p">“Golden hour” is in your recipes. It uses Gold 200 at 80% with a warm grade.</p>'
             f'<div class="nb"><span>View</span><span class="acct">OK</span></div></div>'
-            f'<div class="notice" style="margin-top:14px"><div class="nt">Can\'t use this recipe</div><p class="p">It was made in a newer version of Latitude. Update to use it.</p>'
+            f'<div class="notice warn" style="margin-top:14px"><div class="nt">Can\'t use this recipe</div><p class="p">It was made in a newer version of Latitude. Update to use it.</p>'
             f'<div class="nb one"><span class="acct">OK</span></div></div></div></div>')
 
 # ---------- CSS ---------------------------------------------------------------------------------------
