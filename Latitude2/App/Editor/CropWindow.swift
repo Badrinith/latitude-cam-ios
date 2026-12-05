@@ -36,13 +36,12 @@ enum CropWindowMath {
     }
 
     /// `crop`'s window after its geometry changed from `old`'s: the same size in pixels and the same place on the picture
-    /// (turned and mirrored with it), fitted inside the new box, then kept inside the source (`CropGeometry.clampedRect`).
+    /// (turned with it), fitted inside the new box, then kept inside the source (`CropGeometry.clampedRect`).
     static func refit(_ crop: Crop, from old: Crop, fullSize: CGSize) -> CGRect {
         let ob = CropGeometry(crop: old, fullSize: fullSize).transformedSize, nb = CropGeometry(crop: crop, fullSize: fullSize).transformedSize
         let r = old.rect
         var d = CGPoint(x: (r.midX - 0.5) * ob.width, y: (r.midY - 0.5) * ob.height)    // pixels from the box's centre
         var s = CGSize(width: r.width * ob.width, height: r.height * ob.height)
-        if crop.flipped != old.flipped { if old.quarterTurns % 2 == 0 { d.x = -d.x } else { d.y = -d.y } }
         for _ in 0..<(((crop.quarterTurns - old.quarterTurns) % 4 + 4) % 4) {     // one clockwise turn: (x, y) to (-y, x)
             d = CGPoint(x: -d.y, y: d.x); s = CGSize(width: s.height, height: s.width)
         }
@@ -56,7 +55,11 @@ enum CropWindowMath {
     /// `rect` if it lies inside the source; else as far from `old` toward it as still does, so a drag stops at the picture's edge
     /// instead of shrinking the window.
     static func kept(_ rect: CGRect, from old: CGRect, crop: Crop, fullSize: CGSize) -> CGRect {
-        func fits(_ q: CGRect) -> Bool { var c = crop; c.rect = q; return CropGeometry.clampedRect(c, fullSize: fullSize) == q }
+        func fits(_ q: CGRect) -> Bool {
+            var c = crop; c.rect = q
+            let k = CropGeometry.clampedRect(c, fullSize: fullSize)
+            return [k.minX - q.minX, k.minY - q.minY, k.width - q.width, k.height - q.height].allSatisfy { abs($0) <= 1e-9 }
+        }
         if fits(rect) { return rect }
         guard fits(old) else { var c = crop; c.rect = rect; return CropGeometry.clampedRect(c, fullSize: fullSize) }
         func lerp(_ t: CGFloat) -> CGRect {

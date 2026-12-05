@@ -52,11 +52,24 @@ final class CropWindowTests: XCTestCase {
         let kept = CropWindowMath.kept(far, from: c.rect, crop: c, fullSize: full)
         XCTAssertEqual(kept.size.width, c.rect.width, accuracy: 1e-9)       // moved, not shrunk
         var k = c; k.rect = kept
-        XCTAssertEqual(CropGeometry.clampedRect(k, fullSize: full), kept)
+        let back = CropGeometry.clampedRect(k, fullSize: full)          // inside the source, to kept's 1e-9
+        XCTAssertEqual(back.minX, kept.minX, accuracy: 1e-9); XCTAssertEqual(back.minY, kept.minY, accuracy: 1e-9)
+        XCTAssertEqual(back.width, kept.width, accuracy: 1e-9); XCTAssertEqual(back.height, kept.height, accuracy: 1e-9)
     }
 
     func testAccessibilityValue() {
         var c = Crop(); c.aspect = .fourFive; c.rect = CGRect(x: 0.1, y: 0, width: 0.8, height: 1)
         XCTAssertEqual(CropWindowMath.accessibilityValue(c), "4:5, 80% of the picture")
+    }
+}
+
+extension CropWindowTests {
+    /// A window a hair off what `clampedRect` returns still counts as inside: a drag is not thrown back for rounding.
+    func testKeptToleratesRounding() {
+        let full = CGSize(width: 4000, height: 3000)
+        var c = Crop(); c.straighten = 10
+        c.rect = CropGeometry.clampedRect(c, fullSize: full)
+        let hair = c.rect.offsetBy(dx: 1e-12, dy: 0)
+        XCTAssertEqual(CropWindowMath.kept(hair, from: c.rect, crop: c, fullSize: full), hair)
     }
 }

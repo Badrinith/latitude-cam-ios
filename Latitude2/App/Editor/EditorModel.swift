@@ -140,8 +140,28 @@ import LatitudeKit
         if c != recipe.crop { change { $0.crop = c } }
     }
 
-    func rotate(fullSize: CGSize) { endGesture(); changeCrop(fullSize: fullSize) { $0.quarterTurns = ($0.quarterTurns + 1) % 4 } }
-    func flip(fullSize: CGSize) { endGesture(); changeCrop(fullSize: fullSize) { $0.flipped.toggle() } }
+    /// A quarter turn clockwise of the picture on screen. The keystone turns with it: the top edge becomes the right one.
+    func rotate(fullSize: CGSize) {
+        endGesture()
+        changeCrop(fullSize: fullSize) { c in
+            c.quarterTurns = (c.quarterTurns + 1) % 4
+            (c.vertical, c.horizontal) = (-c.horizontal, c.vertical)
+        }
+    }
+
+    /// Mirrors the picture on screen left to right. The recipe's flip comes first, on the source, so mirroring what is shown
+    /// also mirrors the later steps: the turns run the other way, and the straighten and the horizontal keystone change sign.
+    func flip(fullSize: CGSize) {
+        endGesture()
+        var c = recipe.crop
+        c.flipped.toggle()
+        c.quarterTurns = (4 - c.quarterTurns) % 4
+        c.straighten = -c.straighten
+        c.horizontal = -c.horizontal
+        c.rect.origin.x = 1 - c.rect.maxX
+        c.rect = CropGeometry.clampedRect(c, fullSize: fullSize)
+        change { $0.crop = c }
+    }
 
     /// The largest centred window of `aspect`, in the picture's orientation.
     func pick(_ aspect: CropAspect, fullSize: CGSize) { centre(fullSize: fullSize) { $0.aspect = aspect; $0.turned = false } }
@@ -152,8 +172,13 @@ import LatitudeKit
         endGesture()
         var c = recipe.crop
         edit(&c)
-        c.rect = CropGeometry.centredRect(aspect: c.aspect, turned: c.turned, transformedSize: CropGeometry(crop: c, fullSize: fullSize).transformedSize)
-        c.rect = CropGeometry.clampedRect(c, fullSize: fullSize)
+        if c.aspect == .original {
+            // The photo's own shape, turned, not the straightened box's: the same window whichever is tapped first.
+            c.rect = CropWindowMath.refit(c, from: Crop(quarterTurns: c.quarterTurns, flipped: c.flipped), fullSize: fullSize)
+        } else {
+            c.rect = CropGeometry.centredRect(aspect: c.aspect, turned: c.turned, transformedSize: CropGeometry(crop: c, fullSize: fullSize).transformedSize)
+            c.rect = CropGeometry.clampedRect(c, fullSize: fullSize)
+        }
         change { $0.crop = c }
     }
 

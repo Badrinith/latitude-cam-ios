@@ -260,5 +260,63 @@ extension EditorScreenTests {
         // 0.5 × 0.6 of a 4:3 picture is wide in pixels.
         XCTAssertFalse(CropWindowMath.isTall(CGRect(x: 0, y: 0, width: 0.5, height: 0.6), in: CGSize(width: 4000, height: 3000)))
     }
+
+    /// Where normalized output position `u` samples the source.
+    private func source(_ g: CropGeometry, _ u: CGPoint) -> CGPoint {
+        g.source(ofOutput: CGPoint(x: u.x * g.outputSize.width, y: u.y * g.outputSize.height))
+    }
+
+    private static let samples = [CGPoint(x: 0.1, y: 0.2), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.9, y: 0.15), CGPoint(x: 0.3, y: 0.85), CGPoint(x: 0.97, y: 0.97)]
+
+    @MainActor func testFlipMirrorsWhatIsOnScreen() throws {
+        for k in 0..<4 {
+            for (straighten, vertical, horizontal) in [(0.0, 0.0, 0.0), (7.3, 0.0, 0.0), (-12.0, 0.3, 0.4)] {
+                let (m, _) = try model()
+                m.pick(.fourFive, fullSize: Self.full)
+                for _ in 0..<k { m.rotate(fullSize: Self.full) }
+                m.changeCrop(fullSize: Self.full) { $0.straighten = straighten; $0.vertical = vertical; $0.horizontal = horizontal }
+                m.change { $0.crop.rect.origin.x = min($0.crop.rect.minX + 0.03, 1 - $0.crop.rect.width) }   // off centre
+                m.change { $0.crop.rect = CropGeometry.clampedRect($0.crop, fullSize: Self.full) }
+                let before = CropGeometry(crop: m.recipe.crop, fullSize: Self.full)
+                m.flip(fullSize: Self.full)
+                let after = CropGeometry(crop: m.recipe.crop, fullSize: Self.full)
+                XCTAssertEqual(after.outputSize, before.outputSize, "k \(k), \(straighten)°")
+                for u in Self.samples {
+                    let a = source(after, u), b = source(before, CGPoint(x: 1 - u.x, y: u.y))
+                    XCTAssertEqual(a.x, b.x, accuracy: 1e-3, "k \(k), \(straighten)°, \(u)")
+                    XCTAssertEqual(a.y, b.y, accuracy: 1e-3, "k \(k), \(straighten)°, \(u)")
+                }
+                m.flip(fullSize: Self.full)
+                XCTAssertEqual(m.recipe.crop.quarterTurns, k)
+                XCTAssertEqual(m.recipe.crop.straighten, straighten)
+            }
+        }
+    }
+
+    @MainActor func testOriginalIsThePhotosShapeWhicheverComesFirst() throws {
+        let (a, _) = try model()
+        a.changeCrop(fullSize: Self.full) { $0.straighten = 10 }
+        a.pick(.original, fullSize: Self.full)
+        let (b, _) = try model()
+        b.pick(.original, fullSize: Self.full)
+        b.changeCrop(fullSize: Self.full) { $0.straighten = 10 }
+        let sa = CropGeometry(crop: a.recipe.crop, fullSize: Self.full).outputSize, sb = CropGeometry(crop: b.recipe.crop, fullSize: Self.full).outputSize
+        XCTAssertLessThanOrEqual(abs(sa.height * sb.width / sb.height - sa.width), 1, "\(sa) against \(sb)")
+        XCTAssertEqual(Double(sa.width / sa.height), 4.0 / 3, accuracy: 0.002)
+    }
+
+    /// A clockwise turn carries the keystone with the picture: the whole canvas after it is the one before, turned.
+    @MainActor func testRotateCarriesThePerspective() throws {
+        let (m, _) = try model()
+        m.changeCrop(fullSize: Self.full) { $0.vertical = 0.5; $0.horizontal = -0.3; $0.straighten = 4 }
+        let before = CropGeometry(crop: m.recipe.crop, fullSize: Self.full).uncropped()
+        m.rotate(fullSize: Self.full)
+        XCTAssertEqual(m.recipe.crop.vertical, 0.3); XCTAssertEqual(m.recipe.crop.horizontal, 0.5)
+        let after = CropGeometry(crop: m.recipe.crop, fullSize: Self.full).uncropped()
+        for u in Self.samples {      // turned clockwise, (x, y) of the old canvas lands at (1 - y, x)
+            let a = source(after, CGPoint(x: 1 - u.y, y: u.x)), b = source(before, u)
+            XCTAssertEqual(a.x, b.x, accuracy: 1e-3, "\(u)"); XCTAssertEqual(a.y, b.y, accuracy: 1e-3, "\(u)")
+        }
+    }
 }
 
