@@ -2,6 +2,15 @@ import XCTest
 import simd
 @testable import LatitudeKit
 
+/// A fixed sequence, so a tolerance failure reproduces.
+struct LCG: RandomNumberGenerator {
+    var state: UInt64 = 0x2545_f491_4f6c_dd1d
+    mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return state
+    }
+}
+
 final class CropGeometryTests: XCTestCase {
     private let frame = CGSize(width: 4032, height: 3024)
 
@@ -61,7 +70,7 @@ final class CropGeometryTests: XCTestCase {
     }
 
     func testHomographyMatchesSourceOfOutput() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = LCG()
         let c = Crop(aspect: .fourFive, rect: CGRect(x: 0.2, y: 0.15, width: 0.5, height: 0.6), quarterTurns: 3, flipped: true,
                      straighten: 7.5, vertical: 0.6, horizontal: -0.4)
         let g = CropGeometry(crop: c, fullSize: frame), H = g.homography
@@ -90,7 +99,7 @@ final class CropGeometryTests: XCTestCase {
     }
 
     func testSourceRectContainsTheFootprint() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = LCG()
         let c = Crop(rect: CGRect(x: 0.1, y: 0.1, width: 0.7, height: 0.8), quarterTurns: 1, straighten: -12, vertical: -0.5, horizontal: 0.3)
         let g = CropGeometry(crop: c, fullSize: frame)
         let tile = CGRect(x: 512, y: 768, width: 512, height: 512), box = g.sourceRect(forOutput: tile)
@@ -106,6 +115,8 @@ final class CropGeometryTests: XCTestCase {
         let u = g.uncropped()
         XCTAssertEqual(u.crop.rect, CGRect(x: 0, y: 0, width: 1, height: 1)); XCTAssertEqual(u.transformedSize, g.transformedSize)
         XCTAssertEqual(u.outputSize.width, g.transformedSize.width.rounded())
+        XCTAssertEqual(u.outputSize.height, g.transformedSize.height.rounded())     // not forced to the square
+        XCTAssertEqual(u.crop.aspect, .original); XCTAssertFalse(u.crop.turned)
         XCTAssertGreaterThan(g.transformedSize.width, frame.width)    // straighten grows the box
     }
 }

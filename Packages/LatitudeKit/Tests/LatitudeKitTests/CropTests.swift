@@ -54,6 +54,29 @@ final class CropTests: XCTestCase {
         }
     }
 
+    func testNonFiniteAndHugeValuesNeverTrap() {
+        let frame = CGSize(width: 4032, height: 3024)
+        for v in [Double.nan, .infinity, -.infinity, 1e300, -1e300] {
+            let crops = [Crop(rect: CGRect(x: v, y: v, width: v, height: v)), Crop(straighten: v), Crop(vertical: v, horizontal: v),
+                         Crop(aspect: .fourFive, rect: CGRect(x: v, y: 0.1, width: 0.5, height: v), straighten: v, vertical: v, horizontal: v)]
+            for c in crops {
+                let k = c.clamped()
+                XCTAssertTrue([k.straighten, k.vertical, k.horizontal].allSatisfy(\.isFinite), "\(v)")
+                XCTAssertTrue([k.rect.minX, k.rect.minY, k.rect.width, k.rect.height].allSatisfy(\.isFinite), "\(v)")
+                for g in [CropGeometry(crop: c, fullSize: frame), CropGeometry(crop: c, fullSize: frame).uncropped()] {
+                    let o = g.outputSize
+                    XCTAssertTrue(o.width >= 1 && o.height >= 1 && o.width.isFinite && o.height.isFinite, "\(v)")
+                    let s = g.source(ofOutput: CGPoint(x: o.width / 2, y: o.height / 2))
+                    XCTAssertTrue(s.x.isFinite && s.y.isFinite, "\(v)")
+                    let h = g.homography
+                    XCTAssertTrue([h.columns.0, h.columns.1, h.columns.2].allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
+                    XCTAssertFalse(g.sourceRect(forOutput: CGRect(origin: .zero, size: o)).isNull)
+                    _ = g.sourceRect(forOutput: CGRect(x: v, y: v, width: v, height: v))   // must not trap
+                }
+            }
+        }
+    }
+
     func testAspectTitlesAndRatios() {
         XCTAssertEqual(CropAspect.allCases.map(\.title), ["Original", "Square", "2:3", "4:5", "9:16"])
         XCTAssertNil(CropAspect.original.ratio); XCTAssertEqual(CropAspect.fourFive.ratio, 1.25)

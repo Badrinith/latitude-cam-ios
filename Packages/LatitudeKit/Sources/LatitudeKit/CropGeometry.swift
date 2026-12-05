@@ -91,8 +91,11 @@ public struct CropGeometry: Sendable {
     /// A source rectangle that holds every source position `r` (in output pixels) samples: its perimeter mapped every 8 px,
     /// grown by 4 px, clipped to the source.
     public func sourceRect(forOutput r: CGRect) -> CGRect {
+        let full = CGRect(origin: .zero, size: fullSize)
+        guard [r.minX, r.minY, r.width, r.height].allSatisfy(\.isFinite) else { return full }
         var pts: [CGPoint] = []
-        let nx = max(1, Int((r.width / 8).rounded(.up))), ny = max(1, Int((r.height / 8).rounded(.up)))
+        // At most 4096 steps a side: a huge rectangle samples more coarsely instead of trapping in Int().
+        let nx = max(1, Int(min(r.width / 8, 4096).rounded(.up))), ny = max(1, Int(min(r.height / 8, 4096).rounded(.up)))
         for i in 0...nx {
             let x = r.minX + r.width * CGFloat(i) / CGFloat(nx)
             pts += [CGPoint(x: x, y: r.minY), CGPoint(x: x, y: r.maxY)]
@@ -102,14 +105,15 @@ public struct CropGeometry: Sendable {
             pts += [CGPoint(x: r.minX, y: y), CGPoint(x: r.maxX, y: y)]
         }
         let s = pts.map(source(ofOutput:))
+        guard s.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return full }
         let xs = s.map(\.x), ys = s.map(\.y)
         let box = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!).insetBy(dx: -4, dy: -4)
-        return box.intersection(CGRect(origin: .zero, size: fullSize))
+        return box.intersection(full)
     }
 
     /// The same transform with `rect` the whole transformed box, for the editor's canvas.
     public func uncropped() -> CropGeometry {
-        var c = crop; c.rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        var c = crop; c.rect = CGRect(x: 0, y: 0, width: 1, height: 1); c.aspect = .original; c.turned = false  // no ratio to force
         return CropGeometry(exactly: c, fullSize: fullSize)
     }
 
