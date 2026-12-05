@@ -630,8 +630,8 @@ section>h2{font:600 13px var(--fm);letter-spacing:.14em;text-transform:uppercase
 .tg::after{content:"";position:absolute;inset:-7px -3px}
 .tg i{position:absolute;top:2px;left:2px;width:25px;height:25px;border-radius:50%;background:var(--fg)}
 .tg.on{background:var(--acc);outline:var(--olw) solid var(--fg)}.tg.on i{left:22px;background:var(--onacc)}
-.segc{display:flex;background:var(--surf2);border-radius:calc(var(--r) * .6 + 2px);padding:3px;border:var(--bw) solid var(--line)}
-.segc span{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;border-radius:calc(var(--r) * .6);white-space:nowrap}
+.segc{display:flex;background:var(--surf2);border-radius:calc(var(--r) * .6 + 2px);padding:3px;gap:3px;border:var(--bw) solid var(--line)}
+.segc span{flex:1 1 0;min-width:max-content;padding:0 10px;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;border-radius:calc(var(--r) * .6);white-space:nowrap}
 .segc span.on{background:var(--acc);color:var(--onacc);outline:var(--olw) solid var(--fg)}
 .oor{margin-top:14px}.oorb{height:8px;border-radius:4px;background:var(--surf2);margin-top:6px;overflow:hidden}.oorb i{display:block;height:100%;background:var(--clip)}
 /* splash, tour */
