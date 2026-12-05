@@ -96,7 +96,7 @@ struct EditorScreen: View {
         guard longEdge > 0, !opened, let renderer else { return }
         opened = true
         let source = Source.chosen(for: negative)
-        if let s = try? await darkroom.developer.fullSize(negative.id, source: source, lensCorrection: model.shown.optics.lensCorrection), s.width > 0, s.height > 0 {
+        if let s = try? await darkroom.developer.fullSize(negative.id, source: source, lensCorrection: model.shown.optics.lensCorrection, cropped: false), s.width > 0, s.height > 0 {
             aspect = s.width / s.height
         }
         renderer.show(model.shown)

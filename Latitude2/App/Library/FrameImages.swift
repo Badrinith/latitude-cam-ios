@@ -119,7 +119,7 @@ actor FrameImages {
         }
     }
 
-    /// The long edge, in pixels, of the picture the frame is developed from; nil when it cannot be read.
+    /// The long edge, in pixels, of the picture the frame develops to, its saved crop applied; nil when it cannot be read.
     func fullLongEdge(_ id: UUID) async -> Int? {
         guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Source.chosen(for: n), lensCorrection: n.recipe.optics.lensCorrection) else { return nil }
         return Int(max(size.width, size.height))

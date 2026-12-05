@@ -119,6 +119,13 @@ final class FrameImagesTests: XCTestCase {
         let full = await fi.fullLongEdge(id); XCTAssertEqual(full, 640)
         let none = await fi.fullLongEdge(UUID()); XCTAssertNil(none)
     }
+    func testFullLongEdgeIsTheCroppedSize() async throws {
+        let id = try await add(try ProcessedHEIF.grey(100, w: 4032, h: 3024, in: FileManager.default.temporaryDirectory))
+        var r = Recipe.neutral; r.crop.aspect = .square
+        r.crop.rect = CropGeometry.centredRect(aspect: .square, turned: false, transformedSize: CGSize(width: 4032, height: 3024))
+        try await store.setRecipe(r, for: id)
+        let edge = await images().fullLongEdge(id); XCTAssertEqual(edge, 3024)
+    }
     private func warm() -> Recipe { var r = Recipe.neutral; r.exposure = 1; return r }
 
     func testEachRecipeHasItsOwnPictureAndTheFirstIsReadBackFromDisk() async throws {

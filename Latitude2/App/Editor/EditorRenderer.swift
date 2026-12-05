@@ -68,7 +68,7 @@ import QuartzCore
         do { result = .success(try await developer.open(id, source: source, longEdge: longEdge, lensCorrection: lensCorrection)) } catch { result = .failure(error) }
         if keepingRecipes {
             sizeRequests.append(lensCorrection)
-            let size = try? await developer.fullSize(id, source: source, lensCorrection: lensCorrection)
+            let size = try? await developer.fullSize(id, source: source, lensCorrection: lensCorrection, cropped: false)
             if mine == generation, let size, size.width > 0, size.height > 0 { reopenedSize = size }
         }
         guard mine == generation else { return }
@@ -120,7 +120,7 @@ import QuartzCore
         let w = negative.image.width, h = negative.image.height, k = Double(longEdge) / Double(max(w, h))
         let targets = recipes.map { r -> MTLTexture? in
             guard let t = try? gpu.texture(width: max(1, Int((Double(w) * k).rounded())), height: max(1, Int((Double(h) * k).rounded()))),
-                  (try? developer.encode(negative, recipe: r, into: t, on: cb)) != nil else { return nil }
+                  (try? developer.encode(negative, recipe: r, into: t, on: cb, crop: false)) != nil else { return nil }
             return t
         }
         let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
@@ -153,7 +153,7 @@ import QuartzCore
         guard let target = nextTarget(for: negative) else { return retryLater() }
         guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
         do {
-            try developer.encode(negative, recipe: recipe, into: target.texture, on: cb)
+            try developer.encode(negative, recipe: recipe, into: target.texture, on: cb, crop: false)
         } catch {
             log.error("editor could not draw: \(error, privacy: .public)")
             waiting = nil

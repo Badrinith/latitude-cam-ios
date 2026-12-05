@@ -117,15 +117,18 @@ public struct CropGeometry: Sendable {
         return CropGeometry(exactly: c, fullSize: fullSize)
     }
 
-    /// `crop.rect` kept inside the source: all four corners map inside it. A rectangle too large to fit shrinks, keeping its
+    /// `crop.rect` kept inside the source: all four corners map inside it (1.5 px inside when straightened or in perspective). A rectangle too large to fit shrinks, keeping its
     /// aspect, to the largest that fits about the picture's centre; it then moves from there toward where it was, as far as it fits.
     public static func clampedRect(_ crop: Crop, fullSize: CGSize) -> CGRect {
         let g = CropGeometry(exactly: crop.clamped(), fullSize: fullSize)
         let r = g.crop.rect
         let W = Double(fullSize.width), H = Double(fullSize.height)
+        // A tilted edge is read bilinearly: 1.5 px in, no output pixel blends in the source's edge pixels. Flips and turns
+        // keep pixel centres on pixel centres, so they need none, and a neutral crop stays the whole picture.
+        let c = g.crop, m = c.straighten != 0 || c.vertical != 0 || c.horizontal != 0 ? min(1.5, W / 4, H / 4) : 0
         func inside(_ p: CGPoint) -> Bool {
             let s = apply(g.fromBox, p)
-            return s.x >= 0 && s.y >= 0 && s.x <= W && s.y <= H
+            return s.x >= m && s.y >= m && s.x <= W - m && s.y <= H - m
         }
         func rect(_ c: CGPoint, _ k: Double) -> CGRect {
             CGRect(x: c.x - r.width * k / 2, y: c.y - r.height * k / 2, width: r.width * k, height: r.height * k)
