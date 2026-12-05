@@ -671,7 +671,9 @@ def scoped(css, n):
         for p in sel.split(","):
             p = p.strip()
             if p.startswith(".light & "):
-                parts += [f".light .d{n} " + p[9:], f".d{n}.light " + p[9:]]
+                # Glass keeps the viewfinder dark, so its light-mode rules skip camera screens.
+                q = p[9:] + (":not(.scr:has(.vf) *)" if n == 5 else "")
+                parts += [f".light .d{n} " + q, f".d{n}.light " + q]
             else:
                 parts.append(p.replace("& ", f".d{n} "))
         out.append(",".join(parts) + "{" + rest)
@@ -687,6 +689,8 @@ def vars_block(d):
     c = f".d{d['n']}"
     return (f"{c}{{{common}{v(d['dark'])}--bdf:blur(26px) brightness(.38);}}\n"
             f".light {c},{c}.light{{{v(d['light'])}--bdf:blur(26px) saturate(.5) brightness(1.5) opacity(.3);}}\n"
+            # Glass decision 2026-12-04: the viewfinder (any screen with a .vf scene) stays dark in light mode.
+            + (f".light {c} .scr:has(.vf),{c}.light .scr:has(.vf){{{v(d['dark'])}--bdf:blur(26px) brightness(.38);}}\n" if d["slug"] == "glass" else "")
             + scoped(d["extra"], d["n"]))
 
 TOGGLE_JS = """<script>
