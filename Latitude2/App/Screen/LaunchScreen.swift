@@ -2,8 +2,14 @@ import LatitudeKit
 import SwiftUI
 
 /// The drawn landscape the launch and tour sit on: the mockup's 400 × 300 scene, filling the view as an aspect-fill crop.
-struct Landscape: View {
+struct Landscape: View, @MainActor Animatable {
     var sunX: CGFloat = 290
+    var sunY: CGFloat = 148         // the sun's top; lower (up to about 230) it is still behind the mountains, so it can rise
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(sunX, sunY) }
+        set { sunX = newValue.first; sunY = newValue.second }
+    }
 
     var body: some View {
         Canvas { ctx, size in
@@ -15,7 +21,9 @@ struct Landscape: View {
                                                             .init(color: Color(hex: 0xE8A25C), location: 0.58),
                                                             .init(color: Color(hex: 0xF6D29A), location: 1)]),
                                            startPoint: .zero, endPoint: CGPoint(x: 0, y: 300)))
-            ctx.fill(Path(ellipseIn: CGRect(x: sunX - 24, y: 148, width: 48, height: 48)), with: .color(Color(hex: 0xFFF1C9)))
+            ctx.fill(Path(ellipseIn: CGRect(x: sunX - 46, y: sunY - 22, width: 92, height: 92)), with: .radialGradient(
+                Gradient(colors: [Color(hex: 0xFFF1C9).opacity(0.55), .clear]), center: CGPoint(x: sunX, y: sunY + 24), startRadius: 20, endRadius: 46))
+            ctx.fill(Path(ellipseIn: CGRect(x: sunX - 24, y: sunY, width: 48, height: 48)), with: .color(Color(hex: 0xFFF1C9)))
             ctx.fill(Self.polygon([(0, 190), (60, 150), (120, 175), (200, 118), (270, 168), (330, 140), (400, 176), (400, 300), (0, 300)]),
                      with: .color(Color(hex: 0x6E6A84)))
             var hills = Path()
@@ -67,7 +75,9 @@ struct LaunchScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var features: [(symbol: String, text: String)] { hinged ? Self.features : Array(Self.features.dropLast()) }
-    private func shown(_ i: Int) -> Bool { !animated || reduceMotion || step > i }
+    @State private var sheen: CGFloat = -1                          // the light across the name: -1 before, 1 after
+    private var moving: Bool { animated && !reduceMotion }
+    private func shown(_ i: Int) -> Bool { !moving || step > i }
 
     var body: some View {
         FoldSplit { split in
@@ -76,19 +86,21 @@ struct LaunchScreen: View {
                 .padding(.leading, split ?? 0)      // the open Duo: right of the fold, never across it
         }
         .background {
-            Landscape()
-                .scaleEffect(animated && !reduceMotion && step > 0 ? 1.08 : 1)
-                .animation(.easeOut(duration: 3.2), value: step > 0)
+            Landscape(sunY: moving && step == 0 ? 226 : 148)            // the sun rises from behind the mountains
+                .scaleEffect(moving && step > 0 ? 1.1 : 1)
+                .animation(.easeOut(duration: 4.5), value: step > 0)
                 .ignoresSafeArea()
         }
         .environment(\.colorScheme, .dark)
         .modifier(HingeReader(hinged: $hinged))
         .task {
-            guard animated, !reduceMotion else { return }
+            guard moving else { return }
+            try? await Task.sleep(for: .milliseconds(250))
             for i in 1...(2 + Self.features.count) {
-                withAnimation(.spring(duration: 0.55, bounce: 0.28)) { step = i }
-                try? await Task.sleep(for: .milliseconds(i < 2 ? 260 : 170))
+                withAnimation(.spring(duration: 0.7, bounce: 0.32)) { step = i }
+                try? await Task.sleep(for: .milliseconds(i < 3 ? 520 : 380))
             }
+            withAnimation(.easeInOut(duration: 1.1)) { sheen = 1 }      // a light passes across the name once all is in
         }
     }
 
@@ -97,11 +109,18 @@ struct LaunchScreen: View {
             Image("LaunchIcon").resizable().frame(width: 88, height: 88)
                 .clipShape(.rect(cornerRadius: 19.7, style: .continuous))
                 .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
-                .scaleEffect(shown(0) ? 1 : 0.4).opacity(shown(0) ? 1 : 0)
+                .scaleEffect(shown(0) ? 1 : 0.3).rotationEffect(.degrees(shown(0) ? 0 : -24)).opacity(shown(0) ? 1 : 0)
             VStack(spacing: 6) {
                 Text("Latitude \(Text("2").foregroundStyle(Color.amber))").font(.system(size: wordmark, weight: .bold))
                     .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
                     .foregroundStyle(ControlStyle.text)
+                    .overlay {
+                        if moving {     // the light, clipped to the letters
+                            LinearGradient(colors: [.clear, .white.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 70).offset(x: sheen * 220)
+                                .mask { Text("Latitude 2").font(.system(size: wordmark, weight: .bold)).lineLimit(1).minimumScaleFactor(0.4) }
+                        }
+                    }
                 Text(Self.caption.uppercased()).font(Self.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -110,6 +129,7 @@ struct LaunchScreen: View {
                 ForEach(Array(features.enumerated()), id: \.offset) { i, f in
                     HStack(spacing: 12) {
                         Image(systemName: f.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.amber)
+                            .symbolEffect(.bounce, value: shown(2 + i))
                             .frame(width: 26)
                         Text(f.text).font(.subheadline.weight(.medium)).foregroundStyle(ControlStyle.text)
                             .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -124,6 +144,7 @@ struct LaunchScreen: View {
         .multilineTextAlignment(.center)
         .padding(.top, 24).padding(.horizontal, 26).padding(.bottom, 22)
         .instrumentGlass(in: .rect(cornerRadius: 30))
+        .offset(y: shown(0) ? 0 : 60).opacity(shown(0) ? 1 : 0)        // the card floats up into place
         .padding(.horizontal, 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Latitude 2. One renderer, every negative kept. " + features.map(\.text).joined(separator: ". "))
@@ -161,10 +182,10 @@ struct FoldSplit<Content: View>: View {
     }
 }
 
-/// Shows the animated launch over the view at each launch: the features come in over about 1.5 s, it holds to `hold`, then the card
+/// Shows the animated launch over the view at each launch: the sun rises and the features come in over about 3.5 s, it holds to `hold`, then the card
 /// grows a little as it fades (0.35 s) onto the camera. A tap lifts it at once. Reduce Motion: everything shown, a plain fade.
 struct LaunchSplash: ViewModifier {
-    static let hold: Duration = .milliseconds(2800)
+    static let hold: Duration = .milliseconds(5400)
     @State private var shown = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

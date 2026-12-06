@@ -99,7 +99,7 @@ enum ControlStyle {
     static let press = Animation.spring(response: 0.28, dampingFraction: 0.72)
     /// Engaged controls grow a little under the finger and settle back when it lifts: the film rail, the keys, the dial.
     static let engage = Animation.spring(response: 0.26, dampingFraction: 0.72)
-    static let engagedRail: CGFloat = 1.1
+    static let engagedRail: CGFloat = 1.16
     static let engagedKey: CGFloat = 1.08
     static let engagedDial: CGFloat = 1.035   // a key press: the glass flexes and settles
     static let edge: CGFloat = 1.5                  // a lit control's text-coloured edge in light mode, where amber glass is only 1.55:1

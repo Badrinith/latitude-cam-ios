@@ -61,6 +61,10 @@ struct FilmRail: View {
     @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var held = false     // a finger on the rail: it grows a little until it lifts
+    @State private var stepped = false         // a film just stepped to by a tap: its preview shows for a moment
+    @State private var seen: String?           // the film last shown, so the first one does not flash a preview
+
+    private var engaged: Bool { held || swiping || stepped }
 
     var body: some View {
         let (before, after) = FilmCartridge.neighbours(stock), (band, _) = FilmCartridge.colours(stock.family)
@@ -89,7 +93,23 @@ struct FilmRail: View {
             }
             .gesture(DragGesture(minimumDistance: 12).onChanged { swipe($0.translation.width) }.onEnded { _ in swipe(nil) })
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($held) { _, h, _ in h = true })
-            .animation(reduceMotion ? nil : ControlStyle.engage) { $0.scaleEffect(held || swiping ? ControlStyle.engagedRail : 1) }
+            .animation(reduceMotion ? nil : ControlStyle.engage) { $0.scaleEffect(engaged ? ControlStyle.engagedRail : 1) }
+        }
+        // While engaged, the film's look on a card over the rail; the viewfinder behind shows it live.
+        .overlay(alignment: .bottom) {
+            if engaged {
+                FilmPreviewCard(stock: stock)
+                    .offset(y: -56)                     // clear of the rail, grown, under it
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : ControlStyle.engage, value: engaged)
+        .task(id: stock.id) {
+            defer { seen = stock.id }
+            guard seen != nil, seen != stock.id, !held, !swiping else { return }
+            stepped = true
+            try? await Task.sleep(for: .milliseconds(1300))
+            stepped = false
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Film")
@@ -110,6 +130,36 @@ struct FilmRail: View {
     private func neighbour(_ s: FilmStock) -> some View {
         Text(s.name.uppercased()).font(.system(size: 11, weight: .semibold, design: .monospaced))
             .foregroundStyle(ControlStyle.muted.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.6)
+    }
+}
+
+/// The film under a finger on the rail: its look on the drawn scene, its name on its family's band and what it is like. Not touchable.
+struct FilmPreviewCard: View {
+    let stock: FilmStock
+
+    var body: some View {
+        let (band, _) = FilmCartridge.colours(stock.family)
+        VStack(alignment: .leading, spacing: 6) {
+            FilmSwatch(stock: stock).frame(width: 188, height: 128).clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    Text("LIVE IN VIEW").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.6)
+                        .foregroundStyle(.black).padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.amber, in: .capsule).padding(8)
+                }
+            HStack(spacing: 6) {
+                Circle().fill(band).frame(width: 8, height: 8)
+                Text(stock.name.uppercased()).font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(0.4)
+                    .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Text(stock.character).font(.caption).foregroundStyle(ControlStyle.muted).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 188)
+        .padding(10)
+        .instrumentGlass(in: .rect(cornerRadius: 20))
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

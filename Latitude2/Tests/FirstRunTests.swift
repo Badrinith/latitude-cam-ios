@@ -38,7 +38,7 @@ final class FirstRunTests: XCTestCase {
     /// The splash shows every feature, then goes within a few seconds (a tap lifts it sooner); each feature has its line.
     func testTheSplashShowsTheFeaturesBriefly() {
         XCTAssertGreaterThanOrEqual(LaunchSplash.hold, .seconds(2))
-        XCTAssertLessThanOrEqual(LaunchSplash.hold + .milliseconds(350), .seconds(3.5))
+        XCTAssertLessThanOrEqual(LaunchSplash.hold + .milliseconds(350), .seconds(6))
         XCTAssertEqual(LaunchScreen.features.count, 6)
         XCTAssertTrue(LaunchScreen.features.allSatisfy { !$0.text.isEmpty && UIImage(systemName: $0.symbol) != nil })
     }
