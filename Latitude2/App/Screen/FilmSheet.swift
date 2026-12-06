@@ -1,8 +1,9 @@
 import LatitudeKit
 import SwiftUI
 
-/// The film at the camera: the stocks by family with their character lines and a tick on the roll's film, and at the bottom the
-/// 12 / 48 MP switch. Picking a film loads it (see `CaptureModel.load`) and closes the sheet; picking the ticked film just closes it.
+/// The film, as the mockup: a glass sheet with the families as chips, the chosen family's stocks in a grid of swatches, the
+/// 12 / 48 MP switch at the camera, and Use for this roll. A tap ticks a stock; Use loads it (see `CaptureModel.load`) and closes
+/// the sheet, asking first where it must; using the roll's own film just closes it.
 struct FilmSheet: View {
     /// The roll's film, ticked.
     let chosen: String
@@ -15,6 +16,11 @@ struct FilmSheet: View {
     let onClose: () -> Void
     @State private var failure: String?
     @State private var pending: FilmStock?
+    /// The family whose stocks are shown; the chosen film's to begin with.
+    @State private var family: FilmFamily?
+    /// The stock tapped, not yet used; the roll's film until one is.
+    @State private var picked: String?
+    @Environment(\.colorScheme) private var scheme
 
     /// At the camera: a pick loads the film for the next frames.
     init(capture: CaptureModel, abilities: StillAbilities, onClose: @escaping () -> Void) {
@@ -30,36 +36,52 @@ struct FilmSheet: View {
         capture = nil; abilities = nil; chosen = rollFilm; self.confirmation = confirmation; self.pick = pick; self.onClose = onClose
     }
 
+    private var shownFamily: FilmFamily { family ?? FilmStock.stock(id: chosen).family }
+    private var selection: String { picked ?? chosen }
+
+    /// "ISO 200" from a stock named "Gold 200"; nil for a name without a speed.
+    static func speed(_ stock: FilmStock) -> String? {
+        guard let last = stock.name.split(separator: " ").last, Int(last) != nil else { return nil }
+        return "ISO \(last)"
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Film").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("Done", action: onClose).frame(minWidth: 44, minHeight: 44).tint(.amberText)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Film").font(GalleryStyle.title).accessibilityAddTraits(.isHeader)
+                Text("\(FilmStock.all.count) STOCKS · IN THE STYLE OF, NOT A MATCH").galleryLabel()
             }
-            .padding(.horizontal, 20).padding(.top, 8)
+            .padding(.horizontal, 20).padding(.top, 28)
+            familyChips.padding(.top, 16).padding(.bottom, 14)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        ForEach(FilmFamily.allCases, id: \.self) { family in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(family.rawValue.uppercased()).galleryLabel().padding(.horizontal, 4)
-                                FilmGroup {
-                                    ForEach(FilmStock.all.filter { $0.family == family }) { row($0, on: $0.id == chosen).id($0.id) }
-                                }
-                            }
-                        }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
+                        ForEach(FilmStock.all.filter { $0.family == shownFamily }) { cell($0, on: $0.id == selection).id($0.id) }
                     }
-                    .padding(.horizontal, 20).padding(.vertical, 16)
+                    .padding(.horizontal, 20).padding(.vertical, 4)
                 }
                 .scrollIndicators(.hidden)
-                .onAppear { proxy.scrollTo(chosen, anchor: .center) }     // the ticked film is in view, even far down the list
+                .onAppear { proxy.scrollTo(selection, anchor: .center) }     // the ticked film is in view, even far down the grid
             }
-            if let capture, let abilities { sizeSwitch(capture, abilities).padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 8) }
+            VStack(spacing: 12) {
+                if let capture, let abilities { sizeSwitch(capture, abilities) }
+                Button(action: use) {
+                    Text("Use for this roll").font(.system(size: 17, weight: .semibold)).foregroundStyle(SettingsStyle.onAmber)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background { SettingsStyle.lit(.rect(cornerRadius: 22)) }
+                        // In light mode amber on the background is only 1.55:1: a text-coloured edge as well.
+                        .overlay { if scheme == .light { RoundedRectangle(cornerRadius: 22).strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge) } }
+                        .contentShape(.rect(cornerRadius: 22))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Loads \(FilmStock.stock(id: selection).name).")
+            }
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
         }
         .foregroundStyle(ControlStyle.text)
-        .presentationBackground(GalleryStyle.background)
-        .presentationDetents([.large])
+        .presentationDetents([.fraction(0.72), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
         .confirmationDialog(pending.flatMap(confirmation) ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             titleVisibility: .visible) {
             Button(capture == nil ? "Change film" : "Start new roll") { if let stock = pending { choose(stock) } }
@@ -83,29 +105,63 @@ struct FilmSheet: View {
         frame > 0 ? "Start a new roll on \(stock.name)? This roll keeps its film." : nil
     }
 
-    private func row(_ stock: FilmStock, on: Bool) -> some View {
-        Button {
-            if on { onClose() } else if confirmation(stock) != nil { pending = stock } else { choose(stock) }
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(stock.name).font(.body.weight(on ? .semibold : .regular))
-                    Text(stock.character).font(.footnote).foregroundStyle(GalleryStyle.quietColour)
+    /// Uses the ticked stock: the roll's own film just closes; another is asked about if it must be, then loaded.
+    private func use() {
+        let stock = FilmStock.stock(id: selection)
+        if stock.id == chosen { onClose() } else if confirmation(stock) != nil { pending = stock } else { choose(stock) }
+    }
+
+    /// The families as glass chips with their counts; the shown one lit amber.
+    private var familyChips: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(FilmFamily.allCases, id: \.self) { f in
+                        let on = f == shownFamily, n = FilmStock.all.filter { $0.family == f }.count
+                        Button { family = f } label: {
+                            HStack(spacing: 6) {
+                                Text(f.rawValue).font(.system(size: 15, weight: .semibold))
+                                Text("\(n)").font(.system(size: 12, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.muted)
+                            }
+                            .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
+                            .padding(.horizontal, 16).frame(minHeight: 44).contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .instrumentGlass(in: .capsule, interactive: true, lit: on)
+                        .id(f)
+                        .accessibilityLabel("\(f.rawValue), \(n) stocks")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
                 }
-                Spacer(minLength: 8)
-                if on { Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.amberText) }
+                .padding(.horizontal, 20)
             }
-            .frame(minHeight: 56)
-            // The loaded film: a 2 pt amber edge as well as the check, so it is not told by colour alone.
-            .padding(.horizontal, 12)
-            .overlay { if on { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.amber, lineWidth: 2).padding(.vertical, 4) } }
-            .padding(.horizontal, -12)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .onAppear { proxy.scrollTo(shownFamily, anchor: .center) }
+        }
+    }
+
+    /// A stock: its swatch on a plate, the name and the speed. The ticked one has a raised plate, a 2 pt amber edge and a check,
+    /// so it is not told by colour alone.
+    private func cell(_ stock: FilmStock, on: Bool) -> some View {
+        Button { picked = stock.id } label: {
+            VStack(spacing: 3) {
+                FilmSwatch(stock: stock).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 9))
+                Text(stock.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 4)
+                if let iso = Self.speed(stock) { Text(iso).galleryLabel() }
+            }
+            .padding(.horizontal, 5).padding(.top, 6).padding(.bottom, 8)
+            .frame(minHeight: 44)
+            .background { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).fill(ControlStyle.plateRaised.opacity(0.6)) } }
+            .overlay { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.amber, lineWidth: 2) } }
+            .overlay(alignment: .topTrailing) { if on { CheckBadge().offset(x: -2, y: 2) } }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stock.name), \(stock.character)")
-        .accessibilityValue(on ? "chosen" : "")
+        .accessibilityValue(stock.id == chosen ? "on this roll" : "")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -140,20 +196,3 @@ struct FilmSheet: View {
     }
 }
 
-/// A plate of rows with hairlines between them, as the settings screen's groups are.
-private struct FilmGroup<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Group(subviews: content) { rows in
-                ForEach(rows) { row in
-                    if row.id != rows.first?.id { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
-                    row
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .plate(.rect(cornerRadius: 22))
-    }
-}

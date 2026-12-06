@@ -8,7 +8,7 @@ final class EditorScreenTests: XCTestCase {
     }
 
     func testToolsOfEachGroup() {
-        XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Grain", "Grain size", "Fade", "Push"])
+        XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Grain", "Grain size", "Fade", "Push / pull"])
         XCTAssertEqual(Tool.tools(.light).map(\.label), ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
         XCTAssertEqual(Tool.tools(.colour).map(\.label), ["Tint", "Vibrance", "Saturation"])
         XCTAssertTrue(Tool.tools(.curve).isEmpty)
@@ -119,6 +119,24 @@ final class EditorScreenTests: XCTestCase {
 
     func testGradeHasBalance() {
         XCTAssertEqual(Tool.tools(.grade).map(\.label), ["Balance"])
+    }
+
+    func testTheCurveCaptionReadsTheTouchedPointIn255Steps() {
+        XCTAssertEqual(CurvePlate.caption(2, [0, 0.25, 0.6, 0.75, 1]), "Midtone point · in 128 · out 153")
+        XCTAssertEqual(CurvePlate.caption(0, [-3, 0.25, 0.5, 0.75, 1]), "Black point · in 0 · out 0")   // clamped
+    }
+
+    func testTheFilmSheetReadsTheSpeedFromTheName() {
+        XCTAssertEqual(FilmSheet.speed(FilmStock.stock(id: "gold-200")), "ISO 200")
+        XCTAssertNil(FilmSheet.speed(FilmStock.all.first { $0.name == "Instant Warm" }!))   // no speed in the name: no line
+    }
+
+    @MainActor func testARecipeRowSaysItsFilmStrengthAndWhatElseItChanges() {
+        var r = Recipe.neutral
+        r.film = FilmSetting.picking(FilmStock.stock(id: "gold-200")); r.film.strength = 0.8; r.film.push = 1
+        XCTAssertEqual(RecipesSheet.summary(r), "Gold 200 · 80% · push +1")
+        r.exposure = -0.3
+        XCTAssertTrue(RecipesSheet.summary(r).contains("\u{2212}0.30 EV"))
     }
     @MainActor func testTheStockCardsRedrawForFadeAndPushButNotForTheFilmsOwnSettings() {
         var r = Recipe.neutral; r.exposure = 0.4
