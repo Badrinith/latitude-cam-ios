@@ -41,9 +41,15 @@ struct DevelopParams {
     float4 gradeMidtones;
     float4 gradeHighlights;
     // Optics, plan 6B.
-    float2 fullSize;       // the frame's width and height in full-size pixels
+    float2 fullSize;       // the frame's width and height in full-size pixels (since 6D the vignette reads `picture`)
     float vignette;        // -1...1, clamped; 0 skips the stage
     float vignetteMid;     // 0...1, clamped
+    // Effects, plan 6D. Each clamped on the CPU and skipped at 0 / none / off, so Neutral stays bit-exact.
+    float4 picture;        // the picture in frame pixels: origin xy, size zw (the crop window in the editor, else the whole frame)
+    float leak;            // 0...1
+    float dust;            // 0...1
+    uint border;           // 0 none, 1 black, 2 white
+    int4 stamp;            // day, month, two-digit year, on
 };
 
 static float3 cbrtSigned(float3 v) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
@@ -75,6 +81,44 @@ static float valueNoise(float2 p, uint seed) {
     return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
 }
 
+// Distance from q to the segment a-b.
+static float segment(float2 q, float2 a, float2 b) {
+    float2 pa = q - a, ba = b - a;
+    return length(pa - ba * saturate(dot(pa, ba) / dot(ba, ba)));
+}
+
+// Distance from q to a seven-segment digit `w` wide, `h` high, stroke `s`, segments a...g in bits 0...6. Negative inside.
+static float sevenSegment(float2 q, uint mask, float w, float h, float s) {
+    float r = 0.5 * s, x0 = r, x1 = w - r, y0 = r, y1 = 0.5 * h, y2 = h - r, d = 1e9;
+    if (mask & 1u)  d = min(d, segment(q, float2(x0, y0), float2(x1, y0)));
+    if (mask & 2u)  d = min(d, segment(q, float2(x1, y0), float2(x1, y1)));
+    if (mask & 4u)  d = min(d, segment(q, float2(x1, y1), float2(x1, y2)));
+    if (mask & 8u)  d = min(d, segment(q, float2(x0, y2), float2(x1, y2)));
+    if (mask & 16u) d = min(d, segment(q, float2(x0, y1), float2(x0, y2)));
+    if (mask & 32u) d = min(d, segment(q, float2(x0, y0), float2(x0, y1)));
+    if (mask & 64u) d = min(d, segment(q, float2(x0, y1), float2(x1, y1)));
+    return d - r;
+}
+
+// Distance from q (text pixels, origin top-left) to the stamp `DD MM 'YY` with digits `h` high, 5.72 h wide.
+static float stampText(float2 q, int4 date, float h) {
+    constexpr uint masks[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+    float w = 0.55 * h, gap = 0.25 * h, s = 0.12 * h, space = 0.4 * h;
+    int digits[6] = { date.x / 10, date.x % 10, date.y / 10, date.y % 10, date.z / 10, date.z % 10 };
+    float x = 0.0, d = 1e9;
+    for (int i = 0; i < 6; i++) {
+        if (i == 2) x += space;
+        if (i == 4) {                                      // the apostrophe before the year
+            x += space;
+            d = min(d, segment(q, float2(x + 0.5 * s, 0.5 * s), float2(x + 0.5 * s, 0.3 * h)) - 0.5 * s);
+            x += s + gap;
+        }
+        d = min(d, sevenSegment(q - float2(x, 0.0), masks[clamp(digits[i], 0, 9)], w, h, s));
+        x += w + (i == 5 ? 0.0 : gap);
+    }
+    return d;
+}
+
 kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     texture2d<float, access::write> target [[texture(1)]],
                     constant DevelopParams& p [[buffer(0)]],
@@ -101,7 +145,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // Optics: vignette, in stops by distance from the frame's centre (0 at the centre, 1 at a corner). Skipped at 0.
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     if (p.vignette != 0.0) {
-        float r = length(framePos - 0.5 * p.fullSize) / (0.5 * length(p.fullSize));
+        float r = length(framePos - (p.picture.xy + 0.5 * p.picture.zw)) / (0.5 * length(p.picture.zw));
         float w = smoothstep(0.9 * p.vignetteMid, 1.0, r);
         rgb *= exp2(1.5 * p.vignette * w);
     }
@@ -198,6 +242,40 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // Blacks: lift black to b, or press the toe down by b, keeping white at 1.
     float bl = 0.04 * p.blacks;
     d = bl >= 0.0 ? bl + d * (1.0 - bl) : saturate((d + bl) / (1.0 + bl));
+
+    // Effects follow the picture: in the editor that is the crop window, and the dimmed canvas outside it gets none.
+    // Sizes are fractions of the picture's long edge L or short edge S, anti-aliased over the pixel's footprint.
+    float2 inPic = framePos - p.picture.xy, u = inPic / p.picture.zw;
+    bool picture = all(u >= 0.0) && all(u <= 1.0);
+    float L = max(p.picture.z, p.picture.w), S = min(p.picture.z, p.picture.w), foot = max(p.step.x, p.step.y);
+    // Light leak: warm light screened in from the right edge, its strength along the edge set by the photo's seed.
+    if (picture && p.leak != 0.0) {
+        float dx = p.picture.z - inPic.x;
+        float i = p.leak * exp(-dx / (0.18 * S)) * (0.6 + 0.8 * valueNoise(float2(3.0 * u.y, 7.0), p.seed ^ 0x6c65616bu));
+        d = 1.0 - (1.0 - d) * (1.0 - float3(1.0, 0.45, 0.15) * i);
+    }
+    // Dust and scratches: specks on a seeded grid and up to four scratches along the long edge. They only ever lighten.
+    if (picture && p.dust != 0.0) {
+        uint dustSeed = p.seed ^ 0x64757374u, scratchSeed = p.seed ^ 0x73637261u;
+        float cell = L / 24.0, cover = 0.0;
+        int2 home = int2(floor(inPic / cell));
+        for (int j = -1; j <= 1; j++) { for (int k = -1; k <= 1; k++) {
+            int2 c = home + int2(k, j);
+            if (lattice(c, dustSeed) + 0.5 >= 0.5 * p.dust) continue;
+            float2 centre = (float2(c) + 0.5 + float2(lattice(c, dustSeed + 1u), lattice(c, dustSeed + 2u))) * cell;
+            float r = (0.0008 + 0.0022 * (lattice(c, dustSeed + 3u) + 0.5)) * L;
+            cover = max(cover, saturate((r - length(inPic - centre)) / foot + 0.5));
+        } }
+        bool wide = p.picture.z >= p.picture.w;
+        float along = wide ? inPic.x : inPic.y, across = wide ? inPic.y : inPic.x, halfWidth = 0.5 * max(0.0004 * L, foot);
+        int scratches = int(round(4.0 * p.dust));
+        for (int k = 0; k < scratches; k++) {
+            float at = (0.1 + 0.8 * (lattice(int2(k, 0), scratchSeed) + 0.5)) * S
+                     + 2.0 * valueNoise(float2(along / (0.05 * L), float(k) * 17.0), scratchSeed) * 0.002 * L;
+            cover = max(cover, saturate((halfWidth - abs(across - at)) / foot + 0.5));
+        }
+        d = max(d, mix(d, 0.9, 0.8 * cover));
+    }
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
     // Curve: five-point tone curve on display values, all-channel first (already in the table), read with linear interpolation.
@@ -210,10 +288,38 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                          mix(curve[i0.b].b, curve[i1.b].b, f.b));
     }
 
+    // Date stamp: orange seven-segment digits with a soft glow in the picture's bottom-right corner, under the grain.
+    if (picture && p.stamp.w != 0) {
+        float h = 0.035 * S, width = 5.72 * h;                     // six digits, six gaps, two spaces and the apostrophe
+        float2 q = inPic - (p.picture.zw - 0.06 * S - float2(width, h));   // text pixels, from its top-left
+        if (all(q > -h) && q.x < width + h && q.y < 2.0 * h) {        // the glow is nothing beyond one digit height
+            float dist = stampText(q, p.stamp, h);
+            float a = min(saturate(0.5 - dist / foot) + 0.35 * exp(-max(dist, 0.0) / (0.15 * h)), 1.0);
+            encoded = 1.0 - (1.0 - encoded) * (1.0 - float3(1.0, 0.55, 0.15) * a);
+        }
+    }
+
     // Stage 7. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
     //    strongest in the mid tones.
     float weight = 1.0 - abs(2.0 * dot(encoded, luma) - 1.0) * 0.6;
     encoded += valueNoise(framePos / p.longEdge * p.grainFrequency, p.seed) * p.grainAmount * weight;
+
+    // Border, last and flat, drawn inside the picture over its edges: black is a filed-out carrier, white a clean print margin.
+    if (picture && p.border != 0) {
+        float bw = 0.035 * S, cover;
+        if (p.border == 1) {
+            float rc = 0.02 * S;
+            float2 q = abs(inPic - 0.5 * p.picture.zw) - (0.5 * p.picture.zw - bw - rc);
+            float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rc;        // > 0 in the border
+            float along = q.x > q.y ? inPic.y : inPic.x + 7.0 * S;               // each side its own rough edge
+            sd += valueNoise(float2(along / (0.01 * S), 3.0), p.seed ^ 0x626f7264u) * 0.004 * S;
+            cover = saturate(sd / foot + 0.5);
+        } else {
+            float e = min(min(inPic.x, p.picture.z - inPic.x), min(inPic.y, p.picture.w - inPic.y));
+            cover = saturate((bw - e) / foot + 0.5);
+        }
+        if (cover > 0.0) encoded = mix(encoded, float3(p.border == 1 ? 0.0 : 0.94), cover);
+    }
 
     target.write(float4(saturate(encoded), px.a), gid);
 }

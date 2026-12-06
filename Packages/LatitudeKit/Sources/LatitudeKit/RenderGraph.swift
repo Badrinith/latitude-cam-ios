@@ -44,6 +44,11 @@ private struct DevelopParams {
     var fullSize: SIMD2<Float>
     var vignette: Float
     var vignetteMid: Float
+    var picture: SIMD4<Float>
+    var leak: Float
+    var dust: Float
+    var border: UInt32
+    var stamp: SIMD4<Int32>
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -71,15 +76,16 @@ public struct RenderGraph: Sendable {
     /// Nil, or a neutral crop, renders as before crops existed.
     public func render(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint = .d65, display: Display = .sdr,
                        frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil,
-                       geometry: CropGeometry? = nil) throws -> MTLTexture {
+                       geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil) throws -> MTLTexture {
         try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot, display: display,
-                   frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame, geometry: geometry)
+                   frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame, geometry: geometry,
+                   stamp: stamp, picture: picture)
     }
 
     /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
     func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, display: Display = .sdr,
                 frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil,
-                geometry: CropGeometry? = nil) throws -> MTLTexture {
+                geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil) throws -> MTLTexture {
         let g = spatial ? SpatialPass.cropping(geometry) : nil
         let whole = CGRect(origin: .zero, size: image.fullSize), shown = frame ?? CGRect(origin: .zero, size: g?.outputSize ?? image.fullSize)
         let (w, h) = spatial && SpatialPass.needed(recipe, geometry: g)
@@ -87,7 +93,7 @@ public struct RenderGraph: Sendable {
         let output = try gpu.texture(width: w, height: h)
         guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
         try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed,
-                   spatial: spatial, sourceFrame: sourceFrame, geometry: g)
+                   spatial: spatial, sourceFrame: sourceFrame, geometry: g, stamp: stamp, picture: picture)
         cb.commit()
         cb.waitUntilCompleted()
         if let error = cb.error { throw error }
@@ -101,17 +107,21 @@ public struct RenderGraph: Sendable {
     /// `spatial: false` skips the Detail pre-pass (the viewfinder never runs it), and with it the crop; `sourceFrame` is where
     /// `source` sits, `frame` when nil (the whole source with a crop).
     /// `geometry`: as in `render`. `fullSize` stays the source's; `frame`, grain, vignette and the blurs follow the output.
+    /// `stamp`: the day the date stamp prints, when the recipe turns it on. `picture`: where the effects and the vignette sit, in
+    /// the same pixels as `frame`; nil is the whole output. The editor passes the crop window.
     public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, asShot: WhitePoint = .d65, into target: MTLTexture,
                        on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
-                       spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil) throws {
+                       spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil,
+                       stamp: StampDate? = nil, picture: CGRect? = nil) throws {
         try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot,
                    into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame,
-                   geometry: geometry)
+                   geometry: geometry, stamp: stamp, picture: picture)
     }
 
     func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, into target: MTLTexture,
                 on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
-                spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil) throws {
+                spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil,
+                stamp: StampDate? = nil, picture: CGRect? = nil) throws {
         let g = spatial ? SpatialPass.cropping(geometry) : nil
         let sourceSize = fullSize
         let fullSize = g?.outputSize ?? sourceSize      // from here on, the output's size: grain, vignette and `frame` follow it
@@ -122,6 +132,12 @@ public struct RenderGraph: Sendable {
         let frame = frame ?? CGRect(origin: .zero, size: fullSize)
         let sourceFrame = sourceFrame ?? (g == nil ? frame : CGRect(origin: .zero, size: sourceSize))
         let gains = (1 - strength) + stock.gains * strength
+        let effects = recipe.effects.clamped()
+        let border: UInt32 = switch effects.border { case .none: 0; case .black: 1; case .white: 2 }
+        // A picture with no area (or not finite) would divide by zero in the kernel: the whole output instead.
+        let whole = CGRect(origin: .zero, size: fullSize)
+        let picture = picture.flatMap { $0.width > 0 && $0.height > 0 && $0.width.isFinite && $0.height.isFinite
+                                                 && $0.minX.isFinite && $0.minY.isFinite ? $0 : nil } ?? whole
         func tool(_ v: Double) -> Float { Float(min(max(v, -1), 1)) }
         // A wheel is an OKLab a/b offset: amount * 0.06 along its hue.
         func wheel(_ w: GradeWheel) -> SIMD4<Float> {
@@ -153,7 +169,11 @@ public struct RenderGraph: Sendable {
             gradeBalance: Float(min(max(recipe.grade.balance, -1), 1)),
             gradeShadows: wheel(recipe.grade.shadows), gradeMidtones: wheel(recipe.grade.midtones), gradeHighlights: wheel(recipe.grade.highlights),
             fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)),
-            vignette: tool(recipe.optics.vignette), vignetteMid: Float(min(max(recipe.optics.midpoint, 0), 1)))
+            vignette: tool(recipe.optics.vignette), vignetteMid: Float(min(max(recipe.optics.midpoint, 0), 1)),
+            picture: SIMD4(Float(picture.minX), Float(picture.minY), Float(picture.width), Float(picture.height)),
+            leak: Float(effects.leak), dust: Float(effects.dust),
+            border: border,
+            stamp: effects.dateStamp ? stamp.map { SIMD4(Int32($0.day), Int32($0.month), Int32($0.year), 1) } ?? .zero : .zero)
 
         // The pre-pass writes the frame, at the source's scale; the command buffer keeps that texture alive until it completes.
         var source = source
@@ -187,8 +207,9 @@ public struct RenderGraph: Sendable {
     /// The pre-pass then never works on more than a tile plus its halo, however large the picture is. Each tile is placed in the
     /// full frame (`frame`, `sourceFrame`), so grain and Detail agree with the whole-frame render. With a crop the tiles cover the
     /// output, at the picture's scale, and each decodes the source its pixels read.
+    /// `stamp` and `picture` as in `encode`; every tile gets the whole output's `picture`.
     func renderInTiles(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint, grain: Bool, seed: UInt32, tile: Int,
-                       geometry: CropGeometry? = nil) throws -> MTLTexture {
+                       geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil) throws -> MTLTexture {
         let g = SpatialPass.cropping(geometry), full = image.fullSize, out = g?.outputSize ?? full
         let kx = Double(image.width) / full.width, ky = Double(image.height) / full.height
         // The size the whole-frame render gives; the picture's own without a crop.
@@ -196,7 +217,7 @@ public struct RenderGraph: Sendable {
             : SpatialPass.outputSize(source: image.texture, sourceFrame: CGRect(origin: .zero, size: full), frame: CGRect(origin: .zero, size: out))
         let halo = Int(ceil(Double(SpatialPass.halo(recipe, fullSize: out)) * max(kx, ky))) + 2
         let sx = out.width / Double(w), sy = out.height / Double(h)
-        let bounds = CGRect(x: 0, y: 0, width: w, height: h), picture = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let bounds = CGRect(x: 0, y: 0, width: w, height: h), pixels = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         func inFull(_ r: CGRect) -> CGRect { CGRect(x: r.minX / kx, y: r.minY / ky, width: r.width / kx, height: r.height / ky) }
         let output = try gpu.texture(width: w, height: h)
         for y in stride(from: 0, to: h, by: tile) { for x in stride(from: 0, to: w, by: tile) {
@@ -210,10 +231,11 @@ public struct RenderGraph: Sendable {
                 let wanted = SpatialPass.sourceRect(for: frame, recipe: recipe, fullSize: full, geometry: g)
                 let source = g == nil && wanted == frame ? outer : CGRect(x: floor(wanted.minX * kx), y: floor(wanted.minY * ky),
                                                                           width: ceil(wanted.maxX * kx) - floor(wanted.minX * kx),
-                                                                          height: ceil(wanted.maxY * ky) - floor(wanted.minY * ky)).intersection(picture)
+                                                                          height: ceil(wanted.maxY * ky) - floor(wanted.minY * ky)).intersection(pixels)
                 let part = try crop(image.texture, to: MTLRegionMake2D(Int(source.minX), Int(source.minY), Int(source.width), Int(source.height)))
                 let rendered = try render(LinearImage(texture: part, fullSize: full), recipe: recipe, asShot: asShot, frame: frame,
-                                          grain: grain, seed: seed, sourceFrame: inFull(source), geometry: g)
+                                          grain: grain, seed: seed, sourceFrame: inFull(source), geometry: g,
+                                          stamp: stamp, picture: picture ?? CGRect(origin: .zero, size: out))
                 guard let cb = gpu.developQueue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { throw RenderGraphError.couldNotStart }
                 blit.copy(from: rendered, sourceSlice: 0, sourceLevel: 0,
                           sourceOrigin: MTLOrigin(x: Int(region.minX - outer.minX), y: Int(region.minY - outer.minY), z: 0),
