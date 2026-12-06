@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import CoreVideo
 import QuartzCore
 import Foundation
@@ -214,10 +215,19 @@ private final class Painter: @unchecked Sendable {
     private var poolSize = (0, 0)
     private var failed = false          // the first failure is logged, later ones are not
     private lazy var context = CIContext()
+    /// LAT2_FEED_IMAGE=<path> (debug builds): a picture shown in place of the test room, for App Store screenshots.
+    private let scene: CGImage?
 
     init(width: Int, height: Int) {
         self.width = width
         self.height = height
+        #if DEBUG
+        scene = ProcessInfo.processInfo.environment["LAT2_FEED_IMAGE"].flatMap { path in
+            CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        }
+        #else
+        scene = nil
+        #endif
     }
 
     func paint() {
@@ -252,10 +262,32 @@ private final class Painter: @unchecked Sendable {
         }
     }
 
+    /// The picture filling the frame (cropped to its shape), darkened by an exposure under the meter; over it is left as it is.
+    private func paint(_ scene: CGImage, into buffer: CVPixelBuffer, w: Int, h: Int, stops: Double, mirrored: Bool) -> CVPixelBuffer? {
+        let locked = CVPixelBufferLockBaseAddress(buffer, [])
+        guard locked == kCVReturnSuccess else { fail("lock", locked); return nil }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let cg = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: w, height: h, bitsPerComponent: 8,
+                                 bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { fail("scene context", kCVReturnError); return nil }
+        let scale = max(Double(w) / Double(scene.width), Double(h) / Double(scene.height))
+        let (sw, sh) = (Double(scene.width) * scale, Double(scene.height) * scale)
+        if mirrored { cg.translateBy(x: CGFloat(w), y: 0); cg.scaleBy(x: -1, y: 1) }
+        cg.interpolationQuality = .high
+        cg.draw(scene, in: CGRect(x: (Double(w) - sw) / 2, y: (Double(h) - sh) / 2, width: sw, height: sh))
+        if stops < 0 {
+            cg.setFillColor(CGColor(gray: 0, alpha: 1 - pow(2, stops)))
+            cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return buffer
+    }
+
     private func draw(wide: Bool) -> CVPixelBuffer? {
         let (stops, warmth, mirrored) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored) }
         let (w, h) = wide ? (height, width) : (width, height)
         guard let buffer = makeBuffer(w, h) else { return nil }
+        if let scene { return paint(scene, into: buffer, w: w, h: h, stops: stops, mirrored: mirrored) }
 
         // A room shading from 1 stop under mid grey at the top to 6 under at the bottom, a soft-edged window that swings
         // between +0.5 and +2.5 stops over six seconds (8-bit sRGB tops out at +2.47), and five fixed patches below it at
