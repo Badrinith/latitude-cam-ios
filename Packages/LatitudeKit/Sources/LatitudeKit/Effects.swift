@@ -71,7 +71,7 @@ public struct StampDate: Equatable, Sendable {
     public let year: Int, month: Int, day: Int
 
     /// Nil for a date outside 1905...2254 (a seven-segment stamp has two year digits).
-    public init?(_ date: Date, calendar: Calendar = .current) {
+    public init?(_ date: Date, calendar: Calendar = StampDate.gregorian) {
         guard (-3.0e9...8.0e9).contains(date.timeIntervalSinceReferenceDate) else { return nil }
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         guard let y = c.year, let m = c.month, let d = c.day else { return nil }
@@ -79,5 +79,8 @@ public struct StampDate: Equatable, Sendable {
     }
 
     /// `DD MM 'YY`, for example "05 12 '26".
-    public var text: String { String(format: "%02d %02d '%02d", day, month, year) }
+    public var text: String { String(format: "%02ld %02ld '%02ld", day, month, year) }
+
+    /// The phone's time zone, but always the Gregorian year: a Buddhist or Japanese calendar would print the wrong two digits.
+    public static var gregorian: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }
 }
