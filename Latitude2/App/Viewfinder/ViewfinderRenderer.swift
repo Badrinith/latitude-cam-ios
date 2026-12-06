@@ -26,6 +26,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var reading = MeterReading.empty
         var readingAt = 0.0              // when the frame `reading` was taken from was committed (CACurrentMediaTime); 0 before one
         var lastDrawAt = 0.0             // when the last frame was claimed, to tell a slow frame rate
+        var heldMs = 0.0, meterMs = 0.0  // the last frame's claim to release, and the last meter read; for the stats line
         var wanted: [SnapshotRequest] = []   // snapshots the next frame drawn is to make
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
@@ -199,14 +200,19 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 if claim.copiesCentre { $0.centre = (frame.size, centreFrame); $0.centreShown = false }
             }
             // Free before presenting, so a frame drawn as soon as this one shows is not dropped; a metered frame stays busy for the read.
-            if !claim.metered { state.withLock { $0.busy = false } }
+            if !claim.metered { state.withLock { $0.busy = false; $0.heldMs = (CACurrentMediaTime() - committed) * 1000 } }
             present()
             logStats(inFlight.0)
             guard claim.metered else { return }
             nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
             meterQueue.async { [self] in
+                let start = CACurrentMediaTime()
                 let reading = meter.read(linear, limit: LiveMeter.limit)
-                state.withLock { $0.reading = reading; $0.readingAt = committed; $0.busy = false }
+                let end = CACurrentMediaTime()
+                state.withLock {
+                    $0.reading = reading; $0.readingAt = committed; $0.busy = false
+                    $0.meterMs = (end - start) * 1000; $0.heldMs = (end - committed) * 1000
+                }
             }
         }
         commandBuffer.commit()
@@ -308,11 +314,11 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private func logStats(_ frame: CameraFrame) {
         #if DEBUG
         guard due(\.lastStats) else { return }
-        let (drawn, dropped, ms, wall) = state.withLock { ($0.drawn, $0.dropped, $0.milliseconds, $0.wallTime) }
+        let (drawn, dropped, ms, wall, held, meterMs) = state.withLock { ($0.drawn, $0.dropped, $0.milliseconds, $0.wallTime, $0.heldMs, $0.meterMs) }
         let picture = "frame \(Int(frame.size.width))x\(Int(frame.size.height)) angle \(frame.rotation.map { "\(Int($0))" } ?? "none")"
-        log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) \(wall ? "wall" : "gpu", privacy: .public) \(ms, format: .fixed(precision: 2), privacy: .public) ms \(picture, privacy: .public)")
+        log.notice("viewfinder drawn \(drawn, privacy: .public) dropped \(dropped, privacy: .public) \(wall ? "wall" : "gpu", privacy: .public) \(ms, format: .fixed(precision: 2), privacy: .public) ms held \(held, format: .fixed(precision: 1), privacy: .public) ms meter \(meterMs, format: .fixed(precision: 1), privacy: .public) ms \(picture, privacy: .public)")
         // Also to stdout: `devicectl ... launch --console` shows stdout, not the unified log.
-        print("viewfinder drawn \(drawn) dropped \(dropped) \(wall ? "wall" : "gpu") \(String(format: "%.2f", ms)) ms \(picture)")
+        print("viewfinder drawn \(drawn) dropped \(dropped) \(wall ? "wall" : "gpu") \(String(format: "%.2f", ms)) ms held \(String(format: "%.1f", held)) ms meter \(String(format: "%.1f", meterMs)) ms \(picture)")
         #endif
     }
 }
