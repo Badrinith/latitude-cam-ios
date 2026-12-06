@@ -10,7 +10,10 @@
 - [x] Signing team CF52J3SDFC, bundle id `com.latitude.cam.two`
 - [x] Release build archives (Release, generic iOS): 1.0.0 (1), "Latitude 2", encryption NO, Photography
 
+- [x] Release archive of main is in Xcode Organizer as "Latitude2 1.0.0 (1)" (2026-12-06)
+
 ## Needs you
+- [ ] Sign in to Xcode with your Apple developer account (Xcode > Settings > Accounts). Without it Xcode cannot make the App Store signing profile, so the export fails with "No Accounts"
 - [ ] App Store Connect: create the app record for `com.latitude.cam.two` (name, primary language, SKU)
 - [ ] Host `docs/privacy.html` and `docs/support.html`, enter both URLs in App Store Connect, and set `AppInfo.privacyURL` / `supportURL`
 - [ ] After the record exists: set `AppInfo.appStoreID` so "Rate Latitude" opens the review page (a later build)
