@@ -63,13 +63,13 @@ private struct SideStripHost: ViewModifier {
             .modifier(HingeReader(hinged: $hinged))
     }
 
-    /// The cut-out down the screen's right edge, as tall as the status icons and at least 60 wide (the Duo's strip; an iPhone's island
+    /// The cut-out down the screen's right edge, taller than wide (turned upright the open Duo's status icons lie across the top: no strip) and at least 60 wide (the Duo's strip; an iPhone's island
     /// turned to the side is narrower); nil without one. In screen points.
     private static func rightCutout(_ geo: GeometryProxy) -> CGRect? {
         guard #available(iOS 27.1, *) else { return nil }
         let w = geo.size.width, origin = geo.frame(in: .global).origin
         return geo.reservedRegions(kind: .occlusion).map(\.frame)
-            .first { $0.width >= 60 && $0.maxX >= w - 1 && $0.minY <= 1 }
+            .first { $0.width >= 60 && $0.height > $0.width && $0.maxX >= w - 1 && $0.minY <= 1 }
             .map { $0.offsetBy(dx: origin.x, dy: origin.y) }
     }
 }
