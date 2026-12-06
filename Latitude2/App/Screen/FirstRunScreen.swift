@@ -42,63 +42,96 @@ struct FirstRunScreen: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        TabView(selection: $page) {
-            ForEach(Page.allCases) { p in content(p).tag(p) }
+        FoldSplit { split in
+            TabView(selection: $page) {
+                ForEach(Page.allCases) { p in content(p, split: split).tag(p) }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
         .background { Landscape().ignoresSafeArea() }
         .modifier(LaunchSplash())            // the cover opens over the app's own splash at launch; this one keeps it on top
         .environment(\.colorScheme, .dark)   // it opens onto the viewfinder, which stays dark
     }
 
-    private func content(_ p: Page) -> some View {
-        VStack(spacing: 0) {
-            if !typeSize.isAccessibilitySize {
-                // Dropped where the card needs the room (small phones, large type).
-                ViewThatFits(in: .vertical) {
-                    illustration(p).frame(height: 300).padding(.top, 34)
-                    Color.clear.frame(height: 0)
+    /// On the open Duo the drawing fills the left pane and the card sits in the right one; elsewhere the card sits at the bottom,
+    /// under the drawing where there is room for it.
+    @ViewBuilder private func content(_ p: Page, split: CGFloat?) -> some View {
+        if let split {
+            HStack(spacing: 0) {
+                illustration(p).frame(width: split).frame(maxHeight: .infinity).accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    card(p).frame(maxWidth: 520)
                 }
-                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity)
             }
-            Spacer(minLength: 0)
-            ViewThatFits(in: .vertical) {
-                card(p)
-                ScrollView { card(p) }.scrollBounceBehavior(.basedOnSize)
+        } else {
+            VStack(spacing: 0) {
+                if !typeSize.isAccessibilitySize {
+                    // Dropped where the card needs the room (small phones, large type).
+                    ViewThatFits(in: .vertical) {
+                        illustration(p).frame(height: 300).padding(.top, 34)
+                        Color.clear.frame(height: 0)
+                    }
+                    .accessibilityHidden(true)
+                }
+                Spacer(minLength: 0)
+                card(p).layoutPriority(1)
             }
-            .layoutPriority(1)
         }
     }
 
+    /// One glass card: the words, which scroll inside it when they don't fit, over the buttons, which always show.
     private func card(_ p: Page) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .vertical) {
+                words(p)
+                ScrollView { words(p) }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.visible)
+            }
+            buttons(p).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 6)
+        .instrumentGlass(in: .rect(cornerRadius: 30))    // one glass card
+        .padding(.horizontal, 14)
+    }
+
+    private func words(_ p: Page) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(p.count.uppercased()).font(LaunchScreen.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
                 .accessibilityHidden(true)    // the dots say it
             Text(p.title).font(.title.bold()).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Text(p.text).font(.callout).lineSpacing(2).foregroundStyle(ControlStyle.muted)
             dots(p).frame(maxWidth: .infinity).padding(.vertical, 4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Next 56 pt tall and Skip a 48 pt target, at the bottom of the card where the thumb is.
+    private func buttons(_ p: Page) -> some View {
+        VStack(spacing: 4) {
             Button(action: p.next.map { n in { go(n) } } ?? allow) {
-                Text(p.next == nil ? Self.key : Self.next).font(.headline).foregroundStyle(Color.onAmber)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(SettingsStyle.lit(.rect(cornerRadius: 22)))
+                Text(p.next == nil ? Self.key : Self.next).font(.title3.weight(.semibold)).foregroundStyle(Color.onAmber)
+                    .multilineTextAlignment(.center).padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(SettingsStyle.lit(.rect(cornerRadius: 24)))
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             if p.next != nil {
                 Button { go(.camera) } label: {
-                    Text(Self.skip).font(.subheadline.weight(.semibold)).foregroundStyle(ControlStyle.text)
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                    Text(Self.skip).font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
+                        .multilineTextAlignment(.center).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Goes to the camera permission")
             } else {
                 Text(Self.note.uppercased()).font(LaunchScreen.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .multilineTextAlignment(.center).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 48)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 6)
-        .instrumentGlass(in: .rect(cornerRadius: 30))    // one glass card
-        .padding(.horizontal, 14)
     }
 
     /// Glass page dots; the current one an amber capsule.

@@ -33,4 +33,12 @@ final class FirstRunTests: XCTestCase {
         XCTAssertEqual(FirstRunScreen.lensPress, "Press · shoots")
         XCTAssertEqual(LaunchScreen.caption, "One renderer · every negative kept")
     }
+
+    func testTheCardsGoRightOfTheFoldOnTheOpenDuo() {
+        let fold = CGRect(x: 470, y: 0, width: 11, height: 669)
+        XCTAssertEqual(FoldSplit<EmptyView>.split(fold: fold, width: 951, leading: 0), 481)
+        XCTAssertEqual(FoldSplit<EmptyView>.split(fold: fold, width: 951, leading: 20), 461)    // measured from the safe area
+        XCTAssertNil(FoldSplit<EmptyView>.split(fold: nil, width: 466, leading: 0))           // the folded Duo: one screen
+        XCTAssertEqual(FoldSplit<EmptyView>.split(fold: nil, width: 951, leading: 0), 475.5)  // lying flat, no fold reported
+    }
 }

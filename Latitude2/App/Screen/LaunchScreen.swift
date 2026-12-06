@@ -51,13 +51,25 @@ struct LaunchScreen: View {
     @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 42
 
     var body: some View {
+        FoldSplit { split in
+            card
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.leading, split ?? 0)      // the open Duo: right of the fold, never across it
+        }
+        .background { Landscape().ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var card: some View {
         VStack(spacing: 14) {
             Image("LaunchIcon").resizable().frame(width: 104, height: 104)
                 .clipShape(.rect(cornerRadius: 23.3, style: .continuous))
                 .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
             Text("Latitude \(Text("2").foregroundStyle(Color.amber))").font(.system(size: wordmark, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
                 .foregroundStyle(ControlStyle.text)
             Text(Self.caption.uppercased()).font(Self.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(.center)
         .padding(.top, 28).padding(.horizontal, 30).padding(.bottom, 24)
@@ -65,9 +77,37 @@ struct LaunchScreen: View {
         .padding(.horizontal, 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Latitude 2. One renderer, every negative kept.")
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Landscape().ignoresSafeArea() }
-        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Where the open Duo's fold is, read as SettingsScreen reads it: from a reader over the whole screen. Hands its content the right
+/// pane's leading edge, measured from its own leading edge; nil on a single screen.
+struct FoldSplit<Content: View>: View {
+    @ViewBuilder var content: (CGFloat?) -> Content
+    @State private var fold: CGRect?
+    @State private var width: CGFloat = 0
+    @State private var leading: CGFloat = 0
+
+    static func split(fold: CGRect?, width: CGFloat, leading: CGFloat) -> CGFloat? {
+        SettingsScreen.twoPanes(fold: fold, width: width) ? max(0, (fold?.maxX ?? width / 2) - leading) : nil
+    }
+
+    var body: some View {
+        content(Self.split(fold: fold, width: width, leading: leading))
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onChange(of: Self.fold(geo), initial: true) { _, f in fold = f }
+                        .onChange(of: geo.size.width, initial: true) { _, w in width = w }
+                }
+                .ignoresSafeArea()
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { leading = $0 }
+    }
+
+    private static func fold(_ geo: GeometryProxy) -> CGRect? {
+        if #available(iOS 27.1, *) { return geo.reservedRegions(kind: .division).first?.frame }
+        return nil
     }
 }
 
