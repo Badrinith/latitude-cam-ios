@@ -388,7 +388,8 @@ private struct DialFaceLayer: View, Animatable {
                     for a in walls {
                         var wall = Path()
                         wall.move(to: CGPoint(x: c.x + (R - 2) * cos(a), y: c.y + (R - 2) * sin(a)))
-                        wall.addLine(to: CGPoint(x: c.x + (R - 36) * cos(a), y: c.y + (R - 36) * sin(a)))
+                        // Only through the tick band: any deeper and it runs into the numeral (or the lit value) beside it.
+                        wall.addLine(to: CGPoint(x: c.x + (R - 20 * k) * cos(a), y: c.y + (R - 20 * k) * sin(a)))
                         g.stroke(wall, with: .color(.white), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     }
                     for (t, label) in labels {
@@ -453,7 +454,7 @@ private struct DialIndexLayer: View, Equatable {
                 }
                 if let mark, !onlyMark {
                     v.draw(Text(mark).font(.system(size: 8 * scale, weight: .semibold, design: .monospaced)).foregroundStyle(.white.opacity(strong ? 1 : 0.6)),
-                           at: CGPoint(x: 0, y: 15 * scale), anchor: .center)
+                           at: CGPoint(x: 0, y: 13 * scale), anchor: .center)     // 13, not 15: clear of the top key's cap
                 }
                 if !fixed { g.fill(tri, with: .color(.amber)) }
             }
