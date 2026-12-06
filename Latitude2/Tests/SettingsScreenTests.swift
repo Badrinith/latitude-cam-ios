@@ -17,18 +17,28 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testEachRowSaysWhatItIsSetTo() {
-        func value(_ c: SettingsCategory, hand: Hand = .right, kept: StillSize = .sensor12, clicks: Bool = true, bytes: Int64? = nil) -> String {
+        func value(_ c: SettingsCategory, hand: Hand = .right, kept: String = "RAW · 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
             SettingsScreen.value(c, hand: hand, kept: kept, clicks: clicks, bytes: bytes, version: "2.0 (114)")
         }
         XCTAssertEqual(value(.controls), "Dial right")
         XCTAssertEqual(value(.controls, hand: .left), "Dial left")
         XCTAssertEqual(value(.saved), "RAW · 12 MP")
-        XCTAssertEqual(value(.saved, kept: .proRAW48), "ProRAW · 48 MP")
+        XCTAssertEqual(value(.saved, kept: "RAW + JPEG · 48 MP"), "RAW + JPEG · 48 MP")
         XCTAssertEqual(value(.haptics), "Clicks on")
         XCTAssertEqual(value(.haptics, clicks: false), "Clicks off")
         XCTAssertEqual(value(.storage), "")                         // not loaded yet
         XCTAssertEqual(value(.storage, bytes: 1_200_000_000), "1.2 GB")
         XCTAssertEqual(value(.about), "2.0 (114)")
+    }
+
+    func testSavedSummarySaysWhatIsReallyKept() {
+        let pro = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48)
+        XCTAssertEqual(SettingsScreen.kept(.raw, .twelve, abilities: pro), "RAW · 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .full, abilities: pro), "RAW + JPEG · 48 MP")
+        XCTAssertEqual(SettingsScreen.kept(.jpeg, .full, abilities: pro), "JPEG · 48 MP")
+        let front = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12)
+        XCTAssertEqual(SettingsScreen.kept(.raw, .full, abilities: front), "HEIF · 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .twelve, abilities: front), "JPEG · 12 MP")
     }
 
     func testDeleteQuestionNamesTheRollAndItsFrames() {

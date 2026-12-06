@@ -6,11 +6,10 @@ import SwiftUI
 /// Every sentence the screen can show, in one place, so they can be tested.
 enum ScreenText {
     /// One line: the film; then (while live, once there is a roll) the frame and either "SAVING n" while shots are developing or the
-    /// layers each shot keeps: the developed HEIF, with the RAW beside it where the camera takes one ("Gold 200 · Frame 12 · RAW + HEIF").
-    /// A nil size is the camera's processed photograph.
-    static func pill(roll: Roll?, frame: Int, size: StillSize?, developing: Int, live: Bool) -> String {
+    /// format each shot is kept as, after any fallback ("Gold 200 · Frame 12 · RAW + JPEG").
+    static func pill(roll: Roll?, frame: Int, format: StillFormat, developing: Int, live: Bool) -> String {
         guard live, let roll else { return film(roll) }
-        let state = developing > 0 ? "SAVING \(developing)" : size.map { $0 == .proRAW48 ? "RAW 48 + HEIF" : "RAW + HEIF" } ?? "HEIF"
+        let state = developing > 0 ? "SAVING \(developing)" : format.title
         return film(roll) + " · Frame " + roll.frameLabel(frame) + " · " + state
     }
     /// Where the whole line does not fit (a small phone): the film and the frame ("Gold 200 · 12").
@@ -288,11 +287,8 @@ struct CameraScreen: View {
 
     private var abilities: StillAbilities { (source as? StillCamera)?.stillAbilities ?? StillAbilities(sensorRAW: false, proRAW: false) }
 
-    /// The size the camera will really take: nil (processed) where it has no RAW of that kind.
-    private var takenSize: StillSize? {
-        guard let capture else { return nil }
-        return capture.size == .proRAW48 ? (abilities.proRAW ? .proRAW48 : nil) : (abilities.sensorRAW ? .sensor12 : nil)
-    }
+    /// The format the camera will really keep: the processed photo where it has no RAW.
+    private var takenFormat: StillFormat { capture.map { StillPlan.plan($0.format, $0.size, abilities: abilities).format } ?? .heif }
 
     /// The film pill opens the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
     /// The film sheet: its glass grows out of the pill; with Reduce Motion it comes up plainly.
@@ -414,6 +410,7 @@ struct CameraScreen: View {
         .place(layout.tools[1])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery(start: nil)) }
         .place(layout.tools[2])
+        LensPicker(camera: source as? LensCamera) { controls?.press() }.place(LensPicker.slot(in: layout))
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
                 hand = hand == .right ? .left : .right
@@ -457,7 +454,7 @@ struct CameraScreen: View {
         let live = status == .running
         let notice = controls?.notice
         let text = notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) }
-            ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, size: takenSize, developing: capture?.developing ?? 0, live: live)
+            ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, format: takenFormat, developing: capture?.developing ?? 0, live: live)
         let short = notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) } ?? ScreenText.pillShort(roll: capture?.roll, frame: capture?.frame ?? 0, live: live)
         let spoken = controls?.noticeSentence ?? text
         return Button { openFilm() } label: {

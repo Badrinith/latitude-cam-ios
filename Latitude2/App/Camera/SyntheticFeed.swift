@@ -9,7 +9,7 @@ import Synchronization
 /// A moving test picture for the simulator and for tests: a dim room with a bright window that slowly brightens and dims.
 /// It simulates a fixed-lens phone camera: automatic exposure is 1/60 at ISO 100, and a manual exposure brightens or darkens
 /// the picture by its difference from that in stops, which it reports as the meter offset.
-@MainActor final class SyntheticFeed: FrameSource {
+@MainActor final class SyntheticFeed: FrameSource, LensCamera {
     private(set) var status: FeedStatus = .starting {
         didSet { if status != oldValue { onStatus?(status) } }
     }
@@ -25,8 +25,12 @@ import Synchronization
     private weak var previewLayer: CALayer?
     private var follow: Task<Void, Never>?
 
-    let limits: CameraLimits
-    var onLimits: (@MainActor (CameraLimits) -> Void)?     // never called: this camera's limits do not change
+    private(set) var limits: CameraLimits {
+        didSet { if limits != oldValue { onLimits?(limits) } }
+    }
+    var onLimits: (@MainActor (CameraLimits) -> Void)?     // called when the lens changes: the front camera's limits are narrower
+    let lenses = Lens.synthetic
+    private(set) var lens: Lens?
     var onReadback: (@MainActor (CameraReadback) -> Void)?
     var onRefused: (@MainActor (ControlKey) -> Void)?
     private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
@@ -37,7 +41,8 @@ import Synchronization
 
     private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
 
-    let stillAbilities = StillAbilities(sensorRAW: false, proRAW: false)   // no RAW here: every still is the processed HEIF
+    /// No RAW here: every still is the processed HEIF or JPEG. The back lenses claim 48 MP so the full-resolution setting can be shown.
+    var stillAbilities: StillAbilities { StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: lens?.front == true ? 12 : 48) }
     var failNextCapture: StillError?                                         // the next capture throws this, once
     private let stills = OneAtATime()
 
@@ -45,23 +50,42 @@ import Synchronization
         painter = Painter(width: Int(size.width), height: Int(size.height))
         interval = .nanoseconds(1_000_000_000 / max(framesPerSecond, 1))
         self.refusesLockedISO = refusesLockedISO
-        limits = CameraLimits(
-            abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: false),
-            shutterFastest: 1.0 / 8000, shutterSlowest: 1, isoLowest: 32, isoHighest: 6400,
-            apertureStops: [1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true)
+        let chosen = Lens.chosen(id: Preferences.lens, in: Lens.synthetic)
+        limits = Self.limits(front: chosen?.front == true, refusesLockedISO: refusesLockedISO)
+        lens = chosen
+        painter.sink.withLock { $0.mirrored = chosen?.front == true }
         #if DEBUG
         if ProcessInfo.processInfo.environment["LAT2_FAIL_CAPTURE"] == "1" { failNextCapture = .interrupted("A call is using the camera.") }
         #endif
     }
 
-    /// The picture as it is now, as a HEIF, with the simulated exposure as its metadata.
-    func capture(_ size: StillSize) async throws -> CapturedStill {
+    /// The front camera has a narrower ISO range and a fixed focus, so a lens change moves the ladders as a real camera's does.
+    private static func limits(front: Bool, refusesLockedISO: Bool) -> CameraLimits {
+        CameraLimits(
+            abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: false),
+            shutterFastest: 1.0 / 8000, shutterSlowest: 1, isoLowest: 32, isoHighest: front ? 2000 : 6400,
+            apertureStops: [front ? 1.9 : 1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: !front)
+    }
+
+    /// The front camera's picture is mirrored, as the system camera's preview is.
+    func choose(_ lens: Lens) {
+        guard lenses.contains(lens), lens != self.lens else { return }
+        self.lens = lens
+        Preferences.lens = lens.id
+        painter.sink.withLock { $0.mirrored = lens.front }
+        limits = Self.limits(front: lens.front, refusesLockedISO: refusesLockedISO)
+        land()   // the last commands again, within the new limits
+    }
+
+    /// The picture as it is now, as a HEIF (or a JPEG where the format asks), with the simulated exposure as its metadata.
+    func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
         try await stills.run { [self] in
             guard timer != nil else { throw StillError.notReady }
             if let failure = failNextCapture { failNextCapture = nil; throw failure }
             let r = readback
             let metadata = CaptureMetadata(shotAt: Date(), exposureSeconds: r.shutter, iso: r.iso, fNumber: r.aperture, model: "Simulator")
-            return CapturedStill(layer: .processed, file: try await painter.still(), metadata: metadata)
+            let jpeg = StillPlan.plan(format, size, abilities: stillAbilities).processed == .jpeg
+            return CapturedStill(files: [.processed: try await painter.still(jpeg: jpeg)], metadata: metadata)
         }
     }
 
@@ -179,6 +203,7 @@ private final class Painter: @unchecked Sendable {
         var wide: Bool? = false
         var stops = 0.0     // the exposure's difference from the meter
         var warmth = 0.0    // -1 (2800 K, blue) ... 0 (5500 K) ... 1 (8400 K, amber)
+        var mirrored = false   // the front camera: the patches run the other way
     }
 
     let sink = Mutex(Sink())
@@ -201,8 +226,8 @@ private final class Painter: @unchecked Sendable {
         onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))))
     }
 
-    /// A frame painted now, written as a HEIF to a new temporary file. Painted even when no one is watching the frames.
-    func still() async throws -> URL {
+    /// A frame painted now, written as a HEIF (or JPEG) to a new temporary file. Painted even when no one is watching the frames.
+    func still(jpeg: Bool = false) async throws -> URL {
         try await withCheckedThrowingContinuation { done in
             queue.async { [self] in
                 done.resume(with: Result {
@@ -210,9 +235,13 @@ private final class Painter: @unchecked Sendable {
                     let colour = CGColorSpace(name: CGColorSpace.sRGB)!   // a named system space: always there
                     var file: URL?
                     do {
-                        let made = try StillFiles.make("heic")
+                        let made = try StillFiles.make(jpeg ? "jpg" : "heic")
                         file = made
-                        try context.writeHEIFRepresentation(of: CIImage(cvPixelBuffer: buffer), to: made, format: .RGBA8, colorSpace: colour)
+                        if jpeg {
+                            try context.writeJPEGRepresentation(of: CIImage(cvPixelBuffer: buffer), to: made, colorSpace: colour)
+                        } else {
+                            try context.writeHEIFRepresentation(of: CIImage(cvPixelBuffer: buffer), to: made, format: .RGBA8, colorSpace: colour)
+                        }
                         return made
                     } catch {
                         if let file { try? FileManager.default.removeItem(at: file) }   // nothing half-written is left behind
@@ -224,7 +253,7 @@ private final class Painter: @unchecked Sendable {
     }
 
     private func draw(wide: Bool) -> CVPixelBuffer? {
-        let (stops, warmth) = sink.withLock { ($0.stops, $0.warmth) }
+        let (stops, warmth, mirrored) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored) }
         let (w, h) = wide ? (height, width) : (width, height)
         guard let buffer = makeBuffer(w, h) else { return nil }
 
@@ -237,7 +266,7 @@ private final class Painter: @unchecked Sendable {
         let window = level(1.5 + sin(phase))
         let (x0, x1, y0, y1) = (Double(w) * 0.3, Double(w) * 0.7, Double(h) / 6, Double(h) / 2)
         let edge = max(2, Double(min(w, h)) / 40)      // the window's soft edge, in pixels
-        let patches = [-4.0, -2, 0, 2, 9].map(level)
+        let patches = (mirrored ? [9.0, 2, 0, -2, -4] : [-4.0, -2, 0, 2, 9]).map(level)
         let side = Double(w) / 8, gap = (Double(w) - 5 * side) / 6
         let (py0, py1) = (Int(Double(h) * 0.66), Int(Double(h) * 0.66 + side))
 

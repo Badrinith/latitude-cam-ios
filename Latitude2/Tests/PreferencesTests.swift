@@ -8,13 +8,13 @@ final class PreferencesTests: XCTestCase {
 
     func testDefaults() {
         XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
-        XCTAssertEqual(Preferences.size, .sensor12)
+        XCTAssertEqual(Preferences.size, .twelve)
         XCTAssertTrue(Preferences.quickPreview)
     }
     func testRoundTrips() {
         Preferences.hand = .left; XCTAssertEqual(Preferences.hand, .left)
         Preferences.clicks = false; XCTAssertFalse(Preferences.clicks)
-        Preferences.size = .proRAW48; XCTAssertEqual(Preferences.size, .proRAW48)
+        Preferences.size = .full; XCTAssertEqual(Preferences.size, .full)
         Preferences.quickPreview = false; XCTAssertFalse(Preferences.quickPreview)
         XCTAssertEqual(Preferences.defaults.object(forKey: "latitude2.quickPreview") as? Bool, false)
         Preferences.quickPreview = true; XCTAssertTrue(Preferences.quickPreview)
@@ -34,7 +34,21 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(Preferences.hand, .right)
     }
     func testSizeIsStoredUnderTheExistingKey() {
-        Preferences.size = .proRAW48
+        Preferences.size = .full
         XCTAssertEqual(Preferences.defaults.string(forKey: "latitude2.size"), "48")
+    }
+    func testFormatDefaultsToRAWAndRoundTrips() {
+        XCTAssertEqual(Preferences.format, .raw)
+        for f in StillFormat.allCases { Preferences.format = f; XCTAssertEqual(Preferences.format, f) }
+        Preferences.defaults.set("tiff", forKey: "latitude2.format")
+        XCTAssertEqual(Preferences.format, .raw)
+    }
+    func testLensIsRememberedAndFallsBackToTheWide() {
+        XCTAssertNil(Preferences.lens)
+        XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
+        Preferences.lens = "synthetic.front"
+        XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.front, true)
+        Preferences.lens = "a lens this phone lacks"
+        XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
     }
 }

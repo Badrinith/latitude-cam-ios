@@ -30,6 +30,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     var size: StillSize {
         didSet { Preferences.size = size }
     }
+    var format: StillFormat {
+        didSet { Preferences.format = format }
+    }
     private(set) var roll: Roll?
     private(set) var frame = 0
     private(set) var developing = 0
@@ -106,6 +109,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             }
         }
         size = Preferences.size
+        format = Preferences.format
     }
 
     /// At launch: finish interrupted adds, find the current roll and its count, and queue every shot not yet in Photos again.
@@ -170,7 +174,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         let bigger = previewSnapshot?()
         lastMatch = nil; newestMatch = nil; quick = nil
         let still: CapturedStill
-        do { still = try await camera.capture(size) }
+        do { still = try await camera.capture(size, format) }
         catch { return finish(.notSaved(Self.sentence(error))) }
 
         let n: Negative
@@ -178,11 +182,11 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             let roll = try await currentRoll()
             var recipe = Recipe.neutral
             recipe.film = .picking(FilmStock.stock(id: roll.stockID))
-            var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: [still.layer],
-                         processed: still.layer == .processed, photosAssetID: nil)
+            var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: Set(still.files.keys),
+                         processed: still.files.keys.allSatisfy { $0 == .processed }, photosAssetID: nil)
             made.white = white
             n = made
-            try await store.add(n, files: [still.layer: still.file], moving: true)
+            try await store.add(n, files: still.files, moving: true)
         } catch {
             // The camera's temporary file is left where it is: it may be the only copy of the shot.
             log.error("the shot could not be kept: \(error, privacy: .public)")
@@ -190,7 +194,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
-        if still.layer == .sensorRAW { measure(n.id, file: still.layer, bins: liveBins) }   // whatever Photos says
+        if still.files[.sensorRAW] != nil { measure(n.id, file: .sensorRAW, bins: liveBins) }   // whatever Photos says
         if let live { match(n, live: live) }
         if let picture = bigger ?? live { showQuick(n, live: picture) }
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.

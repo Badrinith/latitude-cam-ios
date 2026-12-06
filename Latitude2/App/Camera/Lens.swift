@@ -1,0 +1,48 @@
+import Foundation
+
+/// One of the phone's cameras: a back lens by its zoom relative to the wide (0.5, 1, 3), or the front camera.
+/// `id` is the device's unique ID (stable across launches), or a made-up one for the synthetic feed.
+struct Lens: Hashable, Sendable {
+    var id: String
+    var zoom: Double
+    var front = false
+
+    /// The zoom as the system camera writes it: "0.5", "1", "3", "2.5".
+    var number: String { zoom.rounded() == zoom ? String(Int(zoom)) : String(format: "%g", (zoom * 10).rounded() / 10) }
+    /// On the button: "0.5" (no room for the sign), "1×", "3×"; empty for the front camera, which shows a glyph.
+    var label: String { front ? "" : zoom < 1 ? number : number + "×" }
+    /// What VoiceOver says for it, and the menu's line.
+    var spoken: String {
+        if front { return "Front" }
+        let kind = zoom < 1 ? "Ultra wide" : zoom == 1 ? "Wide" : "Telephoto"
+        return "\(kind) \(number)×"
+    }
+
+    /// The back lenses in zoom order, then the front.
+    static func sorted(_ lenses: [Lens]) -> [Lens] {
+        lenses.sorted { ($0.front ? 1 : 0, $0.zoom) < ($1.front ? 1 : 0, $1.zoom) }
+    }
+
+    /// The next back lens, round the list; from the front camera, the wide (or the first back lens).
+    static func nextBack(after lens: Lens?, in lenses: [Lens]) -> Lens? {
+        let back = sorted(lenses).filter { !$0.front }
+        guard let lens, !lens.front, let at = back.firstIndex(of: lens) else { return back.first { $0.zoom == 1 } ?? back.first }
+        return back[(at + 1) % back.count]
+    }
+
+    /// The remembered lens where this phone has it, else the wide, else whatever there is.
+    static func chosen(id: String?, in lenses: [Lens]) -> Lens? {
+        lenses.first { $0.id == id } ?? lenses.first { !$0.front && $0.zoom == 1 } ?? sorted(lenses).first
+    }
+
+    /// The fake set the synthetic feed offers, so the picker can be shown and tested in the simulator.
+    static let synthetic = [Lens(id: "synthetic.0.5", zoom: 0.5), Lens(id: "synthetic.1", zoom: 1),
+                            Lens(id: "synthetic.3", zoom: 3), Lens(id: "synthetic.front", zoom: 1, front: true)]
+}
+
+/// A camera whose lens can be chosen. The choice is remembered in Preferences.
+@MainActor protocol LensCamera: AnyObject {
+    var lenses: [Lens] { get }
+    var lens: Lens? { get }
+    func choose(_ lens: Lens)
+}
