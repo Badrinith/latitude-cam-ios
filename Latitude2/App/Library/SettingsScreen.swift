@@ -37,6 +37,7 @@ struct SettingsScreen: View {
     @State private var right: CGFloat?                   // where the open Duo's right pane starts
     @State private var clicks = Preferences.clicks
     @State private var quickPreview = Preferences.quickPreview
+    @State private var frontScreen = Preferences.frontScreen
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
@@ -216,6 +217,9 @@ struct SettingsScreen: View {
                 Toggle("Show each photo after taking it", isOn: $quickPreview)
                     .frame(minHeight: 52)
                     .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
+                Toggle("Show the viewfinder on the front screen when open", isOn: $frontScreen)
+                    .frame(minHeight: 52)
+                    .onChange(of: frontScreen) { _, on in Preferences.frontScreen = on }
             }
         }
     }

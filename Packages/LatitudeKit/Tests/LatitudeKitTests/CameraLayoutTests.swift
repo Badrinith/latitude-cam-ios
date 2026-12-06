@@ -41,7 +41,7 @@ final class CameraLayoutTests: XCTestCase {
         let wide = s.size.width > s.size.height
         // the picture
         XCTAssertEqual(L.frame.width / L.frame.height, (s.pictureIsWide ?? wide) ? 4.0 / 3.0 : 3.0 / 4.0, accuracy: 0.002, "\(tag): frame shape", file: file, line: line)
-        assertThePictureFitsTheScreen(L, s.size, tag, file: file, line: line)
+        assertThePictureFitsTheScreen(L, s.size, tag, fold: s.fold, strip: s.safe.right >= 60 ? s.safe.right : 0, file: file, line: line)
         if L.dial == .half { XCTAssertEqual(L.dialCentre.x, s.safe.left + (s.size.width - s.safe.left - s.safe.right) / 2, accuracy: 0.5, "\(tag): the ring is centred in the safe area", file: file, line: line) }
         assertTheReadingAndMeterDoNotStraddleThePicture(L, tag, file: file, line: line)
         // the controls
@@ -89,9 +89,15 @@ final class CameraLayoutTests: XCTestCase {
         }
     }
     /// The picture keeps its shape and fits the screen, filling its width (upright) or its height (wide), or on a wide screen the
-    /// room beside the ring, which it never runs under.
-    private func assertThePictureFitsTheScreen(_ L: CameraLayout, _ size: CGSize, _ tag: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// room beside the ring, which it never runs under. On the open Duo (a fold down a wide screen) it fills the screen left of
+    /// the side strip, and the dial sits over it.
+    private func assertThePictureFitsTheScreen(_ L: CameraLayout, _ size: CGSize, _ tag: String, fold: CGRect? = nil, strip: CGFloat = 0,
+                                               file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -0.5, dy: -0.5).contains(L.frame), "\(tag): picture runs off the screen \(L.frame)", file: file, line: line)
+        if L.dial == .quarter, let fold, fold.height > fold.width {
+            XCTAssertTrue(abs(L.frame.width - (size.width - strip)) < 0.5 || abs(L.frame.height - size.height) < 0.5, "\(tag): open, picture not full screen \(L.frame)", file: file, line: line)
+            return
+        }
         let gap = L.dialCentre.x > size.width / 2 ? L.dialCentre.x - L.dialRadius - L.frame.maxX : L.frame.minX - (L.dialCentre.x + L.dialRadius)
         XCTAssertTrue(abs(L.frame.width - size.width) < 0.5 || abs(L.frame.height - size.height) < 0.5 || (L.dial == .quarter && abs(gap - 8) < 0.5),
                       "\(tag): picture smaller than fitting allows", file: file, line: line)
@@ -185,8 +191,25 @@ final class CameraLayoutTests: XCTestCase {
         assertTheReadingAndMeterDoNotStraddleThePicture(u, "upright screen, wide picture")
         let open = Self.screens[5], o = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, pictureIsWide: false)
         XCTAssertEqual(o.frame.width / o.frame.height, 3.0 / 4.0, accuracy: 0.002)
-        assertThePictureFitsTheScreen(o, open.size, "wide screen, tall picture")
+        assertThePictureFitsTheScreen(o, open.size, "wide screen, tall picture", fold: open.fold, strip: open.safe.right >= 60 ? open.safe.right : 0)
         assertTheReadingAndMeterDoNotStraddleThePicture(o, "wide screen, tall picture")
+    }
+    /// Open flat the Duo reports no fold: told by the hinge, the picture still fills the screen left of the strip.
+    func testTheOpenDuoFillsTheScreenWithThePicture() {
+        let L = CameraLayout.resolve(size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84), cutouts: [CGRect(x: 867, y: 0, width: 84, height: 124)],
+                                     pictureIsWide: true, hinge: .open)
+        XCTAssertEqual(L.frame, CGRect(x: 0, y: (669 - 650.25) / 2, width: 867, height: 650.25))
+    }
+    /// Half open and held like a laptop: the picture on the top screen, the dial, tools, film rail and readout on the bottom one.
+    func testHalfOpenSplitsAtTheFold() {
+        let fold = CGRect(x: 0, y: 455.5, width: 669, height: 40)
+        let L = CameraLayout.resolve(size: .init(width: 669, height: 951), safe: .init(top: 0, bottom: 34), fold: fold, pictureIsWide: false, hinge: .halfOpen)
+        XCTAssertLessThanOrEqual(L.frame.maxY, fold.minY + 0.5)
+        XCTAssertEqual(L.frame.height, fold.minY, accuracy: 0.5)
+        for (n, r) in [("film", L.film), ("reading", L.reading), ("lens", L.lens)] + L.keys.map { ("key", $0) } + L.tools.filter { $0.width > 0 }.map { ("tool", $0) } {
+            XCTAssertGreaterThanOrEqual(r.minY, fold.maxY, "\(n) not on the bottom screen: \(r)")
+        }
+        XCTAssertGreaterThan(L.reading.height, 0)
     }
     func testNonsenseSizesDoNotCrash() {
         for size in [CGSize.zero, CGSize(width: 10, height: 10), CGSize(width: 5000, height: 20)] {

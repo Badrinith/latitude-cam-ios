@@ -66,7 +66,7 @@ struct ViewfinderView: UIViewRepresentable {
             guard !renderer.isBusy else { renderer.noteDropped(); return }   // skip before taking a drawable
             guard let drawable = drawingLayer.nextDrawable() else { return }
             nonisolated(unsafe) let presenting = drawable   // presented once, from the GPU completion handler
-            renderer.draw(frame, into: drawable.texture) { presenting.present() }
+            renderer.draw(frame, into: drawable.texture) { FrontMirror.shared.copy(presenting.texture); presenting.present() }
         }
         Self.owners[ObjectIdentifier(source)] = context.coordinator.token
         source.attach(previewLayer: layer)

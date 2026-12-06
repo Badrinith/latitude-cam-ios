@@ -86,7 +86,10 @@ import LatitudeKit
             let r = layout.dialRadius
             let disc = CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)
             // A zero-height reading is not drawn (the picture's foot is under the ring there).
-            for c in layout.keys + layout.tools + [layout.lens, layout.status, layout.reading, disc] where c.height > 0 { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }
+            // The half ring's square is kept clear; the quarter ring (a wide screen) is a circle, which the card clears by 8 pt.
+            let c = layout.dialCentre, near = CGPoint(x: min(max(c.x, card.minX), card.maxX), y: min(max(c.y, card.minY), card.maxY))
+            if layout.dial == .quarter { XCTAssertGreaterThanOrEqual(hypot(c.x - near.x, c.y - near.y), r + 8 - 0.5, "\(size): on the ring") }
+            for c in layout.keys + layout.tools + [layout.lens, layout.status, layout.reading] + (layout.dial == .quarter ? [] : [disc]) where c.height > 0 { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }
         } }
     }
 }

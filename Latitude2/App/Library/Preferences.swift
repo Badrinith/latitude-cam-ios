@@ -23,6 +23,11 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.quickPreview") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.quickPreview") }
     }
+    /// The viewfinder on the Duo's front screen while it is open, for the people being photographed. Off unless chosen.
+    static var frontScreen: Bool {
+        get { defaults.bool(forKey: "latitude2.frontScreen") }
+        set { defaults.set(newValue, forKey: "latitude2.frontScreen") }
+    }
     /// The resolution, shared by Settings and the film sheet. Stored as "12" or "48" (full) under the key earlier versions used.
     static var size: StillSize {
         get { defaults.string(forKey: "latitude2.size") == "48" ? .full : .twelve }

@@ -83,6 +83,8 @@ struct CameraScreen: View {
     @State private var tilt = TiltSource()
     @State private var turn = DeviceTurnSource()     // how the phone is held, for the text while the interface is locked
     @State private var preview = QuickPreviewModel()
+    @State private var hinge = Hinge.none            // the Duo's: open, the picture fills the screen; half open like a laptop, it splits at the fold
+    @State private var frontScreen = Preferences.frontScreen
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -122,7 +124,7 @@ struct CameraScreen: View {
                 let (fold, cutouts) = reserved(geo)
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
                 let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand,
-                                                  readingHeight: ReadingType(type).height)
+                                                  readingHeight: ReadingType(type).height, hinge: hinge)
                 if let tap {
                     screen(layout, geo.size, tap, safe: safe, fold: fold, avoid: (fold.map { [$0] } ?? []) + cutouts)
                         .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
@@ -140,6 +142,8 @@ struct CameraScreen: View {
             .ignoresSafeArea()
             .onChange(of: locked, initial: true) { _, _ in OrientationPolicy.refresh() }
         }
+        .hingeState($hinge)
+        .frontScreenMirror($frontScreen)
         .background(Color(hex: 0x05070A))   // the Liquid Glass background, round the picture
         .onAppear {
             // An update from the old app: the camera was already asked, so there is nothing to introduce.
@@ -226,6 +230,7 @@ struct CameraScreen: View {
     /// The gallery or settings closed: the camera starts again. Tilt reads its setting on start, so turning it off in settings
     /// takes effect here. A delete in the gallery may have taken a shot still waiting to develop, so the queue is looked at again.
     private func reopen() {
+        frontScreen = Preferences.frontScreen
         guard scenePhase == .active else { return }       // coming back to the app starts it instead
         if let tap { begin(tap) }
         if !reduceMotion { tilt.start() }
@@ -389,7 +394,7 @@ struct CameraScreen: View {
                 .place(layout.film)
                 .tilted(tilt, depth: 44, touchable: true)
             // The quick preview: in the first free spot from the bottom, clear of the lens, the dial and every key, so it never blocks them.
-            if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid) {
+            if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid, fold: fold) {
                 QuickPreviewCard(shot: shot) { preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }
                     .frame(minWidth: 44, minHeight: 44)
                     .place(card)
@@ -772,5 +777,22 @@ private struct Callout: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: kind)
         .allowsHitTesting(false)
         .accessibilityHidden(true)   // each is announced where it is raised, or read by the dial and the lens
+    }
+}
+
+extension View {
+    /// The Duo's hinge (iOS 27.1): none on a phone, or while it is closed.
+    @ViewBuilder func hingeState(_ hinge: Binding<Hinge>) -> some View {
+        if #available(iOS 27.1, *) {
+            onHingeChange { _, new in
+                hinge.wrappedValue = switch new.hinge?.status {
+                case .partiallyOpen?: .halfOpen
+                case .fullyOpen?: .open
+                default: .none
+                }
+            }
+        } else {
+            self
+        }
     }
 }

@@ -5,6 +5,9 @@ public enum Hand: String, Sendable, Codable { case right, left }
 
 public enum DialShape: Sendable, Equatable { case half, quarter }
 
+/// A foldable's hinge, where there is one: the Duo reports no fold region while it lies flat, so the layout is told.
+public enum Hinge: Sendable, Equatable { case none, open, halfOpen }
+
 public struct Insets: Sendable, Equatable {
     public var top, left, bottom, right: CGFloat
     public init(top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0) {
@@ -57,9 +60,14 @@ public struct CameraLayout: Sendable, Equatable {
     public var labelBandInner: CGFloat { dialRadius - labelBand }
 
     public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [],
-                               pictureIsWide: Bool? = nil, hand: Hand = .right, readingHeight: CGFloat = 30) -> CameraLayout {
+                               pictureIsWide: Bool? = nil, hand: Hand = .right, readingHeight: CGFloat = 30, hinge: Hinge = .none) -> CameraLayout {
         let w = max(0, size.width), h = max(0, size.height)
         let wide = w > h, small = !wide && h < 700, shape: DialShape = wide ? .quarter : .half
+        // The open Duo's fold runs down the screen: the picture fills the screen across it. Half open and held like a laptop, the
+        // fold runs across: the picture takes the top screen and every control the bottom one.
+        let fullScreen = wide && (hinge != .none || fold.map { $0.height > $0.width } == true)
+        // With no region reported, the fold is taken as 40 pt across the middle.
+        let split = !wide && hinge == .halfOpen ? (fold.flatMap { $0.width > $0.height ? $0 : nil } ?? CGRect(x: 0, y: h / 2 - 20, width: w, height: 40)) : nil
         let dialLeft = wide && hand == .left
         // With a home bar (any bottom inset) nothing tappable sits in the bottom 34 pt.
         let bottom = h - (safe.bottom > 0 ? max(34, safe.bottom) : 0)
@@ -88,6 +96,12 @@ public struct CameraLayout: Sendable, Equatable {
         var tools: [CGRect] = strip ?? (wide ? [] : Slot.allCases.map { slot in
             columnRow[slot].map { CGRect(x: columnX, y: columnTop + $0 * pitch, width: side, height: side) } ?? .zero
         })
+        // Split, with no strip: a row just under the fold, from the right, on the bottom screen.
+        if let split, strip == nil {
+            tools = Slot.allCases.map { slot in
+                columnRow[slot].map { CGRect(x: safeRect.maxX - 8 - side - $0 * pitch, y: split.maxY + 8, width: side, height: side) } ?? .zero
+            }
+        }
 
         // The dial. Upright, one 205 pt ring rising from the bottom edge (its centre on the edge, or 25 pt below it on a short phone
         // with no home bar), keys on a circle 74 pt inside the rim, 32 degrees apart (the mockup's 31 would put
@@ -176,7 +190,16 @@ public struct CameraLayout: Sendable, Equatable {
         let beside = wide ? max(0, dialLeft ? safeRect.maxX - (centre.x + R + 8) : centre.x - R - 8 - safeRect.minX) : w
         let fw = min(w, h * aspect, beside), fh = fw / aspect
         let frame: CGRect
-        if wide {
+        if fullScreen {
+            // Full screen, left of a side strip: the dial, keys and readings sit over the picture.
+            let across = strip == nil ? w : w - safe.right
+            let fw = min(across, h * aspect), fh = fw / aspect
+            frame = CGRect(x: (across - fw) / 2, y: (h - fh) / 2, width: fw, height: fh)
+        } else if let split {
+            let top = safe.top, fh0 = max(0, split.minY - top)
+            let fw = min(w, fh0 * aspect), fh = fw / aspect
+            frame = CGRect(x: (w - fw) / 2, y: split.minY - fh, width: fw, height: fh)
+        } else if wide {
             frame = CGRect(x: dialLeft ? safeRect.maxX - fw : safeRect.minX, y: (h - fh) / 2, width: fw, height: fh)
         } else {
             let under = statusTop + 52
@@ -283,10 +306,21 @@ public struct CameraLayout: Sendable, Equatable {
         // or under a readout along the top.
         let calloutWidth = max(0, min(340, wide ? reading.width : safeRect.width - 24))
         let mid = wide ? reading.midX : safeRect.midX
-        let film = CGRect(x: mid - calloutWidth / 2, y: below ? reading.maxY + 8 : (reading.height > 0 ? reading.minY : ringTop - 18) - 8 - Self.filmHeight,
+        var film = CGRect(x: mid - calloutWidth / 2, y: below ? reading.maxY + 8 : (reading.height > 0 ? reading.minY : ringTop - 18) - 8 - Self.filmHeight,
                           width: calloutWidth, height: Self.filmHeight)
-        let callout = CGRect(x: mid - calloutWidth / 2, y: below ? film.maxY + 8 : film.minY - 8 - 44, width: calloutWidth, height: 44)
+        var callout = CGRect(x: mid - calloutWidth / 2, y: below ? film.maxY + 8 : film.minY - 8 - 44, width: calloutWidth, height: 44)
 
+        if let split {
+            // The bottom screen: under the tools, the film rail, then the readout; the meter keeps to the picture's edge, above the fold.
+            let under = (tools.filter { $0.width > 0 && $0.minY > split.minY }.map(\.maxY).max() ?? split.maxY) + 8
+            let railWidth = max(0, min(340, safeRect.width - 24))
+            film = CGRect(x: safeRect.midX - railWidth / 2, y: under, width: railWidth, height: Self.filmHeight)
+            reading = CGRect(x: safeRect.minX + 12, y: film.maxY + 8, width: max(0, safeRect.width - 24), height: readingH)
+            if reading.maxY > ringTop - 8 { reading.size.height = 0 }
+            callout = CGRect(x: safeRect.midX - railWidth / 2, y: split.minY - 8 - 44, width: railWidth, height: 44)
+            let m = CGRect(x: meterX, y: meterTop, width: 34, height: max(0, min(312, min(frame.maxY, split.minY) - 8 - meterTop)))
+            meter = m.height < 120 || cutouts.contains(where: m.intersects) || m.intersects(status) ? CGRect(x: meterX, y: meterTop, width: 34, height: 0) : m
+        }
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,
                             keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, callout: callout, film: film, tools: tools, labelBand: bandWidth(R))
     }
