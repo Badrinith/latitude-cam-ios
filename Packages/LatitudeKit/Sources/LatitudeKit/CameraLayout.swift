@@ -74,9 +74,20 @@ public struct CameraLayout: Sendable, Equatable {
         let columnX = safeRect.maxX - 8 - side
         let columnTop = max(statusTop + 52, (cutouts.filter { $0.intersects(CGRect(x: columnX, y: 0, width: side, height: h)) }.map(\.maxY).max() ?? -.infinity) + 8)
         let columnRow: [Slot: CGFloat] = [.settings: 0, .pro: 1, .gallery: 2, .lens: 3, .reset: 4]
-        var tools: [CGRect] = wide ? [] : Slot.allCases.map { slot in
+        // A side strip (the Duo's: a right inset wider than a tool, its status icons at the top) carries the tools, folded and open,
+        // in a column under the icons, off the picture, as the owner asked. Upright there is no swap (no quarter dial).
+        let stripOrder: [Slot] = wide ? [.settings, .pro, .gallery, .lens, .reset, .swap] : [.settings, .pro, .gallery, .lens, .reset]
+        let stripTop = (cutouts.filter { $0.maxX > w - safe.right }.map(\.maxY).max() ?? safe.top) + 8
+        let strip: [CGRect]? = safe.right >= side + 8 && stripTop + CGFloat(stripOrder.count) * pitch - 8 <= bottom ? {
+            var t = Array(repeating: CGRect.zero, count: Slot.allCases.count)
+            for (i, slot) in stripOrder.enumerated() {
+                t[slot.rawValue] = CGRect(x: w - safe.right + (safe.right - side) / 2, y: stripTop + CGFloat(i) * pitch, width: side, height: side)
+            }
+            return t
+        }() : nil
+        var tools: [CGRect] = strip ?? (wide ? [] : Slot.allCases.map { slot in
             columnRow[slot].map { CGRect(x: columnX, y: columnTop + $0 * pitch, width: side, height: side) } ?? .zero
-        }
+        })
 
         // The dial. Upright, one 205 pt ring rising from the bottom edge (its centre on the edge, or 25 pt below it on a short phone
         // with no home bar), keys on a circle 74 pt inside the rim, 32 degrees apart (the mockup's 31 would put
@@ -174,8 +185,8 @@ public struct CameraLayout: Sendable, Equatable {
         let overlap = frame.intersection(safeRect), picture = overlap.isNull ? safeRect : overlap
 
         // Wide, the tools: in rows going up from 8 pt above the ring, two to a row from the safe edge on the dial's side (more to a row
-        // only where there are not rows enough), on the dial's side of the fold and 8 pt clear of every cut-out.
-        if wide {
+        // only where there are not rows enough), on the dial's side of the fold and 8 pt clear of every cut-out. Not with a side strip.
+        if wide && strip == nil {
             func valid(_ r: CGRect) -> Bool {
                 safeRect.contains(r) && !cutouts.contains { r.intersects($0.insetBy(dx: -8, dy: -8)) }
                     && (fold.map { dialLeft ? r.maxX <= $0.minX - 8 : r.minX >= $0.maxX + 8 } ?? true)
@@ -210,7 +221,7 @@ public struct CameraLayout: Sendable, Equatable {
             if dialLeft { lo = max(lo, centre.x + R + 12, fold.map { $0.maxX } ?? -.infinity) }
             else { hi = min(hi, centre.x - R - 12, fold.map { $0.minX } ?? .infinity) }
             // Tools that had to go over the picture keep the pill and the readings off them.
-            for t in tools where t.width > 0 {
+            for t in tools where t.width > 0 && strip == nil {
                 if dialLeft, t.maxX > lo { lo = max(lo, t.maxX + 12) } else if !dialLeft, t.minX < hi { hi = min(hi, t.minX - 12) }
             }
             hi = max(hi, lo)

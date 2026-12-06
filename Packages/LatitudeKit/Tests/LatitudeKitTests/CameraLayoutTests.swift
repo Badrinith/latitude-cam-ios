@@ -65,7 +65,7 @@ final class CameraLayoutTests: XCTestCase {
         let tools: [(String, CGRect)] = CameraLayout.Slot.allCases.filter { $0 != .swap || L.swap != nil }.map { ("tool \($0)", L[$0]) }
         for (i, t) in tools.enumerated() {
             XCTAssertEqual(t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
-            XCTAssertTrue(screen.contains(t.1) && safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
+            XCTAssertTrue(screen.contains(t.1) && (safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1) || (s.safe.right >= 60 && t.1.minX >= s.size.width - s.safe.right && !s.cutouts.contains { $0.intersects(t.1) })), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
             if let f = s.fold { XCTAssertFalse(t.1.intersects(f), "\(tag): \(t.0) on the fold", file: file, line: line) }
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
             for b in named + tools[(i + 1)...] { XCTAssertFalse(t.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(t.0) overlaps \(b.0)", file: file, line: line) }
@@ -159,25 +159,23 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.film.maxY, L.dialCentre.y - L.dialRadius - 26)            // the film rail just above the ring
         XCTAssertEqual(L.status.midY, 28 + 16, accuracy: 1)
     }
-    /// Folded, the Duo's clock and wifi fill the top of its side strip: the tools stay out of the strip, in a column under the pill.
-    func testTheFoldedDuoKeepsItsToolsOutOfTheStatusStrip() {
-        let s = Self.screens.first { $0.name == "Duo folded, real 461x678" }!, L = CameraLayout.resolve(size: s.size, safe: s.safe, cutouts: s.cutouts)
-        for (slot, y) in zip([CameraLayout.Slot.settings, .pro, .gallery, .lens, .reset], [53.0, 113, 173, 233, 293]) {
-            XCTAssertEqual(L[slot], CGRect(x: 317, y: y, width: 52, height: 52), "\(slot)")
+    /// The Duo's side strip carries the tools, folded and open, in a column under its clock and wifi, as the owner asked: off the picture.
+    func testTheDuoPutsItsToolsInTheSideStripUnderTheStatusIcons() {
+        let f = Self.screens.first { $0.name == "Duo folded, real 461x678" }!, F = CameraLayout.resolve(size: f.size, safe: f.safe, cutouts: f.cutouts)
+        for (slot, y) in zip([CameraLayout.Slot.settings, .pro, .gallery, .lens, .reset], [203.67, 263.67, 323.67, 383.67, 443.67]) {
+            XCTAssertEqual(F[slot].minX, 393, accuracy: 0.01, "\(slot)"); XCTAssertEqual(F[slot].minY, y, accuracy: 0.01, "\(slot)")
         }
-    }
-    /// Open, the tools sit in the right panel, in two columns just above the ring where the thumb reaches, Pro and reset lowest at
-    /// the edge; never in the status strip, never on the fold. Held left-handed they move to the left panel with the dial.
-    func testTheOpenDuoKeepsItsToolsInTheThumbsPanel() {
-        let s = Self.screens[5]
-        let r = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: .right)
-        let ringTop = r.dialCentre.y - r.dialRadius
-        XCTAssertEqual(r[.pro], CGRect(x: 807, y: ringTop - 60, width: 52, height: 52))
-        XCTAssertEqual(r[.reset], CGRect(x: 747, y: ringTop - 60, width: 52, height: 52))
-        for t in r.tools { XCTAssertGreaterThan(t.minX, s.fold!.maxX); XCTAssertLessThanOrEqual(t.maxX, 867 - 8); XCTAssertGreaterThan(t.minY, ringTop - 200) }
-        let l = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: .left)
-        for t in l.tools { XCTAssertLessThan(t.maxX, s.fold!.minX) }
-        XCTAssertEqual(l[.pro].minX, 8)
+        XCTAssertEqual(F[.swap], .zero)                                            // upright: no quarter dial to swap
+        let o = Self.screens[5]
+        for hand in [Hand.right, .left] {
+            let O = CameraLayout.resolve(size: o.size, safe: o.safe, fold: o.fold, cutouts: o.cutouts, hand: hand)
+            for (slot, y) in zip([CameraLayout.Slot.settings, .pro, .gallery, .lens, .reset, .swap], [132.0, 192, 252, 312, 372, 432]) {
+                XCTAssertEqual(O[slot], CGRect(x: 883, y: y, width: 52, height: 52), "\(hand) \(slot)")
+            }
+        }
+        // A phone has no side strip: its column stays inside the safe area.
+        let p = CameraLayout.resolve(size: .init(width: 402, height: 874), safe: .init(top: 62, bottom: 34))
+        XCTAssertLessThanOrEqual(p[.settings].maxX, 402 - 8)
     }
     func testThePictureKeepsItsOwnShapeWhenItDiffersFromTheScreen() {
         // Unfolded and upright-shaped, the rear camera's level picture is wide; a wide screen can show a tall one.
