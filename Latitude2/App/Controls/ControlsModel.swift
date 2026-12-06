@@ -240,6 +240,34 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// A button going down under the finger: the click is felt on the way down.
     func press() { feel.play(.keyClick) }
 
+    /// A brief toast over the controls ("Reset to automatic"); nil when none.
+    private(set) var toast: String?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    static let resetSentence = "Reset to automatic"
+
+    /// Pro's quick reset: every key back to automatic (shutter, ISO, focus AF, white balance auto, so EV 0), the grey card's tint
+    /// dropped, the lens rest's hold released. The lit key stays lit; Pro stays on. A light click, a toast, and VoiceOver hears it.
+    func resetToAutomatic() {
+        dial = DialModel(ladders: dial.ladders, lit: dial.lit)
+        restrict()
+        greyCard = false; cardKelvin = nil; whiteTint = 0; cardRefusal = nil
+        holdTask?.cancel(); holdFired = false
+        if isLocked {
+            isLocked = false
+            unlockIfIdle()
+        }
+        feel.play(.keyClick)
+        send()
+        announce(Self.resetSentence)
+        toast = Self.resetSentence
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
+    }
+
     /// A swipe passing a detent, such as the next film on the cartridge.
     func detent() { feel.play(.tick) }
 

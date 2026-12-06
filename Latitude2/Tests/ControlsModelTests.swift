@@ -188,7 +188,8 @@ import LatitudeKit
             return await withCheckedContinuation { waiting.append($0) }
         }
         func release(_ index: Int, _ result: (kelvin: Double, tint: Double)?) { waiting[index].resume(returning: result) }
-        func setLocked(_ locked: Bool) {}
+        var locks: [Bool] = []
+        func setLocked(_ locked: Bool) { locks.append(locked) }
     }
     private func reading(shutter: Double) -> CameraReadback {
         CameraReadback(shutter: shutter, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5500, meterOffset: 0, isLocked: false)
@@ -236,6 +237,30 @@ import LatitudeKit
         let spy = Spy(), feels = Feels()
         spy.limits.shutterSlowest = slowest
         return (ControlsModel(camera: spy, feel: feels, reduceMotion: { false }), spy, feels)
+    }
+
+    func testResetReturnsEveryKeyToAutomaticReleasesTheLockAndSaysSo() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, feels) = spied()
+        spy.onReadback?(reading(shutter: 1.0 / 60))                            // the camera has reported, so the lens can rest
+        var said: [String] = []; m.announce = { said.append($0) }
+        m.step(8)                                                             // a set shutter
+        m.light(.iso); m.step(3); m.light(.focus); m.step(4); m.light(.whiteBalance); m.step(-2)
+        m.applyMeasured(kelvin: 5000, tint: 7, card: true)
+        m.lensRested(); XCTAssertTrue(m.isLocked)
+        feels.played = []
+        m.resetToAutomatic()
+        for key in ControlKey.allCases { XCTAssertNil(m.dial.stop(for: key).value, "\(key) not automatic") }
+        XCTAssertEqual(m.dial.lit, .whiteBalance)                               // the lit key stays lit
+        XCTAssertEqual(spy.exposures.last, .automatic); XCTAssertEqual(spy.focuses.last, .some(nil))
+        XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0)
+        XCTAssertFalse(m.isLocked); XCTAssertFalse(m.greyCard)
+        XCTAssertEqual(spy.locks.last, false)
+        XCTAssertEqual(feels.played, [.keyClick])                                // one light click
+        XCTAssertEqual(m.toast, "Reset to automatic"); XCTAssertEqual(said, ["Reset to automatic"])
+        try await Task.sleep(for: .milliseconds(1700))
+        XCTAssertNil(m.toast)                                                    // the toast is brief
     }
 
     func testProOffTellsTheCameraAutomaticAndProOnBringsTheDialBack() {

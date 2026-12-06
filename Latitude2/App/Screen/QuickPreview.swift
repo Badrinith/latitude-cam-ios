@@ -27,15 +27,19 @@ import SwiftUI
 
     func dismiss() { offer(nil) }
 
-    /// The card's place: 72 pt square, in the first spot from the bottom (just above the controls), at the screen's left or right edge, clear
-    /// of every control, the dial's disc and anything in `avoid`; nil if there is none, when nothing is shown.
+    /// The card's place: 72 pt square, in the lowest free spot (just above the controls), as far toward the thumb's side (the dial's, or
+    /// the right upright) as it goes there, inside the safe area and clear of every control, the dial's disc, the film rail and anything
+    /// in `avoid`; nil if there is none, when nothing is shown. It may cover the callout, which is passing.
     static let side: CGFloat = 72
     static func place(layout: CameraLayout, size: CGSize, safe: Insets, avoid: [CGRect]) -> CGRect? {
         let r = layout.dialRadius
-        let blocked = layout.keys + layout.tools + avoid + [layout.lens, layout.status, layout.reading, layout.meter,
+        let blocked = layout.keys + layout.tools + avoid + [layout.lens, layout.status, layout.reading, layout.meter, layout.film,
                                                               CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)]
-        let xs = [safe.left + 12, size.width - safe.right - 12 - side]
-        for y in stride(from: size.height - safe.bottom - 12 - side, through: safe.top + 12, by: -12) {
+        let left = safe.left + 12, right = size.width - safe.right - 12 - side
+        guard right >= left else { return nil }
+        var xs = Array(stride(from: right, through: left, by: -4)) + [left]
+        if layout.dial == .quarter && layout.dialCentre.x < size.width / 2 { xs.reverse() }    // a left hand: from the left
+        for y in stride(from: size.height - max(safe.bottom, 34) - 12 - side, through: safe.top + 12, by: -4) {
             for x in xs {
                 let card = CGRect(x: x, y: y, width: side, height: side)
                 if !blocked.contains(where: { $0.height > 0 && $0.insetBy(dx: -8, dy: -8).intersects(card) }) { return card }

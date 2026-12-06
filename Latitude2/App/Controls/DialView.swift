@@ -207,8 +207,8 @@ struct DialView: View {
     }
 
     /// The ring's extent, as the mockup draws it: a half ring rising from the bottom edge, or a quarter ring in a bottom corner.
-    /// Returns where a touch may reach (the quarter ring ends at the safe edge) and the drawn rectangle (a quarter ring runs on under
-    /// the safe inset to the screen's edge, so no cut edge shows).
+    /// Returns where a touch may reach and the drawn rectangle: the quarter ring ends at the safe edge, so it never runs under a side
+    /// strip's status icons.
     private var collar: (CGRect, CGRect) {
         let c = layout.dialCentre, R = layout.dialRadius, height = max(0, screen.height - (c.y - R))
         switch layout.dial {
@@ -217,11 +217,11 @@ struct DialView: View {
             return (r, r)
         case .quarter where c.x > screen.width / 2:
             // The centre sits 6 in from the safe side.
-            return (CGRect(x: c.x - R, y: c.y - R, width: R + 6, height: height),
-                    CGRect(x: c.x - R, y: c.y - R, width: max(R + 6, screen.width - (c.x - R)), height: height))
+            let r = CGRect(x: c.x - R, y: c.y - R, width: R + 6, height: height)
+            return (r, r)
         case .quarter:
-            return (CGRect(x: c.x - 6, y: c.y - R, width: R + 6, height: height),
-                    CGRect(x: 0, y: c.y - R, width: max(R + 6, c.x + R), height: height))
+            let r = CGRect(x: c.x - 6, y: c.y - R, width: R + 6, height: height)
+            return (r, r)
         }
     }
 }
@@ -440,8 +440,11 @@ private struct DialIndexLayer: View, Equatable {
         KeyframeAnimator(initialValue: 0.0, trigger: flashes) { glow in
             Canvas { g, _ in
                 var v = g
-                // The value's place does not scale: the index above it and the key below it bound it on the smallest quarter dial.
-                v.translateBy(x: c.x + (R - 31) * cos(index), y: c.y + (R - 31) * sin(index))
+                // On the half ring the value's place does not scale: the index above it and the top key below it bound it. The quarter
+                // ring's band grows with its type, so there the place scales too, keeping the value under the index's tick and the
+                // mark line inside the band.
+                let depth = 31 * (layout.dial == .quarter ? scale : 1)
+                v.translateBy(x: c.x + (R - depth) * cos(index), y: c.y + (R - depth) * sin(index))
                 v.rotate(by: .radians(index + .pi / 2))
                 v.rotate(by: .degrees(upright))               // 0 unless the interface is locked, where the index is at the top
                 let text = ControlStyle.valueText(value, size: 17 * scale, weight: .bold)

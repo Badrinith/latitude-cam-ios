@@ -6,6 +6,7 @@ import SwiftUI
 /// Reduce Motion sinks without the spring; Increase Contrast shows a white rim instead of shading.
 struct Keycap: ButtonStyle {
     var lit = false
+    var size: CGFloat = 44              // the tools are 52
     var onPress: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,7 +16,7 @@ struct Keycap: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed, strong = contrast == .increased, wall = ControlStyle.wall
         configuration.label
-            .frame(width: 44, height: 44)
+            .frame(width: size, height: size)
             .background {
                 ZStack {
                     if reduceTransparency {
@@ -47,8 +48,67 @@ struct Keycap: ButtonStyle {
     }
 }
 
-/// The films in order, for the sideways swipe across the picture: which film a swipe lands on, and the ribbon shown while it runs.
-/// (The cartridge that once stood with the tools is gone: the film changes from the pill or by swiping the picture.)
+/// The film rail over the readout: the loaded film (or the one under a swipe) between its faded neighbours, on a slim glass capsule
+/// drawn 36 pt in its 44 pt touch. A swipe along it, or across the picture, steps through the films with a detent each; a tap on the
+/// centre opens the film sheet, on a neighbour steps to it. VoiceOver: an adjustable "Film".
+struct FilmRail: View {
+    let stock: FilmStock
+    let open: () -> Void
+    let swipe: (CGFloat?) -> Void       // the drag's width so far, nil when it lifts
+    let step: (Int) -> Void
+
+    @Environment(\.uprightDegrees) private var degrees
+
+    var body: some View {
+        let (before, after) = FilmCartridge.neighbours(stock), (band, _) = FilmCartridge.colours(stock.family)
+        let sideways = Int(degrees) % 180 != 0
+        GeometryReader { geo in
+            HStack(spacing: 10) {
+                if !sideways { neighbour(before).frame(maxWidth: .infinity, alignment: .leading) }
+                HStack(spacing: 6) {
+                    Circle().fill(band).frame(width: 7, height: 7)
+                    Text(stock.name.uppercased()).font(.system(size: 13, weight: .bold, design: .monospaced)).tracking(0.4)
+                        .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .layoutPriority(1)                                  // the neighbours give way first
+                .upright(fit: sideways ? min(0.9, 30 / (8 * CGFloat(max(1, stock.name.count)))) : 1)
+                if !sideways { neighbour(after).frame(maxWidth: .infinity, alignment: .trailing) }
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity).frame(height: 36)
+            .instrumentGlass(in: .capsule)
+            .dynamicTypeSize(...DynamicTypeSize.large)   // one line in a fixed rail; the large content viewer has the name
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
+            .onTapGesture(coordinateSpace: .local) { at in
+                let third = geo.size.width / 3
+                if sideways || (third...(2 * third)).contains(at.x) { open() } else { step(at.x < third ? -1 : 1) }
+            }
+            .gesture(DragGesture(minimumDistance: 12).onChanged { swipe($0.translation.width) }.onEnded { _ in swipe(nil) })
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Film")
+        .accessibilityValue(stock.name)
+        .accessibilityHint("Swipe up or down to change the film. Double-tap to see every film.")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(1)
+            case .decrement: step(-1)
+            @unknown default: break
+            }
+        }
+        .accessibilityShowsLargeContentViewer { Text(stock.name) }
+    }
+
+    private func neighbour(_ s: FilmStock) -> some View {
+        Text(s.name.uppercased()).font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .foregroundStyle(ControlStyle.muted.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.6)
+    }
+}
+
+/// The films in order, for the sideways swipe along the film rail or across the picture: which film a swipe lands on, and its neighbours.
 enum FilmCartridge {
     static let stride: CGFloat = 26   // points of swipe per film
 
@@ -59,31 +119,8 @@ enum FilmCartridge {
         return all[((at + steps) % all.count + all.count) % all.count]
     }
 
-    /// The strip shown while swiping through the films, across the picture: the film under the finger, its family
-    /// on its band colour over its name, with the film before it and the one after it faded either side.
-    @MainActor static func ribbon(_ stock: FilmStock) -> some View {
-        let (band, ink) = colours(stock.family)
-        let neighbour = { (s: FilmStock) in
-            Text(s.name.uppercased()).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(.white)
-                .lineLimit(1).fixedSize().opacity(0.35)
-        }
-        let current = VStack(spacing: 4) {
-            Text(stock.family.rawValue.uppercased()).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.8)
-                .foregroundStyle(ink).padding(.horizontal, 7).padding(.vertical, 3).background(Capsule().fill(band))
-            Text(stock.name.uppercased()).font(.system(size: 15, weight: .bold, design: .monospaced)).foregroundStyle(.white)
-        }
-        .fixedSize()
-        return HStack(spacing: 16) {
-            neighbour(film(from: stock, by: -stride))
-            current
-            neighbour(film(from: stock, by: stride))
-        }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .upright()
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.black.opacity(0.72)))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
-        .accessibilityHidden(true)   // VoiceOver hears the film from the pill's value
-    }
+    /// The neighbours the film rail shows either side of a film: the one before it and the one after it.
+    static func neighbours(_ stock: FilmStock) -> (FilmStock, FilmStock) { (film(from: stock, by: -stride), film(from: stock, by: stride)) }
 
     /// The band colour a family, and the ink that reads on it.
     static func colours(_ family: FilmFamily) -> (Color, Color) {

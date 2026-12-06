@@ -116,7 +116,7 @@ enum ControlStyle {
     }
 
     /// The dial's scale: everything radial (ticks, numerals, the index, type) grows with the dial; the 196 pt half dial is the reference.
-    static func dialScale(_ layout: CameraLayout) -> CGFloat { min(max(layout.dialRadius / 196, 0.9), 1.3) }
+    static func dialScale(_ layout: CameraLayout) -> CGFloat { layout.dialScale }
 
     /// The amber index, in screen coordinates: its base on the rim, its tip pointing in over the collar, so it never reaches the picture.
     static func indexMark(_ layout: CameraLayout) -> Path {

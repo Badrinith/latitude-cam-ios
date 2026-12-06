@@ -97,6 +97,7 @@ struct CameraScreen: View {
     }
     @State private var choosingFilm = false          // the film sheet is up
     @State private var swipeFilm: FilmStock?         // the film under a swipe across the picture; nil when none
+    @State private var panelled = false              // a wide screen: the film sheet is a panel on the hand's side
     @Namespace private var sheetSource
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
 
@@ -124,10 +125,11 @@ struct CameraScreen: View {
                 let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand,
                                                   readingHeight: ReadingType(type).height)
                 if let tap {
-                    screen(layout, geo.size, tap, safe: safe, avoid: (fold.map { [$0] } ?? []) + cutouts)
+                    screen(layout, geo.size, tap, safe: safe, fold: fold, avoid: (fold.map { [$0] } ?? []) + cutouts)
                         .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
                         .animation(reduceMotion ? nil : .smooth, value: layout)
+                        .onChange(of: layout.dial == .quarter, initial: true) { _, wide in panelled = wide }
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
@@ -179,7 +181,8 @@ struct CameraScreen: View {
             if up { tap?.stop(); tilt.stop() }
             else if let capture { Task { await capture.refreshRoll() } }   // the gallery may have changed this roll's film
         }
-        .sheet(isPresented: $choosingFilm) {
+        // A sheet on a phone and the folded Duo; a panel on the open Duo's hand side (see `screen`).
+        .sheet(isPresented: Binding(get: { choosingFilm && !panelled }, set: { choosingFilm = $0 })) {
             filmSheet
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
@@ -322,6 +325,12 @@ struct CameraScreen: View {
         if swipeFilm?.id != next.id { showSwipe(next) }
     }
 
+    /// A film either side, from the rail's neighbours or VoiceOver's swipe: one detent, and it loads.
+    private func stepFilm(_ by: Int) {
+        controls?.detent()
+        pickFilm(FilmCartridge.film(from: loadedStock, by: CGFloat(by) * FilmCartridge.stride))
+    }
+
     /// A swipe across the picture lifted on another film: load it. Refused, or failing, the viewfinder goes back to the roll's film.
     private func pickFilm(_ stock: FilmStock) {
         guard filmCanChange(), let capture else { renderer.recipe = capture?.liveRecipe ?? renderer.recipe; return }
@@ -343,7 +352,7 @@ struct CameraScreen: View {
         return true
     }
 
-    private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, avoid: [CGRect]) -> some View {
+    private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, fold: CGRect?, avoid: [CGRect]) -> some View {
         // Nearer layers shift more (TiltShift): 2 / 4 / 6 / 9 pt for readings / status / dial / lens at full tilt (0.09 pt a unit of depth);
         // the other touchable layers are held to 6 pt.
         ZStack(alignment: .topLeading) {
@@ -378,13 +387,11 @@ struct CameraScreen: View {
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
-            if let swipeFilm {
-                FilmCartridge.ribbon(swipeFilm)
-                    .position(x: layout.frame.midX, y: layout.frame.minY + layout.frame.height * 0.42)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-                    .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: swipeFilm.id)
-            }
+            // The film rail: the loaded film, or the one under a swipe along it or across the picture.
+            FilmRail(stock: swipeFilm ?? loadedStock, open: openFilm, swipe: swipeAcross, step: stepFilm)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: (swipeFilm ?? loadedStock).id)
+                .place(layout.film)
+                .tilted(tilt, depth: 44, touchable: true)
             // The quick preview: in the first free spot from the bottom, clear of the lens, the dial and every key, so it never blocks them.
             if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid) {
                 QuickPreviewCard(shot: shot) { preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }
@@ -392,28 +399,69 @@ struct CameraScreen: View {
                     .place(card)
                     .transition(reduceMotion ? .identity : .opacity)
             }
+            // On a wide screen (the open Duo) the film sheet is a panel on the hand's side of the fold, with the tools, not a sheet
+            // across the fold.
+            if choosingFilm, layout.dial == .quarter, let capture {
+                Color.black.opacity(0.35)
+                    .frame(width: size.width, height: size.height)
+                    .contentShape(.rect)
+                    .onTapGesture { choosingFilm = false }
+                    .accessibilityHidden(true)
+                FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false }
+                    .recipeNotice()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ControlStyle.plate, in: .rect(cornerRadius: 32))
+                    .clipShape(.rect(cornerRadius: 32))
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityAction(.escape) { choosingFilm = false }
+                    .place(Self.panel(layout: layout, size: size, safe: safe, fold: fold))
+                    .transition(reduceMotion ? .opacity : .move(edge: hand == .right ? .trailing : .leading).combined(with: .opacity))
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: choosingFilm)
     }
 
-    /// The small glass circles, in the layout's slots: settings, Pro (the manual controls), the gallery, and on a wide screen the hand swap.
+    /// The camera's panel on a wide screen: the half on the dial's side of the screen (past the fold, where there is one), inside the
+    /// safe area, 8 pt in.
+    static func panel(layout: CameraLayout, size: CGSize, safe: Insets, fold: CGRect?) -> CGRect {
+        let right = layout.dialCentre.x > size.width / 2
+        let x0 = right ? max(size.width / 2, fold?.maxX ?? 0) + 8 : safe.left + 8
+        let x1 = right ? size.width - safe.right - 8 : min(size.width / 2, fold?.minX ?? size.width) - 8
+        let y0 = safe.top + 8, y1 = size.height - max(safe.bottom, 8)
+        return CGRect(x: x0, y: y0, width: max(0, x1 - x0), height: max(0, y1 - y0))
+    }
+
+    /// The 52 pt glass circles, in the layout's slots: settings, Pro (the manual controls), the gallery, Pro's reset, and on a wide
+    /// screen the hand swap. `layout[.lens]` is kept free for the lens picker.
     @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
-        let pro = controls?.isPro ?? false
+        let pro = controls?.isPro ?? false, side = CameraLayout.toolSide
         toolButton("gearshape", label: "Settings") { open(.settings) }
-        .place(layout.tools[0])
+        .place(layout[.settings])
         Button { withAnimation(reduceMotion ? nil : .smooth) { controls?.isPro.toggle() } } label: {
-            Text("PRO").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.4)
+            Text("PRO").font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(0.4)
                 .foregroundStyle(pro ? Color.onAmber : .white)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .dynamicTypeSize(...DynamicTypeSize.large)    // a fixed 52 pt cap: the large content viewer has the word
                 .upright()
         }
-        .buttonStyle(Keycap(lit: pro) { controls?.press() })
+        .buttonStyle(Keycap(lit: pro, size: side) { controls?.press() })
         .accessibilityLabel("Pro controls")
         .accessibilityValue(pro ? "on" : "off, automatic")
         .accessibilityHint("Shows the manual controls. Off, the camera sets exposure, focus and white balance itself.")
-        .place(layout.tools[1])
+        .accessibilityShowsLargeContentViewer { Text("PRO") }
+        .place(layout[.pro])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery(start: nil)) }
-        .place(layout.tools[2])
+        .place(layout[.gallery])
+        if pro, let controls {
+            toolButton("arrow.counterclockwise", label: ControlsModel.resetSentence, clicks: false) {   // the reset plays its own click
+                withAnimation(reduceMotion ? nil : .smooth) { controls.resetToAutomatic() }
+            }
+            .accessibilityHint("Sets every key back to automatic.")
+            .place(layout[.reset])
+            .transition(.opacity)
+        }
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
                 hand = hand == .right ? .left : .right
@@ -423,12 +471,14 @@ struct CameraScreen: View {
         }
     }
 
-    private func toolButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    private func toolButton(_ symbol: String, label: String, clicks: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).upright()
+            Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                .dynamicTypeSize(...DynamicTypeSize.large).upright()
         }
-        .buttonStyle(Keycap { controls?.press() })
+        .buttonStyle(Keycap(size: CameraLayout.toolSide) { if clicks { controls?.press() } })
         .accessibilityLabel(label)
+        .accessibilityShowsLargeContentViewer { Label(label, systemImage: symbol) }
     }
 
     /// What the camera is doing, in the screen's centre, while it is not running.
@@ -678,10 +728,11 @@ private struct Callout: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum Kind: Equatable { case refused(String), lock, value(String) }
+    private enum Kind: Equatable { case refused(String), toast(String), lock, value(String) }
 
     var body: some View {
         let kind: Kind? = if let why = model.lensIsRefusing ?? model.refusal { .refused(why) }
+            else if let toast = model.toast { .toast(toast) }
             else if model.isLocked { .lock }
             else if model.isTurning { .value(ScreenText.chip(model.keys[model.dial.lit.rawValue])) }
             else { nil }
@@ -696,6 +747,13 @@ private struct Callout: View {
                     .instrumentGlass(in: .rect(cornerRadius: 14))
                     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.35), lineWidth: 1) }
                     .overlay(alignment: .leading) { Capsule().fill(.red).frame(width: 3).padding(.vertical, 8).padding(.leading, 5) }   // the red leading bar
+            case .toast(let text):
+                Text(text)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ControlStyle.text)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 16).frame(height: 36)
+                    .instrumentGlass(in: .capsule)
             case .lock:
                 Text("AE · AF LOCK")
                     .font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.7)

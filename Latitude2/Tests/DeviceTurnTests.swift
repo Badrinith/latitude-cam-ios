@@ -62,16 +62,31 @@ import LatitudeKit
         XCTAssertNil(m.shot)
     }
     func testTheCardSitsClearOfEveryControlAndIsBigEnoughToTap() throws {
-        for size in [CGSize(width: 466, height: 678), CGSize(width: 440, height: 956), CGSize(width: 951, height: 669)] {
-            let safe = Insets(top: 20, bottom: 20)
-            let layout = CameraLayout.resolve(size: size, safe: safe)
-            let card = try XCTUnwrap(QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: []), "\(size)")
+        // Plain screens, then the Duo as its simulator reports itself (folded: the status strip down the right; open: the strip's
+        // corner, with and without the fold; both hands).
+        let strip = [CGRect(x: 382, y: 0, width: 84, height: 174)], corner = [CGRect(x: 867, y: 0, width: 84, height: 124)]
+        let fold = CGRect(x: 455.5, y: 0, width: 40, height: 669)
+        let screens: [(CGSize, Insets, CGRect?, [CGRect], Hand)] = [
+            (CGSize(width: 466, height: 678), Insets(top: 20, bottom: 20), nil, [], .right),
+            (CGSize(width: 440, height: 956), Insets(top: 20, bottom: 20), nil, [], .right),
+            (CGSize(width: 951, height: 669), Insets(top: 20, bottom: 20), nil, [], .right),
+            (CGSize(width: 466, height: 678), Insets(bottom: 34, right: 84), nil, strip, .right),
+            (CGSize(width: 440, height: 956), Insets(top: 62, bottom: 34), nil, [], .right),
+            (CGSize(width: 951, height: 669), Insets(bottom: 34, right: 84), nil, corner, .right),
+            (CGSize(width: 951, height: 669), Insets(bottom: 34, right: 84), fold, corner, .right),
+            (CGSize(width: 951, height: 669), Insets(bottom: 34, right: 84), fold, corner, .left)]
+        for (size, safe, f, cutouts, hand) in screens { for wide in [true, false] {
+            let layout = CameraLayout.resolve(size: size, safe: safe, fold: f, cutouts: cutouts, pictureIsWide: wide, hand: hand)
+            let avoid = cutouts + (f.map { [$0] } ?? [])
+            let card = try XCTUnwrap(QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid), "\(size) \(safe)")
+            XCTAssertTrue(CGRect(x: safe.left, y: safe.top, width: size.width - safe.left - safe.right, height: size.height - safe.top - safe.bottom).contains(card), "\(size): in the safe area")
+            XCTAssertGreaterThan(card.midY, size.height / 2, "\(size) \(safe): it sits low, just above the controls")
+            for c in avoid + [layout.film] { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }
             XCTAssertGreaterThanOrEqual(min(card.width, card.height), 44)
-            if size.height > size.width { XCTAssertGreaterThan(card.midY, size.height / 2, "\(size): upright it sits low, just above the controls") }   // sideways the meter fills the free edge
             let r = layout.dialRadius
             let disc = CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)
             // A zero-height reading is not drawn (the picture's foot is under the ring there).
             for c in layout.keys + layout.tools + [layout.lens, layout.status, layout.reading, disc] where c.height > 0 { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }
-        }
+        } }
     }
 }
