@@ -20,11 +20,14 @@ struct FilmSheet: View {
     @State private var family: FilmFamily?
     /// The stock tapped, not yet used; the roll's film until one is.
     @State private var picked: String?
+    /// At the camera: the viewfinder's scene developed in a film, for the swatches; nil elsewhere (the drawn sample).
+    var live: ((FilmStock) async -> CGImage?)?
+    @State private var looks: [String: CGImage] = [:]
     @Environment(\.colorScheme) private var scheme
 
     /// At the camera: a pick loads the film for the next frames.
-    init(capture: CaptureModel, abilities: StillAbilities, onClose: @escaping () -> Void) {
-        self.capture = capture; self.abilities = abilities; self.onClose = onClose
+    init(capture: CaptureModel, abilities: StillAbilities, live: ((FilmStock) async -> CGImage?)? = nil, onClose: @escaping () -> Void) {
+        self.capture = capture; self.abilities = abilities; self.onClose = onClose; self.live = live
         chosen = capture.roll?.stockID ?? CaptureModel.firstStock
         confirmation = { Self.cameraQuestion($0, frame: capture.frame) }
         pick = { try await capture.load($0) }
@@ -45,7 +48,21 @@ struct FilmSheet: View {
         return "ISO \(last)"
     }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View {
+        page.sideStripHost()
+            .task(id: shownFamily) {
+                // The shown family's swatches, each the live scene in its film, refreshed one after another (a frame each) while up.
+                guard let live else { return }
+                let stocks = FilmStock.all.filter { $0.family == shownFamily }
+                while !Task.isCancelled {
+                    for stock in stocks {
+                        if let image = await live(stock) { looks[stock.id] = image }
+                        if Task.isCancelled { return }
+                    }
+                    try? await Task.sleep(for: .milliseconds(60))
+                }
+            }
+    }
 
     @ViewBuilder private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -153,7 +170,12 @@ struct FilmSheet: View {
     private func cell(_ stock: FilmStock, on: Bool) -> some View {
         Button { picked = stock.id } label: {
             VStack(spacing: 3) {
-                FilmSwatch(stock: stock).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 9))
+                Color.clear.aspectRatio(4 / 3, contentMode: .fit)
+                    .overlay {
+                        if let look = looks[stock.id] { Image(decorative: look, scale: 1).resizable().aspectRatio(contentMode: .fill) }
+                        else { FilmSwatch(stock: stock) }
+                    }
+                    .clipShape(.rect(cornerRadius: 9))
                 Text(stock.name).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 if let iso = Self.speed(stock) { Text(iso).galleryLabel().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }   // wraps, not cut short
             }

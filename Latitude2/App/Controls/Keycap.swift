@@ -55,6 +55,7 @@ struct FilmRail: View {
     let stock: FilmStock
     var swiping = false                 // films stepping under a swipe, along the rail or across the picture
     var snapshot: () async -> CGImage? = { nil }   // the viewfinder's next frame, developed with the film it is showing
+    var previewBelow = false            // the card under the rail, not over it: half open, the fold is just above the rail, so over it the card would straddle it
     let open: () -> Void
     let swipe: (CGFloat?) -> Void       // the drag's width so far, nil when it lifts
     let step: (Int) -> Void
@@ -98,11 +99,11 @@ struct FilmRail: View {
             .animation(reduceMotion ? nil : ControlStyle.engage) { $0.scaleEffect(engaged ? ControlStyle.engagedRail : 1) }
         }
         // While engaged, the film's look on a card over the rail; the viewfinder behind shows it live.
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: previewBelow ? .top : .bottom) {
             if engaged {
-                FilmPreviewCard(stock: stock, live: live)
-                    .offset(y: -56)                     // clear of the rail, grown, under it
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                FilmPreviewCard(stock: stock, live: live, compact: previewBelow)
+                    .offset(y: previewBelow ? 56 : -56)     // clear of the rail, grown
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.8, anchor: previewBelow ? .top : .bottom).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : ControlStyle.engage, value: engaged)
@@ -154,27 +155,38 @@ struct FilmPreviewCard: View {
         return min(220, max(110, 188 * CGFloat(image.height) / CGFloat(image.width)))
     }
 
-    var body: some View {
-        let (band, _) = FilmCartridge.colours(stock.family)
-        VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if let live { Image(decorative: live, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { FilmSwatch(stock: stock) }
-            }
-            .frame(width: 188, height: Self.pictureHeight(live)).clipShape(.rect(cornerRadius: 12, style: .continuous))
-                .overlay(alignment: .topLeading) {
-                    Text(live == nil ? "SAMPLE" : "LIVE").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.6)
-                        .foregroundStyle(.black).padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(Color.amber, in: .capsule).padding(8)
-                }
-            HStack(spacing: 6) {
-                Circle().fill(band).frame(width: 8, height: 8)
-                Text(stock.name.uppercased()).font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(0.4)
-                    .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.6)
-            }
-            Text(stock.character).font(.caption).foregroundStyle(ControlStyle.muted).lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+    private var picture: some View {
+        Group {
+            if let live { Image(decorative: live, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { FilmSwatch(stock: stock) }
         }
-        .frame(width: 188)
+        .frame(width: compact ? 150 : 188, height: compact ? 104 : Self.pictureHeight(live)).clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .topLeading) {
+            Text(live == nil ? "SAMPLE" : "LIVE").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.6)
+                .foregroundStyle(.black).padding(.horizontal, 6).padding(.vertical, 3)
+                .background(Color.amber, in: .capsule).padding(8)
+        }
+    }
+
+    @ViewBuilder private var words: some View {
+        let (band, _) = FilmCartridge.colours(stock.family)
+        HStack(spacing: 6) {
+            Circle().fill(band).frame(width: 8, height: 8)
+            Text(stock.name.uppercased()).font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(0.4)
+                .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        Text(stock.character).font(.caption).foregroundStyle(ControlStyle.muted).lineLimit(compact ? 4 : 2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    var compact = false                 // half open, under the rail: picture beside the words, short enough to stay off the dial
+
+    var body: some View {
+        let layout = compact ? AnyLayout(HStackLayout(alignment: .center, spacing: 10)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+        layout {
+            picture
+            VStack(alignment: .leading, spacing: 6) { words }
+                .frame(width: compact ? 150 : 188, alignment: .leading)
+        }
         .padding(10)
         .instrumentGlass(in: .rect(cornerRadius: 20))
         .dynamicTypeSize(...DynamicTypeSize.large)

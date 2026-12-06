@@ -325,8 +325,13 @@ struct CameraScreen: View {
     /// The film pill opens the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
     /// The film sheet: its glass grows out of the pill; with Reduce Motion it comes up plainly.
     @ViewBuilder private var filmSheet: some View {
-        let sheet = Group { if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } } }.recipeNotice()
+        let sheet = Group { if let capture { FilmSheet(capture: capture, abilities: abilities, live: filmLook) { choosingFilm = false } } }.recipeNotice()
         if reduceMotion { sheet } else { sheet.navigationTransition(.zoom(sourceID: "pill", in: sheetSource)) }
+    }
+
+    /// The viewfinder's next frame developed in `stock`, small, for the film sheet's swatches.
+    private func filmLook(_ stock: FilmStock) async -> CGImage? {
+        await renderer.requestSnapshot(timeout: 0.3, longEdge: 240, recipe: CaptureModel.liveRecipe(stock)).value()
     }
 
     private func openFilm() { if filmCanChange() { choosingFilm = true } }
@@ -415,6 +420,7 @@ struct CameraScreen: View {
             // The film rail: the loaded film, or the one under a swipe along it or across the picture.
             FilmRail(stock: swipeFilm ?? loadedStock, swiping: swipeFilm != nil,
                      snapshot: { [renderer] in await renderer.requestSnapshot(timeout: 0.3, longEdge: 384).value() },
+                     previewBelow: hinge == .halfOpen,
                      open: openFilm, swipe: swipeAcross, step: stepFilm)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: (swipeFilm ?? loadedStock).id)
                 .place(layout.film.offsetBy(dx: 0, dy: Self.railDrop(layout, pro: controls?.isPro ?? false)))
@@ -434,7 +440,7 @@ struct CameraScreen: View {
                     .contentShape(.rect)
                     .onTapGesture { choosingFilm = false }
                     .accessibilityHidden(true)
-                FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false }
+                FilmSheet(capture: capture, abilities: abilities, live: filmLook) { choosingFilm = false }
                     .recipeNotice()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(ControlStyle.plate, in: .rect(cornerRadius: 32))

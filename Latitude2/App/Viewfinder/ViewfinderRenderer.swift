@@ -144,6 +144,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
         let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
         var small: [Int: MTLTexture] = [:]
+        var own: [ObjectIdentifier: MTLTexture] = [:]     // a snapshot asked for in a recipe of its own
         do {
             if let l = linear, l.width != width || l.height != height { linear = nil }
             let linear = try linear ?? gpu.texture(width: width, height: height)
@@ -163,11 +164,16 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
             }
             if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
-            // One small render per distinct size asked for this frame.
-            for edge in Set(claim.wanted.map(\.longEdge)) {
+            // One small render per distinct size asked for this frame in the live recipe, and one for each ask with a recipe of its own.
+            for edge in Set(claim.wanted.filter { $0.recipe == nil }.map(\.longEdge)) {
                 guard let t = snapshotTarget(for: frame.size, longEdge: edge) else { continue }
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: t, on: cb, grain: false, spatial: false)
                 small[edge] = t
+            }
+            for request in claim.wanted {
+                guard let recipe = request.recipe, let t = snapshotTarget(for: frame.size, longEdge: request.longEdge) else { continue }
+                try graph.encode(linear, fullSize: frame.size, recipe: recipe, into: t, on: cb, grain: false, spatial: false)
+                own[ObjectIdentifier(request)] = t
             }
             commandBuffer = cb
             held = (cvTexture, linear)
@@ -182,11 +188,13 @@ final class ViewfinderRenderer: @unchecked Sendable {
         // The handler holds the frame (its pool buffer) and the cache's texture until the GPU is done; both go when it returns.
         nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
         nonisolated(unsafe) let smallTextures = small
+        nonisolated(unsafe) let ownTextures = own
         commandBuffer.addCompletedHandler { [self] cb in
             withExtendedLifetime(inFlight) {}
             CVMetalTextureCacheFlush(cache, 0)
             for request in claim.wanted {
-                request.fulfil(cb.status == .completed ? smallTextures[request.longEdge].flatMap(Self.picture) : nil)
+                let texture = request.recipe == nil ? smallTextures[request.longEdge] : ownTextures[ObjectIdentifier(request)]
+                request.fulfil(cb.status == .completed ? texture.flatMap(Self.picture) : nil)
             }
             guard cb.status == .completed else {
                 state.withLock { $0.busy = false }
@@ -223,8 +231,9 @@ final class ViewfinderRenderer: @unchecked Sendable {
     /// as the viewfinder shows it. Returns at once: the next `draw` adds the small render to its own command buffer, and the request's
     /// `value()` gives the picture, or nil if no frame arrives within `timeout` seconds.
     /// `longEdge` 0 is the 32 × 24 the match figure uses; the quick preview asks for a larger one (kept small, so it is cheap at fire time).
-    func requestSnapshot(timeout: Double = 0.5, longEdge: Int = 0) -> SnapshotRequest {
-        let request = SnapshotRequest(longEdge: longEdge)
+    /// `recipe` develops it in another recipe than the live one (the film sheet's live swatches).
+    func requestSnapshot(timeout: Double = 0.5, longEdge: Int = 0, recipe: Recipe? = nil) -> SnapshotRequest {
+        let request = SnapshotRequest(longEdge: longEdge, recipe: recipe)
         state.withLock { $0.wanted.append(request) }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { request.fulfil(nil) }
         return request
@@ -326,7 +335,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
 /// One ask for a small picture of the viewfinder: fulfilled once, by the frame that makes it or by a timeout (with nil).
 final class SnapshotRequest: Sendable {
     let longEdge: Int
-    init(longEdge: Int = 0) { self.longEdge = longEdge }
+    let recipe: Recipe?             // nil: the live recipe
+    init(longEdge: Int = 0, recipe: Recipe? = nil) { self.longEdge = longEdge; self.recipe = recipe }
     private struct Box { var done = false; var image: CGImage?; var waiter: CheckedContinuation<CGImage?, Never>? }
     private let box = Mutex(Box())
 
