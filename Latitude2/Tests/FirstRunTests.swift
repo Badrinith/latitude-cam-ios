@@ -12,13 +12,25 @@ final class FirstRunTests: XCTestCase {
         }
     }
 
+    func testPagesRunInOrderAndEndOnTheCamera() {
+        typealias Page = FirstRunScreen.Page
+        XCTAssertEqual(Page.allCases, [.ring, .lens, .camera])
+        XCTAssertEqual(Page.ring.next, .lens)
+        XCTAssertEqual(Page.lens.next, .camera)
+        XCTAssertNil(Page.camera.next)     // the last page asks for the camera instead of going on
+        XCTAssertEqual(Page.allCases.map(\.count), ["1 of 3", "2 of 3", "3 of 3"])
+    }
+
     func testCopy() {
-        XCTAssertEqual(FirstRunScreen.headingWhite, "Turn the ring.")
-        XCTAssertEqual(FirstRunScreen.headingAmber, "Press the lens.")
-        XCTAssertEqual(FirstRunScreen.steps, ["The ring sets whichever control is lit.",
-                                              "The lens magnifies the centre, so you can check focus.",
-                                              "Every frame keeps an untouched negative."])
-        XCTAssertEqual(FirstRunScreen.key, "Allow the camera")
-        XCTAssertEqual(FirstRunScreen.note, "Photos stay on this phone")
+        typealias Page = FirstRunScreen.Page
+        XCTAssertEqual(Page.allCases.map(\.title), ["Turn the ring", "Rest, then press the lens", "Allow the camera"])
+        XCTAssertEqual(Page.ring.text, "Tap a key — speed, ISO, aperture, focus or white balance — then turn the glass ring. It ticks each third of a stop.")
+        XCTAssertEqual(Page.lens.text, "Resting a finger locks exposure and focus. Press to take the picture. The lens shows the centre, magnified.")
+        XCTAssertEqual(Page.camera.text, "Latitude needs the camera to take pictures. There is no account, and your photos stay on this iPhone.")
+        XCTAssertEqual(FirstRunScreen.key, "Allow camera")
+        XCTAssertEqual(FirstRunScreen.note, "One payment. No subscription.")
+        XCTAssertEqual(FirstRunScreen.lensRest, "Rest · locks")
+        XCTAssertEqual(FirstRunScreen.lensPress, "Press · shoots")
+        XCTAssertEqual(LaunchScreen.caption, "One renderer · every negative kept")
     }
 }
