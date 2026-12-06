@@ -71,7 +71,7 @@ final class RenderGraphEffectsTests: XCTestCase {
         // Dust: some marks, and none of them darkens a channel.
         let dust = try with(Effects(dust: 1))
         var marked = 0
-        for i in 0..<(w * h) where i % 4 != 3 { XCTAssertGreaterThanOrEqual(dust[i], neutral[i] - 1.0 / 255) }
+        for i in 0..<(w * h * 4) where i % 4 != 3 { XCTAssertGreaterThanOrEqual(dust[i], neutral[i] - 1.0 / 255) }
         for y in 0..<h { for x in 0..<w where change(dust, x, y) > 1.0 / 255 { marked += 1 } }
         XCTAssertGreaterThan(marked, 0)
 
