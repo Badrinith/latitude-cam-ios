@@ -1,26 +1,33 @@
 import AVFoundation
 import SwiftUI
 
-/// The tour, shown once to a new user before the camera permission prompt: three pages on the launch landscape, each a glass card.
-/// The camera screen holds the feed until it closes.
+/// The tour, shown once to a new user (and again when Settings replays it): a swipeable page for each of the camera's main features
+/// on the launch landscape, each a glass card, ending on the camera permission where it has not been asked. The camera screen holds the
+/// feed until it closes; its walkthrough of the buttons follows.
 struct FirstRunScreen: View {
     enum Page: Int, CaseIterable, Identifiable {
-        case ring, lens, camera
+        case films, pro, shutter, gallery, lenses, duo, camera
 
         var id: Int { rawValue }
-        var count: String { "\(rawValue + 1) of \(Self.allCases.count)" }
-        var next: Page? { Page(rawValue: rawValue + 1) }
         var title: String {
             switch self {
-            case .ring: "Turn the ring"
-            case .lens: "Rest, then press the lens"
+            case .films: "Load a film"
+            case .pro: "Pro: turn the ring"
+            case .shutter: "Rest, then press the lens"
+            case .gallery: "Rolls and a darkroom"
+            case .lenses: "Lenses, RAW and JPEG"
+            case .duo: "Made for the Duo"
             case .camera: "Allow the camera"
             }
         }
         var text: String {
             switch self {
-            case .ring: "Tap a key — speed, ISO, aperture, focus or white balance — then turn the glass ring. It ticks each third of a stop."
-            case .lens: "Resting a finger locks exposure and focus. Press to take the picture. The lens shows the centre, magnified."
+            case .films: "Each film is its own colour and grain. Swipe across the picture, or along the film rail, to change it; tap the rail to see them all."
+            case .pro: "Tap PRO for the manual controls. Tap a key — speed, ISO, aperture, focus or white balance — then turn the glass ring. It ticks each third of a stop."
+            case .shutter: "Resting a finger locks exposure and focus. Press to take the picture. The lens shows the centre, magnified."
+            case .gallery: "Every frame is kept as a negative. Open your rolls to edit a frame, or develop it again with another film."
+            case .lenses: "Tap the lens key to change lens; touch and hold for the front camera. Keep RAW, RAW + JPEG, JPEG or HEIF: choose in Settings."
+            case .duo: "Open, the viewfinder fills the screen. Half open like a laptop, the picture is on top and the controls below. In Settings, show the viewfinder on the front screen for the people you photograph."
             case .camera: "Latitude needs the camera to take pictures. There is no account, and your photos stay on this iPhone."
             }
         }
@@ -29,26 +36,38 @@ struct FirstRunScreen: View {
     static let next = "Next"
     static let skip = "Skip"
     static let key = "Allow camera"
+    static let start = "Start shooting"
     static let note = "One payment. No subscription."
     static let lensRest = "Rest · locks"
     static let lensPress = "Press · shoots"
 
-    /// Only a new user whose camera has not been asked; an update from the old app has been asked already.
-    static func shouldShow(done: Bool, camera: AVAuthorizationStatus) -> Bool { !done && camera == .notDetermined }
+    /// Until it has been seen, or Settings asks for it again.
+    static func shouldShow(done: Bool) -> Bool { !done }
+
+    /// The pages: the Duo's only on a foldable, the permission only while the camera has not been asked.
+    static func pages(duo: Bool, askCamera: Bool) -> [Page] {
+        Page.allCases.filter { ($0 != .duo || duo) && ($0 != .camera || askCamera) }
+    }
 
     let onDone: () -> Void
-    @State private var page = Page.ring
+    @State private var page = Page.films
+    @State private var duo = false
+    private let askCamera = AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var pages: [Page] { Self.pages(duo: duo, askCamera: askCamera) }
+    private func next(_ p: Page) -> Page? { pages.firstIndex(of: p).flatMap { pages.indices.contains($0 + 1) ? pages[$0 + 1] : nil } }
 
     var body: some View {
         FoldSplit { split in
             TabView(selection: $page) {
-                ForEach(Page.allCases) { p in content(p, split: split).tag(p) }
+                ForEach(pages) { p in content(p, split: split).tag(p) }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .background { Landscape().ignoresSafeArea() }
+        .modifier(FoldableReader(foldable: $duo))
         .modifier(LaunchSplash())            // the cover opens over the app's own splash at launch; this one keeps it on top
         .environment(\.colorScheme, .dark)   // it opens onto the viewfinder, which stays dark
     }
@@ -70,7 +89,7 @@ struct FirstRunScreen: View {
                 if !typeSize.isAccessibilitySize {
                     // Dropped where the card needs the room (small phones, large type).
                     ViewThatFits(in: .vertical) {
-                        illustration(p).frame(height: 300).padding(.top, 34)
+                        illustration(p).frame(height: 240).padding(.top, 24)
                         Color.clear.frame(height: 0)
                     }
                     .accessibilityHidden(true)
@@ -97,7 +116,7 @@ struct FirstRunScreen: View {
 
     private func words(_ p: Page) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(p.count.uppercased()).font(LaunchScreen.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
+            Text(count(p)).font(LaunchScreen.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
                 .accessibilityHidden(true)    // the dots say it
             Text(p.title).font(.title.bold()).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Text(p.text).font(.callout).lineSpacing(2).foregroundStyle(ControlStyle.muted)
@@ -107,25 +126,27 @@ struct FirstRunScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Next 56 pt tall and Skip a 48 pt target, at the bottom of the card where the thumb is.
+    /// Next 56 pt tall and Skip a 48 pt target, at the bottom of the card where the thumb is. The last page asks for the camera, or
+    /// where it has been asked already, starts.
     private func buttons(_ p: Page) -> some View {
-        VStack(spacing: 4) {
-            Button(action: p.next.map { n in { go(n) } } ?? allow) {
-                Text(p.next == nil ? Self.key : Self.next).font(.title3.weight(.semibold)).foregroundStyle(Color.onAmber)
+        let n = next(p)
+        return VStack(spacing: 4) {
+            Button(action: n.map { n in { go(n) } } ?? finish) {
+                Text(n != nil ? Self.next : p == .camera ? Self.key : Self.start).font(.title3.weight(.semibold)).foregroundStyle(Color.onAmber)
                     .multilineTextAlignment(.center).padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(SettingsStyle.lit(.rect(cornerRadius: 24)))
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if p.next != nil {
-                Button { go(.camera) } label: {
+            if n != nil {
+                Button { if askCamera { go(.camera) } else { finish() } } label: {
                     Text(Self.skip).font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
                         .multilineTextAlignment(.center).padding(.vertical, 6)
                         .frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Goes to the camera permission")
+                .accessibilityHint(askCamera ? "Goes to the camera permission" : "Goes to the camera")
             } else {
                 Text(Self.note.uppercased()).font(LaunchScreen.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
                     .multilineTextAlignment(.center).padding(.vertical, 6)
@@ -134,23 +155,30 @@ struct FirstRunScreen: View {
         }
     }
 
+    /// "2 OF 6", of the pages shown.
+    private func count(_ p: Page) -> String { "\((pages.firstIndex(of: p) ?? 0) + 1) OF \(pages.count)" }
+
     /// Glass page dots; the current one an amber capsule.
     private func dots(_ p: Page) -> some View {
         HStack(spacing: 7) {
-            ForEach(Page.allCases) { d in
+            ForEach(pages) { d in
                 Capsule().fill(d == p ? Color.amber : ControlStyle.muted).frame(width: d == p ? 22 : 8, height: 8)
             }
         }
         .padding(.vertical, 8).padding(.horizontal, 12)
         .instrumentGlass(in: Capsule())
         .accessibilityElement()
-        .accessibilityLabel("Page \(p.rawValue + 1) of \(Page.allCases.count)")
+        .accessibilityLabel("Page \((pages.firstIndex(of: p) ?? 0) + 1) of \(pages.count)")
     }
 
     @ViewBuilder private func illustration(_ p: Page) -> some View {
         switch p {
-        case .ring: ring
-        case .lens: lens
+        case .films: films
+        case .pro: ring
+        case .shutter: lens
+        case .gallery: rolls
+        case .lenses: lenses
+        case .duo: postures
         case .camera:
             Image(systemName: "camera").font(.system(size: 58, weight: .medium)).foregroundStyle(.white)
                 .frame(width: 180, height: 180)
@@ -217,10 +245,145 @@ struct FirstRunScreen: View {
         withAnimation(reduceMotion ? nil : .default) { page = p }
     }
 
-    /// Asked whatever the answer; the feed's own states handle allowed and refused.
-    private func allow() {
+    /// The camera is asked whatever the answer (the feed's own states handle allowed and refused); where it was asked before, the tour
+    /// just closes.
+    private func finish() {
+        guard askCamera else { Preferences.firstRunDone = true; onDone(); return }
         AVCaptureDevice.requestAccess(for: .video) { _ in
             DispatchQueue.main.async { Preferences.firstRunDone = true; onDone() }
+        }
+    }
+
+    // MARK: - The drawings on the landscape
+
+    /// Three frames of the same scene in three films, the middle one loaded, with the swipe between them.
+    private var films: some View {
+        VStack(spacing: 18) {
+            HStack(alignment: .center, spacing: 10) {
+                ForEach(Self.looks.indices, id: \.self) { i in
+                    let look = Self.looks[i], lit = i == 1
+                    Landscape(sunX: 200)
+                        .saturation(look.saturation).hueRotation(.degrees(look.hue)).contrast(look.contrast)
+                        .frame(width: lit ? 112 : 84, height: lit ? 150 : 112)
+                        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(lit ? Color.amber : .white.opacity(0.5), lineWidth: lit ? 2.5 : 1))
+                        .overlay(alignment: .bottom) {
+                            Text(look.name).font(LaunchScreen.label).tracking(0.9).foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.6), radius: 1.5, y: 1).padding(.bottom, 8)
+                        }
+                }
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "chevron.left")
+                Capsule().fill(Color.amber).frame(width: 60, height: 3)
+                Image(systemName: "chevron.right")
+            }
+            .font(.system(size: 14, weight: .bold)).foregroundStyle(Color.amber)
+        }
+        .frame(height: 220)
+    }
+
+    private static let looks: [(name: String, saturation: Double, hue: Double, contrast: Double)] = [
+        ("MONO", 0, 0, 1.15), ("GOLD", 1.15, 0, 1.05), ("CHROME", 0.85, -12, 1.2),
+    ]
+
+    /// A contact sheet: six frames of the roll, one lifted out to develop again.
+    private var rolls: some View {
+        let tints: [(saturation: Double, hue: Double)] = [(0, 0), (1.1, 0), (0.7, -15), (1, 10), (0, 0), (1.2, 5)]
+        return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(0..<2, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<3, id: \.self) { col in
+                        let i = row * 3 + col, lit = i == 1
+                        Landscape(sunX: 150 + CGFloat(i) * 30)
+                            .saturation(tints[i].saturation).hueRotation(.degrees(tints[i].hue))
+                            .frame(width: 78, height: 58)
+                            .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(lit ? Color.amber : .white.opacity(0.45), lineWidth: lit ? 2.5 : 1))
+                            .scaleEffect(lit ? 1.14 : 1)
+                            .zIndex(lit ? 1 : 0)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.28)))
+        .frame(height: 220)
+    }
+
+    /// The lens keys, the wide lit, over the formats a shot can keep.
+    private var lenses: some View {
+        VStack(spacing: 22) {
+            HStack(spacing: 14) {
+                ForEach(["0.5×", "1×", "2×"], id: \.self) { z in
+                    let lit = z == "1×"
+                    Text(z).font(.system(size: 17, weight: .bold, design: .monospaced))
+                        .foregroundStyle(lit ? Color.onAmber : .white)
+                        .frame(width: 64, height: 64)
+                        .background(Circle().fill(lit ? AnyShapeStyle(Color.amber) : AnyShapeStyle(.white.opacity(0.22))))
+                        .overlay(Circle().strokeBorder(.white.opacity(lit ? 0 : 0.6), lineWidth: 1))
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach(["RAW", "RAW + JPEG", "JPEG"], id: \.self) { f in
+                    Text(f).font(LaunchScreen.label).tracking(0.9).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(Capsule().fill(.black.opacity(0.3)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
+                }
+            }
+        }
+        .frame(height: 220)
+    }
+
+    /// The Duo three ways: folded; open, the picture across both screens; half open, the picture on top and the dial below.
+    private var postures: some View {
+        HStack(alignment: .bottom, spacing: 20) {
+            posture("FOLDED") { screen(width: 58, height: 84) }
+            posture("OPEN") {
+                screen(width: 128, height: 90)
+                    .overlay(Rectangle().fill(.white.opacity(0.4)).frame(width: 1))     // the fold
+            }
+            posture("HALF OPEN") {
+                VStack(spacing: 3) {
+                    screen(width: 70, height: 46)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.black.opacity(0.35))
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().fill(Color.amber).frame(width: 26, height: 26).offset(x: 6, y: 6)   // the dial, from the corner
+                        }
+                        .clipShape(.rect(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.7), lineWidth: 1.5))
+                        .frame(width: 70, height: 40)
+                }
+            }
+        }
+        .frame(height: 220)
+    }
+
+    private func posture<C: View>(_ name: String, @ViewBuilder _ glyph: () -> C) -> some View {
+        VStack(spacing: 10) {
+            glyph()
+            Text(name).font(LaunchScreen.label).tracking(0.9).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 1.5, y: 1)
+        }
+    }
+
+    private func screen(width: CGFloat, height: CGFloat) -> some View {
+        Landscape(sunX: 200).frame(width: width, height: height)
+            .clipShape(.rect(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.7), lineWidth: 1.5))
+    }
+}
+
+/// True on a foldable (one that reports a hinge, whatever its posture); false on a phone and before iOS 27.1.
+private struct FoldableReader: ViewModifier {
+    @Binding var foldable: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.onHingeChange { _, new in foldable = new.hinge != nil }
+        } else {
+            content
         }
     }
 }
