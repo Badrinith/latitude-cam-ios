@@ -1,7 +1,8 @@
-# Submission checklist: Film-Prograph 1.0.0 (2)
+# Submission checklist: Film-Prograph 1.0.0 (3)
 
 ## Done in the code
 - [x] Version 1.0.0, build 1 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` in `Latitude2/project.yml`)
+- [x] iPhone only: `TARGETED_DEVICE_FAMILY` 1 on the app target (XcodeGen's app default 1,2 overrode the project base, so builds 1 and 2 also listed iPad); Mac and Vision Pro "Designed for iPhone" off in the build and in Pricing and Availability
 - [x] Home-screen name "Film-Prograph"; category Photography
 - [x] `ITSAppUsesNonExemptEncryption` = NO (no export compliance question on upload)
 - [x] Privacy manifest `Latitude2/App/PrivacyInfo.xcprivacy`
