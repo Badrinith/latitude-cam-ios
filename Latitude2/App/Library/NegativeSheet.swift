@@ -60,6 +60,9 @@ struct NegativeSheet: View {
     @State private var doomed: Plate?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
+
+    private func close() { if let closePane { closePane() } else { dismiss() } }
 
     private var place: (roll: GalleryRoll, number: Int, negative: Negative)? {
         for roll in model.rolls { if let i = roll.frames.firstIndex(where: { $0.id == id }) { return (roll, i + 1, roll.frames[i]) } }
@@ -77,7 +80,7 @@ struct NegativeSheet: View {
                 .scrollIndicators(.hidden)
                 .safeAreaBar(edge: .top) {
                     PageHeader(title: "The negative", caption: Self.caption(frame: number, roll: roll.title, bytes: loaded.map { $0.values.reduce(0, +) }),
-                               backLabel: "Frame", back: { dismiss() }) { EmptyView() }
+                               backLabel: "Frame", back: close) { EmptyView() }
                 }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
             }
@@ -85,7 +88,7 @@ struct NegativeSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(GalleryStyle.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .onChange(of: model.loaded && place == nil) { _, gone in if gone { dismiss() } }
+        .onChange(of: model.loaded && place == nil) { _, gone in if gone { close() } }
         .confirmationDialog(doomed.map(Self.deleteTitle) ?? "", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let l = doomed?.layer { remove(l) } }

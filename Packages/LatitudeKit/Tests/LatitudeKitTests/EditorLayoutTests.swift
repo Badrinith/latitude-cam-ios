@@ -23,7 +23,8 @@ final class EditorLayoutTests: XCTestCase {
         for i in rects.indices { for j in rects.indices where j > i {
             XCTAssertFalse(rects[i].1.intersects(rects[j].1), "\(tag): \(rects[i].0) overlaps \(rects[j].0)")
         } }
-        for (n, r) in rects.prefix(5) { XCTAssertGreaterThanOrEqual(r.width, 44, "\(tag): \(n) narrow"); XCTAssertGreaterThanOrEqual(r.height, 44, "\(tag): \(n) short") }
+        // The key row (close, undo, redo, compare, save) is 48 pt everywhere: the owner asked for bigger, easier keys.
+        for (n, r) in rects.prefix(5) { XCTAssertGreaterThanOrEqual(r.width, 48, "\(tag): \(n) narrow"); XCTAssertGreaterThanOrEqual(r.height, 48, "\(tag): \(n) short") }
         XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 44, tag)
         XCTAssertEqual(L.picture.width / L.picture.height, aspect, accuracy: 0.01, "\(tag): picture shape")
         XCTAssertEqual(L.twoPanes, s.size.width > s.size.height, tag)
@@ -32,7 +33,7 @@ final class EditorLayoutTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(L.panel.height, 132, "\(tag): panel")
             XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 200, "\(tag): picture short edge")
         } else {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 100, "\(tag): panel fallback")
+            XCTAssertGreaterThanOrEqual(L.panel.height, 96, "\(tag): panel fallback")   // 4 pt went to the 48 pt key row
             XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 180, "\(tag): picture fallback")
         }
         if !L.twoPanes { XCTAssertGreaterThanOrEqual(L.actions.maxY, limit - 8 - 0.01, "\(tag): column leaves height unused") }

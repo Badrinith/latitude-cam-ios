@@ -29,15 +29,12 @@ enum SettingsCategory: CaseIterable, Hashable {
     }
 }
 
-/// Latitude's own settings: on the open Duo the categories left of the fold and the chosen one right of it; elsewhere one list after another.
+/// Latitude's own settings: one list after another; on the open Duo in the right pane, over what was there.
 struct SettingsScreen: View {
     private let gallery: GalleryModel, capture: CaptureModel?, abilities: StillAbilities, onClose: () -> Void
     @Binding private var hand: Hand
-    @State private var chosen: SettingsCategory
     @State private var path: [SettingsCategory]
-    @State private var fold: CGRect?
-    @State private var screen: CGSize = .zero
-    @State private var insets = EdgeInsets()
+    @State private var right: CGFloat?                   // where the open Duo's right pane starts
     @State private var clicks = Preferences.clicks
     @State private var quickPreview = Preferences.quickPreview
     @State private var size = Preferences.size          // shown while there is no capture model to ask
@@ -50,19 +47,14 @@ struct SettingsScreen: View {
     init(gallery: GalleryModel, capture: CaptureModel?, abilities: StillAbilities, hand: Binding<Hand>, onClose: @escaping () -> Void) {
         self.gallery = gallery; self.capture = capture; self.abilities = abilities; self.onClose = onClose
         _hand = hand
-        var first = SettingsCategory.controls, pushed: [SettingsCategory] = []
+        var pushed: [SettingsCategory] = []
         #if DEBUG
         // LAT2_SETTINGS=storage (debug builds) opens on that category, for screenshots.
         if let name = ProcessInfo.processInfo.environment["LAT2_SETTINGS"],
-           let c = SettingsCategory.allCases.first(where: { "\($0)" == name }) { first = c; pushed = [c] }
+           let c = SettingsCategory.allCases.first(where: { "\($0)" == name }) { pushed = [c] }
         #endif
-        _chosen = State(initialValue: first)
         _path = State(initialValue: pushed)
     }
-
-    /// Two panes when a fold runs top to bottom, so there is a left and a right of it, or, with no fold reported (the Duo lying flat
-    /// reports none), on a screen at least 700 pt wide, split at the middle.
-    static func twoPanes(fold: CGRect?, width: CGFloat) -> Bool { fold.map { $0.height > $0.width } ?? (width >= 700) }
 
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
     /// `notInPhotos`: how many of the frames have no copy in Apple Photos; those are gone for good once deleted.
@@ -99,81 +91,20 @@ struct SettingsScreen: View {
 
     var body: some View {
         Group {
-            if Self.twoPanes(fold: fold, width: screen.width) {
-                panes(fold ?? CGRect(x: screen.width / 2, y: 0, width: 0, height: screen.height))
-            } else { stack }
+            // The open Duo: the settings in the right pane, what was under them still showing, dimmed, on the left.
+            if let right { RightPane(right: right, close: onClose) { stack } } else { stack }
         }
-        .background {
-            // Read as CameraScreen does: from a reader over the whole screen.
-            GeometryReader { geo in
-                Color.clear
-                    .onChange(of: Self.fold(geo), initial: true) { _, f in fold = f }
-                    .onChange(of: geo.size, initial: true) { _, s in screen = s }
-            }
-            .ignoresSafeArea()
-        }
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
-        .background(GalleryStyle.background.ignoresSafeArea())
+        .background { RightPaneReader(right: $right) }
+        .background { if right == nil { GalleryStyle.background.ignoresSafeArea() } }
+        .presentationBackground(.clear)
         .tint(.amber)
         .task { await gallery.follow() }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
     }
 
-    private static func fold(_ geo: GeometryProxy) -> CGRect? {
-        if #available(iOS 27.1, *) { return geo.reservedRegions(kind: .division).first?.frame }
-        return nil
-    }
+    // MARK: Layout
 
-    // MARK: Layouts
-
-    /// The open Duo: categories left of the fold, the chosen one right of it. The fold is in full-screen coordinates, so the row ignores
-    /// the side insets to share them.
-    private func panes(_ fold: CGRect) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top) {
-                        largeTitle("Settings")
-                        Spacer(minLength: 8)
-                        BarGlyph(symbol: "xmark", label: "Close", action: onClose)
-                    }
-                    .padding(.leading, 4).padding(.bottom, 14)
-                    VStack(spacing: 0) {
-                        ForEach(SettingsCategory.allCases, id: \.self) { c in
-                            if c != SettingsCategory.allCases.first { divider }
-                            categoryRow(c, value: nil, selected: c == chosen) { chosen = c }
-                        }
-                    }
-                    .plate(.rect(cornerRadius: 22))
-                }
-                .padding(.leading, 24).padding(.trailing, 20).padding(.top, 10).padding(.bottom, 32)
-            }
-            .scrollIndicators(.hidden)
-            .padding(.leading, insets.leading)
-            .frame(width: fold.minX)
-            Color.clear.frame(width: fold.width)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(chosen.title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.leading, 4).padding(.top, 8).padding(.bottom, 16)
-                    content(chosen)
-                }
-                .accessibilityElement(children: .contain)
-                .id(chosen)
-                .transition(.opacity)
-                .padding(.leading, 24).padding(.trailing, 24 + insets.trailing)
-                .padding(.top, 10)
-                .padding(.bottom, 32)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollIndicators(.hidden)
-            .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.22), value: chosen)
-        }
-        .ignoresSafeArea(edges: .horizontal)
-    }
-
-    /// Any other iPhone: the categories in their plates, each pushing its own page.
+    /// The categories in their plates, each pushing its own page; in the right pane on the open Duo.
     private var stack: some View {
         NavigationStack(path: $path) {
             page {
@@ -350,7 +281,7 @@ struct SettingsScreen: View {
     }
 
     private func rollRow(_ roll: GalleryRoll) -> some View {
-        HStack(spacing: 12) {
+        RowStack {     // at AX3 the key goes under the roll, so its lines are not cut short
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(roll.title).font(.body.weight(.semibold))
@@ -358,7 +289,7 @@ struct SettingsScreen: View {
                 }
                 // The film is left out: the frames and the date are what tell rolls apart here.
                 Text("\(roll.frames.count) \(roll.frames.count == 1 ? "FRAME" : "FRAMES") · \(roll.dateText)")
-                    .galleryLabel().lineLimit(1).minimumScaleFactor(0.75)
+                    .galleryLabel()
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(roll.title)

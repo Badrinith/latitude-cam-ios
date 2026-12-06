@@ -12,6 +12,8 @@ struct FrameViewer: View {
     @State private var editing: Negative?
     @State private var failure: String?
     @State private var exposure: CaptureMetadata?
+    @State private var right: CGFloat?          // where the open Duo's right pane starts
+    @State private var showingNegative = false  // the open Duo: the negative in the right pane, the frame still beside it
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -84,6 +86,7 @@ struct FrameViewer: View {
             }
         }
         .background(GalleryStyle.background.ignoresSafeArea())
+        .background { RightPaneReader(right: $right) }
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
         .onChange(of: frames.map(\.id)) { old, new in
@@ -101,7 +104,8 @@ struct FrameViewer: View {
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .sheet(item: $exporting) { e in ExportSheet(model: e.model).recipeNotice().presentationDetents([.large]) }
+        .paneSheet(isPresented: $showingNegative) { if let current { NegativeSheet(model: model, id: current) } }
+        .paneSheet(item: $exporting) { e in ExportSheet(model: e.model).recipeNotice().presentationDetents([.large]) }
         .fullScreenCover(item: $editing) { n in
             EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }.recipeNotice()
         }
@@ -125,9 +129,10 @@ struct FrameViewer: View {
                         .disabled(!inPhotos)
                     }
                 } label: {
-                    Image(systemName: "info.circle").font(.system(size: 19)).frame(width: 44, height: 44).contentShape(.rect)
+                    BarGlyph.face("info.circle")
                 }
                 .foregroundStyle(ControlStyle.text)
+                .instrumentGlass(in: .circle, interactive: true)
                 .accessibilityLabel("Details")
                 .accessibilityValue(inPhotos ? "In Photos" : "Not in Photos")
             }
@@ -145,6 +150,7 @@ struct FrameViewer: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 24)
+            .fixedSize(horizontal: false, vertical: true)     // the picture gives way, so the film and date are never cut short
             .accessibilityElement(children: .combine)
         }
     }
@@ -153,7 +159,10 @@ struct FrameViewer: View {
         HStack(spacing: 0) {
             labelled("square.and.arrow.up", "Share", action: share)
             if let current {
-                NavigationLink(value: GalleryRoute.negative(current)) { labelledFace("flask", "Negative") }
+                Group {
+                    if right == nil { NavigationLink(value: GalleryRoute.negative(current)) { labelledFace("flask", "Negative") } }
+                    else { Button { showingNegative = true } label: { labelledFace("flask", "Negative") } }
+                }
                     .buttonStyle(.plain)
                     .accessibilityLabel("The negative")
             }
@@ -169,7 +178,10 @@ struct FrameViewer: View {
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: 480)     // the keys stay together on the open Duo
+        .frame(maxWidth: .infinity)
+        .inRightPane(right)       // and right of the fold
         .padding(.bottom, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)     // four keys in a row: past this their names would break mid-word
     }
 
     private func labelled(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
@@ -179,7 +191,7 @@ struct FrameViewer: View {
     /// A glyph with its name under it, as the mockup's frame bar has.
     private func labelledFace(_ symbol: String, _ title: String) -> some View {
         VStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 20)).frame(height: 26)
+            Image(systemName: symbol).font(.system(size: 22)).frame(height: 28)
             Text(title).font(.system(.caption2, design: .monospaced).weight(.semibold))
         }
         .foregroundStyle(ControlStyle.text)

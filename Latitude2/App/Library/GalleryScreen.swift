@@ -89,37 +89,25 @@ struct RowStack<Content: View>: View {
     }
 }
 
-/// A round glass key with a symbol, as the camera's tool buttons are.
-struct GlassSymbolButton: View {
+/// Every back, close and bar key: a 21 pt glyph on a 48 pt glass circle, the same everywhere, easy to see and to hit.
+struct BarGlyph: View {
+    static let size: CGFloat = 48
     let symbol: String, label: String
     var hint = ""
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
-        }
+        Button(action: action) { Self.face(symbol) }
+        .buttonStyle(.plain)
         .foregroundStyle(ControlStyle.text)
         .instrumentGlass(in: .circle, interactive: true)
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }
-}
 
-/// A bare glyph in a 44 pt target, as the mockup's bar buttons are: no plate, no glass.
-struct BarGlyph: View {
-    let symbol: String, label: String
-    var hint = ""
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .regular)).frame(width: 44, height: 44).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(ControlStyle.text)
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
+    /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
+    static func face(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 21, weight: .medium)).frame(width: size, height: size).contentShape(.circle)
     }
 }
 
@@ -129,18 +117,18 @@ struct PageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(alignment: .center, spacing: 6) {
+        HStack(alignment: .center, spacing: 10) {
             BarGlyph(symbol: "chevron.left", label: backLabel, action: back)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.7)
-                Text(caption).galleryLabel().lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).lineLimit(2).minimumScaleFactor(0.7)
+                Text(caption).galleryLabel().lineLimit(3).minimumScaleFactor(0.7)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 4)
+        .padding(.horizontal, 12).padding(.vertical, 4)
     }
 }
 
@@ -225,7 +213,7 @@ struct WideKey: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)) }
-                Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.body.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)     // wraps at large text, never cut short
             }
             .foregroundStyle(primary ? Color.onAmber : ControlStyle.text)
             .padding(.horizontal, 16)
@@ -237,6 +225,7 @@ struct WideKey: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)     // a key stays a key at the largest sizes; its name still grows past xxxL
     }
 }
 

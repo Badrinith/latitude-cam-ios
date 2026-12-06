@@ -102,8 +102,8 @@ struct EditorScreen: View {
             Button("OK", action: close)
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
-        .sheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model).recipeNotice() }
-        .sheet(isPresented: $filmSheet) {
+        .paneSheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model).recipeNotice() }
+        .paneSheet(isPresented: $filmSheet) {
             FilmSheet(rollFilm: model.recipe.film.stockID, confirmation: { _ in nil }, pick: { _ in }) { filmSheet = false }
         }
     }
@@ -183,7 +183,7 @@ struct EditorScreen: View {
         let ready = asShot != nil && !saving
         return ZStack(alignment: .topLeading) {
             picture.place(layout.picture)
-            BarKey(symbol: "xmark", label: "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
+            BarGlyph(symbol: "xmark", label: "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
                 // On the key, so the question points at the key that asked it.
                 .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
                     Button("Discard Edits", role: .destructive, action: close)
@@ -192,10 +192,10 @@ struct EditorScreen: View {
                 }
                 .disabled(saving && !savedInLatitude)
                 .place(layout.back)
-            BarKey(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
+            BarGlyph(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
                 .opacity(model.canUndo ? 1 : 0.38).disabled(!model.canUndo || !ready)
                 .place(layout.undo)
-            BarKey(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo)
+            BarGlyph(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo)
                 .opacity(model.canRedo ? 1 : 0.38).disabled(!model.canRedo || !ready)
                 .place(layout.redo)
             compareKey.disabled(!ready).place(layout.compare)
@@ -210,11 +210,11 @@ struct EditorScreen: View {
                     .padding(.horizontal, 12)
                 }
                 .scrollIndicators(.hidden)
-                .scrollClipDisabled()
+                .scrollClipDisabled(!layout.twoPanes)     // in the open Duo's right pane they stop at its edge, clear of the status strip
                 .onAppear { proxy.scrollTo(group, anchor: .center) }
                 .onChange(of: group) { _, g in withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo(g, anchor: .center) } }
             }
-            .padding(.horizontal, -12)                     // the chips run to the screen's edges, as the picture does
+            .padding(.horizontal, layout.twoPanes ? 0 : -12)     // upright the chips run to the screen's edges, as the picture does
             // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
             .onChange(of: group) { model.endGesture() }
             .onChange(of: band) { model.endGesture() }
@@ -264,10 +264,9 @@ struct EditorScreen: View {
     /// Held, the picture shows the frame before any edit, with a badge on it; the glyph is amber while held.
     private var compareKey: some View {
         let held = model.comparing
-        return Image(systemName: "square.split.2x1").font(.system(size: 19, weight: .regular))
+        return BarGlyph.face("square.split.2x1")
             .foregroundStyle(held ? Color.amberText : ControlStyle.text)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
+            .instrumentGlass(in: .circle, interactive: true)
             .gesture(DragGesture(minimumDistance: 0).updating($holdingCompare) { _, h, _ in h = true })
             .onChange(of: holdingCompare) { _, h in model.comparing = h }
             .accessibilityElement()
@@ -282,13 +281,14 @@ struct EditorScreen: View {
     private var doneKey: some View {
         Button(action: done) {
             ZStack {
-                if saving { ProgressView().tint(Color.amberText) } else { Text("Save").font(.system(size: 17, weight: .semibold)) }
+                if saving { ProgressView().tint(Color.amberText) } else { Text("Save").font(.system(size: 19, weight: .semibold)) }
             }
             .foregroundStyle(Color.amberText)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-            .contentShape(.rect)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .instrumentGlass(in: .capsule, interactive: true)
         .accessibilityLabel(saving ? "Saving" : "Save")
     }
 

@@ -148,21 +148,6 @@ struct GlassKey: View {
     }
 }
 
-/// A plain glyph in the editor's top bar, 44 pt square.
-struct BarKey: View {
-    let symbol: String, label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .regular)).frame(width: 44, height: 44).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(ControlStyle.text)
-        .accessibilityLabel(label)
-    }
-}
-
 /// One word of the editor's bottom row (Recipes, Copy, Paste, Reset): plain text, the row's width shared out.
 struct ActionWord: View {
     let title: String
