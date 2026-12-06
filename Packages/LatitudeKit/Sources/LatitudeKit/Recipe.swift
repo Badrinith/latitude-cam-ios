@@ -164,6 +164,8 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var optics = Optics()
     // Format 6. A missing key reads as neutral.
     public var crop = Crop()
+    // Format 7. A missing key reads as neutral.
+    public var effects = Effects()
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -249,12 +251,17 @@ public struct Recipe: Codable, Equatable, Sendable {
                 guard let c = Crop(json: cropJSON) else { throw RecipeError.notARecipe }
                 crop = c
             }
+            var effects = Effects()
+            if let effectsJSON = rest.removeValue(forKey: "effects") {
+                guard let e = Effects(json: effectsJSON) else { throw RecipeError.notARecipe }
+                effects = e
+            }
             self.init(version: version, film: film, exposure: exposure, unknown: rest)
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
             self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
-            self.detail = detail; self.optics = optics; self.crop = crop
+            self.detail = detail; self.optics = optics; self.crop = crop; self.effects = effects
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -282,5 +289,6 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(detail, forKey: Key("detail"))
         try c.encode(optics, forKey: Key("optics"))
         try c.encode(crop, forKey: Key("crop"))
+        try c.encode(effects, forKey: Key("effects"))
     }
 }
