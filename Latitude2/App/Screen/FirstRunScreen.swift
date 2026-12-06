@@ -285,7 +285,7 @@ struct FirstRunScreen: View {
     }
 
     private static let looks: [(name: String, saturation: Double, hue: Double, contrast: Double)] = [
-        ("MONO", 0, 0, 1.15), ("GOLD", 1.15, 0, 1.05), ("CHROME", 0.85, -12, 1.2),
+        ("SLATE", 0, 0, 1.15), ("HARVEST", 1.15, 0, 1.05), ("GLACIER", 0.85, -12, 1.2),
     ]
 
     /// A contact sheet: six frames of the roll, one lifted out to develop again.

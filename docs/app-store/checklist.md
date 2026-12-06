@@ -21,7 +21,7 @@
 - [ ] App Privacy: answers in `docs/app-store-privacy.md` (Data Not Collected)
 - [ ] Age rating questionnaire: all None/No (4+)
 - [ ] Screenshots: upload `screenshots/01`–`08` (1320 x 2868, the 6.9" slot; App Store Connect scales them for smaller iPhones). The viewfinder shots use AI-generated scenes (`scenes/`), fed in with the debug-only `LAT2_FEED_IMAGE`; the app's UI, films and controls in them are real
-- [ ] Decide on the film name "Koda 64": it echoes Kodachrome, a Kodak trademark, and App Review can reject on that; the other names are generic words
+- [x] Film names are original words (Harvest, Glacier, Crimson, Slate…), none echoing a real film stock or brand; only the ISO numbers are kept
 - [ ] Validate the archive in Xcode Organizer (needs the App Store Connect record first)
 - [ ] Upload the build (Xcode Organizer > Distribute App > App Store Connect), then submit for review with `review-notes.md`
 

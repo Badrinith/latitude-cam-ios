@@ -130,7 +130,7 @@ import LatitudeKit
     func testChangingARollsFilmKeepsEveryOtherEdit() async throws {
         let (d, lib, root) = try make()
         let (roll, frames) = try await roll(d, lib, frames: 3, inPhotos: true, in: root)
-        let gold = FilmStock.stock(id: "gold-200")
+        let gold = FilmStock.stock(id: "harvest-200")
         let changed = try await d.changeFilm(of: roll.id, to: gold)
         XCTAssertEqual(changed, 3)
         let book = await d.rolls.all()
@@ -148,7 +148,7 @@ import LatitudeKit
     func testChangingFilmSendsEachLinkedFrameToPhotosOnce() async throws {
         let (d, lib, root) = try make()
         let (roll, frames) = try await roll(d, lib, frames: 3, inPhotos: true, in: root)
-        _ = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "gold-200"))
+        _ = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "harvest-200"))
         for _ in 0..<100 where lib.edits.count < 3 { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(lib.edits.count, 3); XCTAssertEqual(lib.saved.count, 3)
         for n in frames {
@@ -168,12 +168,12 @@ import LatitudeKit
             try await d.store.setPhotosAssetID(asset, for: n.id)
         } }
         try await Task.sleep(for: .milliseconds(100))
-        _ = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "gold-200"))
+        _ = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "harvest-200"))
         try await develop.value
         for _ in 0..<100 where lib.edits.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(lib.saved.count, 1)
         let back = try await d.store.negative(n.id)
-        XCTAssertEqual(back.recipe.film.stockID, "gold-200")
+        XCTAssertEqual(back.recipe.film.stockID, "harvest-200")
         XCTAssertEqual(lib.edits[try XCTUnwrap(back.photosAssetID)]?.adjustment, try back.recipe.encoded())
     }
 
@@ -183,9 +183,9 @@ import LatitudeKit
         let second = root.appendingPathComponent(frames[1].id.uuidString)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: second.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: second.path) }
-        do { _ = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "gold-200")); XCTFail("a failed write must throw") } catch {}
+        do { _ = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "harvest-200")); XCTFail("a failed write must throw") } catch {}
         var after: [String] = []
         for n in frames { after.append(try await d.store.negative(n.id).recipe.film.stockID) }
-        XCTAssertEqual(after, ["gold-200", "neutral-200", "neutral-200"])
+        XCTAssertEqual(after, ["harvest-200", "neutral-200", "neutral-200"])
     }
 }

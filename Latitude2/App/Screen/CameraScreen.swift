@@ -7,13 +7,13 @@ import SwiftUI
 /// Every sentence the screen can show, in one place, so they can be tested.
 enum ScreenText {
     /// One line: the film; then (while live, once there is a roll) the frame and either "SAVING n" while shots are developing or the
-    /// format each shot is kept as, after any fallback ("Gold 200 · Frame 12 · RAW + JPEG").
+    /// format each shot is kept as, after any fallback ("Harvest 200 · Frame 12 · RAW + JPEG").
     static func pill(roll: Roll?, frame: Int, format: StillFormat, developing: Int, live: Bool) -> String {
         guard live, let roll else { return film(roll) }
         let state = developing > 0 ? "SAVING \(developing)" : format.title
         return film(roll) + " · Frame " + roll.frameLabel(frame) + " · " + state
     }
-    /// Where the whole line does not fit (a small phone): the film and the frame ("Gold 200 · 12").
+    /// Where the whole line does not fit (a small phone): the film and the frame ("Harvest 200 · 12").
     static func pillShort(roll: Roll?, frame: Int, live: Bool) -> String {
         guard live, let roll else { return film(roll) }
         return film(roll) + " · " + roll.frameLabel(frame)

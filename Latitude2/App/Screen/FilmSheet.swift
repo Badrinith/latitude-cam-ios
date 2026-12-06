@@ -42,7 +42,7 @@ struct FilmSheet: View {
     private var shownFamily: FilmFamily { family ?? FilmStock.stock(id: chosen).family }
     private var selection: String { picked ?? chosen }
 
-    /// "ISO 200" from a stock named "Gold 200"; nil for a name without a speed.
+    /// "ISO 200" from a stock named "Harvest 200"; nil for a name without a speed.
     static func speed(_ stock: FilmStock) -> String? {
         guard let last = stock.name.split(separator: " ").last, Int(last) != nil else { return nil }
         return "ISO \(last)"

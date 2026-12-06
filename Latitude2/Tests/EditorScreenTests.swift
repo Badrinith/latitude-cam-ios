@@ -127,21 +127,21 @@ final class EditorScreenTests: XCTestCase {
     }
 
     func testTheFilmSheetReadsTheSpeedFromTheName() {
-        XCTAssertEqual(FilmSheet.speed(FilmStock.stock(id: "gold-200")), "ISO 200")
-        XCTAssertNil(FilmSheet.speed(FilmStock.all.first { $0.name == "Instant Warm" }!))   // no speed in the name: no line
+        XCTAssertEqual(FilmSheet.speed(FilmStock.stock(id: "harvest-200")), "ISO 200")
+        XCTAssertNil(FilmSheet.speed(FilmStock.all.first { $0.name == "Snap Cream" }!))   // no speed in the name: no line
     }
 
     @MainActor func testARecipeRowSaysItsFilmStrengthAndWhatElseItChanges() {
         var r = Recipe.neutral
-        r.film = FilmSetting.picking(FilmStock.stock(id: "gold-200")); r.film.strength = 0.8; r.film.push = 1
-        XCTAssertEqual(RecipesSheet.summary(r), "Gold 200 · 80% · push +1")
+        r.film = FilmSetting.picking(FilmStock.stock(id: "harvest-200")); r.film.strength = 0.8; r.film.push = 1
+        XCTAssertEqual(RecipesSheet.summary(r), "Harvest 200 · 80% · push +1")
         r.exposure = -0.3
         XCTAssertTrue(RecipesSheet.summary(r).contains("\u{2212}0.30 EV"))
     }
     @MainActor func testTheStockCardsRedrawForFadeAndPushButNotForTheFilmsOwnSettings() {
         var r = Recipe.neutral; r.exposure = 0.4
         let key = EditorScreen.thumbnailLook(r)
-        var other = r; other.film = .picking(.stock(id: "trio-400")); other.film.strength = 0.3; other.film.grainSize = 0.9
+        var other = r; other.film = .picking(.stock(id: "grit-400")); other.film.strength = 0.3; other.film.grainSize = 0.9
         XCTAssertEqual(EditorScreen.thumbnailLook(other), key)
         var faded = r; faded.film.fade = 0.3
         XCTAssertNotEqual(EditorScreen.thumbnailLook(faded), key)

@@ -36,7 +36,7 @@ struct FrameViewer: View {
 
     static func position(_ number: Int, of count: Int) -> String { "\(number) OF \(count)" }
 
-    /// The film and how strongly it is applied: "GOLD 200 · 80%".
+    /// The film and how strongly it is applied: "HARVEST 200 · 80%".
     static func filmBadge(_ film: FilmSetting) -> String {
         "\(FilmStock.stock(id: film.stockID).name.uppercased()) · \(Int((min(max(film.strength, 0), 1) * 100).rounded()))%"
     }

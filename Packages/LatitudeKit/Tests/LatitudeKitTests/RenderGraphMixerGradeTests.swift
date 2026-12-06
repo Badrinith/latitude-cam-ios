@@ -101,7 +101,7 @@ final class RenderGraphMixerGradeTests: XCTestCase {
 
     /// The five shipped black and white stocks, by id, so a renamed id fails here instead of falling back to Neutral 200.
     private func monoStocks() -> [FilmStock] {
-        ["trio-400", "hamp-400", "tab-100", "across-100", "sepia-100"].map { id in
+        ["grit-400", "slate-400", "silk-100", "onyx-100", "umber-100"].map { id in
             let s = FilmStock.stock(id: id)
             XCTAssertEqual(s.id, id); XCTAssertNotNil(s.mono); XCTAssertEqual(s.saturation, 0)
             return s
@@ -131,8 +131,8 @@ final class RenderGraphMixerGradeTests: XCTestCase {
             let nudged = try develop(patches, r, stock: stock)
             for i in patches.indices { XCTAssertLessThan(diff(nudged[i], plain[i]), 2.0 / 255, "\(stock.id) \(patches[i])") }
         }
-        // And the change grows with the move on black and white: 0.001, 0.01, 0.1 of red brightness on Hamp 400.
-        let hamp = FilmStock.stock(id: "hamp-400")
+        // And the change grows with the move on black and white: 0.001, 0.01, 0.1 of red brightness on Slate 400.
+        let hamp = FilmStock.stock(id: "slate-400")
         let steps = try [0.0, 0.001, 0.01, 0.1].map { v -> Float in
             try develop([red], with { $0.film.stockID = hamp.id; $0.mixer[.red].brightness = v }, stock: hamp)[0].y
         }

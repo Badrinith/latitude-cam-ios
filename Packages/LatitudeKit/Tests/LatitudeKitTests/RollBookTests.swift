@@ -28,8 +28,8 @@ final class RollBookTests: XCTestCase {
         let root = try temporaryDirectory(), t = Date()
         let book = try RollBook(root: root)
         let a = try await book.current(startingWith: "neutral-200", at: t)
-        let changed = try await book.setStock("trio-400", for: a.id)
-        XCTAssertEqual(changed.stockID, "trio-400"); XCTAssertEqual(changed.id, a.id)
+        let changed = try await book.setStock("grit-400", for: a.id)
+        XCTAssertEqual(changed.stockID, "grit-400"); XCTAssertEqual(changed.id, a.id)
         let reopened = try await RollBook(root: root).all()
         XCTAssertEqual(reopened, [changed])
         do { _ = try await book.setStock("x", for: UUID()); XCTFail("an unknown roll must throw") }

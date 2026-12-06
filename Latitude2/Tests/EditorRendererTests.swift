@@ -208,7 +208,7 @@ final class EditorRendererTests: XCTestCase {
     func testTwoStocksGiveDifferentThumbnails() async throws {
         let id = try await grey(), r = try renderer()
         await r.open(id, source: .processed, longEdge: 256)
-        let recipes = ["neutral-200", "sepia-100"].map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(.stock(id: s)); x.film.grain = 0; return x }
+        let recipes = ["neutral-200", "umber-100"].map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(.stock(id: s)); x.film.grain = 0; return x }
         let thumbs = await r.thumbnails(recipes, longEdge: 64)
         let neutral = try centre(thumbs[0]), sepia = try centre(thumbs[1])
         XCTAssertNotEqual(neutral, sepia)
