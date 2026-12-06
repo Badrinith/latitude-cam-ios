@@ -18,6 +18,13 @@ final class ExportSheetTests: XCTestCase {
         XCTAssertEqual(ExportSheet.sizeText(longEdge: nil, megapixels: 12), "Full · 12 MP")
         XCTAssertEqual(ExportSheet.sizeText(longEdge: nil, megapixels: nil), "Full")
     }
+    func testCaptionAndOutOfRangeBar() {
+        XCTAssertEqual(ExportSheet.caption(roll: "Roll 04", numbers: [12]), "1 FRAME · ROLL 04 / 12")
+        XCTAssertEqual(ExportSheet.caption(roll: "Roll 04", numbers: [1, 2, 3]), "3 FRAMES · ROLL 04")
+        XCTAssertEqual(ExportSheet.outOfRangeFill(.ready), 0)
+        XCTAssertEqual(ExportSheet.outOfRangeFill(.finished(outOfRange: 0.008)), 0.08, accuracy: 1e-9)
+        XCTAssertEqual(ExportSheet.outOfRangeFill(.finished(outOfRange: 0.5)), 1)
+    }
     func testSkippedCopy() {
         XCTAssertEqual(ExportSheet.skippedText([3, 5]), "Frames 03, 05 couldn't be developed and were left out.")
     }

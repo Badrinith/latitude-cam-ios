@@ -13,10 +13,12 @@ struct GalleryRoll: Identifiable, Equatable {
     let dateText: String
 
     var id: UUID { roll.id }
-    var title: String { "Roll \(number)" }
+    var title: String { "Roll \(String(format: "%02d", number))" }
+    /// The roll's film, in capitals.
+    var film: String { FilmStock.stock(id: roll.stockID).name.uppercased() }
     var subtitle: String {
         let n = frames.count
-        return "\(FilmStock.stock(id: roll.stockID).name.uppercased()) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
+        return "\(film) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
     }
 }
 

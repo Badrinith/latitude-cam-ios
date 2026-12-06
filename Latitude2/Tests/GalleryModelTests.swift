@@ -47,7 +47,7 @@ import LatitudeKit
         XCTAssertEqual(m.rolls[1].frames.map(\.id), [b.id, a.id])
         let bytes = await d.store.bytes(inRoll: first.id)
         XCTAssertEqual(m.rolls[1].bytes, bytes); XCTAssertGreaterThan(bytes, 0)
-        XCTAssertEqual(m.rolls[1].title, "Roll 1")
+        XCTAssertEqual(m.rolls[1].title, "Roll 01")
         XCTAssertEqual(m.rolls[1].subtitle, "NEUTRAL 200 · 2 FRAMES · 14 NOV")
         XCTAssertEqual(m.rolls[0].subtitle, "NEUTRAL 200 · 1 FRAME · 17 NOV")
     }
@@ -204,7 +204,7 @@ import LatitudeKit
         try await d.store.add(n, files: [.processed: try ProcessedHEIF.grey(100, in: root)])
         await m.load()
         let url = try XCTUnwrap(try m.recipeFile(for: roll.id))
-        XCTAssertEqual(url.lastPathComponent, "Neutral 200 — Roll 1.latrecipe")
+        XCTAssertEqual(url.lastPathComponent, "Neutral 200 — Roll 01.latrecipe")
         XCTAssertEqual(try JSONDecoder().decode(Recipe.self, from: Data(contentsOf: url)), warm)
     }
 

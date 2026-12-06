@@ -1,4 +1,5 @@
 import XCTest
+import LatitudeKit
 @testable import Latitude2
 
 final class SettingsScreenTests: XCTestCase {
@@ -9,10 +10,25 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertFalse(SettingsScreen.twoPanes(fold: CGRect(x: 0, y: 470, width: 669, height: 11), width: 951))   // a fold across: no left and right
     }
 
-    func testCategoriesInOrder() {
-        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Saved with every frame", "Storage", "About"])
-        XCTAssertEqual(SettingsCategory.allCases.map(\.subtitle),
-                       ["HOW THE CAMERA FEELS IN YOUR HAND", "WHAT EACH SHOT KEEPS", "SPACE ON THIS PHONE", "LATITUDE 2"])
+    func testCategoriesInOrderAndGroupedAsTheMockup() {
+        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Saved layers", "Haptics and sound", "Storage", "About"])
+        XCTAssertEqual(SettingsCategory.groups, [[.controls, .saved], [.haptics, .storage], [.about]])
+        XCTAssertEqual(SettingsCategory.groups.flatMap { $0 }, SettingsCategory.allCases)    // every category is in a plate, once
+    }
+
+    func testEachRowSaysWhatItIsSetTo() {
+        func value(_ c: SettingsCategory, hand: Hand = .right, kept: StillSize = .sensor12, clicks: Bool = true, bytes: Int64? = nil) -> String {
+            SettingsScreen.value(c, hand: hand, kept: kept, clicks: clicks, bytes: bytes, version: "2.0 (114)")
+        }
+        XCTAssertEqual(value(.controls), "Dial right")
+        XCTAssertEqual(value(.controls, hand: .left), "Dial left")
+        XCTAssertEqual(value(.saved), "RAW · 12 MP")
+        XCTAssertEqual(value(.saved, kept: .proRAW48), "ProRAW · 48 MP")
+        XCTAssertEqual(value(.haptics), "Clicks on")
+        XCTAssertEqual(value(.haptics, clicks: false), "Clicks off")
+        XCTAssertEqual(value(.storage), "")                         // not loaded yet
+        XCTAssertEqual(value(.storage, bytes: 1_200_000_000), "1.2 GB")
+        XCTAssertEqual(value(.about), "2.0 (114)")
     }
 
     func testDeleteQuestionNamesTheRollAndItsFrames() {

@@ -1,75 +1,76 @@
 import SwiftUI
 
-/// Every roll, newest first, with the space each takes; a tap opens the roll.
+/// Every roll as a card, newest first, with the space they take; a tap opens the roll.
 struct RollsList: View {
     let model: GalleryModel, images: FrameImages
-    let onBack: () -> Void
+    let onCamera: () -> Void
+    @State private var width: CGFloat = 0
 
-    private static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    static func caption(rolls n: Int, bytes: Int64) -> String {
+        "\(n) \(n == 1 ? "ROLL" : "ROLLS") · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file).uppercased())"
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Rolls").font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text)
-                    let n = model.rolls.count
-                    Text("\(n) \(n == 1 ? "ROLL" : "ROLLS") · \(Self.size(model.rolls.reduce(0) { $0 + $1.bytes }).uppercased())")
-                        .galleryLabel()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 24)
-                if !model.rolls.isEmpty { list }
+                header.padding(.bottom, 26)
+                if !model.rolls.isEmpty { grid }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 4)
             .padding(.bottom, 40)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .background(GalleryStyle.background)
-        .safeAreaBar(edge: .top) {
-            GalleryBar(backLabel: "Back", back: onBack) { EmptyView() } trailing: { EmptyView() }
+        .overlay {
+            if model.loaded, model.rolls.isEmpty {
+                EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
+                           action: "Open camera", perform: onCamera)
+            }
         }
+        .background(GalleryStyle.background)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private var list: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(model.rolls.enumerated()), id: \.element.id) { i, roll in
-                if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1).padding(.leading, 58) }
-                NavigationLink(value: GalleryRoute.roll(roll.id)) { row(roll) }
+    private var header: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Rolls").font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text)
+                Text(Self.caption(rolls: model.rolls.count, bytes: model.rolls.reduce(0) { $0 + $1.bytes })).galleryLabel()
+            }
+            .padding(.leading, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            BarGlyph(symbol: "camera", label: "Camera", hint: "Back to the camera.", action: onCamera)
+        }
+    }
+
+    private var grid: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: GalleryScreen.rollColumns(width: width))
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+            ForEach(model.rolls) { roll in
+                NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }
                     .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .plate(.rect(cornerRadius: 22))
-        .frame(maxWidth: 560)     // a readable column on the open Duo
     }
 
-    private func row(_ roll: GalleryRoll) -> some View {
-        HStack(spacing: 14) {
+    private func card(_ roll: GalleryRoll) -> some View {
+        let n = roll.frames.count
+        return VStack(alignment: .leading, spacing: 0) {
             if let last = roll.frames.last {
-                FrameThumb(negative: last, images: images, corner: 4).frame(width: 44)
+                FrameThumb(negative: last, images: images, corner: 11)
             }
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(roll.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(ControlStyle.text)
-                    Spacer(minLength: 8)
-                    Text(Self.size(roll.bytes).uppercased()).galleryLabel(ControlStyle.text)
-                }
-                Text(roll.subtitle).galleryLabel().lineLimit(1).minimumScaleFactor(0.75)
-            }
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(GalleryStyle.quietColour)
+            Text(roll.title).font(.headline).foregroundStyle(ControlStyle.text).padding(.top, 8)
+            Text(roll.film).galleryLabel().padding(.top, 4)
+            Text("\(n) \(n == 1 ? "FRAME" : "FRAMES") · \(roll.dateText)").galleryLabel().padding(.top, 4)
         }
-        .padding(.vertical, 12)
-        .frame(minHeight: 44)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(roll.title)
-        .accessibilityValue("\(roll.subtitle.lowercased()), \(Self.size(roll.bytes))")
+        .accessibilityValue("\(roll.subtitle.lowercased()), \(ByteCountFormatter.string(fromByteCount: roll.bytes, countStyle: .file))")
         .accessibilityAddTraits(.isButton)
     }
 }

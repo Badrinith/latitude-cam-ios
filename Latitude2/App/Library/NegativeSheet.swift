@@ -1,11 +1,12 @@
 import LatitudeKit
 import SwiftUI
 
-/// A frame's layers as a stack: what is kept, what it weighs, which can go, and which one the frame develops from.
+/// A frame's negative as a stack of layers: what is kept, what it weighs, which can go, and which one the frame develops from.
 struct NegativeSheet: View {
     struct Plate: Identifiable, Equatable {
         let layer: Layer?              // nil is the recipe plate
         let title: String
+        let kind: String?              // what the layer is: "Bayer DNG · 12 MP"
         let bytes: Int64?
         let note: String?
         let canSwitchOff: Bool
@@ -16,31 +17,41 @@ struct NegativeSheet: View {
     static let deleteMessage = "This frame keeps its other layers. This can't be undone."
     static func deleteTitle(_ p: Plate) -> String { "Delete the \(p.title)?" }
     static let processedLine = "Processed negative: the camera's own photo, with less room to change."
+    static let neverChanged = "The negative is never changed. Developing again makes a new photo with any film."
 
     static func name(_ s: Source) -> String {
-        switch s { case .sensorRAW: "Sensor RAW"; case .proRAW: "ProRAW"; case .processed: "Camera photo" }
+        switch s { case .sensorRAW: "Sensor RAW"; case .proRAW: "ProRAW 48 MP"; case .processed: "Camera photo" }
     }
 
-    static func summary(layers: Int, bytes: Int64) -> String {
-        "\(layers) layers · about \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
+    /// "FRAME 12 · ROLL 04 · 96 MB"
+    static func caption(frame: Int, roll: String, bytes: Int64?) -> String {
+        (["FRAME \(String(format: "%02d", frame))", roll.uppercased()]
+            + (bytes.map { [ByteCountFormatter.string(fromByteCount: $0, countStyle: .file).uppercased()] } ?? [])).joined(separator: " · ")
+    }
+
+    /// The plate's second line: what the layer is and its size, or why it is not there.
+    static func detail(_ p: Plate) -> String {
+        guard p.present else { return p.note ?? "" }
+        let size = p.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+        return ([p.kind, size].compactMap { $0 } + (p.note.map { [$0] } ?? [])).joined(separator: " · ")
     }
 
     static func plates(for n: Negative, bytes: [Layer: Int64]) -> [Plate] {
         let images: [Layer] = [.proRAW, .sensorRAW, .processed].filter(n.layers.contains)
-        func image(_ layer: Layer, _ title: String) -> Plate {
+        func image(_ layer: Layer, _ title: String, _ kind: String) -> Plate {
             let here = n.layers.contains(layer)
             let last = here && images.count == 1
-            return Plate(layer: layer, title: title, bytes: here ? bytes[layer] : nil,
+            return Plate(layer: layer, title: title, kind: kind, bytes: here ? bytes[layer] : nil,
                          note: here ? (last ? "A frame keeps at least one layer." : nil) : "Not recorded for this frame.",
                          canSwitchOff: here && !last, present: here)
         }
         let unrecorded = "Latitude doesn't record this yet."
-        var plates = [Plate(layer: nil, title: "Recipe · the look, as text", bytes: nil, note: nil, canSwitchOff: false, present: true),
-                      Plate(layer: .gainMap, title: "HDR gain map", bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
-                      Plate(layer: .depth, title: "Depth", bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
-                      image(.proRAW, "ProRAW 48 MP · merged by Apple"),
-                      image(.sensorRAW, "Sensor RAW 12 MP · untouched")]
-        if n.layers.contains(.processed) { plates.append(image(.processed, "Camera photo · processed by Apple")) }
+        var plates = [image(.sensorRAW, "Sensor RAW", "Bayer DNG · 12 MP"),
+                      image(.proRAW, "ProRAW 48 MP", "Linear DNG · merged by Apple")]
+        if n.layers.contains(.processed) { plates.append(image(.processed, "Camera photo", "Processed by Apple")) }
+        plates += [Plate(layer: .depth, title: "Depth", kind: nil, bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
+                   Plate(layer: .gainMap, title: "HDR gain map", kind: nil, bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
+                   Plate(layer: nil, title: "Recipe", kind: "The look, as text", bytes: nil, note: nil, canSwitchOff: false, present: true)]
         return plates
     }
 
@@ -50,62 +61,94 @@ struct NegativeSheet: View {
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
-    private var negative: Negative? { model.rolls.lazy.flatMap(\.frames).first { $0.id == id } }
+    private var place: (roll: GalleryRoll, number: Int, negative: Negative)? {
+        for roll in model.rolls { if let i = roll.frames.firstIndex(where: { $0.id == id }) { return (roll, i + 1, roll.frames[i]) } }
+        return nil
+    }
 
     var body: some View {
-        NavigationStack {
-            if let n = negative {
+        Group {
+            if case let (roll, number, n)? = place {
                 let bytes = loaded ?? [:]
-                let plates = Self.plates(for: n, bytes: bytes)
-                let present = plates.filter(\.present)
-                let chosen = Source.chosen(for: n)
-                List {
-                    Section {
-                        if loaded != nil { Text(Self.summary(layers: present.count, bytes: bytes.values.reduce(0, +))).foregroundStyle(.secondary) }
-                        if n.processed { Text(Self.processedLine).foregroundStyle(.secondary) }
-                    }
-                    .listRowBackground(ControlStyle.plate)
-                    Section {
-                        Menu {
-                            ForEach([Source.sensorRAW, .proRAW, .processed].filter { n.layers.contains($0.layer) }, id: \.self) { s in
-                                Button(Self.name(s)) { develop(s) }
-                            }
-                        } label: {
-                            HStack { Text("Develop from").foregroundStyle(ControlStyle.text); Spacer(); Text(Self.name(chosen)).foregroundStyle(Color.amberText) }
-                        }
-                    }
-                    .listRowBackground(ControlStyle.plate)
-                    Section {
-                        ForEach(plates) { p in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.title).foregroundStyle(p.present ? .primary : .secondary)
-                                    if let note = p.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                                }
-                                Spacer()
-                                if loaded != nil, let b = p.bytes { Text(ByteCountFormatter.string(fromByteCount: b, countStyle: .file)).foregroundStyle(.secondary) }
-                                // A kept layer is on; switching it off asks first. A layer that can't go, or isn't there, is a disabled toggle.
-                                Toggle(p.title, isOn: Binding(get: { p.present && doomed?.id != p.id },
-                                                              set: { if !$0, p.canSwitchOff { doomed = p } }))
-                                    .labelsHidden().tint(.amber).disabled(!p.canSwitchOff)
-                            }
-                            .listRowBackground(ControlStyle.plate)
-                        }
-                    }
+                ScrollView {
+                    content(n, bytes: bytes).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 40)
+                        .frame(maxWidth: .infinity)
                 }
-                .scrollContentBackground(.hidden)              // the sheet's own glass shows behind the plates
-                .navigationTitle("The negative").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-                .confirmationDialog(doomed.map(Self.deleteTitle) ?? "", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
-                                    titleVisibility: .visible) {
-                    Button("Delete", role: .destructive) { if let l = doomed?.layer { remove(l) } }
-                } message: { Text(Self.deleteMessage) }
-                .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                    Button("OK", role: .cancel) {}
+                .scrollIndicators(.hidden)
+                .safeAreaBar(edge: .top) {
+                    PageHeader(title: "The negative", caption: Self.caption(frame: number, roll: roll.title, bytes: loaded.map { $0.values.reduce(0, +) }),
+                               backLabel: "Frame", back: { dismiss() }) { EmptyView() }
                 }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GalleryStyle.background.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: model.loaded && place == nil) { _, gone in if gone { dismiss() } }
+        .confirmationDialog(doomed.map(Self.deleteTitle) ?? "", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { if let l = doomed?.layer { remove(l) } }
+        } message: { Text(Self.deleteMessage) }
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func content(_ n: Negative, bytes: [Layer: Int64]) -> some View {
+        let sources = [Source.sensorRAW, .proRAW, .processed].filter { n.layers.contains($0.layer) }
+        let chosen = Source.chosen(for: n)
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
+                ForEach(Array(Self.plates(for: n, bytes: bytes).enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
+                    plateRow(p)
+                }
+            }
+            .plate(.rect(cornerRadius: 22))
+            .padding(.bottom, 16)
+            if n.processed {
+                Text(Self.processedLine).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 6).padding(.bottom, 16)
+            }
+            Text("DEVELOP FROM").galleryLabel().padding(.horizontal, 6).padding(.bottom, 8)
+            Segmented(options: sources, selected: chosen, title: Self.name) { develop($0) }
+            Text(Self.neverChanged).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 14)
+            RowStack {
+                Text("In Photos")
+                Spacer(minLength: 8)
+                Text(model.inPhotos(n) ? "Yes" : "No").font(.subheadline).foregroundStyle(ControlStyle.muted)
+            }
+            .foregroundStyle(ControlStyle.text)
+            .padding(.horizontal, 16).frame(minHeight: 52)
+            .plate(.rect(cornerRadius: 22))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func plateRow(_ p: Plate) -> some View {
+        HStack(spacing: 14) {
+            LayerGlyph().opacity(p.present ? 1 : 0.5)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(p.title).font(.callout.weight(.semibold)).foregroundStyle(p.present ? ControlStyle.text : ControlStyle.muted)
+                Text(Self.detail(p)).font(.system(.caption, design: .monospaced).weight(.semibold)).foregroundStyle(ControlStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if p.present {
+                // A kept layer is on; switching it off asks first. A layer that can't go stays lit, as the mockup draws it,
+                // but takes no touch (a disabled toggle would grey the amber); its line says why.
+                Toggle(p.title, isOn: Binding(get: { doomed?.id != p.id }, set: { if !$0, p.canSwitchOff { doomed = p } }))
+                    .labelsHidden().tint(.amber)
+                    .allowsHitTesting(p.canSwitchOff)
+                    .accessibilityHint(p.canSwitchOff ? "" : "This layer can't be removed.")
+            } else {
+                Text("NOT RECORDED").galleryLabel()
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .frame(minHeight: 60)
+        .accessibilityElement(children: .combine)
     }
 
     private func develop(_ s: Source) {
@@ -114,5 +157,55 @@ struct NegativeSheet: View {
 
     private func remove(_ l: Layer) {
         Task { do { try await model.deleteLayer(l, of: id) } catch { failure = "The layer could not be deleted." } }
+    }
+}
+
+/// The mockup's layer glyph: two plates, one behind the other.
+private struct LayerGlyph: View {
+    var body: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 4).fill(ControlStyle.plateRaised)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ControlStyle.text, lineWidth: 1.5))
+                .frame(width: 24, height: 14).offset(y: 4).opacity(0.55)
+            RoundedRectangle(cornerRadius: 4).fill(ControlStyle.plateRaised)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ControlStyle.text, lineWidth: 1.5))
+                .frame(width: 24, height: 14).offset(y: 12)
+        }
+        .frame(width: 30, height: 30, alignment: .top)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The mockup's segmented control: options on a raised plate, the chosen one lit amber.
+struct Segmented<Option: Hashable>: View {
+    let options: [Option], selected: Option
+    let title: (Option) -> String
+    var enabled: (Option) -> Bool = { _ in true }
+    var hint: (Option) -> String = { _ in "" }
+    let choose: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(options, id: \.self) { o in
+                let on = o == selected
+                Button { if !on { choose(o) } } label: {
+                    Text(title(o)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(on ? Color.onAmber : ControlStyle.text)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background { if on { SettingsStyle.lit(.rect(cornerRadius: 13)) } }
+                        .overlay { if on { LitEdge(shape: RoundedRectangle(cornerRadius: 13)) } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(!enabled(o))
+                .opacity(enabled(o) ? 1 : 0.4)
+                .accessibilityHint(hint(o))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plateRaised))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ControlStyle.hairline, lineWidth: 1))
     }
 }

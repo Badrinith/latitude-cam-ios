@@ -2,7 +2,7 @@ import LatitudeKit
 import SwiftUI
 import UIKit
 
-/// One roll's frames full screen: swipe between them, pinch to zoom, share, open in Photos or delete.
+/// One roll's frames full size: swipe between them, pinch to zoom, share, edit, see the negative, open in Photos or delete.
 struct FrameViewer: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, rollID: UUID
     @State private var current: UUID?
@@ -10,8 +10,8 @@ struct FrameViewer: View {
     @State private var exporting: ExportRequest?
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var editing: Negative?
-    @State private var showNegative = false
     @State private var failure: String?
+    @State private var exposure: CaptureMetadata?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,25 +32,58 @@ struct FrameViewer: View {
                  : "This frame is not in Photos. Deleting it removes it for good."
     }
 
+    static func position(_ number: Int, of count: Int) -> String { "\(number) OF \(count)" }
+
+    /// The film and how strongly it is applied: "GOLD 200 · 80%".
+    static func filmBadge(_ film: FilmSetting) -> String {
+        "\(FilmStock.stock(id: film.stockID).name.uppercased()) · \(Int((min(max(film.strength, 0), 1) * 100).rounded()))%"
+    }
+
+    /// "1/125 · ƒ1.8 · ISO 400 · 5600 K", leaving out what the file does not say.
+    static func exposureLine(seconds: Double?, fNumber: Double?, iso: Double?, kelvin: Double?) -> String {
+        var parts: [String] = []
+        if let s = seconds, s > 0 {
+            parts.append(s < 1 ? "1/\(Int((1 / s).rounded()))" : (s.rounded() == s ? "\(Int(s))s" : String(format: "%.1fs", s)))
+        }
+        if let f = fNumber, f > 0 { parts.append(String(format: "ƒ%.1f", f)) }
+        if let iso, iso > 0 { parts.append("ISO \(Int(iso.rounded()))") }
+        if let kelvin, kelvin > 0 { parts.append("\(Int((kelvin / 100).rounded()) * 100) K") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "3 DEC 2026 · 18:42".
+    static func dateLine(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let f = DateFormatter()
+        f.locale = locale; f.timeZone = timeZone; f.dateFormat = "d MMM yyyy · HH:mm"
+        return f.string(from: date).uppercased()
+    }
+
     private var frames: [Negative] { model.rolls.first { $0.id == rollID }?.frames ?? [] }
     private var index: Int? { frames.firstIndex { $0.id == current } }
     private var negative: Negative? { index.map { frames[$0] } }
 
     var body: some View {
-        TabView(selection: $current) {
-            ForEach(frames) { n in
-                FramePage(negative: n, images: images, animates: !reduceMotion) {
-                    withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
+        VStack(spacing: 0) {
+            if chrome { topBar.transition(.opacity) }
+            TabView(selection: $current) {
+                ForEach(frames) { n in
+                    FramePage(negative: n, images: images, animates: !reduceMotion) {
+                        withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
+                    }
+                    .tag(Optional(n.id))
                 }
-                .tag(Optional(n.id))
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(maxHeight: .infinity)
+            if chrome {
+                Group {
+                    meta
+                    bottomBar
+                }
+                .transition(.opacity)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .ignoresSafeArea(edges: .vertical)
-        .background(.black)
-        .overlay(alignment: .top) { if chrome { topBar.transition(.opacity) } }
-        .overlay(alignment: .bottom) { if chrome { bottomBar.transition(.opacity) } }
-        .environment(\.colorScheme, .dark)   // a photo on black, as the viewfinder: its bars stay dark; the sheets it opens follow the system
+        .background(GalleryStyle.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
         .onChange(of: frames.map(\.id)) { old, new in
@@ -58,53 +91,74 @@ struct FrameViewer: View {
             guard let next = Self.clamp(old.firstIndex(of: current) ?? 0, count: new.count) else { return dismiss() }
             self.current = new[next]
         }
+        // The exposure is in the file's own metadata, read for the frame shown.
+        .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
+            exposure = nil
+            guard let n = negative, let url = try? await darkroom.store.url(for: Source.chosen(for: n).layer, of: n.id) else { return }
+            let read = await Task.detached { CaptureModel.metadata(of: url, shotAt: n.shotAt) }.value
+            if !Task.isCancelled { exposure = read }
+        }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
         .sheet(item: $exporting) { e in ExportSheet(model: e.model).recipeNotice().presentationDetents([.large]) }
-        .sheet(isPresented: $showNegative) {
-            if let current { NegativeSheet(model: model, id: current).recipeNotice().presentationDetents([.medium, .large]) }
-        }
         .fullScreenCover(item: $editing) { n in
             EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }.recipeNotice()
         }
     }
 
     private var topBar: some View {
-        GalleryBar(backLabel: "Back", back: { dismiss() }) {
+        GalleryBar(backLabel: "Roll", back: { dismiss() }) {
             if let index {
-                Text("Frame \(String(format: "%02d", index + 1))").font(.system(size: 15, weight: .semibold))
-                    .padding(.horizontal, 14).frame(minHeight: 44)
-                    .instrumentGlass(in: .capsule)
+                Text(Self.position(index + 1, of: frames.count)).galleryLabel()
+                    .accessibilityLabel("Frame \(index + 1) of \(frames.count)")
                     .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
             if let negative {
                 let inPhotos = model.inPhotos(negative)
-                Text(inPhotos ? "IN PHOTOS" : "NOT IN PHOTOS").galleryLabel(inPhotos ? .white : GalleryStyle.labelColour)
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .instrumentGlass(in: .capsule)
+                Menu {
+                    Section(inPhotos ? "In Photos" : "Not in Photos") {
+                        Button("Open in Photos", systemImage: "photo.on.rectangle") {
+                            if let url = URL(string: "photos-redirect://") { openURL(url) }
+                        }
+                        .disabled(!inPhotos)
+                    }
+                } label: {
+                    Image(systemName: "info.circle").font(.system(size: 19)).frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .foregroundStyle(ControlStyle.text)
+                .accessibilityLabel("Details")
+                .accessibilityValue(inPhotos ? "In Photos" : "Not in Photos")
             }
         }
     }
 
-    private var bottomBar: some View {
-        let inPhotos = negative.map(model.inPhotos) ?? false
-        return HStack(spacing: 0) {
-            GlassSymbolButton(symbol: "square.and.arrow.up", label: "Share", action: share)
-            Spacer()
-            GlassSymbolButton(symbol: "slider.horizontal.3", label: "Edit") { editing = negative }
-            Spacer()
-            GlassSymbolButton(symbol: "square.stack.3d.up", label: "The negative") { showNegative = true }
-            Spacer()
-            GlassSymbolButton(symbol: "photo.on.rectangle", label: "Open in Photos",
-                              hint: inPhotos ? "" : "This frame is not in Photos.") {
-                if let url = URL(string: "photos-redirect://") { openURL(url) }
+    @ViewBuilder private var meta: some View {
+        if let negative {
+            VStack(alignment: .leading, spacing: 8) {
+                Badge(text: Self.filmBadge(negative.recipe.film), kind: .lit)
+                let line = Self.exposureLine(seconds: exposure?.exposureSeconds, fNumber: exposure?.fNumber, iso: exposure?.iso,
+                                             kelvin: negative.white?.kelvin)
+                if !line.isEmpty { Text(line).galleryLabel() }
+                Text(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)).galleryLabel()
             }
-            .disabled(!inPhotos)
-            .opacity(inPhotos ? 1 : 0.4)
-            Spacer()
-            GlassSymbolButton(symbol: "trash", label: "Delete") { doomed = current }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 24)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            labelled("square.and.arrow.up", "Share", action: share)
+            if let current {
+                NavigationLink(value: GalleryRoute.negative(current)) { labelledFace("flask", "Negative") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("The negative")
+            }
+            WideKey(title: "Edit") { editing = negative }.padding(.horizontal, 8)
+            labelled("xmark", "Delete") { doomed = current }
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {
@@ -113,9 +167,24 @@ struct FrameViewer: View {
                     Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false))
                 }
         }
-        .padding(.horizontal, 28)
-        .frame(maxWidth: 420)     // the keys stay together on the open Duo
+        .padding(.horizontal, 12)
+        .frame(maxWidth: 480)     // the keys stay together on the open Duo
         .padding(.bottom, 8)
+    }
+
+    private func labelled(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { labelledFace(symbol, title) }.buttonStyle(.plain)
+    }
+
+    /// A glyph with its name under it, as the mockup's frame bar has.
+    private func labelledFace(_ symbol: String, _ title: String) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 20)).frame(height: 26)
+            Text(title).font(.system(.caption2, design: .monospaced).weight(.semibold))
+        }
+        .foregroundStyle(ControlStyle.text)
+        .frame(minWidth: 64, minHeight: 58)
+        .contentShape(.rect)
     }
 
     private func share() {

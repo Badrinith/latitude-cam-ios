@@ -38,7 +38,8 @@ enum ExportState: Equatable {
     /// Writes one frame to a file and returns its share of out-of-range colours. A seam for tests.
     typealias Writer = @MainActor (Frame, URL, ExportOptions) async throws -> Double
 
-    private let darkroom: Darkroom, rollTitle: String
+    private let darkroom: Darkroom
+    let rollTitle: String
     private var write: Writer!
     private var folder: URL?
     private var generation = 0          // each run and each cancel moves it on; a loop from an older one touches nothing

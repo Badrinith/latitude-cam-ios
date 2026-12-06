@@ -4,29 +4,26 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, saved, storage, about
+    case controls, saved, haptics, storage, about
+
+    /// The iPhone list's plates, as the mockup groups them.
+    static let groups: [[SettingsCategory]] = [[.controls, .saved], [.haptics, .storage], [.about]]
 
     var title: String {
         switch self {
         case .controls: "Controls"
-        case .saved: "Saved with every frame"
+        case .saved: "Saved layers"
+        case .haptics: "Haptics and sound"
         case .storage: "Storage"
         case .about: "About"
         }
     }
-    var subtitle: String {
-        switch self {
-        case .controls: "HOW THE CAMERA FEELS IN YOUR HAND"
-        case .saved: "WHAT EACH SHOT KEEPS"
-        case .storage: "SPACE ON THIS PHONE"
-        case .about: "LATITUDE 2"
-        }
-    }
     var symbol: String {
         switch self {
-        case .controls: "dial.low"
-        case .saved: "camera.aperture"
-        case .storage: "internaldrive"
+        case .controls: "camera.aperture"
+        case .saved: "square.3.layers.3d"
+        case .haptics: "iphone.radiowaves.left.and.right"
+        case .storage: "externaldrive"
         case .about: "info.circle"
         }
     }
@@ -76,6 +73,30 @@ struct SettingsScreen: View {
         return leave + " \(k) of them \(k == 1 ? "is" : "are") not in Photos and will be gone for good. The others stay in Apple Photos."
     }
 
+    /// What a category is set to, shown muted at the end of its row.
+    static func value(_ c: SettingsCategory, hand: Hand, kept: StillSize, clicks: Bool, bytes: Int64?, version: String) -> String {
+        switch c {
+        case .controls: hand == .left ? "Dial left" : "Dial right"
+        case .saved: kept == .proRAW48 ? "ProRAW · 48 MP" : "RAW · 12 MP"
+        case .haptics: clicks ? "Clicks on" : "Clicks off"
+        case .storage: bytes.map(Self.bytes) ?? ""
+        case .about: version
+        }
+    }
+
+    /// The size the camera keeps: 48 MP only where this iPhone has ProRAW.
+    private var kept: StillSize { (capture?.size ?? size) == .proRAW48 && abilities.proRAW ? .proRAW48 : .sensor12 }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "1.0") (\(info?["CFBundleVersion"] as? String ?? "1"))"
+    }
+
+    private func value(_ c: SettingsCategory) -> String {
+        Self.value(c, hand: hand, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
+                   version: version)
+    }
+
     var body: some View {
         Group {
             if Self.twoPanes(fold: fold, width: screen.width) {
@@ -93,6 +114,7 @@ struct SettingsScreen: View {
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
         .background(GalleryStyle.background.ignoresSafeArea())
+        .tint(.amber)
         .task { await gallery.follow() }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
     }
@@ -108,38 +130,40 @@ struct SettingsScreen: View {
     /// the side insets to share them.
     private func panes(_ fold: CGRect) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                GalleryBar(backLabel: "Close", back: onClose) { EmptyView() } trailing: { EmptyView() }
-                    .padding(.horizontal, 8)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        largeTitle("Settings").padding(.horizontal, 8).padding(.bottom, 20)
-                        VStack(spacing: 2) {
-                            ForEach(SettingsCategory.allCases, id: \.self) { c in
-                                categoryRow(c, selected: c == chosen) { chosen = c }
-                            }
-                        }
-                        .padding(6)
-                        .plate(.rect(cornerRadius: 22))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top) {
+                        largeTitle("Settings")
+                        Spacer(minLength: 8)
+                        BarGlyph(symbol: "xmark", label: "Close", action: onClose)
                     }
-                    .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 32)
+                    .padding(.leading, 4).padding(.bottom, 14)
+                    VStack(spacing: 0) {
+                        ForEach(SettingsCategory.allCases, id: \.self) { c in
+                            if c != SettingsCategory.allCases.first { divider }
+                            categoryRow(c, value: nil, selected: c == chosen) { chosen = c }
+                        }
+                    }
+                    .plate(.rect(cornerRadius: 22))
                 }
-                .scrollIndicators(.hidden)
+                .padding(.leading, 24).padding(.trailing, 20).padding(.top, 10).padding(.bottom, 32)
             }
+            .scrollIndicators(.hidden)
             .padding(.leading, insets.leading)
             .frame(width: fold.minX)
             Color.clear.frame(width: fold.width)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(chosen.title).font(.system(size: 26, weight: .bold)).tracking(-0.52).foregroundStyle(ControlStyle.text)
-                    Text(chosen.subtitle).galleryLabel().padding(.top, 6).padding(.bottom, 20)
+                    Text(chosen.title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.leading, 4).padding(.top, 8).padding(.bottom, 16)
                     content(chosen)
                 }
                 .accessibilityElement(children: .contain)
                 .id(chosen)
                 .transition(.opacity)
-                .padding(.leading, 20).padding(.trailing, 24 + insets.trailing)
-                .padding(.top, 56 + 16)          // the title lines up with "Settings", under the close key's bar
+                .padding(.leading, 24).padding(.trailing, 24 + insets.trailing)
+                .padding(.top, 10)
                 .padding(.bottom, 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -149,32 +173,43 @@ struct SettingsScreen: View {
         .ignoresSafeArea(edges: .horizontal)
     }
 
-    /// Any other iPhone: the categories, each pushing its own page.
+    /// Any other iPhone: the categories in their plates, each pushing its own page.
     private var stack: some View {
         NavigationStack(path: $path) {
-            page(backLabel: "Close", back: onClose) {
-                largeTitle("Settings").padding(.bottom, 24)
-                VStack(spacing: 0) {
-                    ForEach(SettingsCategory.allCases, id: \.self) { c in
-                        if c != SettingsCategory.allCases.first { divider }
-                        categoryRow(c, selected: false) { path.append(c) }
+            page {
+                HStack(alignment: .top) {
+                    largeTitle("Settings")
+                    Spacer(minLength: 8)
+                    BarGlyph(symbol: "xmark", label: "Close", action: onClose)
+                }
+                .padding(.leading, 4).padding(.bottom, 20)
+                VStack(spacing: 16) {
+                    ForEach(SettingsCategory.groups, id: \.self) { group in
+                        VStack(spacing: 0) {
+                            ForEach(group, id: \.self) { c in
+                                if c != group.first { divider }
+                                categoryRow(c, value: value(c), selected: false) { path.append(c) }
+                            }
+                        }
+                        .plate(.rect(cornerRadius: 22))
                     }
                 }
-                .padding(.horizontal, 6)
-                .plate(.rect(cornerRadius: 22))
             }
             .background(SwipeBack())
             .navigationDestination(for: SettingsCategory.self) { c in
-                page(backLabel: "Back", back: { if !path.isEmpty { path.removeLast() } }) {
-                    largeTitle(c.title)
-                    Text(c.subtitle).galleryLabel().padding(.top, 6).padding(.bottom, 24)
+                page {
                     content(c)
+                }
+                .safeAreaBar(edge: .top) {
+                    PageHeader(title: c.title, caption: value(c).uppercased(), backLabel: "Settings", back: { if !path.isEmpty { path.removeLast() } }) {
+                        EmptyView()
+                    }
                 }
             }
         }
     }
 
-    private func page<Content: View>(backLabel: String, back: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
+    private func page<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content() }
                 .frame(maxWidth: 560, alignment: .leading)     // a readable column on a wide screen, as the rolls list keeps
@@ -183,9 +218,6 @@ struct SettingsScreen: View {
         }
         .scrollIndicators(.hidden)
         .background(GalleryStyle.background)
-        .safeAreaBar(edge: .top) {
-            GalleryBar(backLabel: backLabel, back: back) { EmptyView() } trailing: { EmptyView() }
-        }
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -193,24 +225,30 @@ struct SettingsScreen: View {
         Text(text).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
     }
 
-    /// A category: amber when it is the one shown beside it; otherwise a plain row that opens it.
-    private func categoryRow(_ c: SettingsCategory, selected: Bool, action: @escaping () -> Void) -> some View {
+    /// A category: its glyph, its name, what it is set to and a chevron; on the open Duo the one shown beside it is marked
+    /// with a raised plate and an amber edge. At AX3 and above the value moves under the name.
+    private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: c.symbol).font(.system(size: 17, weight: .semibold)).frame(width: 26)
-                    .foregroundStyle(selected ? SettingsStyle.onAmber : GalleryStyle.labelColour)
-                Text(c.title).font(.body.weight(selected ? .semibold : .regular))
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(selected ? SettingsStyle.onAmber.opacity(0.7) : GalleryStyle.quietColour)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: c.symbol).font(.system(size: 17)).frame(width: 26).foregroundStyle(ControlStyle.text)
+                RowStack {
+                    Text(c.title).foregroundStyle(ControlStyle.text)
+                    Spacer(minLength: 8)
+                    if let value { Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted) }
+                }
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted)
             }
-            .foregroundStyle(selected ? SettingsStyle.onAmber : ControlStyle.text)
             .padding(.horizontal, 14)
-            .frame(minHeight: 54)
-            .background { if selected { SettingsStyle.lit(.rect(cornerRadius: 16)) } }
+            .frame(minHeight: 56)
+            .background {
+                if selected {
+                    ControlStyle.plateRaised.overlay(alignment: .leading) { Color.amberText.frame(width: 3) }
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -222,55 +260,38 @@ struct SettingsScreen: View {
         switch c {
         case .controls: controls
         case .saved: saved
+        case .haptics: haptics
         case .storage: storage
         case .about: about
         }
     }
 
     private var controls: some View {
-        SettingsGroup {
-            RowStack {
-                Text("Dial side")
-                Spacer(minLength: 8)
-                HStack(spacing: 6) {
-                    sideKey(.right, "Right")
-                    sideKey(.left, "Left")
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("DIAL SIDE").galleryLabel().padding(.horizontal, 6).padding(.bottom, 8)
+            Segmented(options: [Hand.left, .right], selected: hand, title: { $0 == .left ? "Left" : "Right" }) {
+                hand = $0
+                Preferences.hand = $0
             }
-            .frame(minHeight: 62)
+            .padding(.bottom, 16)
+            SettingsGroup {
+                Toggle("Show each photo after taking it", isOn: $quickPreview)
+                    .frame(minHeight: 52)
+                    .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
+            }
+        }
+    }
+
+    private var haptics: some View {
+        SettingsGroup {
             Toggle("Clicks you can feel", isOn: $clicks)
                 .frame(minHeight: 52)
                 .onChange(of: clicks) { _, on in Preferences.clicks = on }
-            Toggle("Show each photo after taking it", isOn: $quickPreview)
-                .frame(minHeight: 52)
-                .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
         }
-        .tint(.amber)
-    }
-
-    private func sideKey(_ side: Hand, _ name: String) -> some View {
-        let on = hand == side
-        return Button {
-            hand = side
-            Preferences.hand = side
-        } label: {
-            Text(name).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
-                .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
-                .padding(.horizontal, 18)
-                .frame(minWidth: 72, minHeight: 44)
-                .background { if on { SettingsStyle.lit(.capsule) } }
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .instrumentGlass(in: .capsule, interactive: true)
-        .accessibilityLabel("Dial on the \(name.lowercased())")
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var saved: some View {
-        // The size the camera keeps: 48 MP only where this iPhone has ProRAW.
-        let kept: StillSize = (capture?.size ?? size) == .proRAW48 && abilities.proRAW ? .proRAW48 : .sensor12
-        return SettingsGroup {
+        SettingsGroup {
             sizeRow(.sensor12, "12 MP · untouched sensor data", kept: kept, note: nil)
             sizeRow(.proRAW48, "48 MP · ProRAW", kept: kept, note: abilities.proRAW ? nil : "This iPhone has no ProRAW.")
         }
@@ -312,7 +333,7 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Used by Latitude")
                     Spacer(minLength: 8)
-                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }).uppercased() : "…").galleryLabel(ControlStyle.text)
+                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(.subheadline).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
@@ -349,7 +370,7 @@ struct SettingsScreen: View {
                     .contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .instrumentGlass(in: .capsule, interactive: true)
+            .background(Capsule().fill(ControlStyle.plateRaised))
             .accessibilityLabel("Delete the RAWs of \(roll.title)")
             // On the key, so its popover points at the roll it asks about.
             .confirmationDialog(Self.deleteTitle(roll.title),
@@ -373,14 +394,12 @@ struct SettingsScreen: View {
         let _ = scenePhase   // read so the two accesses are asked again on return from iPhone Settings
         let camera = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
         let photos = gallery.photosAccess == .full || gallery.photosAccess == .limited
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0", build = info?["CFBundleVersion"] as? String ?? "1"
         return VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
                 RowStack {
                     Text("Latitude 2")
                     Spacer(minLength: 8)
-                    Text("VERSION \(version) (\(build))").galleryLabel(ControlStyle.text)
+                    Text(version).font(.subheadline).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
