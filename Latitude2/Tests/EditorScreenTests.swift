@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class EditorScreenTests: XCTestCase {
     func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop"])
+        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop", "Effects"])
     }
 
     func testToolsOfEachGroup() {
@@ -153,6 +153,7 @@ extension EditorScreenTests {
         }
         XCTAssertEqual(EditorScreen.swatchValue(r.mixer[.red], selected: false), "hue 100, saturation -100, brightness 100")
         for g in EditorGroup.allCases { for t in Tool.tools(g) { _ = Tool.readout(r[keyPath: t.key], t) } }
+        for k in [\Recipe.effects.leak, \.effects.dust, \.effects.glow] { _ = Tool.readout(1e300, Tool(label: "", key: k, range: 0...1, step: 0.01)) }
         XCTAssertEqual(Tool.readout(r.mixer[.red].hue, Tool.mixer(.red)[0]), "+100")
         _ = Tool.readout(kelvin: r.temperature!)
         XCTAssertEqual(GradeWheelView.value(hue: r.grade.shadows.hue, amount: r.grade.shadows.amount).hasSuffix("100%"), true)
@@ -320,3 +321,78 @@ extension EditorScreenTests {
     }
 }
 
+
+// MARK: Effects
+
+extension EditorScreenTests {
+    @MainActor private func effectsModel(_ recipe: Recipe = .neutral, on d: Darkroom? = nil, shotAt: Date = Date()) throws -> (EditorModel, Darkroom) {
+        let d = try d ?? Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: shotAt, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+        return (EditorModel(negative: n, darkroom: d), d)
+    }
+
+    func testEffectsTools() {
+        let tools = Tool.tools(.effects)
+        XCTAssertEqual(tools.map(\.label), ["Light leak", "Dust and scratches", "Glow"])
+        XCTAssertEqual(tools.map(\.key), [\Recipe.effects.leak, \.effects.dust, \.effects.glow])
+        XCTAssertEqual(tools.map(\.range), [0...1, 0...1, 0...1])
+        XCTAssertEqual(tools.map(\.step), [0.01, 0.01, 0.01])
+        XCTAssertEqual(Tool.readout(0.35, tools[0]), "35")
+        XCTAssertEqual(FilmBorder.allCases.map(\.title), ["None", "Black", "White"])
+        XCTAssertEqual(EditorScreen.stampHint(shotAt: Date()), "Shows the day the photo was taken.")
+        XCTAssertEqual(EditorScreen.stampHint(shotAt: .distantPast), "This photo has no date.")
+    }
+
+    func testHugeEffectValuesReadOut() {
+        let t = Tool.tools(.effects)[0]
+        XCTAssertEqual(Tool.readout(1e300, t), "100")
+        XCTAssertEqual(Tool.readout(-1e9, t), "0")
+    }
+
+    func testBorderStepsStopAtTheEnds() {
+        XCTAssertEqual(EditorScreen.border(.none, stepped: 1), .black)
+        XCTAssertEqual(EditorScreen.border(.black, stepped: 1), .white)
+        XCTAssertEqual(EditorScreen.border(.white, stepped: 1), .white)
+        XCTAssertEqual(EditorScreen.border(.white, stepped: -1), .black)
+        XCTAssertEqual(EditorScreen.border(.none, stepped: -1), .none)
+    }
+
+    @MainActor func testPasteCarriesEffectsButNotCrop() throws {
+        var r = Recipe.neutral
+        r.effects = Effects(leak: 0.4, border: .black, dateStamp: true)
+        let (source, d) = try effectsModel(r)
+        source.copy()
+        let (target, _) = try effectsModel(on: d)
+        target.pick(.fourFive, fullSize: CGSize(width: 4000, height: 3000))
+        let crop = target.recipe.crop
+        target.paste()
+        XCTAssertEqual(target.recipe.effects, r.effects)
+        XCTAssertEqual(target.recipe.crop, crop)
+        let (named, _) = try effectsModel(on: d)
+        named.pick(.fourFive, fullSize: CGSize(width: 4000, height: 3000))
+        named.apply(NamedRecipe(name: "Look", recipe: r))
+        XCTAssertEqual(named.recipe.effects, r.effects)
+        XCTAssertEqual(named.recipe.crop, crop)
+    }
+
+    @MainActor func testBorderAndStampAreOneUndoStep() throws {
+        let (m, _) = try effectsModel()
+        m.change { $0.effects.border = .white }
+        m.change { $0.effects.dateStamp = true }
+        m.undo()
+        XCTAssertEqual(m.recipe.effects.border, .white); XCTAssertFalse(m.recipe.effects.dateStamp)
+        m.undo()
+        XCTAssertEqual(m.recipe.effects.border, .none)
+    }
+
+    @MainActor func testResetInEffectsResetsTheLook() throws {
+        var r = Recipe.neutral
+        r.effects = Effects(leak: 0.4, dust: 0.2, glow: 0.7, border: .black, dateStamp: true, unknown: ["future": .number(3)])
+        r.exposure = 0.5
+        let (m, _) = try effectsModel(r)
+        m.reset()
+        XCTAssertEqual(m.recipe, m.unedited)
+        XCTAssertTrue(m.recipe.effects.isNeutral)
+        XCTAssertEqual(m.recipe.effects.unknown["future"], .number(3))
+    }
+}

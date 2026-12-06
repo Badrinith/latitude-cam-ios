@@ -293,6 +293,7 @@ struct EditorScreen: View {
                         if group == .grade { gradeWheels }
                         if group == .optics { lensCorrection }
                         if group == .crop { cropKeys }
+                        if group == .effects { effectKeys }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.key) { slider($0) }
                     }
@@ -319,6 +320,46 @@ struct EditorScreen: View {
             .font(.system(size: 13)).foregroundStyle(.white)
             .frame(minHeight: 44)
             .accessibilityHint("Changes RAW pictures only.")
+    }
+
+    /// Shown in the date toggle's hint: the stamp prints the shot day, and a date the stamp cannot hold shows nothing.
+    static func stampHint(shotAt: Date) -> String {
+        StampDate(shotAt) == nil ? "This photo has no date." : "Shows the day the photo was taken."
+    }
+
+    /// The next border style up (+1) or down (-1) the list, stopping at the ends.
+    static func border(_ b: FilmBorder, stepped by: Int) -> FilmBorder {
+        let all = FilmBorder.allCases, i = all.firstIndex(of: b) ?? 0
+        return all[min(all.count - 1, max(0, i + by))]
+    }
+
+    /// The border keys, then the date toggle; each choice is one undo step.
+    private var effectKeys: some View {
+        let chosen = model.recipe.effects.border
+        func pick(_ b: FilmBorder) { if b != model.recipe.effects.border { model.change { $0.effects.border = b } } }
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(FilmBorder.allCases, id: \.self) { b in
+                    GlassKey(title: b.title, on: b == chosen, size: 13) { pick(b) }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Film border")
+            .accessibilityValue(chosen.title)
+            .accessibilityAdjustableAction { d in
+                switch d {
+                case .increment: pick(Self.border(chosen, stepped: 1))
+                case .decrement: pick(Self.border(chosen, stepped: -1))
+                @unknown default: break
+                }
+            }
+            Toggle("Date stamp", isOn: Binding(get: { model.recipe.effects.dateStamp },
+                                               set: { on in model.change { $0.effects.dateStamp = on } }))
+                .font(.system(size: 13)).foregroundStyle(.white)
+                .frame(minHeight: 44)
+                .accessibilityHint(Self.stampHint(shotAt: negative.shotAt))
+        }
+        .padding(.top, 8)
     }
 
     private func slider(_ t: Tool) -> some View {
