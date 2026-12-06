@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#161616"/><stop offset="1" stop-color="#000000"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#bg)"/><rect x="172" y="330" width="90" height="240" rx="10" fill="#1A1A1A"/><rect x="270" y="330" width="90" height="240" rx="10" fill="#333333"/><rect x="368" y="330" width="90" height="240" rx="10" fill="#555555"/><rect x="466" y="330" width="90" height="240" rx="10" fill="#7A7A7A"/><rect x="564" y="330" width="90" height="240" rx="10" fill="#A8A8A8"/><rect x="662" y="330" width="90" height="240" rx="10" fill="#D2D2D2"/><rect x="760" y="330" width="90" height="240" rx="10" fill="#FFFFFF"/>
+<polygon points="512,302 484,254 540,254" fill="#FFFFFF"/>
+<path d="M270 612 V632 H754 V612" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="512" y="790" text-anchor="middle" font-family="SF Pro Display, -apple-system, Helvetica Neue, sans-serif" font-weight="600" font-size="96" letter-spacing="14" fill="#E6E6E6">LATITUDE<tspan fill="#FFFFFF" dx="22">2</tspan></text>
+</svg>
