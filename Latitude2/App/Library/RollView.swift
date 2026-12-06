@@ -1,13 +1,11 @@
 import LatitudeKit
 import SwiftUI
 
-/// One roll as a contact sheet: a large title, the film, frame count and date, and the frames oldest first.
+/// One roll as a contact sheet: its title, film, frame count and date, and the frames oldest first.
 struct RollView: View {
     let model: GalleryModel, images: FrameImages, darkroom: Darkroom
-    /// Nil shows the newest roll.
-    let rollID: UUID?
+    let rollID: UUID
     let onBack: () -> Void
-    var onRolls: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
     @State private var choosingFilm = false
@@ -18,41 +16,27 @@ struct RollView: View {
     @State private var exporting: ExportModel?
     @State private var sharedRecipe: [URL]?
 
-    private var roll: GalleryRoll? {
-        guard let rollID else { return model.rolls.first }
-        return model.rolls.first { $0.id == rollID }
-    }
+    private var roll: GalleryRoll? { model.rolls.first { $0.id == rollID } }
 
     var body: some View {
         ScrollView {
             if let roll { sheet(roll) }
         }
         .scrollIndicators(.hidden)
-        .overlay { if model.loaded, roll == nil { empty } }
         .background(GalleryStyle.background)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaBar(edge: .top) {
-            GalleryBar(backLabel: rollID == nil ? "Close" : "Back", back: onBack) {
-                if let onRolls {
-                    Button(action: onRolls) {
-                        Text("Rolls").font(.system(size: 16, weight: .semibold))
-                            .padding(.horizontal, 18).frame(minHeight: 44)
+            if let roll {
+                PageHeader(title: roll.title, caption: roll.subtitle, backLabel: "Rolls", back: onBack) {
+                    if !roll.frames.isEmpty {
+                        BarGlyph(symbol: selecting ? "xmark" : "checkmark.circle", label: selecting ? "Cancel" : "Select",
+                                 hint: selecting ? "" : "Choose frames to export.") { selecting.toggle(); selected = [] }
                     }
-                    .foregroundStyle(ControlStyle.text)
-                    .instrumentGlass(in: .capsule, interactive: true)
-                    .accessibilityHint("Shows every roll.")
-                }
-            } trailing: {
-                if let roll, !roll.frames.isEmpty {
-                    Button { selecting.toggle(); selected = [] } label: {
-                        Text(selecting ? "Cancel" : "Select").font(.system(size: 16, weight: .semibold))
-                            .padding(.horizontal, 18).frame(minHeight: 44)
-                    }
-                    .foregroundStyle(ControlStyle.text)
-                    .instrumentGlass(in: .capsule, interactive: true)
                 }
             }
         }
+        // The roll's last frame was deleted: the roll is gone, so go back to the rolls.
+        .onChange(of: model.loaded && roll == nil) { _, gone in if gone { onBack() } }
         .sheet(isPresented: $choosingFilm, onDismiss: { notice = updating.map { Self.updatingNotice(photos: $0) }; updating = nil }) {
             if let roll {
                 FilmSheet(rollFilm: roll.roll.stockID, confirmation: { Self.filmQuestion(frames: roll.frames.count, stock: $0) }, pick: {
@@ -62,7 +46,6 @@ struct RollView: View {
                 .recipeNotice()
             }
         }
-        .onChange(of: roll?.id) { selecting = false; selected = [] }
         .onChange(of: roll?.frames.isEmpty ?? true) { _, none in if none { selecting = false; selected = [] } }
         .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }
         .sheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).recipeNotice().presentationDetents([.large]) }
@@ -88,81 +71,52 @@ struct RollView: View {
         frames.enumerated().filter { selected.contains($0.element.id) }.map { ExportModel.Frame(negative: $0.element, number: $0.offset + 1) }
     }
 
-    static func lostCopy(frames: [Int]) -> String {
-        frames.isEmpty ? "None" : "Frames " + frames.map { String(format: "%02d", $0) }.joined(separator: " · ")
-    }
-
-    static func storageCopy(bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+    /// A frame lost highlights when half a percent or more of its RAW clipped.
+    static func lostHighlights(_ n: Negative) -> Bool { (n.lost ?? 0) >= 0.005 }
 
     private func keys(_ roll: GalleryRoll) -> some View {
         let empty = roll.frames.isEmpty
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
             if selecting {
                 let frames = Self.chosen(roll.frames, selected: selected), n = frames.count
-                Button { exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames) } label: {
-                    key("Export \(n) \(n == 1 ? "photo" : "photos")").foregroundStyle(Color.onAmber).background { SettingsStyle.lit(.capsule) }
+                WideKey(title: "Export \(n) \(n == 1 ? "photo" : "photos")") {
+                    exporting = ExportModel(darkroom: darkroom, rollTitle: roll.title, frames: frames)
                 }
                 .disabled(n == 0).opacity(n == 0 ? 0.5 : 1)
             } else {
-                Button {
+                WideKey(title: "Share recipe", symbol: "square.and.arrow.up", primary: false) {
                     do { sharedRecipe = try model.recipeFile(for: roll.id).map { [$0] } }
                     catch { notice = "The recipe could not be shared." }
-                } label: { key("Share recipe").foregroundStyle(ControlStyle.text) }
-                .instrumentGlass(in: .capsule, interactive: true)
-                .disabled(empty)
-                Button { choosingFilm = true } label: {
-                    key("Develop roll").foregroundStyle(Color.onAmber).background { SettingsStyle.lit(.capsule) }     // the primary key
                 }
-                .disabled(empty).opacity(empty ? 0.5 : 1)
-                .accessibilityHint("Changes the film of every frame in this roll.")
+                .disabled(empty)
+                WideKey(title: "Develop roll") { choosingFilm = true }     // the primary key
+                    .disabled(empty).opacity(empty ? 0.5 : 1)
+                    .accessibilityHint("Changes the film of every frame in this roll.")
             }
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: 560)
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }
 
-    private func key(_ title: String) -> some View {
-        Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 20).frame(minHeight: 50).contentShape(.capsule)
-    }
-
-    private func rows(_ roll: GalleryRoll) -> some View {
-        let lost = roll.frames.enumerated().filter { ($0.element.lost ?? 0) >= 0.005 }.map { $0.offset + 1 }
-        return VStack(spacing: 0) {
-            row("Lost highlights", Self.lostCopy(frames: lost))
-            Divider()
-            row("Storage", Self.storageCopy(bytes: roll.bytes))
-        }
-        .padding(.horizontal, 16).padding(.vertical, 4)
-        .plate(.rect(cornerRadius: 22))
-        .padding(.bottom, 24)
-    }
-
-    private func row(_ title: String, _ value: String) -> some View {
-        RowStack { Text(title); Spacer(minLength: 8); Text(value).foregroundStyle(GalleryStyle.quietColour) }
-            .font(.system(size: 15)).foregroundStyle(ControlStyle.text).frame(minHeight: 44)
-            .accessibilityElement(children: .combine)
-    }
-
     private func sheet(_ roll: GalleryRoll) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top),
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 5, alignment: .top),
                             count: GalleryScreen.columns(width: width))
+        let anyLost = roll.frames.contains(where: Self.lostHighlights)
         return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(roll.title).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text)
-                Text(roll.subtitle).galleryLabel()
+            if anyLost {
+                HStack(spacing: 8) { ClipDot(); Text("LOST HIGHLIGHTS").galleryLabel() }
+                    .padding(.leading, 9).padding(.bottom, 12)
+                    .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 16)
-            rows(roll)
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(Array(roll.frames.enumerated()), id: \.element.id) { i, n in
                     if selecting {
                         Button { if !selected.insert(n.id).inserted { selected.remove(n.id) } } label: {
                             cell(n, number: i + 1).overlay(alignment: .bottomTrailing) {
                                 if selected.contains(n.id) {
-                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.amber).padding(4)
+                                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Color.onAmber, Color.amber)
+                                        .padding(.trailing, 4).padding(.bottom, 26)
                                 }
                             }
                         }
@@ -175,35 +129,28 @@ struct RollView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 40)
+        .padding(.horizontal, 7)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
     }
 
     private func cell(_ n: Negative, number: Int) -> some View {
-        let inPhotos = model.inPhotos(n), lostHighlights = (n.lost ?? 0) >= 0.005
-        return VStack(alignment: .leading, spacing: 5) {
+        let inPhotos = model.inPhotos(n), lost = Self.lostHighlights(n)
+        return VStack(alignment: .leading, spacing: 4) {
             FrameThumb(negative: n, images: images)
-                .overlay(alignment: .topTrailing) {
-                    if lostHighlights { Circle().fill(.red).frame(width: 7, height: 7).padding(5) }
+                .overlay(alignment: .topTrailing) { if lost { ClipDot().padding(5) } }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(String(format: "%02d", number)).font(.system(.footnote, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(ControlStyle.muted)
+                Spacer(minLength: 0)
+                if !inPhotos {
+                    Text("NOT IN PHOTOS").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).tracking(0.4)
+                        .foregroundStyle(GalleryStyle.quietColour).lineLimit(1).minimumScaleFactor(0.7)
                 }
-            Text(String(format: "%02d", number)).galleryLabel()
-            if !inPhotos {
-                Text("NOT IN PHOTOS").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).tracking(0.4)
-                    .foregroundStyle(GalleryStyle.quietColour).lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.top, -3)
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Frame \(number)")
-        .accessibilityValue((lostHighlights ? "Lost highlights, " : "") + (inPhotos ? "in Photos" : "not in Photos"))
-    }
-
-    private var empty: some View {
-        Text("No photographs yet. Take one with the lens.")
-            .font(.callout.weight(.semibold))
-            .multilineTextAlignment(.center)
-            .foregroundStyle(ControlStyle.text)
-            .padding(32)
+        .accessibilityValue((lost ? "Lost highlights, " : "") + (inPhotos ? "in Photos" : "not in Photos"))
     }
 }

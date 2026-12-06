@@ -1,11 +1,14 @@
 import XCTest
 import LatitudeKit
+import SwiftUI
 @testable import Latitude2
 
 final class GalleryScreenTests: XCTestCase {
-    func testFourColumnsOnAPhoneSixOnTheOpenDuo() {
-        XCTAssertEqual(GalleryScreen.columns(width: 390), 4)
-        XCTAssertEqual(GalleryScreen.columns(width: 599), 4)
+    func testThreeFramesAcrossOnAPhoneSixOnTheOpenDuo() {
+        XCTAssertEqual(GalleryScreen.columns(width: 390), 3)
+        XCTAssertEqual(GalleryScreen.columns(width: 599), 3)
+        XCTAssertEqual(GalleryScreen.rollColumns(width: 390), 2)
+        XCTAssertEqual(GalleryScreen.rollColumns(width: 951), 4)
         XCTAssertEqual(GalleryScreen.columns(width: 600), 6)
         XCTAssertEqual(GalleryScreen.columns(width: 951), 6)
     }
@@ -26,11 +29,36 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(RollView.updatingNotice(photos: 1), "Updating 1 photo in Photos.")
     }
 
-    func testLostCopy() {
-        XCTAssertEqual(RollView.lostCopy(frames: []), "None")
-        XCTAssertEqual(RollView.lostCopy(frames: [3, 9]), "Frames 03 · 09")
+    func testAFrameLostHighlightsFromHalfAPercentClipped() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: .now, recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        XCTAssertFalse(RollView.lostHighlights(n))          // not measured
+        n.lost = 0.004
+        XCTAssertFalse(RollView.lostHighlights(n))
+        n.lost = 0.005
+        XCTAssertTrue(RollView.lostHighlights(n))
     }
-    func testStorageCopyForAnEmptyRoll() { XCTAssertEqual(RollView.storageCopy(bytes: 0), "Zero KB") }
+
+    func testAFrameOpensWithItsRollUnderIt() {
+        let roll = UUID(), frame = UUID()
+        XCTAssertEqual(GalleryScreen.path(to: nil), [])
+        XCTAssertEqual(GalleryScreen.path(to: .frame(roll: roll, frame: frame)), [.roll(roll), .frame(roll: roll, frame: frame)])
+        XCTAssertEqual(GalleryScreen.path(to: .roll(roll)), [.roll(roll)])
+    }
+
+    func testRollsCaptionCountsRollsAndSpace() {
+        XCTAssertEqual(RollsList.caption(rolls: 4, bytes: 1_200_000_000), "4 ROLLS · 1.2 GB")
+        XCTAssertEqual(RollsList.caption(rolls: 1, bytes: 0), "1 ROLL · ZERO KB")
+    }
+
+    @MainActor func testBadgesAndEmptyStateDraw() {
+        // Section 10: the four badge kinds and the empty state lay out without trouble.
+        for kind in [Badge.Kind.plain, .lit, .outline, .clip] {
+            let host = UIHostingController(rootView: Badge(text: "Frame 12", kind: kind, clipDot: kind == .outline))
+            XCTAssertGreaterThan(host.sizeThatFits(in: CGSize(width: 300, height: 100)).width, 40)
+        }
+        let empty = UIHostingController(rootView: EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture.", action: "Open camera") {})
+        XCTAssertGreaterThan(empty.sizeThatFits(in: CGSize(width: 390, height: 800)).height, 100)
+    }
 
     func testSelectionCountsOnlyFramesStillInTheRoll() {
         let a = Negative(id: UUID(), rollID: UUID(), shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
