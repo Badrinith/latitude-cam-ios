@@ -264,15 +264,17 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             if (lattice(c, dustSeed) + 0.5 >= 0.5 * p.dust) continue;
             float2 centre = (float2(c) + 0.5 + float2(lattice(c, dustSeed + 1u), lattice(c, dustSeed + 2u))) * cell;
             float r = (0.0008 + 0.0022 * (lattice(c, dustSeed + 3u) + 0.5)) * L;
-            cover = max(cover, saturate((r - length(inPic - centre)) / foot + 0.5));
+            // A speck smaller than the footprint covers the pixel by its area, not by a whole footprint.
+            float small = min(1.0, 2.0 * r / foot);
+            cover = max(cover, saturate((r - length(inPic - centre)) / foot + 0.5) * small * small);
         } }
         bool wide = p.picture.z >= p.picture.w;
-        float along = wide ? inPic.x : inPic.y, across = wide ? inPic.y : inPic.x, halfWidth = 0.5 * max(0.0004 * L, foot);
+        float along = wide ? inPic.x : inPic.y, across = wide ? inPic.y : inPic.x, halfWidth = 0.0002 * L, thin = min(1.0, 0.0004 * L / foot);
         int scratches = int(round(4.0 * p.dust));
         for (int k = 0; k < scratches; k++) {
             float at = (0.1 + 0.8 * (lattice(int2(k, 0), scratchSeed) + 0.5)) * S
                      + 2.0 * valueNoise(float2(along / (0.05 * L), float(k) * 17.0), scratchSeed) * 0.002 * L;
-            cover = max(cover, saturate((halfWidth - abs(across - at)) / foot + 0.5));
+            cover = max(cover, saturate((halfWidth - abs(across - at)) / foot + 0.5) * thin);   // a scratch under a pixel wide, by its width
         }
         d = max(d, mix(d, 0.9, 0.8 * cover));
     }

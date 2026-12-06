@@ -135,6 +135,69 @@ final class RenderGraphEffectsTests: XCTestCase {
         } } }
     }
 
+    /// The editor's window against the export with a turned, flipped, straightened 4:5 crop and glow: the glow's blur must be
+    /// sized on the window, not the canvas. The two sample the source a fraction of a pixel apart, so the mean is held, not the worst.
+    func testEditorMatchesTheExportOnATurnedStraightenedCrop() throws {
+        let gpu = try GPU.shared(), w = 600, h = 400
+        // Smooth, with bright blobs for the glow to spread, so a sub-pixel offset alone changes little.
+        let img = try image(w, h) { x, y in
+            let fx = Float(x), fy = Float(y)
+            var v = SIMD3<Float>(0.1 + fx / 3000, 0.08 + fy / 3000, 0.06)
+            for (cx, cy) in [(200, 150), (420, 250), (300, 300)] as [(Float, Float)] {
+                v += SIMD3(repeating: 6 * exp(-((fx - cx) * (fx - cx) + (fy - cy) * (fy - cy)) / 200))
+            }
+            return v
+        }
+        let open = OpenNegative(image: img, asShot: .d65, seed: 3, stamp: day)
+        let dev = try Developer(gpu: gpu, store: try NegativeStore(root: try temporaryDirectory()))
+        var crop = Crop(aspect: .fourFive, quarterTurns: 1, flipped: true, straighten: 3)
+        crop.rect = CropGeometry.centredRect(aspect: .fourFive, turned: false,
+                                             transformedSize: CropGeometry(crop: crop, fullSize: img.fullSize).transformedSize)
+        var r = Recipe.neutral; r.film.grain = 0; r.crop = crop
+        r.effects = Effects(leak: 0.5, glow: 1, border: .black, dateStamp: true)
+        let g = CropGeometry(crop: r.crop, fullSize: img.fullSize), box = g.uncropped().outputSize
+        let cw = Int(box.width), ch = Int(box.height)
+        let t = try gpu.texture(width: cw, height: ch), cb = try XCTUnwrap(gpu.developQueue.makeCommandBuffer())
+        try dev.encode(open, recipe: r, into: t, on: cb, crop: false)
+        cb.commit(); cb.waitUntilCompleted()
+        let edited = gpu.read(t), cropped = try dev.render(open, recipe: r), out = gpu.read(cropped)
+        let ow = cropped.width, oh = cropped.height
+        let window = CGRect(x: g.crop.rect.minX * box.width, y: g.crop.rect.minY * box.height,
+                            width: g.crop.rect.width * box.width, height: g.crop.rect.height * box.height)
+        var sum: Float = 0, n = 0
+        for y in 0..<oh { for x in 0..<ow {
+            let cx = Int((window.minX + (Double(x) + 0.5) * window.width / Double(ow)).rounded(.down))
+            let cy = Int((window.minY + (Double(y) + 0.5) * window.height / Double(oh)).rounded(.down))
+            guard cx >= 0, cy >= 0, cx < cw, cy < ch else { continue }
+            for c in 0..<3 { sum += abs(edited[(cy * cw + cx) * 4 + c] - out[(y * ow + x) * 4 + c]) }
+            n += 3
+        } }
+        let mean = sum / Float(n)
+        print("editor against export, mean difference: \(mean * 255)/255")
+        // Measured 0.16/255 when the blurs follow the window, 0.96/255 when they follow the canvas.
+        XCTAssertLessThanOrEqual(mean, 0.4 / 255)
+    }
+
+    /// Dust is sized on the picture, so a small render shows on average what the full one does scaled down.
+    func testDustWeighsTheSameAtEveryScale() throws {
+        let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), full = CGSize(width: 2400, height: 1600)
+        var off = Recipe.neutral; off.film.grain = 0
+        var on = off; on.effects.dust = 1
+        func meanChange(_ k: Int) throws -> Float {
+            let grey = try image(2400 / k, 1600 / k) { _, _ in SIMD3(repeating: 0.18) }
+            let img = LinearImage(texture: grey.texture, fullSize: full)
+            let a = gpu.read(try graph.render(img, recipe: off, seed: 3)), b = gpu.read(try graph.render(img, recipe: on, seed: 3))
+            var sum: Float = 0
+            for i in 0..<a.count where i % 4 != 3 { sum += b[i] - a[i] }
+            return sum / Float(a.count / 4 * 3)
+        }
+        // The mean of the full render's change is the mean of its 8x downsample's.
+        let big = try meanChange(1), small = try meanChange(8)
+        print("dust mean change, full \(big), 1/8 \(small)")
+        XCTAssertGreaterThan(big, 0)
+        XCTAssertLessThanOrEqual(abs(small - big), 0.25 * big)
+    }
+
     func testStampSitsBottomRightAtEveryScale() throws {
         let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), full = CGSize(width: 1200, height: 800)
         var crop = Crop(aspect: .fourFive, quarterTurns: 1)

@@ -181,7 +181,7 @@ public struct RenderGraph: Sendable {
             let (w, h) = SpatialPass.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
             let detailed = try gpu.texture(width: w, height: h)
             try spatialPass.encode(source, sourceFrame: sourceFrame, into: detailed, frame: frame, fullSize: sourceSize, recipe: recipe,
-                                   geometry: g, on: commandBuffer)
+                                   geometry: g, edge: Double(max(picture.width, picture.height)), on: commandBuffer)
             source = detailed
         }
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }

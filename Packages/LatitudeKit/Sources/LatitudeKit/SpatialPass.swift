@@ -130,11 +130,12 @@ struct SpatialPass: Sendable {
     /// frame: it is the frame itself, or a larger region when distortion reads from outside it (see `sourceRect`). Order: warp,
     /// fringe removal, the Detail steps, then glow. Every intermediate texture lives as long as the command buffer.
     /// With a crop (`geometry`), `frame` is in output pixels and `sourceFrame` in source pixels; the blurs measure the output.
+    /// `edge`: the long edge the blurs are sized against, in output pixels; nil is the output's. The editor passes its crop window's.
     func encode(_ source: MTLTexture, sourceFrame: CGRect, into target: MTLTexture, frame: CGRect, fullSize: CGSize,
-                recipe: Recipe, geometry: CropGeometry? = nil, on cb: MTLCommandBuffer) throws {
+                recipe: Recipe, geometry: CropGeometry? = nil, edge: Double? = nil, on cb: MTLCommandBuffer) throws {
         let p = Params(recipe.detail), o = Self.optics(recipe.optics), amount = Float(recipe.effects.clamped().glow), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
         let g = Self.cropping(geometry), out = g?.outputSize ?? fullSize
-        let k = Double(w) / Double(frame.width), edge = Double(max(out.width, out.height))
+        let k = Double(w) / Double(frame.width), edge = edge ?? Double(max(out.width, out.height))
         let full = p.sigmas(edge: edge)
         func sigma(_ fullSizeSigma: Double) -> Float { Float(max(fullSizeSigma * k, 0.5)) }
         Self.largestEdge.withLock { $0 = max($0, w, h) }

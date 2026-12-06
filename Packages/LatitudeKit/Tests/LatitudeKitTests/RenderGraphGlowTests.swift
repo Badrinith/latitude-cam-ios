@@ -125,6 +125,14 @@ final class RenderGraphGlowTests: XCTestCase {
         XCTAssertLessThanOrEqual(halo(1), Int(ceil(0.045 * edge)) + 4 + 7)
     }
 
+    /// A guard: at 48 MP the halo covers what the blurs really reach, the glow's after the clarity's, plus the fringe's 7.
+    func testHaloCoversTheBlursRealReachAt48MP() {
+        let size = CGSize(width: 8064, height: 6048), edge = 8064.0
+        var r = Recipe.neutral; r.effects.glow = 1; r.detail.clarity = 1; r.optics.fringe = 1
+        let reach = BlurPlan(sigma: Float(SpatialPass.glowSigma(edge: edge))).reach + BlurPlan(sigma: Float(0.01 * edge)).reach + 7
+        XCTAssertGreaterThanOrEqual(SpatialPass.halo(r, fullSize: size), reach)
+    }
+
     // MARK: support
 
     private func image(_ w: Int, _ h: Int, _ f: (Int, Int) -> SIMD3<Float>) throws -> LinearImage {
