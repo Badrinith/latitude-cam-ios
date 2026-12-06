@@ -93,6 +93,12 @@ final class CameraLayoutTests: XCTestCase {
     /// the side strip, and the dial sits over it.
     private func assertThePictureFitsTheScreen(_ L: CameraLayout, _ size: CGSize, _ tag: String, fold: CGRect? = nil, strip: CGFloat = 0,
                                                file: StaticString = #filePath, line: UInt = #line) {
+        // Open, the picture fills the screen left of the strip, its overflow falling off the edges.
+        if L.dial == .quarter, let fold, fold.height > fold.width {
+            XCTAssertTrue(L.frame.insetBy(dx: -0.5, dy: -0.5).contains(CGRect(x: 0, y: 0, width: size.width - strip, height: size.height)),
+                          "\(tag): open, picture does not fill the screen \(L.frame)", file: file, line: line)
+            return
+        }
         XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -0.5, dy: -0.5).contains(L.frame), "\(tag): picture runs off the screen \(L.frame)", file: file, line: line)
         if L.dial == .quarter, let fold, fold.height > fold.width {
             XCTAssertTrue(abs(L.frame.width - (size.width - strip)) < 0.5 || abs(L.frame.height - size.height) < 0.5, "\(tag): open, picture not full screen \(L.frame)", file: file, line: line)
@@ -198,7 +204,15 @@ final class CameraLayoutTests: XCTestCase {
     func testTheOpenDuoFillsTheScreenWithThePicture() {
         let L = CameraLayout.resolve(size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84), cutouts: [CGRect(x: 867, y: 0, width: 84, height: 124)],
                                      pictureIsWide: true, hinge: .open)
-        XCTAssertEqual(L.frame, CGRect(x: 0, y: (669 - 650.25) / 2, width: 867, height: 650.25))
+        XCTAssertEqual(L.frame, CGRect(x: -12.5, y: 0, width: 892, height: 669))     // filled: no bars
+    }
+    /// Open with no hinge reported (lying flat): the status strip alone makes it full screen, and a portrait picture still fills the width.
+    func testTheOpenDuoFillsTheWidthWithoutAHinge() {
+        let L = CameraLayout.resolve(size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84), cutouts: [CGRect(x: 867, y: 0, width: 84, height: 124)],
+                                     pictureIsWide: false)
+        XCTAssertEqual(L.frame.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(L.frame.width, 867, accuracy: 0.5)
+        XCTAssertEqual(L.frame.midY, 669 / 2, accuracy: 0.5)
     }
     /// Half open and held like a laptop: the picture on the top screen, the dial, tools, film rail and readout on the bottom one.
     func testHalfOpenSplitsAtTheFold() {

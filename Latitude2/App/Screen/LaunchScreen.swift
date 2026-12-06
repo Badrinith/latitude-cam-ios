@@ -1,3 +1,4 @@
+import LatitudeKit
 import SwiftUI
 
 /// The drawn landscape the launch and tour sit on: the mockup's 400 × 300 scene, filling the view as an aspect-fill crop.
@@ -42,13 +43,31 @@ struct Landscape: View {
     }
 }
 
-/// The launch: the landscape with one glass card holding the icon, the name and the promise.
+/// The launch: the landscape with one glass card holding the icon, the name, the promise and what the app does. Animated (the splash),
+/// the icon springs in, the name rises, then each feature slides in after the last while the landscape drifts closer; still (the
+/// screenshot card, Reduce Motion), everything is simply there.
 struct LaunchScreen: View {
     static let caption = "One renderer · every negative kept"
     /// The mockup's small caps label: 11 pt SF Mono semibold, tracked.
     static let label = Font.system(.caption2, design: .monospaced, weight: .semibold)
+    /// What the splash shows the app does, in order; the last only on a foldable.
+    static let features: [(symbol: String, text: String)] = [
+        ("film", "\(FilmStock.all.count) film stocks, swiped in a moment"),
+        ("dial.medium", "A real dial for every Pro control"),
+        ("camera.aperture", "The lens is the shutter"),
+        ("photo.stack", "Rolls, and a darkroom"),
+        ("square.stack.3d.up", "RAW and HEIF, every negative kept"),
+        ("rectangle.portrait.on.rectangle.portrait", "Made for the iPhone Duo"),
+    ]
 
-    @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 42
+    var animated = false
+    @State private var step = 0                  // 1 the icon, 2 the name, 3… the features one by one
+    @State private var hinged = false
+    @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 40
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var features: [(symbol: String, text: String)] { hinged ? Self.features : Array(Self.features.dropLast()) }
+    private func shown(_ i: Int) -> Bool { !animated || reduceMotion || step > i }
 
     var body: some View {
         FoldSplit { split in
@@ -56,27 +75,58 @@ struct LaunchScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.leading, split ?? 0)      // the open Duo: right of the fold, never across it
         }
-        .background { Landscape().ignoresSafeArea() }
+        .background {
+            Landscape()
+                .scaleEffect(animated && !reduceMotion && step > 0 ? 1.08 : 1)
+                .animation(.easeOut(duration: 3.2), value: step > 0)
+                .ignoresSafeArea()
+        }
         .environment(\.colorScheme, .dark)
+        .modifier(HingeReader(hinged: $hinged))
+        .task {
+            guard animated, !reduceMotion else { return }
+            for i in 1...(2 + Self.features.count) {
+                withAnimation(.spring(duration: 0.55, bounce: 0.28)) { step = i }
+                try? await Task.sleep(for: .milliseconds(i < 2 ? 260 : 170))
+            }
+        }
     }
 
     private var card: some View {
-        VStack(spacing: 14) {
-            Image("LaunchIcon").resizable().frame(width: 104, height: 104)
-                .clipShape(.rect(cornerRadius: 23.3, style: .continuous))
+        VStack(spacing: 12) {
+            Image("LaunchIcon").resizable().frame(width: 88, height: 88)
+                .clipShape(.rect(cornerRadius: 19.7, style: .continuous))
                 .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
-            Text("Latitude \(Text("2").foregroundStyle(Color.amber))").font(.system(size: wordmark, weight: .bold))
-                .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
-                .foregroundStyle(ControlStyle.text)
-            Text(Self.caption.uppercased()).font(Self.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                .scaleEffect(shown(0) ? 1 : 0.4).opacity(shown(0) ? 1 : 0)
+            VStack(spacing: 6) {
+                Text("Latitude \(Text("2").foregroundStyle(Color.amber))").font(.system(size: wordmark, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
+                    .foregroundStyle(ControlStyle.text)
+                Text(Self.caption.uppercased()).font(Self.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .offset(y: shown(1) ? 0 : 14).opacity(shown(1) ? 1 : 0)
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(Array(features.enumerated()), id: \.offset) { i, f in
+                    HStack(spacing: 12) {
+                        Image(systemName: f.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.amber)
+                            .frame(width: 26)
+                        Text(f.text).font(.subheadline.weight(.medium)).foregroundStyle(ControlStyle.text)
+                            .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .offset(x: shown(2 + i) ? 0 : -18).opacity(shown(2 + i) ? 1 : 0)
+                }
+            }
+            .frame(maxWidth: 320, alignment: .leading)
+            .padding(.top, 6)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // the card fits the folded screen
         }
         .multilineTextAlignment(.center)
-        .padding(.top, 28).padding(.horizontal, 30).padding(.bottom, 24)
+        .padding(.top, 24).padding(.horizontal, 26).padding(.bottom, 22)
         .instrumentGlass(in: .rect(cornerRadius: 30))
         .padding(.horizontal, 20)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Latitude 2. One renderer, every negative kept.")
+        .accessibilityLabel("Latitude 2. One renderer, every negative kept. " + features.map(\.text).joined(separator: ". "))
     }
 }
 
@@ -111,21 +161,32 @@ struct FoldSplit<Content: View>: View {
     }
 }
 
-/// Shows the launch over the view at each launch and lifts it within a second: held 0.55 s, then the card grows a little as it fades
-/// (0.3 s) onto the camera. Reduce Motion: no growth, a plain 0.15 s fade.
+/// Shows the animated launch over the view at each launch: the features come in over about 1.5 s, it holds to `hold`, then the card
+/// grows a little as it fades (0.35 s) onto the camera. A tap lifts it at once. Reduce Motion: everything shown, a plain fade.
 struct LaunchSplash: ViewModifier {
-    static let hold: Duration = .milliseconds(550)
+    static let hold: Duration = .milliseconds(2800)
     @State private var shown = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if shown { LaunchScreen().transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.06))) }
+                if shown {
+                    LaunchScreen(animated: true)
+                        .contentShape(.rect)
+                        .onTapGesture { lift() }
+                        .accessibilityAction(named: "Skip") { lift() }
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.06)))
+                }
             }
             .task {
-                try? await Task.sleep(for: Self.hold)
-                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeIn(duration: 0.3)) { shown = false }
+                try? await Task.sleep(for: reduceMotion ? .milliseconds(1800) : Self.hold)
+                lift()
             }
+    }
+
+    private func lift() {
+        guard shown else { return }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeIn(duration: 0.35)) { shown = false }
     }
 }

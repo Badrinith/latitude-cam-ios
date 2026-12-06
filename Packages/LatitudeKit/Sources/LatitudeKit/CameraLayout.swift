@@ -65,7 +65,10 @@ public struct CameraLayout: Sendable, Equatable {
         let wide = w > h, small = !wide && h < 700, shape: DialShape = wide ? .quarter : .half
         // The open Duo's fold runs down the screen: the picture fills the screen across it. Half open and held like a laptop, the
         // fold runs across: the picture takes the top screen and every control the bottom one.
-        let fullScreen = wide && (hinge != .none || fold.map { $0.height > $0.width } == true)
+        // The Duo's status strip (a cut-out at least 60 wide, taller than wide, down the right edge from the top) also says open: the hinge may report late
+        // or not at all while the phone lies flat, and the picture must still fill the screen.
+        let dualStrip = cutouts.contains { $0.width >= 60 && $0.height > $0.width && $0.maxX >= w - 1 && $0.minY <= 1 }
+        let fullScreen = wide && (hinge != .none || dualStrip || fold.map { $0.height > $0.width } == true)
         // With no region reported, the fold is taken as 40 pt across the middle.
         let split = !wide && hinge == .halfOpen ? (fold.flatMap { $0.width > $0.height ? $0 : nil } ?? CGRect(x: 0, y: h / 2 - 20, width: w, height: 40)) : nil
         let dialLeft = wide && hand == .left
@@ -191,9 +194,10 @@ public struct CameraLayout: Sendable, Equatable {
         let fw = min(w, h * aspect, beside), fh = fw / aspect
         let frame: CGRect
         if fullScreen {
-            // Full screen, left of a side strip: the dial, keys and readings sit over the picture.
+            // Full screen, left of a side strip: the picture fills it edge to edge (its overflow, top and bottom or at the sides, falls off
+            // the screen), and the dial, keys and readings sit over it.
             let across = strip == nil ? w : w - safe.right
-            let fw = min(across, h * aspect), fh = fw / aspect
+            let fw = max(across, h * aspect), fh = fw / aspect
             frame = CGRect(x: (across - fw) / 2, y: (h - fh) / 2, width: fw, height: fh)
         } else if let split {
             let top = safe.top, fh0 = max(0, split.minY - top)

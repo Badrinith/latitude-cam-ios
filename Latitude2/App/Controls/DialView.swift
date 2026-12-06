@@ -86,6 +86,11 @@ struct DialView: View {
             }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
+        // Under a finger the dial swells a little about its centre and settles back when it lifts; only the scale animates.
+        .animation(reduceMotion ? nil : ControlStyle.engage) {
+            $0.scaleEffect(fingerDown ? ControlStyle.engagedDial : 1,
+                           anchor: UnitPoint(x: layout.dialCentre.x / max(1, screen.width), y: layout.dialCentre.y / max(1, screen.height)))
+        }
         .onChange(of: Rim(lit: lit, rotation: model.dial.rotation), initial: true) { old, new in
             // Under a finger or in a coast the rim tracks exactly, so it never lags the detents felt. With no finger down a settle,
             // a step or a skipped refused stop jumps it: spring it there. A new key's ladder just appears.

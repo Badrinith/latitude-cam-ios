@@ -144,7 +144,7 @@ private struct KeyPress: ButtonStyle {
         configuration.label
             .environment(\.keyIsPressed, pressed)
             .overlay { if pressed { PressedDepth(shape: KeyView.shape, contact: contact, strong: contrast == .increased) } }
-            .scaleEffect(pressed ? 0.92 : 1)
+            .scaleEffect(pressed ? ControlStyle.engagedKey : 1)          // held, the key rises a little to meet the finger
             .offset(y: pressed ? ControlStyle.pressDepth : 0)
             .animation(reduceMotion ? nil : pressed ? ControlStyle.press : .spring(response: 0.22, dampingFraction: 0.8),
                        value: pressed)

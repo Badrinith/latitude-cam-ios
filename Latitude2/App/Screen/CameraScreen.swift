@@ -407,15 +407,15 @@ struct CameraScreen: View {
                 }
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
                 LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 100)   // its full 9 pt: see TiltShift
-                Callout(model: controls).place(layout.callout).tilted(tilt, depth: 67)
+                Callout(model: controls).place(layout.callout.offsetBy(dx: 0, dy: Self.railDrop(layout, pro: controls.isPro))).tilted(tilt, depth: 67)
             }
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
             // The film rail: the loaded film, or the one under a swipe along it or across the picture.
-            FilmRail(stock: swipeFilm ?? loadedStock, open: openFilm, swipe: swipeAcross, step: stepFilm)
+            FilmRail(stock: swipeFilm ?? loadedStock, swiping: swipeFilm != nil, open: openFilm, swipe: swipeAcross, step: stepFilm)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: (swipeFilm ?? loadedStock).id)
-                .place(layout.film)
+                .place(layout.film.offsetBy(dx: 0, dy: Self.railDrop(layout, pro: controls?.isPro ?? false)))
                 .tilted(tilt, depth: 44, touchable: true)
             // The quick preview: in the first free spot from the bottom, clear of the lens, the dial and every key, so it never blocks them.
             if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid, fold: fold) {
@@ -463,13 +463,23 @@ struct CameraScreen: View {
         return CGRect(x: x0, y: y0, width: max(0, x1 - x0), height: max(0, y1 - y0))
     }
 
+    /// With Pro off the dial is gone: the film rail (and the callout over it) settles down into its room, 20 pt over the lens, never
+    /// past a readout under it. Pro on, or nothing freed below, it stays.
+    static func railDrop(_ layout: CameraLayout, pro: Bool) -> CGFloat {
+        guard !pro else { return 0 }
+        let film = layout.film
+        var floor = layout.lens.minY - 20
+        if layout.reading.height > 0, layout.reading.minY >= film.maxY { floor = min(floor, layout.reading.minY - 8) }
+        return max(0, floor - film.maxY)
+    }
+
     /// The 52 pt glass circles, in the layout's slots: settings, Pro (the manual controls), the gallery, Pro's reset, and on a wide
     /// screen the hand swap. `layout[.lens]` is kept free for the lens picker.
     @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
         let pro = controls?.isPro ?? false, side = CameraLayout.toolSide
         toolButton("gearshape", label: "Settings") { open(.settings) }
         .place(layout[.settings])
-        Button { withAnimation(reduceMotion ? nil : .smooth) { controls?.isPro.toggle() } } label: {
+        Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18)) { controls?.isPro.toggle() } } label: {   // the rail glides as the dial goes
             Text("PRO").font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(0.4)
                 .foregroundStyle(pro ? Color.onAmber : .white)
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -493,6 +503,25 @@ struct CameraScreen: View {
             .transition(.opacity)
         }
         LensPicker(camera: source as? LensCamera) { controls?.press() }.place(layout[.lens])
+        if hinge != .none, let last = layout.tools.filter({ $0.width > 0 }).max(by: { $0.maxY < $1.maxY }) {
+            // Open or half open, the front-screen viewfinder's key, one slot under the tools: lit while the outside screen shows it.
+            Button {
+                frontScreen.toggle()
+                Preferences.frontScreen = frontScreen
+                controls?.show(frontScreen ? "FRONT ON" : "FRONT OFF",
+                               saying: frontScreen ? "The front screen shows the viewfinder." : "The front screen is off.")
+            } label: {
+                Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(frontScreen ? Color.onAmber : .white)
+                    .dynamicTypeSize(...DynamicTypeSize.large).upright()
+            }
+            .buttonStyle(Keycap(lit: frontScreen, size: CameraLayout.toolSide) { controls?.press() })
+            .accessibilityLabel("Viewfinder on the front screen")
+            .accessibilityValue(frontScreen ? "on" : "off")
+            .accessibilityHint("Shows the picture on the outside screen, so the people you photograph can see it.")
+            .accessibilityShowsLargeContentViewer { Label("Front screen", systemImage: "rectangle.portrait.on.rectangle.portrait") }
+            .place(last.offsetBy(dx: 0, dy: last.height + 8))
+        }
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
                 hand = hand == .right ? .left : .right

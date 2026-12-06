@@ -40,7 +40,7 @@ struct Keycap: ButtonStyle {
                     .offset(y: wall)
                     .outerShadow(Circle(), color: strong ? nil : .black.opacity(pressed ? 0.4 : 0.6), radius: pressed ? 1.5 : 5, y: wall + (pressed ? 0.5 : 2.5))
             }
-            .scaleEffect(pressed ? 0.96 : 1)
+            .scaleEffect(pressed ? ControlStyle.engagedKey : 1)
             .contentShape(Circle())
             .animation(reduceMotion ? nil : pressed ? ControlStyle.press : .spring(response: 0.24, dampingFraction: 0.8),
                        value: pressed)
@@ -53,11 +53,14 @@ struct Keycap: ButtonStyle {
 /// centre opens the film sheet, on a neighbour steps to it. VoiceOver: an adjustable "Film".
 struct FilmRail: View {
     let stock: FilmStock
+    var swiping = false                 // films stepping under a swipe, along the rail or across the picture
     let open: () -> Void
     let swipe: (CGFloat?) -> Void       // the drag's width so far, nil when it lifts
     let step: (Int) -> Void
 
     @Environment(\.uprightDegrees) private var degrees
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var held = false     // a finger on the rail: it grows a little until it lifts
 
     var body: some View {
         let (before, after) = FilmCartridge.neighbours(stock), (band, _) = FilmCartridge.colours(stock.family)
@@ -85,6 +88,8 @@ struct FilmRail: View {
                 if sideways || (third...(2 * third)).contains(at.x) { open() } else { step(at.x < third ? -1 : 1) }
             }
             .gesture(DragGesture(minimumDistance: 12).onChanged { swipe($0.translation.width) }.onEnded { _ in swipe(nil) })
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($held) { _, h, _ in h = true })
+            .animation(reduceMotion ? nil : ControlStyle.engage) { $0.scaleEffect(held || swiping ? ControlStyle.engagedRail : 1) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Film")
