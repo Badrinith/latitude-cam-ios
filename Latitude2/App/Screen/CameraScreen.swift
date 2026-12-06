@@ -1,6 +1,7 @@
 import AVFoundation
 import LatitudeKit
 import os
+import StoreKit
 import SwiftUI
 
 /// Every sentence the screen can show, in one place, so they can be tested.
@@ -88,6 +89,7 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var type
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
@@ -178,7 +180,12 @@ struct CameraScreen: View {
             }
             .recipeNotice()
         }
-        .onChange(of: capture?.quick?.id) { preview.offer(capture?.quick) }
+        .onChange(of: capture?.quick?.id) {
+            preview.offer(capture?.quick)
+            // A photo kept: count it for the review prompt (AppReview), which never comes while a still is being saved.
+            if let capture, capture.quick != nil,
+               AppReview.photoKept(saving: capture.firing || capture.developing > 0 || controls?.isCapturing == true) { requestReview() }
+        }
         // The camera stops while the gallery or settings is up.
         .onChange(of: cover != nil) { _, up in
             if up { tap?.stop(); tilt.stop() }

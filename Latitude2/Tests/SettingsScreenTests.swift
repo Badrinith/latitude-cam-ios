@@ -21,9 +21,28 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testCategoriesInOrderAndGroupedAsTheMockup() {
-        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Saved layers", "Haptics and sound", "Storage", "About"])
-        XCTAssertEqual(SettingsCategory.groups, [[.controls, .saved], [.haptics, .storage], [.about]])
+        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Saved layers", "Front screen", "Haptics and sound", "Storage",
+                                                                "Support", "Privacy", "More apps", "About"])
+        XCTAssertEqual(SettingsCategory.groups, [[.controls, .saved, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
         XCTAssertEqual(SettingsCategory.groups.flatMap { $0 }, SettingsCategory.allCases)    // every category is in a plate, once
+        XCTAssertEqual(SettingsCategory.headers.count, SettingsCategory.groups.count)
+    }
+
+    /// The front screen only on a foldable; More apps, Privacy and Support only once AppInfo has something for them.
+    func testCategoriesShownOnlyWhenTheyHaveSomethingToShow() {
+        let bare = SettingsCategory.shown(hinged: false, apps: false, privacy: false, support: false)
+        XCTAssertEqual(bare.map(\.items), [[.controls, .saved], [.haptics, .storage], [.about]])
+        XCTAssertEqual(bare.map(\.header), ["CAMERA", "THIS PHONE", nil])
+        let all = SettingsCategory.shown(hinged: true, apps: true, privacy: true, support: true)
+        XCTAssertEqual(all.map(\.items), SettingsCategory.groups)
+        XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.privacy])
+    }
+
+    func testSupportMailCarriesTheVersionAndDevice() throws {
+        let url = try XCTUnwrap(SettingsScreen.supportMail(to: "help@example.com", version: "2.0 (114)", device: "iPhone18,3, iOS 27.1"))
+        XCTAssertEqual(url.scheme, "mailto")
+        XCTAssertTrue(url.absoluteString.hasPrefix("mailto:help@example.com?subject=Latitude%20support&body="))
+        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Latitude 2.0 (114) · iPhone18,3, iOS 27.1"))
     }
 
     func testEachRowSaysWhatItIsSetTo() {
@@ -39,6 +58,8 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertEqual(value(.storage), "")                         // not loaded yet
         XCTAssertEqual(value(.storage, bytes: 1_200_000_000), "1.2 GB")
         XCTAssertEqual(value(.about), "2.0 (114)")
+        XCTAssertEqual(SettingsScreen.value(.frontScreen, hand: .right, kept: "", clicks: true, bytes: nil, version: "", frontScreen: true), "On")
+        XCTAssertEqual(SettingsScreen.value(.frontScreen, hand: .right, kept: "", clicks: true, bytes: nil, version: ""), "Off")
     }
 
     func testSavedSummarySaysWhatIsReallyKept() {
