@@ -24,6 +24,7 @@ struct Latitude2App: App {
             case "settings": GalleryDemo(settings: true)
             case "editor": GalleryDemo(editor: true)
             case "firstrun": FirstRunScreen {}
+            case "launch": LaunchScreen()           // the launch card, held for screenshots
             default: camera
             }
             #else
@@ -57,6 +58,7 @@ struct Latitude2App: App {
             }
             .recipeNotice()
             .environment(notice)
+            .modifier(LaunchSplash())
     }
 
     @ViewBuilder private var cameraContent: some View {
