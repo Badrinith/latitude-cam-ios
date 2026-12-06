@@ -147,13 +147,17 @@ struct RollView: View {
         return VStack(alignment: .leading, spacing: 4) {
             FrameThumb(negative: n, images: images)
                 .overlay(alignment: .topTrailing) { if lost { ClipDot().padding(5) } }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%02d", number)).font(.system(.footnote, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(ControlStyle.muted)
-                Spacer(minLength: 0)
-                if !inPhotos {
-                    Text("NOT IN PHOTOS").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).tracking(0.4)
-                        .foregroundStyle(GalleryStyle.quietColour).lineLimit(1).minimumScaleFactor(0.7)
+            let label = Text(String(format: "%02d", number)).font(.system(.footnote, design: .monospaced).weight(.semibold))
+                .foregroundStyle(ControlStyle.muted)
+            if inPhotos {
+                label
+            } else {
+                let note = Text("NOT IN PHOTOS").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).tracking(0.4)
+                    .foregroundStyle(GalleryStyle.quietColour).lineLimit(1).minimumScaleFactor(0.7)
+                // Beside the number when it fits with room to spare; in a narrow cell (the open Duo upright) under it, clear of the next frame's number.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) { label; Spacer(minLength: 0); note.fixedSize().padding(.trailing, 10) }
+                    VStack(alignment: .leading, spacing: 1) { label; note }
                 }
             }
         }

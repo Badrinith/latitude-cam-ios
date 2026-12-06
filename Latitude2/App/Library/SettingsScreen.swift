@@ -206,7 +206,7 @@ struct SettingsScreen: View {
     /// The width of the status strip's cut-out at the screen's top right (the open Duo's), 0 without one.
     private static func strip(_ geo: GeometryProxy) -> CGFloat {
         guard #available(iOS 27.1, *) else { return 0 }
-        return geo.reservedRegions(kind: .occlusion).map(\.frame).first { $0.width >= 60 && $0.maxX >= geo.size.width - 1 && $0.minY <= 1 }?.width ?? 0
+        return geo.reservedRegions(kind: .occlusion).map(\.frame).first { $0.width >= 60 && $0.height > $0.width && $0.maxX >= geo.size.width - 1 && $0.minY <= 1 }?.width ?? 0
     }
 
     private func list(two: Bool) -> some View {
@@ -257,7 +257,7 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 0) { content() }
                 .frame(maxWidth: 560, alignment: .leading)     // a readable column on a wide screen, as the rolls list keeps
                 .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 40)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)              // centred: on the open Duo upright a left-hung column leaves a lopsided gap
         }
         .scrollIndicators(.hidden)
         .background(GalleryStyle.background)
