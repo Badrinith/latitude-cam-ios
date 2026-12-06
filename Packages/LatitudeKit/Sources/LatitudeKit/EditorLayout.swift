@@ -11,6 +11,8 @@ public struct EditorLayout: Sendable, Equatable {
     /// Recipes, Copy, Paste, Reset: one row across the pane.
     public let actions: CGRect
 
+    /// The key row's keys are 48 pt, so close, undo, redo, compare and save are easy to hit; the group and action rows are 44 pt.
+    public static let bar: CGFloat = 48
     static let key: CGFloat = 44, doneWidth: CGFloat = 76, gap: CGFloat = 8, margin: CGFloat = 12
     static let panelIdeal: CGFloat = 300, panelMin: CGFloat = 132, pictureShortMin: CGFloat = 200
 
@@ -31,9 +33,9 @@ public struct EditorLayout: Sendable, Equatable {
 
         // The key row sits as high as it can without touching a cut-out.
         func keyRow(_ y: CGFloat) -> [CGRect] {
-            let mid = (cx0 + cx1) / 2
-            let xs = [cx0, mid - 70, mid - 22, mid + 26]
-            return xs.map { CGRect(x: $0, y: y, width: key, height: key) } + [CGRect(x: cx1 - doneWidth, y: y, width: doneWidth, height: key)]
+            let mid = min((cx0 + cx1) / 2, cx1 - doneWidth - gap - 76)   // a narrow column slides the three left of Save
+            let xs = [cx0, mid - 76, mid - 24, mid + 28]
+            return xs.map { CGRect(x: $0, y: y, width: bar, height: bar) } + [CGRect(x: cx1 - doneWidth, y: y, width: doneWidth, height: bar)]
         }
         // shortcut: only the key row is tested against cut-outs (the rest of the column sits below it); a cut-out lower than the
         // key row's reach is not seen. Upgrade if a cut-out ever sits mid-screen.
@@ -43,7 +45,7 @@ public struct EditorLayout: Sendable, Equatable {
             top = c.maxY + gap
         }
         let keys = keyRow(top)
-        let afterKeys = top + key + gap
+        let afterKeys = top + bar + gap
 
         func fit(_ box: CGRect) -> CGRect {
             let bw = max(0, box.width), bh = max(0, box.height), a = max(0.01, pictureAspect)

@@ -47,11 +47,15 @@ struct FilmSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Film").font(GalleryStyle.title).accessibilityAddTraits(.isHeader)
-                Text("\(FilmStock.all.count) STOCKS · IN THE STYLE OF, NOT A MATCH").galleryLabel()
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Film").font(GalleryStyle.title).accessibilityAddTraits(.isHeader)
+                    Text("\(FilmStock.all.count) STOCKS · IN THE STYLE OF, NOT A MATCH").galleryLabel().fixedSize(horizontal: false, vertical: true)   // wraps at large text, not cut short
+                }
+                Spacer(minLength: 8)
+                BarGlyph(symbol: "xmark", label: "Close", action: onClose)
             }
-            .padding(.horizontal, 20).padding(.top, 28)
+            .padding(.horizontal, 20).padding(.top, 20)
             familyChips.padding(.top, 16).padding(.bottom, 14)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -148,8 +152,8 @@ struct FilmSheet: View {
         Button { picked = stock.id } label: {
             VStack(spacing: 3) {
                 FilmSwatch(stock: stock).aspectRatio(4 / 3, contentMode: .fit).clipShape(.rect(cornerRadius: 9))
-                Text(stock.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 4)
-                if let iso = Self.speed(stock) { Text(iso).galleryLabel() }
+                Text(stock.name).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                if let iso = Self.speed(stock) { Text(iso).galleryLabel().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }   // wraps, not cut short
             }
             .padding(.horizontal, 5).padding(.top, 6).padding(.bottom, 8)
             .frame(minHeight: 44)

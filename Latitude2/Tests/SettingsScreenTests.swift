@@ -4,10 +4,20 @@ import LatitudeKit
 
 final class SettingsScreenTests: XCTestCase {
     func testTwoPanesWhenAFoldStandsBetweenLeftAndRightOrTheScreenIsWide() {
-        XCTAssertFalse(SettingsScreen.twoPanes(fold: nil, width: 466))
-        XCTAssertTrue(SettingsScreen.twoPanes(fold: nil, width: 951))      // the Duo lying flat reports no fold
-        XCTAssertTrue(SettingsScreen.twoPanes(fold: CGRect(x: 470, y: 0, width: 11, height: 669), width: 951))
-        XCTAssertFalse(SettingsScreen.twoPanes(fold: CGRect(x: 0, y: 470, width: 669, height: 11), width: 951))   // a fold across: no left and right
+        XCTAssertFalse(Panes.twoPanes(fold: nil, width: 466))
+        XCTAssertFalse(Panes.twoPanes(fold: nil, width: 440))      // the 18 Pro Max, upright
+        XCTAssertTrue(Panes.twoPanes(fold: nil, width: 951))      // the Duo lying flat reports no fold
+        XCTAssertTrue(Panes.twoPanes(fold: CGRect(x: 470, y: 0, width: 11, height: 669), width: 951))
+        XCTAssertFalse(Panes.twoPanes(fold: CGRect(x: 0, y: 470, width: 669, height: 11), width: 951))   // a fold across: no left and right
+    }
+
+    /// Menus, settings and sheets go right of the fold on the open Duo, right of the middle with no fold reported, nowhere on a phone.
+    func testTheRightPaneStartsPastTheFold() {
+        XCTAssertEqual(Panes.rightPane(fold: CGRect(x: 470, y: 0, width: 11, height: 669), width: 951), 481)
+        XCTAssertEqual(Panes.rightPane(fold: nil, width: 951), 475.5)
+        XCTAssertNil(Panes.rightPane(fold: nil, width: 466))
+        XCTAssertNil(Panes.rightPane(fold: nil, width: 440))
+        XCTAssertNil(Panes.rightPane(fold: CGRect(x: 0, y: 470, width: 669, height: 11), width: 951))
     }
 
     func testCategoriesInOrderAndGroupedAsTheMockup() {

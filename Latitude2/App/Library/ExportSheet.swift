@@ -39,14 +39,24 @@ struct ExportSheet: View {
     let model: ExportModel
     @State private var task: Task<Void, Never>?
     @State private var shared: [URL]?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
+
+    private func close() { if let closePane { closePane() } else { dismiss() } }
 
     private var busy: Bool { if case .exporting = model.state { true } else { false } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Export").font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
-                Text(Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number))).galleryLabel().padding(.top, 4)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Export").font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
+                        Text(Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number))).galleryLabel()
+                    }
+                    Spacer(minLength: 8)
+                    BarGlyph(symbol: "xmark", label: "Close", action: close)
+                }
                 Segmented(options: Destination.allCases, selected: model.destination, title: \.title,
                           enabled: { $0.options != nil && !busy }, hint: { $0.options == nil ? "HDR export comes with HDR develop." : "" }) { model.choose($0) }
                     .padding(.top, 18)

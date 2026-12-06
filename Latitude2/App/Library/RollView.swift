@@ -7,6 +7,7 @@ struct RollView: View {
     let rollID: UUID
     let onBack: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var type
     @State private var width: CGFloat = 0
     @State private var choosingFilm = false
     @State private var updating: Int?          // photos a film change is updating: said once the sheet has closed
@@ -15,6 +16,7 @@ struct RollView: View {
     @State private var selected: Set<UUID> = []
     @State private var exporting: ExportModel?
     @State private var sharedRecipe: [URL]?
+    @State private var right: CGFloat?          // where the open Duo's right pane starts
 
     private var roll: GalleryRoll? { model.rolls.first { $0.id == rollID } }
 
@@ -23,7 +25,9 @@ struct RollView: View {
             if let roll { sheet(roll) }
         }
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }     // under the pane sheets, so they cover it
         .background(GalleryStyle.background)
+        .background { RightPaneReader(right: $right) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaBar(edge: .top) {
             if let roll {
@@ -37,7 +41,7 @@ struct RollView: View {
         }
         // The roll's last frame was deleted: the roll is gone, so go back to the rolls.
         .onChange(of: model.loaded && roll == nil) { _, gone in if gone { onBack() } }
-        .sheet(isPresented: $choosingFilm, onDismiss: { notice = updating.map { Self.updatingNotice(photos: $0) }; updating = nil }) {
+        .paneSheet(isPresented: $choosingFilm, onDismiss: { notice = updating.map { Self.updatingNotice(photos: $0) }; updating = nil }) {
             if let roll {
                 FilmSheet(rollFilm: roll.roll.stockID, confirmation: { Self.filmQuestion(frames: roll.frames.count, stock: $0) }, pick: {
                     let n = try await model.changeFilm(of: roll.id, to: $0)
@@ -47,8 +51,7 @@ struct RollView: View {
             }
         }
         .onChange(of: roll?.frames.isEmpty ?? true) { _, none in if none { selecting = false; selected = [] } }
-        .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }
-        .sheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).recipeNotice().presentationDetents([.large]) }
+        .paneSheet(item: $exporting, onDismiss: { selecting = false; selected = [] }) { ExportSheet(model: $0).recipeNotice().presentationDetents([.large]) }
         .sheet(isPresented: Binding(get: { sharedRecipe != nil }, set: { if !$0 { sharedRecipe = nil } })) {
             if let sharedRecipe { ShareSheet(urls: sharedRecipe).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
@@ -76,7 +79,8 @@ struct RollView: View {
 
     private func keys(_ roll: GalleryRoll) -> some View {
         let empty = roll.frames.isEmpty
-        return HStack(spacing: 10) {
+        // Side by side, or one over the other at accessibility sizes, so each key keeps its whole name.
+        return (type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
             if selecting {
                 let frames = Self.chosen(roll.frames, selected: selected), n = frames.count
                 WideKey(title: "Export \(n) \(n == 1 ? "photo" : "photos")") {
@@ -97,6 +101,8 @@ struct RollView: View {
         .frame(maxWidth: 560)
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .inRightPane(right)     // on the open Duo the keys sit right of the fold, not across it
     }
 
     private func sheet(_ roll: GalleryRoll) -> some View {

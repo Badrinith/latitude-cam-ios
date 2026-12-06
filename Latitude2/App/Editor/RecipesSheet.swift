@@ -7,6 +7,9 @@ struct RecipesSheet: View {
     let shelf: RecipeShelf
     let model: EditorModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
+
+    private func close() { if let closePane { closePane() } else { dismiss() } }
     @Environment(\.colorScheme) private var scheme
     @State private var naming = false
     @State private var name = ""
@@ -27,14 +30,18 @@ struct RecipesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Recipes").font(GalleryStyle.title).accessibilityAddTraits(.isHeader)
-                Text("EVERY EDIT AND THE FILM, AS ONE VALUE").galleryLabel()
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Recipes").font(GalleryStyle.title).accessibilityAddTraits(.isHeader)
+                    Text("EVERY EDIT AND THE FILM, AS ONE VALUE").galleryLabel()
+                }
+                Spacer(minLength: 8)
+                BarGlyph(symbol: "xmark", label: "Close", action: close)
             }
-            .padding(.top, 28)
+            .padding(.top, 20)
             HStack(spacing: 12) {
                 secondary("Copy this edit") { model.copy() }
-                secondary("Paste") { model.paste(); dismiss() }.opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
+                secondary("Paste") { model.paste(); close() }.opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
             }
             .padding(.top, 18)
             ScrollView {
@@ -104,7 +111,7 @@ struct RecipesSheet: View {
     }
 
     private func row(_ r: NamedRecipe) -> some View {
-        Button { model.apply(r); dismiss() } label: {
+        Button { model.apply(r); close() } label: {
             HStack(spacing: 14) {
                 FilmSwatch(stock: FilmStock.stock(id: r.recipe.film.stockID)).frame(width: 62, height: 46).clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 3) {
