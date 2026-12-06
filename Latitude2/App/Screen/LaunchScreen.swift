@@ -89,7 +89,7 @@ struct FoldSplit<Content: View>: View {
     @State private var leading: CGFloat = 0
 
     static func split(fold: CGRect?, width: CGFloat, leading: CGFloat) -> CGFloat? {
-        SettingsScreen.twoPanes(fold: fold, width: width) ? max(0, (fold?.maxX ?? width / 2) - leading) : nil
+        Panes.twoPanes(fold: fold, width: width) ? max(0, (fold?.maxX ?? width / 2) - leading) : nil
     }
 
     var body: some View {

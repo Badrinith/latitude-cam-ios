@@ -26,13 +26,14 @@ public struct Meter: Sendable {
         let binCount = MeterReading.empty.bins.count
         var counts = [Int](repeating: 0, count: binCount)
         var counted = 0, lost = 0
-        var px = [Float16](repeating: 0, count: 4)
+        // One row read per sampled row, not one read per pixel: 64 reads instead of 4,096, the same samples.
+        var row = [Float16](repeating: 0, count: w * 4)
         for j in 0..<ny {
             let y = (2 * j + 1) * h / (2 * ny)
+            row.withUnsafeMutableBytes { linear.getBytes($0.baseAddress!, bytesPerRow: w * 8, from: MTLRegionMake2D(0, y, w, 1), mipmapLevel: 0) }
             for i in 0..<nx {
                 let x = (2 * i + 1) * w / (2 * nx)
-                px.withUnsafeMutableBytes { linear.getBytes($0.baseAddress!, bytesPerRow: 8, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0) }
-                let b = 0.2126 * Double(px[0]) + 0.7152 * Double(px[1]) + 0.0722 * Double(px[2])
+                let b = 0.2126 * Double(row[x * 4]) + 0.7152 * Double(row[x * 4 + 1]) + 0.0722 * Double(row[x * 4 + 2])
                 if b.isNaN { continue }
                 counted += 1
                 guard b > 0 else { counts[0] += 1; continue }
@@ -49,13 +50,16 @@ public struct Meter: Sendable {
     /// Samples the central square on an even grid of at most 32 x 32 points.
     private func centreMean(_ t: MTLTexture) -> SIMD3<Double>? {
         let side = max(1, min(t.width, t.height) / 6), x0 = (t.width - side) / 2, y0 = (t.height - side) / 2, n = min(32, side)
-        var px = [Float16](repeating: 0, count: 4), sum = SIMD3<Double>(), counted = 0.0
-        for j in 0..<n { for i in 0..<n {
-            let x = x0 + (2 * i + 1) * side / (2 * n), y = y0 + (2 * j + 1) * side / (2 * n)
-            px.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: 8, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0) }
-            let v = SIMD3(Double(px[0]), Double(px[1]), Double(px[2]))
+        var row = [Float16](repeating: 0, count: side * 4), sum = SIMD3<Double>(), counted = 0.0
+        for j in 0..<n {
+            let y = y0 + (2 * j + 1) * side / (2 * n)
+            row.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: side * 8, from: MTLRegionMake2D(x0, y, side, 1), mipmapLevel: 0) }
+            for i in 0..<n {
+            let x = (2 * i + 1) * side / (2 * n)
+            let v = SIMD3(Double(row[x * 4]), Double(row[x * 4 + 1]), Double(row[x * 4 + 2]))
             if v.x.isFinite, v.y.isFinite, v.z.isFinite { sum += v; counted += 1 }
-        } }
+            }
+        }
         return counted > 0 ? sum / counted : nil
     }
 

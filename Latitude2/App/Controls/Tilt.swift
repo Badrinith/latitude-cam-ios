@@ -79,7 +79,7 @@ extension View {
         // A short low-pass (α 0.15 a sample, about 0.1 s): the 60 Hz samples step on a 120 Hz screen without it.
         smooth.roll += 0.15 * (attitude.roll - smooth.roll)
         smooth.pitch += 0.15 * (attitude.pitch - smooth.pitch)
-        // Under 0.002 rad (under 0.1 pt of shift) is not worth redrawing the layers for.
-        if abs(smooth.roll - roll) >= 0.002 || abs(smooth.pitch - pitch) >= 0.002 { (roll, pitch) = smooth }
+        // Under 0.01 rad (about half a point of shift) is not worth redrawing the glass over the live picture: hand tremor stays under it.
+        if abs(smooth.roll - roll) >= 0.01 || abs(smooth.pitch - pitch) >= 0.01 { (roll, pitch) = smooth }
     }
 }

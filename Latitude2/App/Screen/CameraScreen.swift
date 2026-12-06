@@ -356,7 +356,7 @@ struct CameraScreen: View {
                 .overlay { FocusTap(feed: source as? CameraFeed, swipe: swipeAcross) }
                 .place(layout.frame)
                 .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
-            TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
+            TimelineView(.periodic(from: .now, by: 1.0 / 8)) { _ in     // the reading changes about 7.5 times a second; faster only redraws the glass
                 let live = status == .running
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {

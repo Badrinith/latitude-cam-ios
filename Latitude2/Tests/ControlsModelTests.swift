@@ -251,7 +251,7 @@ import LatitudeKit
         m.lensRested(); XCTAssertTrue(m.isLocked)
         feels.played = []
         m.resetToAutomatic()
-        for key in ControlKey.allCases { XCTAssertNil(m.dial.stop(for: key).value, "\(key) not automatic") }
+        for key in ControlKey.allCases where key != .aperture { XCTAssertNil(m.dial.stop(for: key).value, "\(key) not automatic") }   // the aperture is fixed: it has no automatic
         XCTAssertEqual(m.dial.lit, .whiteBalance)                               // the lit key stays lit
         XCTAssertEqual(spy.exposures.last, .automatic); XCTAssertEqual(spy.focuses.last, .some(nil))
         XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0)
