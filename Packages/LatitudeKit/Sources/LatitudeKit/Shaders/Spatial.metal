@@ -189,3 +189,24 @@ kernel void spatialApply(texture2d<float, access::read> src [[texture(0)]],
     }
     out.write(float4(clamp(c, 0.0, 65504.0), 1.0), gid);
 }
+
+// Glow (plan 6D): the part of the picture that will be bright after exposure and push, for the glow's blur. Glow is light, so
+// it is never negative. `gain` is 2^(exposure + push), clamped on the CPU.
+kernel void spatialBright(texture2d<float, access::read> src [[texture(0)]],
+                          texture2d<float, access::write> out [[texture(1)]],
+                          constant float& gain [[buffer(0)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    float3 rgb = clamp(src.read(gid).rgb, 0.0, 65504.0);
+    out.write(float4(rgb * smoothstep(0.6, 1.6, dot(rgb, luma) * gain), 1.0), gid);
+}
+
+// The picture plus the blurred bright part. Everything else, negatives included, passes through as the other steps leave it.
+kernel void spatialGlow(texture2d<float, access::read> src [[texture(0)]],
+                        texture2d<float, access::read> blurred [[texture(1)]],
+                        texture2d<float, access::write> out [[texture(2)]],
+                        constant float& amount [[buffer(0)]],
+                        uint2 gid [[thread_position_in_grid]]) {
+    float4 px = src.read(gid);
+    float3 rgb = clamp(px.rgb, -65504.0, 65504.0);
+    out.write(float4(clamp(rgb + amount * 0.6 * blurred.read(gid).rgb, -65504.0, 65504.0), px.a), gid);
+}
