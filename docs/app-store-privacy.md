@@ -1,4 +1,4 @@
-# App Store Connect: App Privacy answers for Latitude
+# App Store Connect: App Privacy answers for Film-Prograph
 
 These answers come from the code at the time of writing (6 December 2026). Check them again before each submission if the app gains networking, an SDK or a new permission.
 
@@ -22,7 +22,7 @@ Why that is true:
 | Tracking / IDFA | No AdSupport or App Tracking Transparency, no `identifierForVendor`. |
 | Contact info, identifiers, accounts | No account or sign-in; nothing about the user is asked for or stored. |
 | Location | No Core Location and no location permission; photos carry no GPS. |
-| Photos | Photographs are written to the user's Photos library (album "Latitude") and read back only by their own identifiers. Nothing is sent off the device, so this is not "collection" in Apple's sense. |
+| Photos | Photographs are written to the user's Photos library (album "Film-Prograph") and read back only by their own identifiers. Nothing is sent off the device, so this is not "collection" in Apple's sense. |
 | Camera | Used on device only. No microphone, no audio, no video. |
 | User content | Negatives, rolls, recipes and settings live in the app's own container (Application Support/Negatives, Caches, UserDefaults) and never leave the device unless the user shares a file through the iOS share sheet. |
 | Purchases | None in code (no StoreKit). |

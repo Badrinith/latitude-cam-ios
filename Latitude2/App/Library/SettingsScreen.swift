@@ -94,7 +94,7 @@ struct SettingsScreen: View {
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
     /// `notInPhotos`: how many of the frames have no copy in Apple Photos; those are gone for good once deleted.
     static func deleteMessage(frames n: Int, notInPhotos k: Int) -> String {
-        let leave = "Its \(n) \(n == 1 ? "frame leaves" : "frames leave") Latitude."
+        let leave = "Its \(n) \(n == 1 ? "frame leaves" : "frames leave") Film-Prograph."
         if k == 0 { return leave + " The photos in Apple Photos stay." }
         if k >= n { return leave + (n == 1 ? " It is not in Photos, so it will be gone for good." : " None of them are in Photos, so they will be gone for good.") }
         return leave + " \(k) of them \(k == 1 ? "is" : "are") not in Photos and will be gone for good. The others stay in Apple Photos."
@@ -437,7 +437,7 @@ struct SettingsScreen: View {
         VStack(alignment: .leading, spacing: 22) {
             SettingsGroup {
                 RowStack {
-                    Text("Used by Latitude")
+                    Text("Used by Film-Prograph")
                     Spacer(minLength: 8)
                     Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(.subheadline).foregroundStyle(ControlStyle.muted)
                 }
@@ -586,7 +586,7 @@ struct SettingsScreen: View {
         return VStack(alignment: .leading, spacing: 22) {
             SettingsGroup {
                 RowStack {
-                    Text("Latitude 2")
+                    Text("Film-Prograph")
                     Spacer(minLength: 8)
                     Text(AppInfo.version).font(.subheadline).foregroundStyle(ControlStyle.muted)
                 }

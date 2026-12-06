@@ -8,7 +8,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.latitude.cam.two.recipe</string>
 			<key>UTTypeDescription</key>
-			<string>Latitude recipe</string>
+			<string>Film-Prograph recipe</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.json</string>
@@ -26,7 +26,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Latitude recipe</string>
+			<string>Film-Prograph recipe</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.latitude.cam.two.recipe</string>

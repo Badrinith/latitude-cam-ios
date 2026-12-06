@@ -28,7 +28,7 @@ enum ScreenText {
     static func exposing(label: String) -> String { "Hold still: exposing for \(label) \(label == "1" ? "second" : "seconds")." }
     static let gettingReady = "Getting ready."
     static let savingStill = "Saving the photograph."
-    static let cannotKeep = "Photographs cannot be kept. Restart Latitude."
+    static let cannotKeep = "Photographs cannot be kept. Restart Film-Prograph."
     static let openSettings = "Open Settings"
     static let filmNotLoaded = "The film could not be loaded."
 
@@ -60,8 +60,8 @@ enum ScreenText {
         switch s {
         case .running: nil
         case .starting: "Starting the camera"
-        case .refused: "Latitude can't use the camera. Allow it in Settings."
-        case .noCamera: "This device has no camera Latitude can use."
+        case .refused: "Film-Prograph can't use the camera. Allow it in Settings."
+        case .noCamera: "This device has no camera Film-Prograph can use."
         case .paused(let reason): reason
         case .failed(let message): message
         }

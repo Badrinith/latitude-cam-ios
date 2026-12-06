@@ -28,7 +28,7 @@ struct FirstRunScreen: View {
             case .gallery: "Every frame is kept as a negative. Open your rolls to edit a frame, or develop it again with another film."
             case .lenses: "Tap the lens key to change lens; touch and hold for the front camera. Keep RAW, RAW + JPEG, JPEG or HEIF: choose in Settings."
             case .duo: "Open, the viewfinder fills the screen. Half open like a laptop, the picture is on top and the controls below. In Settings, show the viewfinder on the front screen for the people you photograph."
-            case .camera: "Latitude needs the camera to take pictures. There is no account, and your photos stay on this iPhone."
+            case .camera: "Film-Prograph needs the camera to take pictures. There is no account, and your photos stay on this iPhone."
             }
         }
     }

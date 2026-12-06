@@ -8,7 +8,7 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
 @MainActor protocol PhotoLibrary: AnyObject {
     var access: LibraryAccess { get }
     func requestAccess() async -> LibraryAccess
-    /// Adds one asset: the developed HEIF as the photo and the RAW, when given, as its alternate; into the "Latitude" album.
+    /// Adds one asset: the developed HEIF as the photo and the RAW, when given, as its alternate; into the "Film-Prograph" album.
     /// If the pair is refused, adds the two as separate assets and returns the photo's identifier.
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String
     /// Which of these asset identifiers are still in the library.
@@ -20,7 +20,7 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
 
 /// Apple Photos. Files are read, never moved or deleted: the caller owns them.
 @MainActor final class SystemPhotoLibrary: PhotoLibrary {
-    nonisolated static let albumName = "Latitude"
+    nonisolated static let albumName = "Film-Prograph"
     nonisolated static let recipeFormat = "com.latitude.cam.two.recipe"
     private let queue = OneAtATime()
 

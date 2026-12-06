@@ -1,4 +1,4 @@
-# Concept C with the wordmark: step wedge + meter index + latitude bracket, name underneath.
+# Concept C with the Film-Prograph wordmark: step wedge + meter index + latitude bracket, name underneath.
 import sys
 def svg(bg0, bg1, steps, accent, ink):
     bars = "".join(f'<rect x="{172+i*98}" y="330" width="90" height="240" rx="10" fill="{c}"/>' for i, c in enumerate(steps))
@@ -7,7 +7,7 @@ def svg(bg0, bg1, steps, accent, ink):
 <rect width="1024" height="1024" fill="url(#bg)"/>{bars}
 <polygon points="512,302 484,254 540,254" fill="{accent}"/>
 <path d="M270 612 V632 H754 V612" fill="none" stroke="{accent}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="512" y="790" text-anchor="middle" font-family="SF Pro Display, -apple-system, Helvetica Neue, sans-serif" font-weight="600" font-size="96" letter-spacing="14" fill="{ink}">LATITUDE<tspan fill="{accent}" dx="22">2</tspan></text>
+<text x="512" y="790" text-anchor="middle" font-family="SF Pro Display, -apple-system, Helvetica Neue, sans-serif" font-weight="600" font-size="74" letter-spacing="8" fill="{ink}">FILM<tspan fill="{accent}">-</tspan>PROGRAPH</text>
 </svg>'''
 amber = ["#151922","#3A2A1C","#7A4E22","#C47A2E","#FFB057","#FFD29A","#FFF1DC"]
 grey  = ["#1A1A1A","#333333","#555555","#7A7A7A","#A8A8A8","#D2D2D2","#FFFFFF"]

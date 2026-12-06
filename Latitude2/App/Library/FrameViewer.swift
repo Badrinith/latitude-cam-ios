@@ -30,7 +30,7 @@ struct FrameViewer: View {
 
     static func deleteTitle(frame number: Int) -> String { "Delete Frame \(String(format: "%02d", number))?" }
     static func deleteMessage(inPhotos: Bool) -> String {
-        inPhotos ? "Latitude's copy of the RAW is removed. The photo in Apple Photos stays."
+        inPhotos ? "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays."
                  : "This frame is not in Photos. Deleting it removes it for good."
     }
 

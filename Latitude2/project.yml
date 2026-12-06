@@ -30,13 +30,13 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
-        INFOPLIST_KEY_CFBundleDisplayName: "Latitude 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Film-Prograph"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO   # no encryption beyond Apple's own: no export compliance documents
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        INFOPLIST_KEY_NSCameraUsageDescription: "Latitude uses the camera to take photographs."
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Latitude saves your photographs to your library and shows the ones it took."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Film-Prograph uses the camera to take photographs."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Film-Prograph saves your photographs to your library and shows the ones it took."
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
   Latitude2Tests:
     type: bundle.unit-test

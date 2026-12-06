@@ -66,7 +66,7 @@ import LatitudeKit
         lib.access = .refused
         let recipe = edited()
         let saved = try await d.saveEdit(n.id, recipe: recipe).value
-        XCTAssertEqual(saved, .inLatitudeOnly("Saved in Latitude. Photos is off, so the photo there is unchanged."))
+        XCTAssertEqual(saved, .inLatitudeOnly("Saved in Film-Prograph. Photos is off, so the photo there is unchanged."))
         let back = try await d.store.negative(n.id)
         XCTAssertEqual(back.recipe, recipe)
         XCTAssertEqual(lib.saved.count, 1); XCTAssertTrue(lib.edits.isEmpty)
@@ -77,7 +77,7 @@ import LatitudeKit
         let n = try await shoot(d, lib, inPhotos: false, in: root)
         lib.failNextSave = .couldNotSave("disk")
         let saved = try await d.saveEdit(n.id, recipe: edited()).value
-        XCTAssertEqual(saved, .inLatitudeOnly("Saved in Latitude. The photo in Photos could not be updated."))
+        XCTAssertEqual(saved, .inLatitudeOnly("Saved in Film-Prograph. The photo in Photos could not be updated."))
         let back = try await d.store.negative(n.id)
         XCTAssertEqual(back.recipe, edited()); XCTAssertNil(back.photosAssetID)
     }

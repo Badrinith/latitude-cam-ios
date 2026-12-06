@@ -1,19 +1,22 @@
-# Submission checklist: Latitude 2 1.0.0 (1)
+# Submission checklist: Film-Prograph 1.0.0 (1)
 
 ## Done in the code
 - [x] Version 1.0.0, build 1 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` in `Latitude2/project.yml`)
-- [x] Home-screen name "Latitude 2"; category Photography
+- [x] Home-screen name "Film-Prograph"; category Photography
 - [x] `ITSAppUsesNonExemptEncryption` = NO (no export compliance question on upload)
 - [x] Privacy manifest `Latitude2/App/PrivacyInfo.xcprivacy`
 - [x] Camera and Photos permission wording
 - [x] App icon: light, dark and tinted
 - [x] Signing team CF52J3SDFC, bundle id `com.latitude.cam.two`
-- [x] Release build archives (Release, generic iOS): 1.0.0 (1), "Latitude 2", encryption NO, Photography
+- [x] Release build archives (Release, generic iOS): 1.0.0 (1), "Film-Prograph", encryption NO, Photography
+
+- [x] Release archive of main is in Xcode Organizer as "Latitude2 1.0.0 (1)" (2026-12-06)
 
 ## Needs you
+- [ ] Sign in to Xcode with your Apple developer account (Xcode > Settings > Accounts). Without it Xcode cannot make the App Store signing profile, so the export fails with "No Accounts"
 - [ ] App Store Connect: create the app record for `com.latitude.cam.two` (name, primary language, SKU)
 - [ ] Host `docs/privacy.html` and `docs/support.html`, enter both URLs in App Store Connect, and set `AppInfo.privacyURL` / `supportURL`
-- [ ] After the record exists: set `AppInfo.appStoreID` so "Rate Latitude" opens the review page (a later build)
+- [ ] After the record exists: set `AppInfo.appStoreID` so "Rate Film-Prograph" opens the review page (a later build)
 - [ ] Paste the listing from `listing.md`
 - [ ] App Privacy: answers in `docs/app-store-privacy.md` (Data Not Collected)
 - [ ] Age rating questionnaire: all None/No (4+)

@@ -25,8 +25,8 @@ final class CameraScreenTests: XCTestCase {
     func testStatusWordsArePlainAndRunningShowsNothing() {
         XCTAssertNil(ScreenText.status(.running))
         XCTAssertEqual(ScreenText.status(.starting), "Starting the camera")
-        XCTAssertEqual(ScreenText.status(.refused), "Latitude can't use the camera. Allow it in Settings.")
-        XCTAssertEqual(ScreenText.status(.noCamera), "This device has no camera Latitude can use.")
+        XCTAssertEqual(ScreenText.status(.refused), "Film-Prograph can't use the camera. Allow it in Settings.")
+        XCTAssertEqual(ScreenText.status(.noCamera), "This device has no camera Film-Prograph can use.")
         XCTAssertEqual(ScreenText.status(.paused(reason: "A call is using the camera")), "A call is using the camera")
         XCTAssertEqual(ScreenText.status(.failed("The camera could not be restarted.")), "The camera could not be restarted.")
     }

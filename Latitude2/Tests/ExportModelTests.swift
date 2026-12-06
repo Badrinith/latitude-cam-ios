@@ -24,7 +24,7 @@ import LatitudeKit
         XCTAssertEqual(m.ids, made.map(\.id))
         await m.run()
         XCTAssertEqual(m.state, .finished(outOfRange: 0))
-        XCTAssertEqual(m.files.map(\.lastPathComponent), ["Latitude Roll 1 01.jpg", "Latitude Roll 1 02.jpg"])
+        XCTAssertEqual(m.files.map(\.lastPathComponent), ["Film-Prograph Roll 1 01.jpg", "Film-Prograph Roll 1 02.jpg"])
         for f in m.files { XCTAssertTrue(FileManager.default.fileExists(atPath: f.path)) }
         XCTAssertTrue(m.skipped.isEmpty)
         m.cancel()
@@ -158,7 +158,7 @@ import LatitudeKit
     func testTheRollTitleCannotBreakTheFileName() async throws {
         let m = stubbed(frames: 1, rollTitle: "A/B: C") { _, url, _ in try self.put(url); return 0 }
         await m.run()
-        XCTAssertEqual(m.files.first?.lastPathComponent, "Latitude AB C 01.jpg")
+        XCTAssertEqual(m.files.first?.lastPathComponent, "Film-Prograph AB C 01.jpg")
         m.cancel()
     }
 }
