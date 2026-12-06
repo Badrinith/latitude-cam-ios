@@ -1,4 +1,4 @@
-# Submission checklist: Film-Prograph 1.0.0 (1)
+# Submission checklist: Film-Prograph 1.0.0 (2)
 
 ## Done in the code
 - [x] Version 1.0.0, build 1 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` in `Latitude2/project.yml`)
