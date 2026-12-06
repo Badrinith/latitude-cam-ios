@@ -5,14 +5,14 @@ import Foundation
 enum AppInfo {
     static let name = "Film-Prograph"
     /// The App Store id (the digits in the app's apps.apple.com link): the Rate row opens its write-a-review page. Nil until published.
-    static let appStoreID: String? = nil
+    static let appStoreID: String? = "6843756874"
     /// Where support mail goes; nil hides the "Email support" row.
     static let supportEmail: String? = "badrinathgovindan2026@gmail.com"
     /// The maker's name, as the App Store shows it.
     static let developer = "Badrinath G"
     /// A web page for the privacy policy and one for support, once hosted; nil keeps them in the app only.
-    static let privacyURL: URL? = nil
-    static let supportURL: URL? = nil
+    static let privacyURL = URL(string: "https://badrinith.github.io/latitude-cam-ios/privacy.html")
+    static let supportURL = URL(string: "https://badrinith.github.io/latitude-cam-ios/support.html")
 
     struct OtherApp: Identifiable, Sendable {
         let name: String, blurb: String, symbol: String   // symbol: an SF Symbol for the row
@@ -46,7 +46,7 @@ enum AppInfo {
         Section(title: "What stays on your iPhone",
                 body: "Film-Prograph keeps these in its own storage on your iPhone:\n• Negatives: the RAW (DNG) or processed file of each shot, with its film, your edits and the details the camera records: date, time and time zone, shutter speed, ISO, aperture, focal length, lens and iPhone model.\n• Your rolls and your saved recipes.\n• Developed previews. iOS may clear these when space runs low, and Film-Prograph makes them again from the negatives.\n• Your settings, such as the dial side and the file format.\n\nNone of this is sent to us or to anyone else. Like the data of any app, it is included in your iPhone backups (iCloud Backup or a computer) if you make them. Photographs added to Photos are synced by iCloud Photos if you have turned it on. Backups and iCloud are run by Apple, under Apple's privacy policy."),
         Section(title: "What leaves your iPhone, and only when you choose",
-                body: "• Export and Share recipe open the iOS share sheet, and the files go wherever you send them. Exported photographs carry the capture details listed above and \"Film-Prograph\" as the software. They carry no location. A recipe file holds only film and edit settings: no picture and nothing about you.\n• Email support opens your mail app with a message you write. We get only what you send.\n• Rate Film-Prograph opens Film-Prograph's page in the App Store."),
+                body: "• Export and Share recipe open the iOS share sheet, and the files go wherever you send them. Exported photographs carry the capture details listed above and \"Film-Prograph\" as the software. They carry no location. A recipe file holds only film and edit settings: no picture and nothing about you.\n• Email support opens your mail app with a message you write. We get only what you send.\n• Rate Film-Prograph opens Film-Prograph's page in the App Store.\n• Support on the web and Read it on the web open our web pages in Safari. They are hosted by GitHub Pages, which, like any web host, sees your IP address when you visit."),
         Section(title: "What we collect",
                 body: "Nothing. Film-Prograph contains no analytics, crash-reporting, advertising or tracking code, and no third-party code that collects data. We don't sell or share data, because we don't have any.\n\nApple may pass us anonymous crash reports and usage figures if you have chosen to share analytics with app developers in iPhone Settings › Privacy & Security › Analytics & Improvements. You can turn that off there. The App Store also gives developers overall figures, such as numbers of downloads, that don't identify you."),
         Section(title: "Permissions, and how to change them",
