@@ -74,7 +74,8 @@ private struct SideStripHost: ViewModifier {
     }
 }
 
-private struct HingeReader: ViewModifier {
+/// Tells whether the device has a hinge (a foldable), folded or open; also used by Settings for the front-screen page.
+struct HingeReader: ViewModifier {
     @Binding var hinged: Bool
     func body(content: Content) -> some View {
         if #available(iOS 27.1, *) {
