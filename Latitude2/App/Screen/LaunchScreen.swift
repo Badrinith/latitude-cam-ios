@@ -111,19 +111,21 @@ struct FoldSplit<Content: View>: View {
     }
 }
 
-/// Shows the launch over the view for a second at each launch, then fades it (Reduce Motion: a plain 0.15 s fade).
+/// Shows the launch over the view at each launch and lifts it within a second: held 0.55 s, then the card grows a little as it fades
+/// (0.3 s) onto the camera. Reduce Motion: no growth, a plain 0.15 s fade.
 struct LaunchSplash: ViewModifier {
+    static let hold: Duration = .milliseconds(550)
     @State private var shown = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if shown { LaunchScreen().transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.04))) }
+                if shown { LaunchScreen().transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.06))) }
             }
             .task {
-                try? await Task.sleep(for: .seconds(1))
-                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeOut(duration: 0.4)) { shown = false }
+                try? await Task.sleep(for: Self.hold)
+                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeIn(duration: 0.3)) { shown = false }
             }
     }
 }

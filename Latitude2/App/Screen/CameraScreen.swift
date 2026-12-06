@@ -100,7 +100,9 @@ struct CameraScreen: View {
     @State private var swipeFilm: FilmStock?         // the film under a swipe across the picture; nil when none
     @State private var panelled = false              // a wide screen: the film sheet is a panel on the hand's side
     @Namespace private var sheetSource
-    @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
+    @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
+    @State private var walk: Int?                     // the walkthrough's step while it is up
+    @State private var walkWasPro = true              // Pro as it was before the walkthrough turned it on
 
     init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
          gallery: GalleryModel? = nil, images: FrameImages? = nil) {
@@ -146,8 +148,6 @@ struct CameraScreen: View {
         .frontScreenMirror($frontScreen)
         .background(Color(hex: 0x05070A))   // the Liquid Glass background, round the picture
         .onAppear {
-            // An update from the old app: the camera was already asked, so there is nothing to introduce.
-            if !firstRun { Preferences.firstRunDone = true }
             guard tap == nil else { return }
             // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
             let made = AmbientTap(source, device: (try? GPU.shared())?.device)
@@ -161,6 +161,7 @@ struct CameraScreen: View {
                 wire()
             }
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
+            startWalkthrough()
         }
         .onAppear { turn.start() }
         .onDisappear { tilt.stop(); turn.stop() }
@@ -229,8 +230,12 @@ struct CameraScreen: View {
 
     /// The gallery or settings closed: the camera starts again. Tilt reads its setting on start, so turning it off in settings
     /// takes effect here. A delete in the gallery may have taken a shot still waiting to develop, so the queue is looked at again.
+    /// Settings may have asked for the tour again: it and the walkthrough are read afresh.
     private func reopen() {
         frontScreen = Preferences.frontScreen
+        firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
+        guard !firstRun else { return }                   // the tour opens again; the camera starts when it closes
+        startWalkthrough()
         guard scenePhase == .active else { return }       // coming back to the app starts it instead
         if let tap { begin(tap) }
         if !reduceMotion { tilt.start() }
@@ -249,6 +254,18 @@ struct CameraScreen: View {
             return
         }
         cover = c
+    }
+
+    /// The walkthrough of the buttons, once, after the tour: Pro goes on for it, so the dial, the keys and reset show, and back after.
+    private func startWalkthrough() {
+        guard !firstRun, cover == nil, walk == nil, !Walkthrough.done, let controls else { return }
+        walkWasPro = controls.isPro
+        withAnimation(reduceMotion ? nil : .smooth) { controls.isPro = true; walk = 0 }
+    }
+
+    private func endWalkthrough() {
+        Walkthrough.done = true
+        withAnimation(reduceMotion ? nil : .smooth) { walk = nil; controls?.isPro = walkWasPro }
     }
 
     /// Callbacks first, then start, then read the status, so a status the source reports inside start() is not missed.
@@ -417,6 +434,11 @@ struct CameraScreen: View {
                     .accessibilityAction(.escape) { choosingFilm = false }
                     .place(Self.panel(layout: layout, size: size, safe: safe, fold: fold))
                     .transition(reduceMotion ? .opacity : .move(edge: hand == .right ? .trailing : .leading).combined(with: .opacity))
+            }
+            if walk != nil {
+                WalkthroughOverlay(stops: Walkthrough.stops(layout: layout, lenses: ((source as? LensCamera)?.lenses.count ?? 0) > 1),
+                                   size: size, safe: safe, fold: fold, step: Binding { walk ?? 0 } set: { walk = $0 }, finish: endWalkthrough)
+                    .transition(.opacity)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
