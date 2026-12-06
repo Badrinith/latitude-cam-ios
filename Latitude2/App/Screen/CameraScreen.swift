@@ -70,6 +70,7 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
     /// The gallery may open on a frame (the quick preview's).
@@ -103,7 +104,8 @@ struct CameraScreen: View {
             GeometryReader { geo in
                 let (fold, cutouts) = reserved(geo)
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
-                let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand)
+                let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand,
+                                                  readingHeight: ReadingType(type).height)
                 if let tap {
                     screen(layout, geo.size, tap, safe: safe, avoid: (fold.map { [$0] } ?? []) + cutouts)
                         .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
@@ -307,7 +309,7 @@ struct CameraScreen: View {
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, avoid: [CGRect]) -> some View {
         let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
         // Nearer layers shift more (TiltShift): 2 / 4 / 6 / 9 pt for readings / status / dial / lens at full tilt (0.09 pt a unit of depth);
-        // touchable layers are still held to 6 pt.
+        // the other touchable layers are held to 6 pt.
         return ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap)
                 .overlay { FocusTap(feed: source as? CameraFeed) }
@@ -318,7 +320,7 @@ struct CameraScreen: View {
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
-                    if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, match: capture?.lastMatch, trailing: away).place(layout.reading) }
+                    if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, match: capture?.lastMatch, type: ReadingType(type), trailing: away).place(layout.reading) }
                 }
                 .tilted(tilt, depth: 22)
             }
@@ -332,7 +334,7 @@ struct CameraScreen: View {
                         .transition(.opacity)
                 }
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
-                LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 100, touchable: true)
+                LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 100)   // its full 9 pt: see TiltShift
             }
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -557,31 +559,48 @@ private struct PillLabel: View {
 }
 
 /// The exposure figure, what it means, and what the meter says about lost light, set in one monospaced family.
+/// The reading block's type sizes. They follow Dynamic Type up to AX3, where each label line may wrap to a second row; the layout
+/// gives the block the height they need (64 pt at the default size).
+struct ReadingType {
+    let figure: CGFloat, label: CGFloat, rows: Int
+
+    init(_ type: DynamicTypeSize) {
+        let t = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(type, .accessibility3)))
+        figure = min(UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 42, compatibleWith: t), 52)   // the 120 pt width holds "−2.3" at 52
+        label = UIFontMetrics(forTextStyle: .caption2).scaledValue(for: 10, compatibleWith: t)
+        rows = type >= .accessibility3 ? 2 : 1
+    }
+
+    /// 64 at the default sizes, growing by what the figure and the label rows add.
+    var height: CGFloat { max(64, (64 + (figure - 42) * 1.2 + (CGFloat(2 * rows) * label - 20) * 1.25).rounded(.up)) }
+}
+
 private struct ReadingBlock: View {
     let model: ControlsModel
     let lost: Double
     let match: Double?
+    let type: ReadingType
     let trailing: Bool
 
     var body: some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
             Text(model.exposureFigure)
-                .font(.system(size: 42, weight: .semibold, design: .monospaced))
+                .font(.system(size: type.figure, weight: .semibold, design: .monospaced))
+                .lineLimit(1)
                 .tracking(-1.5)
             // The label lines stay quieter than the figure and the dial's value.
             Group {
                 Text(model.exposureWords.uppercased())
                 Text(ScreenText.readingLine(lost: lost, match: match))
             }
-            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .font(.system(size: type.label, weight: .semibold, design: .monospaced))
             .tracking(0.6)
             .foregroundStyle(.white.opacity(0.7))
+            .lineLimit(type.rows)
         }
         .foregroundStyle(.white)
-        .lineLimit(1)
         .minimumScaleFactor(0.5)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the block is 64 pt tall: larger sizes would clip
-        .upright(fit: 0.53)                            // the 120 by 64 block on its side: 64 of its 120 pt wide, so it fits its own frame
+        .upright(fit: min(120 / type.height, type.height / 120))   // on its side the 120 pt wide block must fit its own frame
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trailing ? .topTrailing : .topLeading)
         // A soft dark pool keeps the white legible over a bright picture without a hard shadow.
         .background {

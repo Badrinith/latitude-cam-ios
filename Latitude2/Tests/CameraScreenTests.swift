@@ -65,4 +65,17 @@ final class CameraScreenTests: XCTestCase {
         XCTAssertEqual(FilmSheet.cameraQuestion(gold, frame: 3), "Start a new roll on Gold 200? This roll keeps its film.")
         XCTAssertEqual(ScreenText.filmNotLoaded, "The film could not be loaded.")
     }
+
+    func testTheReadingScalesToAX3AndWrapsThere() {
+        let normal = ReadingType(.large), xxl = ReadingType(.xxxLarge), ax3 = ReadingType(.accessibility3), ax5 = ReadingType(.accessibility5)
+        XCTAssertEqual(normal.height, 64); XCTAssertEqual(normal.rows, 1)
+        XCTAssertGreaterThan(xxl.label, normal.label); XCTAssertEqual(xxl.rows, 1)
+        XCTAssertEqual(ax3.rows, 2); XCTAssertGreaterThan(ax3.height, xxl.height)
+        XCTAssertLessThanOrEqual(ax3.figure, 52)
+        XCTAssertEqual(ax5.height, ax3.height)   // it stops growing at AX3
+        let tall = CameraLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, left: 0, bottom: 34, right: 0),
+                                        readingHeight: ax3.height)
+        XCTAssertEqual(tall.reading.height, ax3.height)
+        XCTAssertFalse(tall.reading.intersects(tall.meter))
+    }
 }

@@ -19,7 +19,8 @@ enum Tilt {
 }
 
 /// Shifts a layer by the hand's tilt. Its own modifier, so a change of tilt redraws only the offsets, not the layers' contents.
-/// Always on, with no setting; nothing moves with Reduce Motion. Touchable layers are held to 6 pt so the layout's no-overlap rules still hold.
+/// Always on, with no setting; nothing moves with Reduce Motion. Touchable layers are held to 6 pt so the layout's no-overlap rules still hold;
+/// the lens is not held: it moves its full 9 pt, and the keys' 7 pt clearance round it (CameraLayout's socket) covers the 3 pt it moves past them.
 struct TiltShift: ViewModifier {
     let tilt: TiltSource
     let depth: Double

@@ -38,7 +38,7 @@ public struct CameraLayout: Sendable, Equatable {
     public var labelBandInner: CGFloat { dialRadius - 43 }
 
     public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [],
-                               pictureIsWide: Bool? = nil, hand: Hand = .right) -> CameraLayout {
+                               pictureIsWide: Bool? = nil, hand: Hand = .right, readingHeight: CGFloat = 64) -> CameraLayout {
         let w = max(0, size.width), h = max(0, size.height)
         let wide = w > h, small = !wide && h < 700
         let dialLeft = wide && hand == .left
@@ -176,7 +176,7 @@ public struct CameraLayout: Sendable, Equatable {
         }
         let statusTop = max(wide ? 12 : small ? 24 : 54, safe.top)
         let status = clear(CGRect(x: wide ? awaySide(14, 120) : safeRect.midX - 60, y: statusTop, width: 120, height: 44))
-        var reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: 64))
+        var reading = clear(CGRect(x: awaySide(14, 120), y: max(wide ? 70 : small ? 74 : 116, status.maxY + 8), width: 120, height: max(64, readingHeight)))
         var meter = clear(CGRect(x: awaySide(10, 30), y: max(wide ? 190 : small ? 150 : 206, reading.maxY + 8),
                                  width: 30, height: max(0, wide ? h - 260 : small ? 150 : 240)))
         // The frame: the picture's own shape, centred, as small as it can be while covering the whole screen.
