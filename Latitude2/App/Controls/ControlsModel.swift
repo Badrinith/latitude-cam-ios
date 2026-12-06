@@ -115,16 +115,21 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
     }
 
-    /// "0.0", "+1.3", "−0.7": the meter's offset to one decimal; "—" until the camera reports.
-    var exposureFigure: String {
-        guard let r = rounded else { return "—" }
-        return r == 0 ? "0.0" : (r > 0 ? "+" : "\u{2212}") + String(format: "%.1f", abs(r))
+    /// The meter's offset in thirds of a stop, as the readout shows it: "EV 0", "EV −⅓", "EV +1⅔"; "EV —" until the camera reports.
+    var ev: String {
+        guard let m = readback?.meterOffset, m.isFinite else { return "EV —" }
+        let thirds = Self.whole(m * 3), whole = abs(thirds) / 3, part = ["", "⅓", "⅔"][abs(thirds) % 3]
+        guard thirds != 0 else { return "EV 0" }
+        return "EV " + (thirds > 0 ? "+" : "\u{2212}") + (whole > 0 ? "\(whole)" : "") + part
     }
 
-    var exposureWords: String {
-        guard let r = rounded else { return "" }
-        return r == 0 ? "on the meter" : (r > 0 ? "stops over" : "stops under")
-    }
+    /// The dial is being turned (a finger on it, a coast, a step), and for 0.8 s after: the value rides above the dial.
+    private(set) var isTurning = false
+    @ObservationIgnored private var turningTask: Task<Void, Never>?
+    @ObservationIgnored private var fingerOnDial = false
+    /// Why the dial would not turn, for two seconds after a wall it cannot pass (a fixed aperture); nil otherwise.
+    private(set) var refusal: String?
+    @ObservationIgnored private var refusalTask: Task<Void, Never>?
 
     /// The shutter the camera is using, in seconds; 0 before it reports.
     var shutterSeconds: Double { readback?.shutter ?? 0 }
@@ -136,12 +141,6 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     var capturedWhite: CapturedWhite? {
         guard isPro, dial.stop(for: .whiteBalance).value != nil, let r = readback, r.kelvin.isFinite, r.tint.isFinite else { return nil }
         return CapturedWhite(kelvin: r.kelvin, tint: r.tint, greyCard: greyCard)
-    }
-
-    private var rounded: Double? {
-        guard let m = readback?.meterOffset, m.isFinite else { return nil }
-        let r = (m * 10).rounded() / 10
-        return r == 0 ? 0 : r          // no −0.0
     }
 
     /// The camera's live value for a key, written like a stop of its ladder.
@@ -181,12 +180,24 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     // MARK: - Hand
 
     func light(_ key: ControlKey) { play(dial.light(key)) }
-    func dragBegan() { guard turns(newGesture: true) else { return }; play(dial.beginDrag()) }
-    func dragged(byDegrees degrees: Double) { guard turns() else { return }; play(dial.drag(byDegrees: degrees)) }
-    func dragEnded(velocity: Double) { play(dial.endDrag(velocity: velocity, reduceMotion: reduceMotion())) }
-    func dragCancelled() { play(dial.cancel()) }
-    func tick(seconds: Double) { guard turns() else { return }; play(dial.coast(seconds: seconds)) }
-    func step(_ by: Int) { guard turns(newGesture: true) else { return }; play(dial.step(by)) }
+    func dragBegan() { guard turns(newGesture: true) else { return }; fingerOnDial = true; play(dial.beginDrag()); turned() }
+    func dragged(byDegrees degrees: Double) { guard turns() else { return }; play(dial.drag(byDegrees: degrees)); turned() }
+    func dragEnded(velocity: Double) { fingerOnDial = false; play(dial.endDrag(velocity: velocity, reduceMotion: reduceMotion())); turned() }
+    func dragCancelled() { fingerOnDial = false; play(dial.cancel()); turned() }
+    func tick(seconds: Double) { guard turns() else { return }; play(dial.coast(seconds: seconds)); turned() }
+    func step(_ by: Int) { guard turns(newGesture: true) else { return }; play(dial.step(by)); turned() }
+
+    /// Keeps `isTurning` up while a finger is on the dial or it coasts, and lets it fall 0.8 s after the last movement.
+    private func turned() {
+        isTurning = true
+        turningTask?.cancel()
+        guard !fingerOnDial, !dial.isCoasting else { return }
+        turningTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            self?.isTurning = false
+        }
+    }
 
     /// While the lens rest holds the camera, exposure and focus do not turn: the hand feels one refusal per gesture and nothing changes.
     /// White balance is not held, so it still turns.
@@ -344,7 +355,22 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// Plays what the dial gave, in order, then tells the camera if a value changed.
     private func play(_ feels: [ControlFeel]) {
         for f in feels { feel.play(f) }
+        // A wall on a fixed value: say why, in a toast over the readout.
+        if feels.contains(.wall), let face = keys.first(where: \.isLit), face.mark == .fixed {
+            refuse(face.name == "APERTURE" ? "This lens's aperture is fixed at \(face.value)" : "\(ControlStyle.fullName(face.name)) is fixed at \(face.value)")
+        }
         send()
+    }
+
+    private func refuse(_ why: String) {
+        if refusal != why { announce(why) }
+        refusal = why
+        refusalTask?.cancel()
+        refusalTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.refusal = nil
+        }
     }
 
     private func send() {

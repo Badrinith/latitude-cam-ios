@@ -16,7 +16,7 @@ import LatitudeKit
         XCTAssertEqual(m.keys[0], KeyFace(name: "SHUTTER", value: "1/60", mark: .auto, isLit: true))
         XCTAssertEqual(m.keys[1].value, "100"); XCTAssertEqual(m.keys[1].mark, .auto)
         XCTAssertEqual(m.keys[2], KeyFace(name: "APERTURE", value: "ƒ1.8", mark: .fixed, isLit: false))
-        XCTAssertEqual(m.keys[3].value, "AF"); XCTAssertEqual(m.exposureFigure, "0.0"); XCTAssertEqual(m.exposureWords, "on the meter")
+        XCTAssertEqual(m.keys[3].value, "AF"); XCTAssertEqual(m.ev, "EV 0")
     }
     func testTurningTheDialSetsTheCameraAndTheFigureMoves() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
@@ -25,7 +25,7 @@ import LatitudeKit
         XCTAssertEqual(m.keys[0].value, "1/160"); XCTAssertEqual(m.keys[0].mark, KeyMark.none)
         XCTAssertEqual(cam.readback.shutter, 1.0 / 160, accuracy: 1e-6)
         XCTAssertEqual(m.keys[1].mark, .held)                             // this camera cannot leave ISO automatic beside a set shutter
-        XCTAssertEqual(m.exposureFigure, "−1.4"); XCTAssertEqual(m.exposureWords, "stops under")
+        XCTAssertEqual(m.ev, "EV −1⅓")   // −1.4 stops, to the nearest third
         XCTAssertEqual(feels.played.count, n); XCTAssertEqual(feels.played.last, .tick)
     }
     func testLightingAKeyClicksAndTheDialThenSetsThatKey() async throws {
@@ -43,6 +43,14 @@ import LatitudeKit
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
         m.light(.aperture); m.step(3)
         XCTAssertEqual(m.keys[2].value, "ƒ1.8"); XCTAssertEqual(feels.played, [.keyClick, .wall])
+        XCTAssertEqual(m.refusal, "This lens's aperture is fixed at ƒ1.8")   // the toast says why
+    }
+    func testTurningRaisesTheValueChipUntilShortlyAfterTheLastStep() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        XCTAssertFalse(m.isTurning); XCTAssertNil(m.refusal)
+        m.step(1); XCTAssertTrue(m.isTurning)
+        m.dragBegan(); try await Task.sleep(for: .milliseconds(1000)); XCTAssertTrue(m.isTurning)   // held while a finger is on the dial
+        m.dragEnded(velocity: 0); try await Task.sleep(for: .milliseconds(1200)); XCTAssertFalse(m.isTurning)
     }
     func testRestingOnTheLensLocksAndLiftingSnaps() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
@@ -288,7 +296,7 @@ import LatitudeKit
     func testBeforeTheCameraReportsNothingClaimsToBeInUse() {
         let (m, _, feels) = spied()
         XCTAssertEqual(m.keys[0].value, "—"); XCTAssertEqual(m.keys[0].mark, .auto); XCTAssertEqual(m.keys[4].value, "—")
-        XCTAssertEqual(m.exposureFigure, "—"); XCTAssertNotNil(m.lensIsRefusing)
+        XCTAssertEqual(m.ev, "EV —"); XCTAssertNotNil(m.lensIsRefusing)
         m.step(1); XCTAssertEqual(m.keys[0], KeyFace(name: "SHUTTER", value: "1/30", mark: .held, isLit: true))
         m.lensRested(); XCTAssertFalse(m.isLocked); XCTAssertEqual(feels.played.last, .refused)
     }

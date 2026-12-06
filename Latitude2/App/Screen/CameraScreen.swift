@@ -5,16 +5,22 @@ import SwiftUI
 
 /// Every sentence the screen can show, in one place, so they can be tested.
 enum ScreenText {
-    /// Two lines: the film; then (while live, once there is a roll) the frame and either "SAVING n" while shots are developing or the size.
+    /// One line: the film; then (while live, once there is a roll) the frame and either "SAVING n" while shots are developing or the
+    /// layers each shot keeps: the developed HEIF, with the RAW beside it where the camera takes one ("Gold 200 · Frame 12 · RAW + HEIF").
     /// A nil size is the camera's processed photograph.
     static func pill(roll: Roll?, frame: Int, size: StillSize?, developing: Int, live: Bool) -> String {
         guard live, let roll else { return film(roll) }
-        let state = developing > 0 ? "SAVING \(developing)" : size.map { $0 == .proRAW48 ? "RAW 48" : "RAW 12" } ?? "PROCESSED"
-        return film(roll) + "\n" + roll.frameLabel(frame) + " · " + state
+        let state = developing > 0 ? "SAVING \(developing)" : size.map { $0 == .proRAW48 ? "RAW 48 + HEIF" : "RAW + HEIF" } ?? "HEIF"
+        return film(roll) + " · Frame " + roll.frameLabel(frame) + " · " + state
     }
-    /// A notice keeps the film on the first line and takes the second.
-    static func pill(roll: Roll?, notice: String) -> String { film(roll) + "\n" + notice }
-    static func film(_ roll: Roll?) -> String { FilmStock.stock(id: roll?.stockID ?? CaptureModel.firstStock).name.uppercased() }
+    /// Where the whole line does not fit (a small phone): the film and the frame ("Gold 200 · 12").
+    static func pillShort(roll: Roll?, frame: Int, live: Bool) -> String {
+        guard live, let roll else { return film(roll) }
+        return film(roll) + " · " + roll.frameLabel(frame)
+    }
+    /// A notice keeps the film and takes the rest of the line.
+    static func pill(roll: Roll?, notice: String) -> String { film(roll) + " · " + notice }
+    static func film(_ roll: Roll?) -> String { FilmStock.stock(id: roll?.stockID ?? CaptureModel.firstStock).name }
 
     static let needsProRAW = "NEEDS PRORAW"
     static let needsProRAWSentence = "RAW 48 needs ProRAW, which this camera does not have."
@@ -26,12 +32,23 @@ enum ScreenText {
     static let openSettings = "Open Settings"
     static let filmNotLoaded = "The film could not be loaded."
 
-    /// The reading block's second label line: what is lost, then ΔE to one decimal (alone when nothing is lost).
-    static func readingLine(lost: Double, match: Double?) -> String {
-        guard let match else { return reading(lost: lost).uppercased() }
-        let delta = "ΔE " + String(format: "%.1f", match)
-        return lost.isFinite && lost >= 0.001 ? reading(lost: lost).uppercased() + " · " + delta : delta
+    /// The meter's foot: the share of lost highlights to a tenth of a percent ("2.1%"); nil below a tenth, or for a reading that is not a number.
+    static func lostPercent(_ lost: Double) -> String? {
+        guard lost.isFinite, lost >= 0.001 else { return nil }
+        return String(format: "%.1f%%", min(lost, 1) * 100)
     }
+
+    /// The chip over the dial while it turns: the lit key's value as the readout writes it ("ISO 800", "1/125", "ƒ1.8", "5600 K").
+    static func chip(_ face: KeyFace) -> String {
+        switch face.name {
+        case "ISO": "ISO " + face.value
+        case "FOCUS": "FOCUS " + face.value
+        case "WB": kelvin(face.value)
+        default: face.value
+        }
+    }
+    /// "5600K" as the readout writes it, "5600 K".
+    static func kelvin(_ value: String) -> String { value.hasSuffix("K") ? value.dropLast() + " K" : value }
 
     /// "nothing lost" below a tenth of a percent (or for a reading that is not a number); otherwise a whole percentage, never "0% lost".
     static func reading(lost: Double) -> String {
@@ -79,9 +96,7 @@ struct CameraScreen: View {
         var id: String { if case .gallery = self { "gallery" } else { "settings" } }
     }
     @State private var choosingFilm = false          // the film sheet is up
-    @State private var filmFrom = "pill"             // the key the film sheet grows out of: "pill" or "cartridge"
-    @State private var swipeFilm: FilmStock?         // the film under a swipe, on the cartridge or across the picture; nil when none
-    @State private var swipeVertical = false         // that swipe runs up and down (the cartridge in a column)
+    @State private var swipeFilm: FilmStock?         // the film under a swipe across the picture; nil when none
     @Namespace private var sheetSource
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
 
@@ -124,7 +139,7 @@ struct CameraScreen: View {
             .ignoresSafeArea()
             .onChange(of: locked, initial: true) { _, _ in OrientationPolicy.refresh() }
         }
-        .background(.black)
+        .background(Color(hex: 0x05070A))   // the Liquid Glass background, round the picture
         .onAppear {
             // An update from the old app: the camera was already asked, so there is nothing to introduce.
             if !firstRun { Preferences.firstRunDone = true }
@@ -279,11 +294,11 @@ struct CameraScreen: View {
         return capture.size == .proRAW48 ? (abilities.proRAW ? .proRAW48 : nil) : (abilities.sensorRAW ? .sensor12 : nil)
     }
 
-    /// The film pill and the cartridge open the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
-    /// The film sheet: its glass grows out of the key you touched; with Reduce Motion it comes up plainly.
+    /// The film pill opens the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
+    /// The film sheet: its glass grows out of the pill; with Reduce Motion it comes up plainly.
     @ViewBuilder private var filmSheet: some View {
         let sheet = Group { if let capture { FilmSheet(capture: capture, abilities: abilities) { choosingFilm = false } } }.recipeNotice()
-        if reduceMotion { sheet } else { sheet.navigationTransition(.zoom(sourceID: filmFrom, in: sheetSource)) }
+        if reduceMotion { sheet } else { sheet.navigationTransition(.zoom(sourceID: "pill", in: sheetSource)) }
     }
 
     private func openFilm() { if filmCanChange() { choosingFilm = true } }
@@ -304,10 +319,10 @@ struct CameraScreen: View {
         }
         let next = FilmCartridge.film(from: loadedStock, by: -width * FilmCartridge.stride / 70)
         if next.id != (swipeFilm ?? loadedStock).id { controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(next) }
-        if swipeFilm?.id != next.id { swipeVertical = false; showSwipe(next) }
+        if swipeFilm?.id != next.id { showSwipe(next) }
     }
 
-    /// A swipe on the cartridge lifted on another film: load it. Refused, or failing, the viewfinder goes back to the roll's film.
+    /// A swipe across the picture lifted on another film: load it. Refused, or failing, the viewfinder goes back to the roll's film.
     private func pickFilm(_ stock: FilmStock) {
         guard filmCanChange(), let capture else { renderer.recipe = capture?.liveRecipe ?? renderer.recipe; return }
         Task {
@@ -329,10 +344,9 @@ struct CameraScreen: View {
     }
 
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, avoid: [CGRect]) -> some View {
-        let away = layout.reading.midX > size.width / 2   // the reading sits on the right when the dial is on the left
         // Nearer layers shift more (TiltShift): 2 / 4 / 6 / 9 pt for readings / status / dial / lens at full tilt (0.09 pt a unit of depth);
         // the other touchable layers are held to 6 pt.
-        return ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap)
                 .overlay { FocusTap(feed: source as? CameraFeed, swipe: swipeAcross) }
                 .place(layout.frame)
@@ -342,11 +356,13 @@ struct CameraScreen: View {
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
                     if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
-                    if live, let controls, controls.isPro { ReadingBlock(model: controls, lost: reading.lost, match: capture?.lastMatch, type: ReadingType(type), trailing: away).place(layout.reading) }
+                    if live, layout.reading.height > 0, let controls {
+                        Readout(model: controls, lost: reading.lost, match: capture?.lastMatch, type: ReadingType(type)).place(layout.reading)
+                    }
                 }
                 .tilted(tilt, depth: 22)
             }
-            message.frame(width: size.width, height: size.height)   // centred on the screen: the frame runs off its edges
+            message.frame(width: size.width, height: size.height)   // centred on the screen: the picture may be smaller than it
             statusPill.place(layout.status).tilted(tilt, depth: 44, touchable: true)
             if let controls {
                 if controls.isPro {
@@ -357,13 +373,14 @@ struct CameraScreen: View {
                 }
                 CameraControlButton(model: controls, feed: source as? CameraFeed)
                 LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 100)   // its full 9 pt: see TiltShift
+                Callout(model: controls).place(layout.callout).tilted(tilt, depth: 67)
             }
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
             if let swipeFilm {
-                FilmCartridge.ribbon(swipeFilm, vertical: swipeVertical)
-                    .position(x: size.width / 2, y: size.height * 0.42)
+                FilmCartridge.ribbon(swipeFilm)
+                    .position(x: layout.frame.midX, y: layout.frame.minY + layout.frame.height * 0.42)
                     .allowsHitTesting(false)
                     .transition(.opacity)
                     .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: swipeFilm.id)
@@ -380,7 +397,7 @@ struct CameraScreen: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
     }
 
-    /// The right-hand panel, in the layout's slots top first: settings, Pro (the manual controls), the gallery, and on a wide screen the hand swap.
+    /// The small glass circles, in the layout's slots: settings, Pro (the manual controls), the gallery, and on a wide screen the hand swap.
     @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
         let pro = controls?.isPro ?? false
         toolButton("gearshape", label: "Settings") { open(.settings) }
@@ -397,13 +414,6 @@ struct CameraScreen: View {
         .place(layout.tools[1])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery(start: nil)) }
         .place(layout.tools[2])
-        FilmCartridge(stock: FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock), vertical: layout.film.height > layout.film.width,
-                      onDown: { controls?.press() },
-                      onStep: { stock in controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(stock)
-                                      swipeVertical = layout.film.height > layout.film.width; showSwipe(stock) },
-                      onPick: pickFilm, onTap: { filmFrom = "cartridge"; openFilm() }, onLift: { showSwipe(nil) })
-        .matchedTransitionSource(id: "cartridge", in: sheetSource)
-        .place(layout.film)
         if let swap = layout.swap {
             toolButton("arrow.left.arrow.right", label: "Move the controls to the other side") {
                 hand = hand == .right ? .left : .right
@@ -445,27 +455,23 @@ struct CameraScreen: View {
 
     private var statusPill: some View {
         let live = status == .running
-        let text = controls?.notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) }
+        let notice = controls?.notice
+        let text = notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) }
             ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, size: takenSize, developing: capture?.developing ?? 0, live: live)
-        let spoken = controls?.noticeSentence ?? text.replacingOccurrences(of: "\n", with: ", ")
-        return Button { filmFrom = "pill"; openFilm() } label: {
-            // Two lines of at most 17 characters fit the 120 x 44 pill at 0.85 or more of caption 2.
-            PillLabel(text: text, locked: controls?.isLocked ?? false)
-                .padding(.horizontal, 8)
-                .dynamicTypeSize(...DynamicTypeSize.large)   // the pill is 120 pt wide: larger sizes would clip; the large content viewer has the text
+        let short = notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) } ?? ScreenText.pillShort(roll: capture?.roll, frame: capture?.frame ?? 0, live: live)
+        let spoken = controls?.noticeSentence ?? text
+        return Button { openFilm() } label: {
+            // The 32 pt glass pill, sized to its text, in a 44 pt touch.
+            PillLabel(text: text, short: short, locked: controls?.isLocked ?? false)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .instrumentGlass(in: .capsule)
+                .matchedTransitionSource(id: "pill", in: sheetSource)
+                .dynamicTypeSize(...DynamicTypeSize.large)   // the pill holds one line; the large content viewer has the text
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .frame(minHeight: 44)
-            .contentShape(.capsule)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .instrumentGlass(in: .capsule)
-        .matchedTransitionSource(id: "pill", in: sheetSource)
-        // Nearer than the meter, so lighter: the same glass as the dial, with its top edge catching the light.
-        .overlay {
-            Capsule().inset(by: 0.5).stroke(LinearGradient(colors: [.white.opacity(0.4), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)),
-                                            lineWidth: 1)
-                .allowsHitTesting(false)
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Film and frame")
@@ -533,20 +539,21 @@ private struct KeysLayer: View {
                 if type > .accessibility3 {
                     // Above AX3 the 44 pt keys cannot carry the type: they hide, and the lit key is one large amber plate above the dial.
                     // The dial still turns it, and VoiceOver reads the dial.
-                    let face = faces[model.dial.lit.rawValue]
-                    VStack(spacing: 2) {
-                        Text(ControlStyle.fullName(face.name)).font(.headline)
+                    let face = faces[model.dial.lit.rawValue], top = layout.keys[ControlKey.aperture.rawValue]
+                    VStack(spacing: 0) {
+                        Text(["SHUTTER": "SPEED", "APERTURE": "ƒ"][face.name] ?? face.name).font(.system(size: 15, weight: .bold, design: .monospaced)).tracking(0.9)
                         ControlStyle.valueText(face.value, size: 34, weight: .bold)
-                        if let mark = ControlStyle.markText(for: face) { Text(mark).font(.caption.monospaced().weight(.bold)) }
+                        if let mark = ControlStyle.markText(for: face) { Text(mark).font(.system(size: 11, weight: .bold, design: .monospaced)) }
                     }
                     .foregroundStyle(Color.onAmber)
                     .lineLimit(1).minimumScaleFactor(0.5)
-                    .padding(.horizontal, 20).padding(.vertical, 12)
-                    .frame(maxWidth: min(geo.size.width - 32, 360))
-                    .instrumentGlass(in: .rect(cornerRadius: 22), lit: true)
+                    .padding(.horizontal, 22).padding(.vertical, 8)
+                    .frame(maxWidth: min(geo.size.width - 32, 240))
+                    .instrumentGlass(in: .capsule, lit: true)
+                    .fixedSize()
                     .upright()
-                    .position(x: geo.size.width / 2,
-                              y: max(geo.safeAreaInsets.top + 60, layout.dialCentre.y - layout.dialRadius - 70))
+                    // In the ring, where the top key stood, above the lens.
+                    .position(x: min(max(top.midX, 130), geo.size.width - 130), y: top.midY)
                     .accessibilityHidden(true)
                 } else {
                     ForEach(ControlKey.allCases, id: \.self) { key in
@@ -561,91 +568,154 @@ private struct KeysLayer: View {
     }
 }
 
-/// The status pill's text. Sideways the pill is 44 pt for the text's length, so it keeps only the short part (the frame, or the notice
-/// word), shrunk to fit; VoiceOver has the whole sentence either way.
+/// The status pill's text: the whole line where it fits, else the film and the frame. Sideways (the interface held upright while the phone
+/// turns) the pill keeps the short form, shrunk to fit; VoiceOver has the whole sentence either way.
 private struct PillLabel: View {
     let text: String
+    let short: String
     var locked = false
     @Environment(\.uprightDegrees) private var degrees
 
     var body: some View {
         let sideways = Int(degrees) % 180 != 0
-        let lines = text.split(separator: "\n").map(String.init)
-        let shown = sideways && lines.count > 1 ? String(lines[1].split(separator: "·").first ?? "").trimmingCharacters(in: .whitespaces) : text
-        let fit = min(0.9, 40 / (6.6 * CGFloat(max(1, shown.count))))
-        Text(shown)
-            .font(.caption2.weight(.semibold).monospaced())
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .minimumScaleFactor(0.85)
-            .foregroundStyle(ControlStyle.muted)
-            .fixedSize(horizontal: sideways, vertical: false)
-            .overlay(alignment: .leading) {
-                // Exposure and focus locked: the lock glyph in amber, the one tint on the pill.
-                if locked { Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.amber).offset(x: -11) }
+        HStack(spacing: 5) {
+            // Exposure and focus locked: the lock glyph in amber, the one tint on the pill.
+            if locked { Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.amber) }
+            ViewThatFits(in: .horizontal) {
+                if !sideways { line(text) }
+                line(short)
+                line(short).minimumScaleFactor(0.5)
             }
-            .upright(fit: fit)
+        }
+        .upright(fit: sideways ? min(0.9, 26 / (7.7 * CGFloat(max(1, short.count)))) : 1)
+    }
+
+    private func line(_ s: String) -> some View {
+        Text(s).font(.system(size: 12, weight: .semibold, design: .monospaced)).tracking(0.5).lineLimit(1)
+            .foregroundStyle(ControlStyle.muted)
     }
 }
 
-/// The exposure figure, what it means, and what the meter says about lost light, set in one monospaced family.
-/// The reading block's type sizes. They follow Dynamic Type up to AX3, where each label line may wrap to a second row; the layout
-/// gives the block the height they need (64 pt at the default size).
+/// The readout's type. It follows Dynamic Type to AX3 (13 pt at the default size, 22 at AX3, as the mockup sets it), where it wraps to
+/// two rows; the layout gives the strip the height it needs (30 pt at the default size).
 struct ReadingType {
-    let figure: CGFloat, label: CGFloat, rows: Int
+    let size: CGFloat, rows: Int
 
     init(_ type: DynamicTypeSize) {
         let t = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(type, .accessibility3)))
-        figure = min(UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 42, compatibleWith: t), 52)   // the 120 pt width holds "−2.3" at 52
-        label = UIFontMetrics(forTextStyle: .caption2).scaledValue(for: 10, compatibleWith: t)
+        size = min(UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 13, compatibleWith: t), 22)
         rows = type >= .accessibility3 ? 2 : 1
     }
 
-    /// 64 at the default sizes, growing by what the figure and the label rows add.
-    var height: CGFloat { max(64, (64 + (figure - 42) * 1.2 + (CGFloat(2 * rows) * label - 20) * 1.25).rounded(.up)) }
+    var height: CGFloat { rows == 1 ? max(30, (size * 1.3 + 12).rounded(.up)) : (2 * size * 1.3 + 22).rounded(.up) }
 }
 
-private struct ReadingBlock: View {
+/// The readout strip above the dial: shutter · aperture · ISO (a small amber A when the camera sets it) · white balance · EV in thirds,
+/// in SF Mono on a glass plate with a hairline edge. At AX3 the five wrap to two rows.
+private struct Readout: View {
     let model: ControlsModel
     let lost: Double
     let match: Double?
     let type: ReadingType
-    let trailing: Bool
 
     var body: some View {
-        VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
-            Text(model.exposureFigure)
-                .font(.system(size: type.figure, weight: .semibold, design: .monospaced))
-                .lineLimit(1)
-                .tracking(-1.5)
-            // The label lines stay quieter than the figure and the dial's value.
-            Group {
-                Text(model.exposureWords.uppercased())
-                Text(ScreenText.readingLine(lost: lost, match: match))
+        let k = model.keys
+        let iso = HStack(alignment: .firstTextBaseline, spacing: 1) {
+            item("ISO " + k[ControlKey.iso.rawValue].value)
+            if k[ControlKey.iso.rawValue].mark == .auto {
+                Text("A").font(.system(size: type.size * 0.7, weight: .bold, design: .monospaced)).foregroundStyle(Color.amber)
+                    .baselineOffset(type.size * 0.45)
             }
-            .font(.system(size: type.label, weight: .semibold, design: .monospaced))
-            .tracking(0.6)
-            .foregroundStyle(.white.opacity(0.7))
-            .lineLimit(type.rows)
         }
-        .foregroundStyle(.white)
-        .minimumScaleFactor(0.5)
-        .upright(fit: min(120 / type.height, type.height / 120))   // on its side the 120 pt wide block must fit its own frame
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trailing ? .topTrailing : .topLeading)
-        // A soft dark pool keeps the white legible over a bright picture without a hard shadow.
-        .background {
-            Ellipse()
-                .fill(.black.opacity(0.35))
-                .padding(-12)
-                .blur(radius: 18)
-                .allowsHitTesting(false)
+        Group {
+            if type.rows > 1 {
+                VStack(spacing: 4) {
+                    HStack(spacing: 16) { item(k[ControlKey.shutter.rawValue].value); item(k[ControlKey.aperture.rawValue].value); iso }
+                    HStack(spacing: 16) { item(ScreenText.kelvin(k[ControlKey.whiteBalance.rawValue].value)); item(model.ev) }
+                }
+            } else {
+                HStack(spacing: 0) {
+                    item(k[ControlKey.shutter.rawValue].value); Spacer(minLength: 6)
+                    item(k[ControlKey.aperture.rawValue].value); Spacer(minLength: 6)
+                    iso; Spacer(minLength: 6)
+                    item(ScreenText.kelvin(k[ControlKey.whiteBalance.rawValue].value)); Spacer(minLength: 6)
+                    item(model.ev)
+                }
+            }
         }
+        .lineLimit(1).minimumScaleFactor(0.6)
+        .foregroundStyle(ControlStyle.text)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .instrumentGlass(in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.35), lineWidth: 1).allowsHitTesting(false) }   // the hairline edge
+        .upright(fit: 0.5)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Exposure")
-        .accessibilityValue("Exposure \(model.exposureFigure) \(model.exposureWords), \(ScreenText.reading(lost: lost))"
+        .accessibilityValue(spoken + ", " + ScreenText.reading(lost: lost)
                             + (match.map { String(format: ", Viewfinder matched the photo within delta E %.1f", $0) } ?? ""))
-        .accessibilityShowsLargeContentViewer {
-            Text("\(model.exposureFigure) \(ScreenText.reading(lost: lost))" + (match.map { String(format: ", \u{394}E %.1f", $0) } ?? ""))
+        .accessibilityShowsLargeContentViewer { Text(shown + (match.map { String(format: " · \u{394}E %.1f", $0) } ?? "")) }
+    }
+
+    private func item(_ s: String) -> some View { ControlStyle.valueText(s, size: type.size, weight: .medium) }
+
+    private var shown: String {
+        let k = model.keys
+        return [k[0].value, k[2].value, "ISO " + k[1].value, ScreenText.kelvin(k[4].value), model.ev].joined(separator: " · ")
+    }
+
+    private var spoken: String {
+        let k = model.keys
+        let iso = ControlStyle.spoken(k[1].value, iso: true) + (k[1].mark == .auto ? ", automatic" : "")
+        return [ControlStyle.spoken(k[0].value), ControlStyle.spoken(k[2].value), iso, ControlStyle.spoken(k[4].value), model.ev].joined(separator: ", ")
+    }
+}
+
+/// The toast or chip over the readout, one at a time: why the lens refuses (red bar), why the dial will not turn, the lock while the
+/// lens rests ("AE · AF LOCK", amber), or the value riding above the dial while it turns ("ISO 800").
+private struct Callout: View {
+    let model: ControlsModel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum Kind: Equatable { case refused(String), lock, value(String) }
+
+    var body: some View {
+        let kind: Kind? = if let why = model.lensIsRefusing ?? model.refusal { .refused(why) }
+            else if model.isLocked { .lock }
+            else if model.isTurning { .value(ScreenText.chip(model.keys[model.dial.lit.rawValue])) }
+            else { nil }
+        ZStack(alignment: .bottom) {
+            switch kind {
+            case .refused(let why):
+                Text(why)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ControlStyle.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .instrumentGlass(in: .rect(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.35), lineWidth: 1) }
+                    .overlay(alignment: .leading) { Capsule().fill(.red).frame(width: 3).padding(.vertical, 8).padding(.leading, 5) }   // the red leading bar
+            case .lock:
+                Text("AE · AF LOCK")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.7)
+                    .foregroundStyle(Color.onAmber)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(Color.amber))
+            case .value(let text):
+                ControlStyle.valueText(text, size: 26, weight: .bold)
+                    .foregroundStyle(Color.amber)
+                    .padding(.horizontal, 20).frame(height: 44)
+                    .instrumentGlass(in: .capsule)
+            case nil:
+                EmptyView()
+            }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .upright()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: kind)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)   // each is announced where it is raised, or read by the dial and the lens
     }
 }

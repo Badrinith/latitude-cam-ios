@@ -14,7 +14,7 @@ enum LensTouch {
 
 /// The lens release in the dial's hub: a recessed socket holding a live, magnified loupe of the picture's centre, drawn like glass.
 /// Rest a finger to lock exposure and focus; lift to fire, and the picture flashes black. A full-screen layer, like the keys, so it
-/// can also draw the flash over the picture and the refusal above the dial.
+/// can also draw the flash over the picture. Why it refuses is said in the screen's callout, over the readout.
 struct LensView: View {
     let model: ControlsModel
     let renderer: ViewfinderRenderer
@@ -39,7 +39,6 @@ struct LensView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             flash.place(layout.frame)
-            if let refusal = model.lensIsRefusing { GeometryReader { refusalLine(refusal, width: $0.size.width) } }
             socket.place(layout.lens.insetBy(dx: -7, dy: -7))
             orb.place(layout.lens)
         }
@@ -244,23 +243,6 @@ struct LensView: View {
             .clipShape(.rect(cornerRadius: layout.dial == .half ? 8 : 0))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-
-    /// Why the lens will not lock, centred above the dial's rim.
-    private func refusalLine(_ text: String, width: CGFloat) -> some View {
-        Text(text)
-            .font(.caption.weight(.semibold).monospaced())
-            .foregroundStyle(ControlStyle.text)
-            .fixedSize()
-            .padding(.leading, 14)
-            .padding(.trailing, 10)
-            .padding(.vertical, 6)
-            .overlay(alignment: .leading) { Capsule().fill(.red).frame(width: 3).padding(.vertical, 5).padding(.leading, 5) }   // the red leading bar
-            .instrumentGlass(in: .rect(cornerRadius: 12))
-            .upright()
-            .position(x: min(max(layout.lens.midX, 150), max(150, width - 150)),   // kept on screen beside a corner dial
-                      y: layout.dialCentre.y - layout.dialRadius - 12 - 20)
-            .allowsHitTesting(false)
     }
 }
 

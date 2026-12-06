@@ -17,7 +17,7 @@ struct KeyView: View {
     /// Where the finger is on the key while it is down, for the contact light; nil when no finger is down.
     @GestureState private var contact: CGPoint?
 
-    fileprivate static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    fileprivate static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)   // a capsule at 44 tall, as the mockup draws the keys
 
     var body: some View {
         Button(action: action) { label }
@@ -27,6 +27,7 @@ struct KeyView: View {
             .accessibilityLabel(ControlStyle.fullName(face.name))
             .accessibilityValue([ControlStyle.spoken(face.value, focus: face.name == "FOCUS"), ControlStyle.spoken(face.mark)].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(face.isLit ? .isSelected : [])
+            .accessibilityHint("Swipe up or down to change it.")
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: adjust(1)
@@ -46,7 +47,7 @@ struct KeyView: View {
         // A lit fixed key leaves FIXED to the dial, which says it under the value.
         let mark = lit && face.mark == .fixed ? nil : ControlStyle.markText(for: face)
         return VStack(spacing: 1) {
-            Text(face.name)
+            Text(["SHUTTER": "SPEED", "APERTURE": "ƒ"][face.name] ?? face.name)   // as the mockup prints them
                 .font(.system(size: 8 * scale, weight: .semibold, design: .monospaced))
                 .tracking(0.4)
                 .opacity(0.8)
