@@ -91,7 +91,7 @@ enum ExportState: Equatable {
         let options = self.options
         for (i, f) in frames.enumerated() {
             guard mine == generation else { return }
-            let url = folder.appendingPathComponent("Latitude \(rollTitle) \(String(format: "%02d", f.number)).\(ext)")
+            let url = folder.appendingPathComponent("Film-Prograph \(rollTitle) \(String(format: "%02d", f.number)).\(ext)")
             do {
                 ranges.append(try await write(f, url, options)); written.append(url)
             } catch is CancellationError {

@@ -41,8 +41,8 @@ final class SettingsScreenTests: XCTestCase {
     func testSupportMailCarriesTheVersionAndDevice() throws {
         let url = try XCTUnwrap(SettingsScreen.supportMail(to: "help@example.com", version: "2.0 (114)", device: "iPhone18,3, iOS 27.1"))
         XCTAssertEqual(url.scheme, "mailto")
-        XCTAssertTrue(url.absoluteString.hasPrefix("mailto:help@example.com?subject=Latitude%20support&body="))
-        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Latitude 2.0 (114) · iPhone18,3, iOS 27.1"))
+        XCTAssertTrue(url.absoluteString.hasPrefix("mailto:help@example.com?subject=Film-Prograph%20support&body="))
+        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Film-Prograph 2.0 (114) · iPhone18,3, iOS 27.1"))
     }
 
     func testEachRowSaysWhatItIsSetTo() {
@@ -74,17 +74,17 @@ final class SettingsScreenTests: XCTestCase {
 
     func testDeleteQuestionNamesTheRollAndItsFrames() {
         XCTAssertEqual(SettingsScreen.deleteTitle("Roll 14"), "Delete the RAWs of Roll 14?")
-        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 0), "Its 12 frames leave Latitude. The photos in Apple Photos stay.")
-        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 0), "Its 1 frame leaves Latitude. The photos in Apple Photos stay.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 0), "Its 12 frames leave Film-Prograph. The photos in Apple Photos stay.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 0), "Its 1 frame leaves Film-Prograph. The photos in Apple Photos stay.")
     }
 
     func testDeleteQuestionSaysWhichFramesAreGoneForGood() {
         XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 3),
-                       "Its 12 frames leave Latitude. 3 of them are not in Photos and will be gone for good. The others stay in Apple Photos.")
+                       "Its 12 frames leave Film-Prograph. 3 of them are not in Photos and will be gone for good. The others stay in Apple Photos.")
         XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 1),
-                       "Its 12 frames leave Latitude. 1 of them is not in Photos and will be gone for good. The others stay in Apple Photos.")
+                       "Its 12 frames leave Film-Prograph. 1 of them is not in Photos and will be gone for good. The others stay in Apple Photos.")
         XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 12),
-                       "Its 12 frames leave Latitude. None of them are in Photos, so they will be gone for good.")
-        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 1), "Its 1 frame leaves Latitude. It is not in Photos, so it will be gone for good.")
+                       "Its 12 frames leave Film-Prograph. None of them are in Photos, so they will be gone for good.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 1), "Its 1 frame leaves Film-Prograph. It is not in Photos, so it will be gone for good.")
     }
 }

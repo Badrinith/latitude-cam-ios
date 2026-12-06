@@ -24,7 +24,7 @@ final class FrameViewerTests: XCTestCase {
 
     func testDeleteQuestionNamesTheFrameAndSaysWhenItIsGoneForGood() {
         XCTAssertEqual(FrameViewer.deleteTitle(frame: 7), "Delete Frame 07?")
-        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true), "Latitude's copy of the RAW is removed. The photo in Apple Photos stays.")
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true), "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays.")
         XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false), "This frame is not in Photos. Deleting it removes it for good.")
     }
 }

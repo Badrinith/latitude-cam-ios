@@ -39,7 +39,7 @@ struct Latitude2App: App {
         pendingRecipe = nil
         defer { RecipeImport.discardCopy(url) }     // iOS copied it into Documents/Inbox
         guard let recipe = RecipeImport.read(url) else {
-            notice.alert = ("Can't open this recipe", "This file isn't a Latitude recipe."); return
+            notice.alert = ("Can't open this recipe", "This file isn't a Film-Prograph recipe."); return
         }
         let name = RecipeImport.name(for: url, taken: shelf.has)
         do {

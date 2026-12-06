@@ -45,7 +45,7 @@ struct NegativeSheet: View {
                          note: here ? (last ? "A frame keeps at least one layer." : nil) : "Not recorded for this frame.",
                          canSwitchOff: here && !last, present: here)
         }
-        let unrecorded = "Latitude doesn't record this yet."
+        let unrecorded = "Film-Prograph doesn't record this yet."
         var plates = [image(.sensorRAW, "Sensor RAW", "Bayer DNG · 12 MP"),
                       image(.proRAW, "ProRAW 48 MP", "Linear DNG · merged by Apple")]
         if n.layers.contains(.processed) { plates.append(image(.processed, "Camera photo", "Processed by Apple")) }

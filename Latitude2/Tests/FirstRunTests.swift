@@ -26,7 +26,7 @@ final class FirstRunTests: XCTestCase {
         for p in Page.allCases { XCTAssertFalse(p.text.isEmpty, "\(p)") }
         XCTAssertTrue(Page.films.text.contains("Swipe across the picture"))
         XCTAssertTrue(Page.duo.text.contains("front screen"))
-        XCTAssertEqual(Page.camera.text, "Latitude needs the camera to take pictures. There is no account, and your photos stay on this iPhone.")
+        XCTAssertEqual(Page.camera.text, "Film-Prograph needs the camera to take pictures. There is no account, and your photos stay on this iPhone.")
         XCTAssertEqual(FirstRunScreen.key, "Allow camera")
         XCTAssertEqual(FirstRunScreen.start, "Start shooting")
         XCTAssertEqual(FirstRunScreen.note, "One payment. No subscription.")

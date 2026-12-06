@@ -6,8 +6,8 @@ import os
 enum EditSaved: Equatable { case inPhotos, inLatitudeOnly(String) }
 
 extension Darkroom {
-    nonisolated static let editPhotosOff = "Saved in Latitude. Photos is off, so the photo there is unchanged."
-    nonisolated static let editPhotosFailed = "Saved in Latitude. The photo in Photos could not be updated."
+    nonisolated static let editPhotosOff = "Saved in Film-Prograph. Photos is off, so the photo there is unchanged."
+    nonisolated static let editPhotosFailed = "Saved in Film-Prograph. The photo in Photos could not be updated."
 
     /// Writes the recipe to the store (the only step that throws; nothing else is touched if it fails), then starts the Photos update.
     /// The editor waits only for the store: the update runs in a task the Darkroom starts, so it finishes even if the editor closes.
@@ -25,7 +25,7 @@ extension Darkroom {
                 log.info("the edit of \(id, privacy: .public) reached Photos")
                 return .inPhotos
             } catch LibraryError.refused {
-                log.info("the edit of \(id, privacy: .public) stays in Latitude: Photos is off")
+                log.info("the edit of \(id, privacy: .public) stays in Film-Prograph: Photos is off")
                 return .inLatitudeOnly(Self.editPhotosOff)
             } catch {
                 log.error("the edit of \(id, privacy: .public) did not reach Photos: \(error, privacy: .public)")

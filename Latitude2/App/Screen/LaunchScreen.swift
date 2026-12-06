@@ -111,14 +111,14 @@ struct LaunchScreen: View {
                 .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
                 .scaleEffect(shown(0) ? 1 : 0.3).rotationEffect(.degrees(shown(0) ? 0 : -24)).opacity(shown(0) ? 1 : 0)
             VStack(spacing: 6) {
-                Text("Latitude \(Text("2").foregroundStyle(Color.amber))").font(.system(size: wordmark, weight: .bold))
+                Text("Film\(Text("-").foregroundStyle(Color.amber))Prograph").font(.system(size: wordmark, weight: .bold))
                     .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
                     .foregroundStyle(ControlStyle.text)
                     .overlay {
                         if moving {     // the light, clipped to the letters
                             LinearGradient(colors: [.clear, .white.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
                                 .frame(width: 70).offset(x: sheen * 220)
-                                .mask { Text("Latitude 2").font(.system(size: wordmark, weight: .bold)).lineLimit(1).minimumScaleFactor(0.4) }
+                                .mask { Text("Film-Prograph").font(.system(size: wordmark, weight: .bold)).lineLimit(1).minimumScaleFactor(0.4) }
                         }
                     }
                 Text(Self.caption.uppercased()).font(Self.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
@@ -147,7 +147,7 @@ struct LaunchScreen: View {
         .offset(y: shown(0) ? 0 : 60).opacity(shown(0) ? 1 : 0)        // the card floats up into place
         .padding(.horizontal, 20)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Latitude 2. One renderer, every negative kept. " + features.map(\.text).joined(separator: ". "))
+        .accessibilityLabel("Film-Prograph. One renderer, every negative kept. " + features.map(\.text).joined(separator: ". "))
     }
 }
 

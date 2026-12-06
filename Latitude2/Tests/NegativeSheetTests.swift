@@ -18,7 +18,7 @@ import LatitudeKit
         XCTAssertEqual(raw.note, "A frame keeps at least one layer."); XCTAssertEqual(raw.bytes, 25_000_000)
         XCTAssertEqual(NegativeSheet.detail(raw), "Bayer DNG · 12 MP · 25 MB · A frame keeps at least one layer.")
         XCTAssertFalse(plates[1].present); XCTAssertEqual(NegativeSheet.detail(plates[1]), "Not recorded for this frame.")
-        for p in plates[2...3] { XCTAssertFalse(p.present); XCTAssertEqual(p.note, "Latitude doesn't record this yet.") }
+        for p in plates[2...3] { XCTAssertFalse(p.present); XCTAssertEqual(p.note, "Film-Prograph doesn't record this yet.") }
         let recipe = plates[4]
         XCTAssertNil(recipe.layer); XCTAssertTrue(recipe.present); XCTAssertFalse(recipe.canSwitchOff)
         XCTAssertEqual(NegativeSheet.detail(recipe), "The look, as text")
