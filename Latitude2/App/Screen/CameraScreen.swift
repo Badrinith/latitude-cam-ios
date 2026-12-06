@@ -413,7 +413,9 @@ struct CameraScreen: View {
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
             // The film rail: the loaded film, or the one under a swipe along it or across the picture.
-            FilmRail(stock: swipeFilm ?? loadedStock, swiping: swipeFilm != nil, open: openFilm, swipe: swipeAcross, step: stepFilm)
+            FilmRail(stock: swipeFilm ?? loadedStock, swiping: swipeFilm != nil,
+                     snapshot: { [renderer] in await renderer.requestSnapshot(timeout: 0.3, longEdge: 384).value() },
+                     open: openFilm, swipe: swipeAcross, step: stepFilm)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: (swipeFilm ?? loadedStock).id)
                 .place(layout.film.offsetBy(dx: 0, dy: Self.railDrop(layout, pro: controls?.isPro ?? false)))
                 .tilted(tilt, depth: 44, touchable: true)

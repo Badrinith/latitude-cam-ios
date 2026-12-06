@@ -54,6 +54,7 @@ struct Keycap: ButtonStyle {
 struct FilmRail: View {
     let stock: FilmStock
     var swiping = false                 // films stepping under a swipe, along the rail or across the picture
+    var snapshot: () async -> CGImage? = { nil }   // the viewfinder's next frame, developed with the film it is showing
     let open: () -> Void
     let swipe: (CGFloat?) -> Void       // the drag's width so far, nil when it lifts
     let step: (Int) -> Void
@@ -63,6 +64,7 @@ struct FilmRail: View {
     @GestureState private var held = false     // a finger on the rail: it grows a little until it lifts
     @State private var stepped = false         // a film just stepped to by a tap: its preview shows for a moment
     @State private var seen: String?           // the film last shown, so the first one does not flash a preview
+    @State private var live: CGImage?          // the latest frame for the preview card, while it is up
 
     private var engaged: Bool { held || swiping || stepped }
 
@@ -98,12 +100,20 @@ struct FilmRail: View {
         // While engaged, the film's look on a card over the rail; the viewfinder behind shows it live.
         .overlay(alignment: .bottom) {
             if engaged {
-                FilmPreviewCard(stock: stock)
+                FilmPreviewCard(stock: stock, live: live)
                     .offset(y: -56)                     // clear of the rail, grown, under it
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : ControlStyle.engage, value: engaged)
+        .task(id: engaged) {
+            // While the card is up, about ten fresh frames a second from the viewfinder, each in the film it is showing.
+            guard engaged else { live = nil; return }
+            while !Task.isCancelled {
+                if let frame = await snapshot() { live = frame }
+                try? await Task.sleep(for: .milliseconds(90))
+            }
+        }
         .task(id: stock.id) {
             defer { seen = stock.id }
             guard seen != nil, seen != stock.id, !held, !swiping else { return }
@@ -136,13 +146,23 @@ struct FilmRail: View {
 /// The film under a finger on the rail: its look on the drawn scene, its name on its family's band and what it is like. Not touchable.
 struct FilmPreviewCard: View {
     let stock: FilmStock
+    var live: CGImage? = nil            // the viewfinder's scene in this film; the drawn sample until the first frame comes
+
+    /// The picture's height on the 188 pt card: the frame's own shape, held between 110 and 220 pt.
+    static func pictureHeight(_ image: CGImage?) -> CGFloat {
+        guard let image, image.width > 0 else { return 128 }
+        return min(220, max(110, 188 * CGFloat(image.height) / CGFloat(image.width)))
+    }
 
     var body: some View {
         let (band, _) = FilmCartridge.colours(stock.family)
         VStack(alignment: .leading, spacing: 6) {
-            FilmSwatch(stock: stock).frame(width: 188, height: 128).clipShape(.rect(cornerRadius: 12, style: .continuous))
+            Group {
+                if let live { Image(decorative: live, scale: 1).resizable().aspectRatio(contentMode: .fill) } else { FilmSwatch(stock: stock) }
+            }
+            .frame(width: 188, height: Self.pictureHeight(live)).clipShape(.rect(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topLeading) {
-                    Text("LIVE IN VIEW").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.6)
+                    Text(live == nil ? "SAMPLE" : "LIVE").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.6)
                         .foregroundStyle(.black).padding(.horizontal, 6).padding(.vertical, 3)
                         .background(Color.amber, in: .capsule).padding(8)
                 }
