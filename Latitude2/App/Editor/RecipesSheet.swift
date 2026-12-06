@@ -28,7 +28,9 @@ struct RecipesSheet: View {
         return parts.joined(separator: " · ")
     }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {

@@ -64,7 +64,9 @@ struct FrameViewer: View {
     private var index: Int? { frames.firstIndex { $0.id == current } }
     private var negative: Negative? { index.map { frames[$0] } }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
             if chrome { topBar.transition(.opacity) }
             TabView(selection: $current) {

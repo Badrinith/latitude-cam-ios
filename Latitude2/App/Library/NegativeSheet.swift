@@ -69,7 +69,9 @@ struct NegativeSheet: View {
         return nil
     }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         Group {
             if case let (roll, number, n)? = place {
                 let bytes = loaded ?? [:]

@@ -75,7 +75,9 @@ struct EditorScreen: View {
     /// Turn swaps a ratio against the picture; Original and Square have nothing to swap.
     static func canTurn(_ crop: Crop) -> Bool { crop.aspect != .original && crop.aspect != .square }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         // The insets come from a reader inside the safe area: one that ignores it reports zeros.
         GeometryReader { outer in
             let e = outer.safeAreaInsets

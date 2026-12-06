@@ -95,8 +95,20 @@ struct BarGlyph: View {
     let symbol: String, label: String
     var hint = ""
     let action: () -> Void
+    @Environment(\.sideStrip) private var strip
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
+        // On the Duo the key goes to the side strip (SideStripHost); here it leaves nothing.
+        if strip {
+            Color.clear.frame(width: 0, height: 0)
+                .preference(key: StripKeys.self, value: [StripKey(id: symbol + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
+        } else {
+            key
+        }
+    }
+
+    private var key: some View {
         Button(action: action) { Self.face(symbol) }
         .buttonStyle(.plain)
         .foregroundStyle(ControlStyle.text)

@@ -20,7 +20,9 @@ struct RollView: View {
 
     private var roll: GalleryRoll? { model.rolls.first { $0.id == rollID } }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         ScrollView {
             if let roll { sheet(roll) }
         }

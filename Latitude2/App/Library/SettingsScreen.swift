@@ -97,7 +97,9 @@ struct SettingsScreen: View {
                    version: version)
     }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         Group {
             // The open Duo: the settings in the right pane, what was under them still showing, dimmed, on the left.
             if let right { RightPane(right: right, close: onClose) { stack } } else { stack }

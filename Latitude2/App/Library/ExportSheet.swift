@@ -46,7 +46,9 @@ struct ExportSheet: View {
 
     private var busy: Bool { if case .exporting = model.state { true } else { false } }
 
-    var body: some View {
+    var body: some View { page.sideStripHost() }
+
+    @ViewBuilder private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
