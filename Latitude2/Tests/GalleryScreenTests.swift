@@ -9,6 +9,7 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(GalleryScreen.columns(width: 599), 3)
         XCTAssertEqual(GalleryScreen.rollColumns(width: 390), 2)
         XCTAssertEqual(GalleryScreen.rollColumns(width: 951), 4)
+        XCTAssertEqual(GalleryScreen.rollColumns(width: 390, large: true), 1)
         XCTAssertEqual(GalleryScreen.columns(width: 600), 6)
         XCTAssertEqual(GalleryScreen.columns(width: 951), 6)
     }

@@ -48,7 +48,8 @@ struct GalleryScreen: View {
     /// Frames across a contact sheet: three on a phone, six on the open Duo or wider.
     static func columns(width: CGFloat) -> Int { width < 600 ? 3 : 6 }
     /// Roll cards across: two on a phone, four on the open Duo or wider.
-    static func rollColumns(width: CGFloat) -> Int { width < 600 ? 2 : 4 }
+    /// Accessibility text sizes get half the columns, so a card's caption has room and nothing is cut off.
+    static func rollColumns(width: CGFloat, large: Bool = false) -> Int { (width < 600 ? 2 : 4) / (large ? 2 : 1) }
 }
 
 /// The gallery's look, from the mockup.

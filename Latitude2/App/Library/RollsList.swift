@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Every roll as a card, newest first, with the space they take; a tap opens the roll.
 struct RollsList: View {
+    @Environment(\.dynamicTypeSize) private var type
     let model: GalleryModel, images: FrameImages
     let onCamera: () -> Void
     @State private var width: CGFloat = 0
@@ -48,7 +49,7 @@ struct RollsList: View {
     }
 
     private var grid: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: GalleryScreen.rollColumns(width: width))
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: GalleryScreen.rollColumns(width: width, large: type.isAccessibilitySize))
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
             ForEach(model.rolls) { roll in
                 NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }
