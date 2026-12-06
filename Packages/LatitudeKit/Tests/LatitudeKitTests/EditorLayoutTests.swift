@@ -46,11 +46,21 @@ final class EditorLayoutTests: XCTestCase {
         for s in CameraLayoutTests.screens { for a in [0.75 as CGFloat, 4.0 / 3.0 as CGFloat] { check(s, aspect: a) } }
     }
 
-    func testPanelIsIdealWhereItFits() {
-        for n in ["402x874", "small 375x667"] {
-            let s = CameraLayoutTests.screens.first { $0.name == n }!
-            XCTAssertEqual(EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 0.75).panel.height, 178, n)
-        }
+    func testPanelIsIdealWhereItFitsAndGivesWayOnASmallPhone() {
+        let big = CameraLayoutTests.screens.first { $0.name == "402x874" }!
+        XCTAssertEqual(EditorLayout.resolve(size: big.size, safe: big.safe, pictureAspect: 0.75).panel.height, 300)
+        let small = CameraLayoutTests.screens.first { $0.name == "small 375x667" }!
+        let L = EditorLayout.resolve(size: small.size, safe: small.safe, pictureAspect: 0.75)
+        XCTAssertLessThan(L.panel.height, 300)
+        XCTAssertEqual(L.picture.width, 201, accuracy: 1.5)   // the panel takes all but what the picture's short edge needs
+    }
+
+    func testTheKeyRowIsCloseLeftSaveRightAndTheRestCentred() {
+        let s = CameraLayoutTests.screens.first { $0.name == "402x874" }!
+        let L = EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 4.0 / 3.0)
+        XCTAssertEqual(L.redo.midX, s.size.width / 2, accuracy: 0.5)
+        XCTAssertLessThan(L.back.maxX, L.undo.minX); XCTAssertLessThan(L.compare.maxX, L.done.minX)
+        XCTAssertEqual(L.picture.width, s.size.width, accuracy: 0.5)   // edge to edge
     }
 
     func testNonsenseInputReturns() {

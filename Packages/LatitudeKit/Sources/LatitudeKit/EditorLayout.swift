@@ -1,7 +1,8 @@
 import CoreGraphics
 
 /// Where the editor's controls and picture go. Geometry only; y grows downward.
-/// Upright (height >= width): one column, as the mockup: key row, picture, group row, panel, action row.
+/// Upright (height >= width): one column, as the mockup: key row (close left, undo · redo · compare centred, save right), the
+/// picture edge to edge, group row, panel, action row.
 /// Wider than tall (the open Duo, a sideways phone): the picture fills the left pane, the controls stack in the right pane.
 public struct EditorLayout: Sendable, Equatable {
     public let twoPanes: Bool
@@ -11,11 +12,11 @@ public struct EditorLayout: Sendable, Equatable {
     public let actions: CGRect
 
     static let key: CGFloat = 44, doneWidth: CGFloat = 76, gap: CGFloat = 8, margin: CGFloat = 12
-    static let panelIdeal: CGFloat = 178, panelMin: CGFloat = 132, pictureShortMin: CGFloat = 200
+    static let panelIdeal: CGFloat = 300, panelMin: CGFloat = 132, pictureShortMin: CGFloat = 200
 
-    /// The panel keeps at least 132 pt and the picture's short edge at least 200 pt wherever the screen is tall enough
-    /// (the shortest real screen, the SE sideways at 375 pt, is). On a screen too short for both, the panel takes only what is
-    /// left (never under 44 pt) and the picture is the biggest that fits, so nothing overlaps.
+    /// The panel takes up to 300 pt, giving way to keep the picture's short edge at 200 pt, and keeps at least 132 pt wherever
+    /// the screen is tall enough (the shortest real screen, the SE sideways at 375 pt, is). On a screen too short for both, the
+    /// panel takes only what is left (never under 44 pt) and the picture is the biggest that fits, so nothing overlaps.
     public static func resolve(size: CGSize, safe: Insets, fold: CGRect? = nil, cutouts: [CGRect] = [],
                                pictureAspect: CGFloat) -> EditorLayout {
         let w = max(0, size.width), h = max(0, size.height), wide = w > h
@@ -30,7 +31,8 @@ public struct EditorLayout: Sendable, Equatable {
 
         // The key row sits as high as it can without touching a cut-out.
         func keyRow(_ y: CGFloat) -> [CGRect] {
-            let xs = [cx0, cx0 + 52, cx0 + 104, cx1 - doneWidth - gap - key]
+            let mid = (cx0 + cx1) / 2
+            let xs = [cx0, mid - 70, mid - 22, mid + 26]
             return xs.map { CGRect(x: $0, y: y, width: key, height: key) } + [CGRect(x: cx1 - doneWidth, y: y, width: doneWidth, height: key)]
         }
         // shortcut: only the key row is tested against cut-outs (the rest of the column sits below it); a cut-out lower than the
@@ -60,12 +62,15 @@ public struct EditorLayout: Sendable, Equatable {
             picture = fit(CGRect(x: sx0, y: safe.top + gap, width: right - sx0, height: bottom - safe.top - 2 * gap))
         } else {
             // Picture area for a given panel height; take the ideal panel unless the picture would be squeezed.
+            // The picture runs edge to edge of the safe area; the controls keep the margin.
+            let px0 = safe.left, pw = max(0, w - safe.left - safe.right)
             func area(_ p: CGFloat) -> CGRect {
-                CGRect(x: cx0, y: afterKeys, width: colW, height: bottom - afterKeys - 2 * key - p - 3 * gap)
+                CGRect(x: px0, y: afterKeys, width: pw, height: bottom - afterKeys - 2 * key - p - 3 * gap)
             }
-            var p = panelIdeal
-            let f = fit(area(p))
-            if min(f.width, f.height) < pictureShortMin { p = panelMin }
+            // The height the picture needs for a 200 pt short edge: a tall picture's short edge is its width.
+            let a0 = max(0.01, pictureAspect.isFinite ? pictureAspect : 1)
+            let need = pictureShortMin / min(a0, 1)
+            let p = max(panelMin, min(panelIdeal, (area(0).height - need - 1).rounded(.down)))   // 1 pt spare: fit's divide can land a hair under
             let a = area(p)
             picture = fit(a)
             groups = CGRect(x: cx0, y: a.maxY + gap, width: colW, height: key)

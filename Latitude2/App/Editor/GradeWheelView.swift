@@ -40,11 +40,10 @@ struct GradeWheelView: View {
 
     @State private var dragging = false
 
-    private static let ring: CGFloat = 8
+    private static let ring: CGFloat = 12
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(title).font(.system(size: 13)).foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.75)
             GeometryReader { geo in
                 let side = min(geo.size.width, geo.size.height), radius = side / 2 - Self.ring
                 let centre = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
@@ -52,9 +51,10 @@ struct GradeWheelView: View {
                 ZStack {
                     Color.clear.instrumentGlass(in: .circle)             // a glass disc
                     Circle().strokeBorder(AngularGradient(colors: Self.rim, center: .center), lineWidth: Self.ring)
-                    Circle().fill(Color.amber).frame(width: 18, height: 18)    // the amber puck
-                        .overlay(Circle().strokeBorder(Color.onAmber.opacity(0.6), lineWidth: dragging ? 2 : 1))
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+                    // The puck in the colour it gives, as the mockup draws it; at no amount, the plain text colour.
+                    Circle().fill(amount > 0 ? Self.colour(hue) : ControlStyle.plateRaised).frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(ControlStyle.text, lineWidth: dragging ? 3 : 2.5))
+                        .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
                         .offset(x: p.x, y: p.y)
                 }
                 .frame(width: side, height: side)
@@ -72,8 +72,9 @@ struct GradeWheelView: View {
                 .onDisappear { if dragging { dragging = false; end() } }
             }
             .aspectRatio(1, contentMode: .fit)
-            .frame(minWidth: 44, minHeight: 44)
-            Text(Self.value(hue: hue, amount: amount)).font(.system(size: 11, weight: .semibold, design: .monospaced)).monospacedDigit()
+            .frame(minWidth: 44, maxWidth: 104, minHeight: 44)
+            Text(title.uppercased()).galleryLabel(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.75)
+            Text(Self.shortValue(hue: hue, amount: amount)).font(.system(size: 11, weight: .medium, design: .monospaced)).monospacedDigit()
                 .foregroundStyle(ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
@@ -96,6 +97,18 @@ struct GradeWheelView: View {
     static func value(hue: Double, amount: Double) -> String {
         let a = min(max(amount, 0), 1)
         return a == 0 ? "None" : "Hue \(Int(GradeWheelMath.wrapped(hue).rounded()) % 360)\u{00B0}, \(Int((a * 100).rounded()))%"
+    }
+
+    /// The reading under the wheel: "H 205 · S 14". Wrapped and clamped as `value`.
+    static func shortValue(hue: Double, amount: Double) -> String {
+        "H \(Int(GradeWheelMath.wrapped(hue).rounded()) % 360) · S \(Int((min(max(amount, 0), 1) * 100).rounded()))"
+    }
+
+    /// The colour a hue gives, as on the ring.
+    static func colour(_ hue: Double) -> Color {
+        let a = hue * .pi / 180
+        let c = OKLab.p3(SIMD3(0.7, 0.12 * Float(cos(a)), 0.12 * Float(sin(a))))
+        return Color(.displayP3, red: Double(EditorScreen.encode(c.x)), green: Double(EditorScreen.encode(c.y)), blue: Double(EditorScreen.encode(c.z)))
     }
 
     /// The ring's colours: OKLCH hue around at L 0.7, C 0.12, in Display P3. Angle 0 is at +x, as the puck's.

@@ -39,7 +39,7 @@ struct Tool {
                     Tool(label: "Grain", key: \.film.grain, range: 0...1, step: 0.01),
                     Tool(label: "Grain size", key: \.film.grainSize, range: 0...1, step: 0.01),
                     Tool(label: "Fade", key: \.film.fade, range: 0...1, step: 0.01),
-                    Tool(label: "Push", key: \.film.push, range: -2...2, step: 1.0 / 3)]
+                    Tool(label: "Push / pull", key: \.film.push, range: -2...2, step: 1.0 / 3)]
         case .light:
             return [Tool(label: "Exposure", key: \.exposure, range: -3...3, step: 0.05),
                     signed("Contrast", \.contrast), signed("Highlights", \.highlights), signed("Shadows", \.shadows),
@@ -124,19 +124,22 @@ struct Tool {
 /// The Crop group's keys besides the aspects.
 enum CropKey: String, CaseIterable { case turn = "Turn", rotate = "Rotate", flip = "Flip" }
 
-/// A glass capsule with a word on it, its glass lit amber when chosen.
+/// A glass capsule with a word on it, its glass lit amber when chosen. `fill` stretches it across its row; otherwise it is as
+/// wide as its word, as the mockup's chips are. `quiet` greys the word while it is off (the group row).
 struct GlassKey: View {
     let title: String
     var on = false
-    var size: CGFloat = 14
+    var size: CGFloat = 15
+    var fill = false
+    var quiet = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: size, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
-                .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(on ? SettingsStyle.onAmber : quiet ? ControlStyle.muted : ControlStyle.text)
+                .padding(.horizontal, fill ? 6 : 14)
+                .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -145,10 +148,71 @@ struct GlassKey: View {
     }
 }
 
+/// A plain glyph in the editor's top bar, 44 pt square.
+struct BarKey: View {
+    let symbol: String, label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .regular)).frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(ControlStyle.text)
+        .accessibilityLabel(label)
+    }
+}
+
+/// One word of the editor's bottom row (Recipes, Copy, Paste, Reset): plain text, the row's width shared out.
+struct ActionWord: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(ControlStyle.text)
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A glyph over a small caps word (the Crop group's Flip, Rotate, Turn, Perspective); amber while its state is on.
+struct LabelledGlyph: View {
+    let symbol: String, title: String
+    var on = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 18))
+                    .foregroundStyle(on ? Color.amberText : ControlStyle.text)
+                Text(title.uppercased()).galleryLabel(on ? Color.amberText : ControlStyle.text)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
 // MARK: Slider
 
-/// The mockup's slider: label and amber readout above a 4 pt track, an amber fill from `origin` and a 26 pt white thumb.
-/// A sideways drag moves it and a vertical one is left to the panel's scroll; a double tap puts it back.
+/// How a slider's track is drawn.
+enum TrackStyle {
+    /// An 8 pt track with an amber fill from the zero point, and a glass thumb.
+    case fill
+    /// The track coloured as the value runs (the Mixer's hue, saturation and brightness), no fill.
+    case gradient([Color])
+    /// A ruler of ticks with an amber needle (Straighten).
+    case ruler
+}
+
+/// The mockup's slider: a monospaced caps label and its reading above the track, an amber fill from `origin` and a 24 pt glass
+/// thumb. A sideways drag moves it and a vertical one is left to the panel's scroll; a double tap puts it back.
 struct ToolSlider: View {
     let label: String
     let readout: String
@@ -163,26 +227,29 @@ struct ToolSlider: View {
     /// VoiceOver: one step up (+1) or down (−1).
     let adjust: (Int) -> Void
     var hint: String?
+    var style: TrackStyle = .fill
 
     @State private var dragging = false
     @State private var width: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.isEnabled) private var enabled
 
-    private static let inset: CGFloat = 13   // half the thumb: its centre reaches both ends of the track
+    private static let inset: CGFloat = 12   // half the thumb: its centre reaches both ends of the track
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.system(size: 13)).foregroundStyle(ControlStyle.text)
+                Text(label.uppercased()).galleryLabel()
                 Spacer(minLength: 8)
-                Text(readout).font(.system(size: 12, weight: .semibold, design: .monospaced)).monospacedDigit()
-                    .foregroundStyle(Color.amberText)
+                Text(readout).font(.system(size: 14, weight: .semibold, design: .monospaced)).monospacedDigit()
+                    .foregroundStyle(ControlStyle.text)
             }
-            .padding(.top, 6)
-            track.frame(height: 30)
+            .frame(minHeight: 20)
+            track.frame(height: 28)
         }
-        .frame(minHeight: 52)
+        .padding(.bottom, 6)
+        .frame(minHeight: 56)
         .opacity(enabled ? 1 : 0.38)
         .contentShape(.rect)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -213,28 +280,55 @@ struct ToolSlider: View {
 
     private var track: some View {
         GeometryReader { geo in
-            let span = geo.size.width - 2 * Self.inset, y = geo.size.height / 2 + 1
+            let span = geo.size.width - 2 * Self.inset, y = geo.size.height / 2
             let x = Self.inset + span * position, o = Self.inset + span * origin
-            ZStack {
-                // A hairline track; the amber runs from the zero point to the value.
-                Capsule().fill(ControlStyle.hairline).frame(width: max(0, span), height: 1).position(x: geo.size.width / 2, y: y)
-                if origin > 0 {
-                    Rectangle().fill(ControlStyle.muted).frame(width: 1, height: 10).position(x: o, y: y)
+            switch style {
+            case .ruler:
+                ZStack {
+                    Canvas { ctx, size in
+                        // A short tick every 2.5 % of the run, a long one every 12.5 %.
+                        for i in 0...40 {
+                            let tx = Self.inset + span * CGFloat(i) / 40, long = i % 5 == 0
+                            let p = Path(CGRect(x: tx - (long ? 0.75 : 0.5), y: size.height - (long ? 18 : 9) - 2,
+                                                width: long ? 1.5 : 1, height: long ? 18 : 9))
+                            ctx.fill(p, with: .color(long ? ControlStyle.text : ControlStyle.muted))
+                        }
+                    }
+                    Capsule().fill(Color.amber).frame(width: 3, height: 28).position(x: x, y: y)
                 }
-                Capsule()
-                    .fill(LinearGradient(colors: [.amberDeep, .amber], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: abs(x - o), height: 4)
-                    .position(x: (x + o) / 2, y: y)
-                Color.clear
-                    .frame(width: 26, height: 26)
-                    .instrumentGlass(in: .circle)                    // a glass thumb
-                    .overlay(Circle().strokeBorder(ControlStyle.hairline, lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
-                    .scaleEffect(dragging && !reduceMotion ? 1.22 : 1)
-                    .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55), value: dragging)
-                    .position(x: x, y: y)
+            case .fill, .gradient:
+                ZStack {
+                    if case .gradient(let colours) = style {
+                        Capsule().fill(LinearGradient(colors: colours, startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(0, span + 8), height: 8).position(x: geo.size.width / 2, y: y)
+                    } else {
+                        // The track; the amber runs from the zero point to the value.
+                        Capsule().fill(ControlStyle.plateRaised).frame(width: max(0, span + 8), height: 8).position(x: geo.size.width / 2, y: y)
+                        Capsule().fill(Color.amber)
+                            .frame(width: abs(x - o) + (x == o ? 0 : 8), height: 8)
+                            .position(x: (x + o) / 2, y: y)
+                            .opacity(x == o ? 0 : 1)
+                    }
+                    thumb.position(x: x, y: y)
+                }
             }
         }
+    }
+
+    /// A light glass thumb; a plain disc under Reduce Transparency.
+    private var thumb: some View {
+        Group {
+            if reduceTransparency {
+                Circle().fill(ControlStyle.text)
+            } else {
+                Color.clear.glassEffect(.regular.tint(Color.white.opacity(0.75)), in: .circle)
+            }
+        }
+        .frame(width: 24, height: 24)
+        .overlay(Circle().strokeBorder(ControlStyle.hairline, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+        .scaleEffect(dragging && !reduceMotion ? 1.22 : 1)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55), value: dragging)
     }
 }
 
@@ -291,6 +385,8 @@ struct CurvePlate: View {
     let adjust: (Int, Int) -> Void
 
     @State private var held: Int?
+    /// The point last touched, amber and read out under the plate; the midtones until one is.
+    @State private var focus = 2
     /// Clears itself when the touch ends or is cancelled; onEnded is not called on cancel.
     @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -302,17 +398,36 @@ struct CurvePlate: View {
     private static func x(_ i: Int, _ w: CGFloat) -> CGFloat { pad + CGFloat(i) * (w - 2 * pad) / 4 }
     private static func y(_ v: Double, _ h: CGFloat) -> CGFloat { h - pad - CGFloat(v) * (h - 2 * pad) }
 
+    /// The caption under the plate: "Midtone point · in 128 · out 152", in 0–255 steps.
+    static func caption(_ i: Int, _ points: [Double]) -> String {
+        let names = ["Black", "Shadow", "Midtone", "Highlight", "White"]
+        let out = Int((min(max(points[i], 0), 1) * 255).rounded())
+        return "\(names[i]) point · in \(Int((Double(i) / 4 * 255).rounded())) · out \(out)"
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            graph
+            Text(Self.caption(focus, points).uppercased()).galleryLabel().accessibilityHidden(true)
+        }
+    }
+
+    private var graph: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             Canvas { ctx, size in
                 var grid = Path()
-                for i in 1..<4 {
-                    let gx = size.width * CGFloat(i) / 4, gy = size.height * CGFloat(i) / 4
+                for i in 1..<3 {
+                    let gx = size.width * CGFloat(i) / 3, gy = size.height * CGFloat(i) / 3
                     grid.move(to: CGPoint(x: gx, y: 0)); grid.addLine(to: CGPoint(x: gx, y: size.height))
                     grid.move(to: CGPoint(x: 0, y: gy)); grid.addLine(to: CGPoint(x: size.width, y: gy))
                 }
                 ctx.stroke(grid, with: .color(ControlStyle.hairline), lineWidth: 1)
+                // The straight line the curve starts from, dashed.
+                var straight = Path()
+                straight.move(to: CGPoint(x: Self.pad, y: Self.y(0, size.height)))
+                straight.addLine(to: CGPoint(x: size.width - Self.pad, y: Self.y(1, size.height)))
+                ctx.stroke(straight, with: .color(ControlStyle.muted.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 // The line the picture follows: the same Catmull-Rom table the render graph uses.
                 let lut = ToneCurve.lut(points, size: 129)
                 var line = Path()
@@ -325,9 +440,9 @@ struct CurvePlate: View {
             }
             .overlay {
                 ForEach(0..<5, id: \.self) { i in
-                    Circle().fill(ControlStyle.text)
-                        .overlay(Circle().strokeBorder(ControlStyle.plate, lineWidth: 1.5))
-                        .frame(width: 14, height: 14)
+                    Circle().fill(i == focus ? Color.amber : ControlStyle.text)
+                        .overlay(Circle().strokeBorder(i == focus ? Color.clear : ControlStyle.plate, lineWidth: 2))
+                        .frame(width: 16, height: 16)
                         .scaleEffect(held == i && !reduceMotion ? 1.3 : 1)
                         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: held)
                         .position(x: Self.x(i, w), y: Self.y(points[i], h))
@@ -339,6 +454,7 @@ struct CurvePlate: View {
                 .onChanged { g in
                     if held == nil {
                         held = (0..<5).min { abs(Self.x($0, w) - g.startLocation.x) < abs(Self.x($1, w) - g.startLocation.x) }
+                        focus = held ?? focus
                         begin()
                     }
                     guard let i = held, h > 2 * Self.pad else { return }

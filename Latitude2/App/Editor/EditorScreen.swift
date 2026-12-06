@@ -9,6 +9,7 @@ struct EditorScreen: View {
     @State private var renderer: EditorRenderer?
     @State private var group = EditorGroup.film
     @State private var channel = 0
+    @State private var perspective = false           // Crop: the Vertical and Horizontal sliders shown; not saved
     @State private var band = MixerBand.red          // the Mixer panel's chosen band; not saved
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
@@ -20,6 +21,7 @@ struct EditorScreen: View {
     @GestureState private var holdingCompare = false
     @State private var discarding = false
     @State private var recipes = false
+    @State private var filmSheet = false             // debug screenshots only (LAT2_FILMSHEET)
     @State private var notice: String?               // saved, but not in Photos: said before closing
     @State private var failure: String?
     @State private var thumbnails: [CGImage?] = []   // one per stock, for the Film group's strip
@@ -28,7 +30,7 @@ struct EditorScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let channels: [(name: String, key: WritableKeyPath<Recipe, [Double]>, colour: Color)] = [
-        ("All", \.curve.all, .amber), ("Red", \.curve.red, Color(hex: 0xFF5A4A)),
+        ("All", \.curve.all, ControlStyle.text), ("Red", \.curve.red, Color(hex: 0xFF5A4A)),
         ("Green", \.curve.green, Color(hex: 0x3FCF6A)), ("Blue", \.curve.blue, Color(hex: 0x4F8DFF)),
     ]
 
@@ -43,6 +45,9 @@ struct EditorScreen: View {
            let g = EditorGroup.allCases.first(where: { "\($0)" == name }) { _group = State(initialValue: g) }
         // LAT2_COMPARE=1 opens with the picture before the edits shown, as if Compare were held.
         if ProcessInfo.processInfo.environment["LAT2_COMPARE"] == "1" { model.comparing = true }
+        // LAT2_RECIPES=1 opens with the recipes sheet up; LAT2_FILMSHEET=1 with the film sheet (as a roll's), for screenshots.
+        if ProcessInfo.processInfo.environment["LAT2_RECIPES"] == "1" { _recipes = State(initialValue: true) }
+        if ProcessInfo.processInfo.environment["LAT2_FILMSHEET"] == "1" { _filmSheet = State(initialValue: true) }
         #endif
     }
 
@@ -98,6 +103,9 @@ struct EditorScreen: View {
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
         .sheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model).recipeNotice() }
+        .sheet(isPresented: $filmSheet) {
+            FilmSheet(rollFilm: model.recipe.film.stockID, confirmation: { _ in nil }, pick: { _ in }) { filmSheet = false }
+        }
     }
 
     private static func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
@@ -175,7 +183,7 @@ struct EditorScreen: View {
         let ready = asShot != nil && !saving
         return ZStack(alignment: .topLeading) {
             picture.place(layout.picture)
-            GlassSymbolButton(symbol: "chevron.left", label: "Back") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
+            BarKey(symbol: "xmark", label: "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
                 // On the key, so the question points at the key that asked it.
                 .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
                     Button("Discard Edits", role: .destructive, action: close)
@@ -184,32 +192,39 @@ struct EditorScreen: View {
                 }
                 .disabled(saving && !savedInLatitude)
                 .place(layout.back)
-            GlassSymbolButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
+            BarKey(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
                 .opacity(model.canUndo ? 1 : 0.38).disabled(!model.canUndo || !ready)
                 .place(layout.undo)
-            GlassSymbolButton(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo)
+            BarKey(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo)
                 .opacity(model.canRedo ? 1 : 0.38).disabled(!model.canRedo || !ready)
                 .place(layout.redo)
             compareKey.disabled(!ready).place(layout.compare)
             doneKey.disabled(saving || failed).place(layout.done)
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(EditorGroup.allCases, id: \.self) { g in
-                        GlassKey(title: g.title, on: g == group) { group = g }.frame(minWidth: 72)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(EditorGroup.allCases, id: \.self) { g in
+                            GlassKey(title: g.title, on: g == group, quiet: true) { group = g }.id(g)
+                        }
                     }
+                    .padding(.horizontal, 12)
                 }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .onAppear { proxy.scrollTo(group, anchor: .center) }
+                .onChange(of: group) { _, g in withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo(g, anchor: .center) } }
             }
-            .scrollIndicators(.hidden)
+            .padding(.horizontal, -12)                     // the chips run to the screen's edges, as the picture does
             // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
             .onChange(of: group) { model.endGesture() }
             .onChange(of: band) { model.endGesture() }
             .place(layout.groups)
-            panel.disabled(!ready).place(layout.panel)
-            HStack(spacing: 8) {
-                GlassKey(title: "Recipes") { recipes = true }
-                GlassKey(title: "Copy", action: model.copy)
-                GlassKey(title: "Paste", action: model.paste).opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
-                GlassKey(title: "Reset") { if group == .crop { model.resetCrop() } else { model.reset() } }
+            panel.disabled(!ready).padding(.horizontal, 4).place(layout.panel)
+            HStack(spacing: 0) {
+                ActionWord(title: "Recipes") { recipes = true }
+                ActionWord(title: "Copy", action: model.copy)
+                ActionWord(title: "Paste", action: model.paste).opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
+                ActionWord(title: "Reset") { if group == .crop { model.resetCrop() } else { model.reset() } }
                     .accessibilityHint(group == .crop ? "Resets the crop only." : "")
             }
             .disabled(!ready)
@@ -219,7 +234,7 @@ struct EditorScreen: View {
     }
 
     private var picture: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             Color.black
             if let renderer { EditorCanvas(renderer: renderer) }
             // The window over the whole picture: handles in the Crop group, a thin line elsewhere. Compare shows no crop.
@@ -230,23 +245,29 @@ struct EditorScreen: View {
             if failed {
                 Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
                     .multilineTextAlignment(.center).padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if asShot == nil {
-                ProgressView().tint(Color.white)
+                ProgressView().tint(Color.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if model.comparing, asShot != nil {
+                // Hold to compare: the picture says what it is showing.
+                Text("ORIGINAL · RELEASE TO RETURN").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.66)
+                    .foregroundStyle(Color.white).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1C2430).opacity(0.85)))
+                    .padding(14)
+                    .accessibilityHidden(true)               // the compare key's value says it
             }
         }
-        .clipShape(.rect(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.55), radius: 20, y: 14)
     }
 
-    /// Held, the picture shows the frame before any edit; amber while held.
+    /// Held, the picture shows the frame before any edit, with a badge on it; the glyph is amber while held.
     private var compareKey: some View {
         let held = model.comparing
-        return Image(systemName: "circle.lefthalf.filled").font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(held ? SettingsStyle.onAmber : ControlStyle.text)
+        return Image(systemName: "square.split.2x1").font(.system(size: 19, weight: .regular))
+            .foregroundStyle(held ? Color.amberText : ControlStyle.text)
             .frame(width: 44, height: 44)
-            .background { if held { SettingsStyle.lit(.circle) } }
-            .instrumentGlass(in: .circle, interactive: true)
-            .contentShape(.circle)
+            .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).updating($holdingCompare) { _, h, _ in h = true })
             .onChange(of: holdingCompare) { _, h in model.comparing = h }
             .accessibilityElement()
@@ -257,19 +278,18 @@ struct EditorScreen: View {
             .accessibilityAction { model.comparing.toggle() }   // VoiceOver cannot hold: a tap turns it on and off
     }
 
+    /// Save: the edit goes to the frame (and Photos), then the editor closes.
     private var doneKey: some View {
         Button(action: done) {
             ZStack {
-                if saving { ProgressView().tint(SettingsStyle.onAmber) } else { Text("Done").font(.system(size: 15, weight: .semibold)) }
+                if saving { ProgressView().tint(Color.amberText) } else { Text("Save").font(.system(size: 17, weight: .semibold)) }
             }
-            .foregroundStyle(SettingsStyle.onAmber)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { SettingsStyle.lit(.capsule) }
-            .contentShape(.capsule)
+            .foregroundStyle(Color.amberText)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .instrumentGlass(in: .capsule, interactive: true)
-        .accessibilityLabel(saving ? "Saving" : "Done")
+        .accessibilityLabel(saving ? "Saving" : "Save")
     }
 
     // MARK: Panel
@@ -282,10 +302,8 @@ struct EditorScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if group == .film {
-                            Text(FilmStock.stock(id: model.recipe.film.stockID).name.uppercased()).galleryLabel()
-                                .padding(.top, 8).padding(.bottom, 2)
-                                .accessibilityLabel("Film, \(FilmStock.stock(id: model.recipe.film.stockID).name)")
                             StockStrip(chosen: model.recipe.film.stockID, thumbnails: thumbnails, pick: model.pick)
+                                .padding(.bottom, 2)
                         }
                         if group == .colour { temperature }
                         if group == .mixer { mixerBands }
@@ -293,7 +311,13 @@ struct EditorScreen: View {
                         if group == .optics { lensCorrection }
                         if group == .crop { cropKeys }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
-                        ForEach(group == .mixer ? Tool.mixer(band) : Tool.tools(group), id: \.key) { slider($0) }
+                        // Crop shows Straighten, and the perspective pair once Perspective is on.
+                        ForEach(panelTools, id: \.key) { slider($0) }
+                        if group == .crop { cropActions }
+                        if group == .mixer, band == .orange {
+                            Text("Skin sits in orange. Keep brightness here and change hue freely.")
+                                .font(.system(size: 14)).foregroundStyle(ControlStyle.muted).padding(.top, 4)
+                        }
                     }
                     .padding(.bottom, 8)
                 }
@@ -333,38 +357,76 @@ struct EditorScreen: View {
         return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: (v - lo) / span, origin: lo < 0 ? 0.5 : 0,
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
                           reset: { if crop { model.endGesture(); set(Recipe.neutral[keyPath: t.key]) } else { model.resetTool(t.key) } },
-                          adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint)
+                          adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint,
+                          style: trackStyle(t))
     }
 
-    /// The aspects, then Turn, Rotate and Flip; each one undo step.
+    /// The panel's sliders: the group's, the chosen band's for the Mixer, and in Crop the perspective pair only once asked for.
+    private var panelTools: [Tool] {
+        if group == .mixer { return Tool.mixer(band) }
+        if group == .crop, !perspective { return Array(Tool.tools(.crop).prefix(1)) }
+        return Tool.tools(group)
+    }
+
+    /// Straighten is a ruler; the Mixer's sliders show the colour they move through; the rest fill amber from zero.
+    private func trackStyle(_ t: Tool) -> TrackStyle {
+        if t.key == \Recipe.crop.straighten { return .ruler }
+        guard group == .mixer else { return .fill }
+        let i = MixerBand.allCases.firstIndex(of: band) ?? 0, all = MixerBand.allCases
+        let prev = all[(i + all.count - 1) % all.count], next = all[(i + 1) % all.count]
+        switch t.label {
+        case "Hue": return .gradient([Self.bandColour(prev), Self.bandColour(band), Self.bandColour(next)])
+        case "Saturation": return .gradient([Self.bandColour(band, chroma: 0), Self.bandColour(band)])
+        default: return .gradient([Self.bandColour(band, lightness: 0.3), Self.bandColour(band), Self.bandColour(band, lightness: 0.92, chroma: 0.06)])
+        }
+    }
+
+    /// A band's colour in Display P3, at OKLCH lightness and chroma.
+    static func bandColour(_ b: MixerBand, lightness: Float = 0.7, chroma: Float = 0.15) -> Color {
+        let c = OKLab.p3(SIMD3(lightness, chroma * Float(cos(b.hue * .pi / 180)), chroma * Float(sin(b.hue * .pi / 180))))
+        return Color(.displayP3, red: Double(encode(c.x)), green: Double(encode(c.y)), blue: Double(encode(c.z)))
+    }
+
+    /// The aspects, as a row of chips; each one undo step.
     private var cropKeys: some View {
-        let c = model.recipe.crop, box = CropGeometry(crop: c, fullSize: fullSize).transformedSize
-        return VStack(spacing: 8) {
-            HStack(spacing: 6) {
+        let c = model.recipe.crop
+        return ScrollView(.horizontal) {
+            HStack(spacing: 8) {
                 ForEach(CropAspect.allCases, id: \.self) { a in
-                    GlassKey(title: a.title, on: a == c.aspect, size: 13) { model.pick(a, fullSize: fullSize) }
-                }
-            }
-            HStack(spacing: 6) {
-                ForEach(CropKey.allCases, id: \.self) { k in
-                    switch k {
-                    case .turn:
-                        GlassKey(title: k.rawValue, on: c.turned, size: 13) { model.turn(fullSize: fullSize) }
-                            .opacity(Self.canTurn(c) ? 1 : 0.38).disabled(!Self.canTurn(c))
-                            .accessibilityValue(CropWindowMath.isTall(c.rect, in: box) ? "Tall" : "Wide")
-                    case .rotate:
-                        GlassKey(title: k.rawValue, size: 13) { model.rotate(fullSize: fullSize) }
-                            .accessibilityValue("\(c.quarterTurns * 90) degrees")
-                            .accessibilityHint("Turns the picture a quarter turn clockwise.")
-                    case .flip:
-                        GlassKey(title: k.rawValue, on: c.flipped, size: 13) { model.flip(fullSize: fullSize) }
-                            .accessibilityValue(c.flipped ? "On" : "Off")
-                            .accessibilityHint("Mirrors the picture left to right.")
-                    }
+                    GlassKey(title: a.title, on: a == c.aspect) { model.pick(a, fullSize: fullSize) }
                 }
             }
         }
-        .padding(.top, 8)
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .padding(.bottom, 6)
+    }
+
+    /// Flip, Rotate, Turn and Perspective, as glyphs with a word under each; each one undo step but Perspective, which shows
+    /// the Vertical and Horizontal sliders.
+    private var cropActions: some View {
+        let c = model.recipe.crop, box = CropGeometry(crop: c, fullSize: fullSize).transformedSize
+        return HStack(spacing: 0) {
+            ForEach(CropKey.allCases.reversed(), id: \.self) { k in
+                switch k {
+                case .turn:
+                    LabelledGlyph(symbol: "rectangle.portrait.rotate", title: k.rawValue, on: c.turned) { model.turn(fullSize: fullSize) }
+                        .opacity(Self.canTurn(c) ? 1 : 0.38).disabled(!Self.canTurn(c))
+                        .accessibilityValue(CropWindowMath.isTall(c.rect, in: box) ? "Tall" : "Wide")
+                case .rotate:
+                    LabelledGlyph(symbol: "arrow.clockwise", title: k.rawValue) { model.rotate(fullSize: fullSize) }
+                        .accessibilityValue("\(c.quarterTurns * 90) degrees")
+                        .accessibilityHint("Turns the picture a quarter turn clockwise.")
+                case .flip:
+                    LabelledGlyph(symbol: "arrow.left.arrow.right", title: k.rawValue, on: c.flipped) { model.flip(fullSize: fullSize) }
+                        .accessibilityValue(c.flipped ? "On" : "Off")
+                        .accessibilityHint("Mirrors the picture left to right.")
+                }
+            }
+            LabelledGlyph(symbol: "square.3.layers.3d", title: "Perspective", on: perspective) { perspective.toggle() }
+                .accessibilityHint("Shows the vertical and horizontal perspective sliders.")
+        }
+        .padding(.top, 4)
     }
 
     /// Absolute Kelvin; with none set the frame is as shot, which is also where the fill starts and where a double tap returns.
@@ -391,26 +453,37 @@ struct EditorScreen: View {
         return ([selected ? "Selected" : nil].compactMap { $0 } + (parts.isEmpty ? ["Unchanged"] : parts)).joined(separator: ", ")
     }
 
-    // Eight swatches of 44 pt: the row scrolls sideways if the panel is narrower than that.
+    // Eight 36 pt swatches spread across the panel, each with a 44 pt target; the row scrolls sideways if the panel is narrower.
     private var mixerBands: some View {
-        ScrollView(.horizontal) { HStack(spacing: 0) {
-            ForEach(MixerBand.allCases, id: \.self) { b in
-                let c = OKLab.p3(SIMD3(0.7, 0.15 * Float(cos(b.hue * .pi / 180)), 0.15 * Float(sin(b.hue * .pi / 180))))
-                Button { band = b } label: {
-                    Circle().fill(Color(.displayP3, red: Double(Self.encode(c.x)), green: Double(Self.encode(c.y)), blue: Double(Self.encode(c.z))))
-                        .frame(width: 26, height: 26)
-                        .overlay { if b == band { Circle().strokeBorder(Color.amber, lineWidth: 3).padding(-4) } }
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(b.title)
-                .accessibilityValue(Self.swatchValue(model.recipe.mixer[b], selected: b == band))
-                .accessibilityAddTraits(b == band ? .isSelected : [])
+        VStack(spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) { swatches(spread: true) }
+                ScrollView(.horizontal) { HStack(spacing: 0) { swatches(spread: false) } }.scrollIndicators(.hidden)
             }
-        } }
-        .scrollIndicators(.hidden)
-        .padding(.top, 8)
+            HStack {
+                Text(band.title.uppercased()).galleryLabel()
+                Spacer(minLength: 8)
+                Text("OKLCH · BRIGHTNESS HELD").galleryLabel()
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
+    @ViewBuilder private func swatches(spread: Bool) -> some View {
+        ForEach(MixerBand.allCases, id: \.self) { b in
+            Button { band = b } label: {
+                Circle().fill(Self.bandColour(b))
+                    .frame(width: 36, height: 36)
+                    .overlay { if b == band { Circle().strokeBorder(ControlStyle.text, lineWidth: 2.5).padding(-5.5) } }
+                    .frame(width: 44, height: 52)
+                    .frame(maxWidth: spread ? .infinity : nil)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(b.title)
+            .accessibilityValue(Self.swatchValue(model.recipe.mixer[b], selected: b == band))
+            .accessibilityAddTraits(b == band ? .isSelected : [])
+        }
     }
 
     /// Linear to Display P3's transfer curve (the sRGB one), clamped for drawing.
@@ -425,7 +498,7 @@ struct EditorScreen: View {
             wheel("Midtones", \.grade.midtones)
             wheel("Highlights", \.grade.highlights)
         }
-        .padding(.top, 8)
+        .padding(.top, 6).padding(.bottom, 6)
     }
 
     private func wheel(_ title: String, _ key: WritableKeyPath<Recipe, GradeWheel>) -> some View {
@@ -449,10 +522,11 @@ struct EditorScreen: View {
     private var curve: some View {
         let c = Self.channels[channel]
         return VStack(spacing: 8) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(Self.channels.indices, id: \.self) { i in
-                    GlassKey(title: Self.channels[i].name, on: i == channel, size: 13) { channel = i }
+                    GlassKey(title: Self.channels[i].name, on: i == channel) { channel = i }
                 }
+                Spacer(minLength: 0)
             }
             CurvePlate(points: model.recipe[keyPath: c.key], colour: c.colour, channel: c.name,
                        begin: model.beginGesture,
