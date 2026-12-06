@@ -80,6 +80,8 @@ struct CameraScreen: View {
     }
     @State private var choosingFilm = false          // the film sheet is up
     @State private var filmFrom = "pill"             // the key the film sheet grows out of: "pill" or "cartridge"
+    @State private var swipeFilm: FilmStock?         // the film under a swipe, on the cartridge or across the picture; nil when none
+    @State private var swipeVertical = false         // that swipe runs up and down (the cartridge in a column)
     @Namespace private var sheetSource
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone, camera: AVCaptureDevice.authorizationStatus(for: .video))
 
@@ -167,6 +169,7 @@ struct CameraScreen: View {
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
         .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
+        .onChange(of: controls?.isPro ?? false, initial: true) { _, pro in renderer.zebra = pro }   // the clip zebra with the manual controls
         .onChange(of: captureFailed) { wire() }
         .onChange(of: controls?.exposingLabel) { _, label in
             if let label { controls?.show("EXPOSING", saying: ScreenText.exposing(label: label)) }
@@ -285,6 +288,25 @@ struct CameraScreen: View {
 
     private func openFilm() { if filmCanChange() { choosingFilm = true } }
 
+    private var loadedStock: FilmStock { FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock) }
+
+    private func showSwipe(_ stock: FilmStock?) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { swipeFilm = stock }
+    }
+
+    /// A sideways swipe across the picture steps through the films, one every 70 pt, the viewfinder showing each as it passes; lifted
+    /// (`width` nil) on another film, that film loads.
+    private func swipeAcross(_ width: CGFloat?) {
+        guard let width else {
+            if let s = swipeFilm, s.id != loadedStock.id { pickFilm(s) }
+            showSwipe(nil)
+            return
+        }
+        let next = FilmCartridge.film(from: loadedStock, by: -width * FilmCartridge.stride / 70)
+        if next.id != (swipeFilm ?? loadedStock).id { controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(next) }
+        if swipeFilm?.id != next.id { swipeVertical = false; showSwipe(next) }
+    }
+
     /// A swipe on the cartridge lifted on another film: load it. Refused, or failing, the viewfinder goes back to the roll's film.
     private func pickFilm(_ stock: FilmStock) {
         guard filmCanChange(), let capture else { renderer.recipe = capture?.liveRecipe ?? renderer.recipe; return }
@@ -312,7 +334,7 @@ struct CameraScreen: View {
         // the other touchable layers are held to 6 pt.
         return ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap)
-                .overlay { FocusTap(feed: source as? CameraFeed) }
+                .overlay { FocusTap(feed: source as? CameraFeed, swipe: swipeAcross) }
                 .place(layout.frame)
                 .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
             TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
@@ -339,7 +361,14 @@ struct CameraScreen: View {
             ZStack(alignment: .topLeading) { tools(layout) }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .tilted(tilt, depth: 140, touchable: true)
-            // The quick preview: in the first free corner from the top, clear of the lens, the dial and every key, so it never blocks them.
+            if let swipeFilm {
+                FilmCartridge.ribbon(swipeFilm, vertical: swipeVertical)
+                    .position(x: size.width / 2, y: size.height * 0.42)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: swipeFilm.id)
+            }
+            // The quick preview: in the first free spot from the bottom, clear of the lens, the dial and every key, so it never blocks them.
             if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid) {
                 QuickPreviewCard(shot: shot) { preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }
                     .frame(minWidth: 44, minHeight: 44)
@@ -370,8 +399,9 @@ struct CameraScreen: View {
         .place(layout.tools[2])
         FilmCartridge(stock: FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock), vertical: layout.film.height > layout.film.width,
                       onDown: { controls?.press() },
-                      onStep: { stock in controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(stock) },
-                      onPick: pickFilm, onTap: { filmFrom = "cartridge"; openFilm() })
+                      onStep: { stock in controls?.detent(); renderer.recipe = CaptureModel.liveRecipe(stock)
+                                      swipeVertical = layout.film.height > layout.film.width; showSwipe(stock) },
+                      onPick: pickFilm, onTap: { filmFrom = "cartridge"; openFilm() }, onLift: { showSwipe(nil) })
         .matchedTransitionSource(id: "cartridge", in: sheetSource)
         .place(layout.film)
         if let swap = layout.swap {

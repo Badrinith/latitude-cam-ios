@@ -58,13 +58,14 @@ struct FilmCartridge: View {
     let onStep: (FilmStock) -> Void           // the swipe reaches another film
     let onPick: (FilmStock) -> Void           // the finger lifts on a film other than the loaded one
     let onTap: () -> Void
+    var onLift: () -> Void = {}               // the swipe ends, picked or not: the screen takes its film ribbon down
 
     @GestureState private var down = false
     @State private var passing: FilmStock?    // the film under the finger while swiping
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private static let stride: CGFloat = 26   // points of swipe per film
+    static let stride: CGFloat = 26   // points of swipe per film
 
     var body: some View {
         let shown = passing ?? stock, shape = RoundedRectangle(cornerRadius: 10, style: .continuous), wall = ControlStyle.wall
@@ -83,20 +84,8 @@ struct FilmCartridge: View {
                 .offset(y: wall)
                 .outerShadow(shape, color: contrast == .increased ? nil : .black.opacity(down ? 0.4 : 0.6), radius: down ? 1.5 : 5, y: wall + (down ? 0.5 : 2.5))
         }
-        .overlay(alignment: vertical ? .topTrailing : .top) {
-            // While swiping, the film under the finger and its family, above the cartridge (clear of the dial's keys).
-            if let passing {
-                // A zero-height frame on the cartridge's top edge, the label hanging up off it.
-                Self.callout(passing)
-                    .frame(height: 0, alignment: .bottom)
-                    .offset(y: -12)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
-            }
-        }
         .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.75), value: down)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: shown.id)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: passing == nil)
         .contentShape(shape)
         .gesture(DragGesture(minimumDistance: 0)
             .updating($down) { _, d, _ in d = true }
@@ -108,6 +97,7 @@ struct FilmCartridge: View {
                 let moved = hypot(v.translation.width, v.translation.height)
                 if moved < 8 { onTap() } else if let p = passing, p.id != stock.id { onPick(p) }
                 passing = nil
+                onLift()
             })
         .onChange(of: down) { _, d in if d { onDown() } }
         .accessibilityElement(children: .ignore)
@@ -161,19 +151,31 @@ struct FilmCartridge: View {
         .background(body)
     }
 
-    /// The label shown while swiping: the family on its band colour over the film's full name.
-    private static func callout(_ stock: FilmStock) -> some View {
+    /// The strip shown while swiping through the films, on the cartridge or across the picture: the film under the finger, its family
+    /// on its band colour over its name, with the film before it and the one after it faded either side, in the swipe's direction.
+    static func ribbon(_ stock: FilmStock, vertical: Bool) -> some View {
         let (band, ink) = colours(stock.family)
-        return VStack(spacing: 4) {
+        let neighbour = { (s: FilmStock) in
+            Text(s.name.uppercased()).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(.white)
+                .lineLimit(1).fixedSize().opacity(0.35)
+        }
+        let current = VStack(spacing: 4) {
             Text(stock.family.rawValue.uppercased()).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.8)
                 .foregroundStyle(ink).padding(.horizontal, 7).padding(.vertical, 3).background(Capsule().fill(band))
-            Text(stock.name.uppercased()).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(.white)
+            Text(stock.name.uppercased()).font(.system(size: 15, weight: .bold, design: .monospaced)).foregroundStyle(.white)
         }
         .fixedSize()
-        .padding(.horizontal, 12).padding(.vertical, 9)
+        let strip = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
+        return strip {
+            neighbour(film(from: stock, by: -stride))
+            current
+            neighbour(film(from: stock, by: stride))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
         .upright()
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.72)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.black.opacity(0.72)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        .accessibilityHidden(true)   // VoiceOver hears the film from the cartridge's value
     }
 
     /// The family as the box end says it.

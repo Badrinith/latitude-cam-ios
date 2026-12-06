@@ -14,6 +14,7 @@ import Synchronization
 final class ViewfinderRenderer: @unchecked Sendable {
     private struct State {
         var recipe = Recipe.neutral
+        var zebra = false                // stripe the clipped highlights on screen
         var busy = false
         var loupeBusy = false
         var centre: (fullSize: CGSize, crop: CGRect)?   // where the last finished frame's centre copy sits in it; nil before one
@@ -38,6 +39,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let cache: CVMetalTextureCache
     private let state = Mutex(State())
     private var linear: MTLTexture?        // the frame's size, reused until the size changes; owned by whoever set `busy`
+    private var developed: MTLTexture?     // the screen's size, for the zebra to read; owned like `linear`
+    private let zebraPass: ZebraPass?      // nil if it could not compile: the picture then shows without stripes
     private var centre: MTLTexture?        // the last frame's centre, `loupeShare` of its width and height, for the loupe
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "viewfinder")
@@ -50,12 +53,19 @@ final class ViewfinderRenderer: @unchecked Sendable {
         lineariser = try FrameLineariser(gpu: gpu)
         graph = try RenderGraph(gpu: gpu)
         meter = Meter(gpu: gpu)
+        zebraPass = try? ZebraPass(gpu: gpu)
     }
 
     /// The look applied live; Recipe.neutral to start.
     var recipe: Recipe {
         get { state.withLock { $0.recipe } }
         set { state.withLock { $0.recipe = newValue } }
+    }
+
+    /// Red stripes over the clipped highlights, from the next frame on (the spec's Clipping state). Off to start.
+    var zebra: Bool {
+        get { state.withLock { $0.zebra } }
+        set { state.withLock { $0.zebra = newValue } }
     }
 
     /// The newest finished meter reading. Updated every fourth frame drawn (every frame when frames are slower than ten a second), shortly after that frame presents. Never waits.
@@ -104,7 +114,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double, wanted: [SnapshotRequest])? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double, wanted: [SnapshotRequest], zebra: Bool)? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
@@ -114,7 +124,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // Every fourth frame is metered; when frames come slower than ten a second, every one is, or the reading would be seconds old.
             let now = CACurrentMediaTime(), slow = s.lastDrawAt > 0 && now - s.lastDrawAt > 0.1
             s.lastDrawAt = now
-            return (s.recipe, s.drawn % 4 == 0 || slow, !s.loupeBusy, s.loupeShare, s.wanted)
+            return (s.recipe, s.drawn % 4 == 0 || slow, !s.loupeBusy, s.loupeShare, s.wanted, s.zebra)
         }
         guard let claim else { return false }
 
@@ -142,7 +152,15 @@ final class ViewfinderRenderer: @unchecked Sendable {
             guard made == kCVReturnSuccess, let cvTexture, let source = CVMetalTextureGetTexture(cvTexture) else { throw DrawError.textureCache(made) }
             guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
-            try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
+            if claim.zebra, let zebraPass {
+                if let d = developed, d.width != target.width || d.height != target.height { developed = nil }
+                let developed = try developed ?? gpu.texture(width: target.width, height: target.height)
+                self.developed = developed
+                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: developed, on: cb, spatial: false)
+                try zebraPass.encode(developed, into: target, on: cb)
+            } else {
+                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
+            }
             if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
             // One small render per distinct size asked for this frame.
             for edge in Set(claim.wanted.map(\.longEdge)) {

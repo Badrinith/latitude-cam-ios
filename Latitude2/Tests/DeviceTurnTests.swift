@@ -67,6 +67,7 @@ import LatitudeKit
             let layout = CameraLayout.resolve(size: size, safe: safe)
             let card = try XCTUnwrap(QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: []), "\(size)")
             XCTAssertGreaterThanOrEqual(min(card.width, card.height), 44)
+            if size.height > size.width { XCTAssertGreaterThan(card.midY, size.height / 2, "\(size): upright it sits low, just above the controls") }   // sideways the meter fills the free edge
             let r = layout.dialRadius
             let disc = CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)
             for c in layout.keys + layout.tools + [layout.lens, layout.film, layout.status, layout.reading, disc] { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }

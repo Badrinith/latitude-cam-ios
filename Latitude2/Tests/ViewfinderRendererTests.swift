@@ -30,6 +30,25 @@ final class ViewfinderRendererTests: XCTestCase {
         d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
         return try XCTUnwrap(gpu.device.makeTexture(descriptor: d))
     }
+    func testTheZebraStripesOnlyTheClippedHighlights() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        func draw(_ v: UInt8, zebra: Bool) throws -> [UInt8] {
+            r.zebra = zebra
+            let t = try target(gpu, 64, 48), done = expectation(description: "presented")
+            XCTAssertTrue(r.draw(try greyFrame(v), into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+            var out = [UInt8](repeating: 0, count: 64 * 48 * 4)
+            t.getBytes(&out, bytesPerRow: 64 * 4, from: MTLRegionMake2D(0, 0, 64, 48), mipmapLevel: 0)
+            return out
+        }
+        let white = try draw(255, zebra: true)                      // BGRA: (0, 0) is in a stripe, (12, 0) between stripes
+        XCTAssertGreaterThan(Int(white[2]), Int(white[0]) + 40, "a stripe is red")
+        XCTAssertEqual(Int(white[12 * 4]), Int(white[12 * 4 + 2]), accuracy: 3, "between stripes stays white")
+        let grey = try draw(119, zebra: true), plain = try draw(119, zebra: false)
+        XCTAssertEqual(Int(grey[0]), Int(plain[0]), accuracy: 2); XCTAssertEqual(Int(grey[2]), Int(plain[2]), accuracy: 2)
+        let off = try draw(255, zebra: false)
+        XCTAssertEqual(Int(off[0]), Int(off[2]), accuracy: 3, "off, nothing is striped")
+    }
     func testAMidGreyFrameComesOutMidGreyAndTheMeterSaysStopZero() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
         var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe

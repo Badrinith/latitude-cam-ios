@@ -27,15 +27,15 @@ import SwiftUI
 
     func dismiss() { offer(nil) }
 
-    /// The card's place: 72 pt square, in the first spot from the top, at the screen's left or right edge, clear of every control, the dial's
-    /// disc and anything in `avoid`; nil if there is none, when nothing is shown.
+    /// The card's place: 72 pt square, in the first spot from the bottom (just above the controls), at the screen's left or right edge, clear
+    /// of every control, the dial's disc and anything in `avoid`; nil if there is none, when nothing is shown.
     static let side: CGFloat = 72
     static func place(layout: CameraLayout, size: CGSize, safe: Insets, avoid: [CGRect]) -> CGRect? {
         let r = layout.dialRadius
         let blocked = layout.keys + layout.tools + avoid + [layout.lens, layout.film, layout.status, layout.reading, layout.meter,
                                                               CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)]
         let xs = [safe.left + 12, size.width - safe.right - 12 - side]
-        for y in stride(from: safe.top + 12, through: size.height - safe.bottom - 12 - side, by: 12) {
+        for y in stride(from: size.height - safe.bottom - 12 - side, through: safe.top + 12, by: -12) {
             for x in xs {
                 let card = CGRect(x: x, y: y, width: side, height: side)
                 if !blocked.contains(where: { $0.height > 0 && $0.insetBy(dx: -8, dy: -8).intersects(card) }) { return card }

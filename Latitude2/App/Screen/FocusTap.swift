@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// Laid over the picture: a tap focuses and meters there, and a mark shows where. Tapping the mark again returns to the centre.
-/// The point steers only what is automatic; a set focus or exposure stays as set.
+/// The point steers only what is automatic; a set focus or exposure stays as set. A sideways swipe goes to `swipe` (its width so far,
+/// then nil when the finger lifts): on the same view as the tap, so the two settle between themselves.
 struct FocusTap: View {
     let feed: CameraFeed?
+    var swipe: (CGFloat?) -> Void = { _ in }
     @State private var mark: CGPoint?          // in this view's points; nil when focusing on the centre
     @State private var settled = false         // the mark dims once it has had a moment
     @State private var taps = 0                // each tap restarts the dimming
@@ -16,6 +18,9 @@ struct FocusTap: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { at in tap(at, in: geo.size) }
+                .gesture(DragGesture(minimumDistance: 24)
+                    .onChanged { swipe($0.translation.width) }
+                    .onEnded { _ in swipe(nil) })
                 .overlay(alignment: .topLeading) {
                     if let mark {
                         RoundedRectangle(cornerRadius: 6)
