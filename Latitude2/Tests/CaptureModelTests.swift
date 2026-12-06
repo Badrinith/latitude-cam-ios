@@ -244,21 +244,21 @@ enum ProcessedHEIF {
     }
     func testLoadingFilmOnAnEmptyRollChangesThatRoll() async throws {
         let (m, feed, _, _) = try await make(); defer { feed.stop() }
-        try await m.load(FilmStock.stock(id: "trio-400"))
+        try await m.load(FilmStock.stock(id: "grit-400"))
         let first = try XCTUnwrap(m.roll)
-        XCTAssertEqual(first.stockID, "trio-400")
-        try await m.load(FilmStock.stock(id: "tab-100"))
+        XCTAssertEqual(first.stockID, "grit-400")
+        try await m.load(FilmStock.stock(id: "silk-100"))
         let second = try XCTUnwrap(m.roll)
-        XCTAssertEqual(second.id, first.id); XCTAssertEqual(second.stockID, "tab-100")
+        XCTAssertEqual(second.id, first.id); XCTAssertEqual(second.stockID, "silk-100")
         let all = await m.darkroom.rolls.all(); XCTAssertEqual(all.count, 1)
     }
     func testLoadingFilmAfterShotsStartsANewRollAndOldFramesKeepTheirFilm() async throws {
         let (m, feed, store, _) = try await make(); defer { feed.stop() }
         _ = await m.fire()
         let old = try XCTUnwrap(m.roll)
-        try await m.load(FilmStock.stock(id: "trio-400"))
+        try await m.load(FilmStock.stock(id: "grit-400"))
         let new = try XCTUnwrap(m.roll)
-        XCTAssertNotEqual(new.id, old.id); XCTAssertEqual(new.stockID, "trio-400"); XCTAssertEqual(m.frame, 0)
+        XCTAssertNotEqual(new.id, old.id); XCTAssertEqual(new.stockID, "grit-400"); XCTAssertEqual(m.frame, 0)
         let kept = await store.negatives(inRoll: old.id)
         XCTAssertEqual(kept.map(\.recipe.film.stockID), ["neutral-200"])
         let all = await m.darkroom.rolls.all(); XCTAssertEqual(all.map(\.id), [old.id, new.id])
@@ -266,11 +266,11 @@ enum ProcessedHEIF {
     }
     func testTheNextShotCarriesTheLoadedFilmsGrain() async throws {
         let (m, feed, store, _) = try await make(); defer { feed.stop() }
-        let stock = FilmStock.stock(id: "trio-400")
+        let stock = FilmStock.stock(id: "grit-400")
         try await m.load(stock)
         _ = await m.fire()
         let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id)
-        XCTAssertEqual(kept.first?.recipe.film.stockID, "trio-400")
+        XCTAssertEqual(kept.first?.recipe.film.stockID, "grit-400")
         XCTAssertEqual(kept.first?.recipe.film.grain, stock.grain)
         XCTAssertEqual(kept.first?.recipe.film, FilmSetting.picking(stock))
         try await drain(m)
@@ -279,8 +279,8 @@ enum ProcessedHEIF {
         let (m, feed, _, _) = try await make(); defer { feed.stop() }
         var expected = Recipe.neutral; expected.film = .picking(FilmStock.neutral200); expected.film.grain = 0
         XCTAssertEqual(m.liveRecipe, expected)      // before any roll: the first stock
-        try await m.load(FilmStock.stock(id: "trio-400"))
-        XCTAssertEqual(m.liveRecipe.film.stockID, "trio-400"); XCTAssertEqual(m.liveRecipe.film.grain, 0)
+        try await m.load(FilmStock.stock(id: "grit-400"))
+        XCTAssertEqual(m.liveRecipe.film.stockID, "grit-400"); XCTAssertEqual(m.liveRecipe.film.grain, 0)
         XCTAssertEqual(m.liveRecipe.film.strength, 1)
     }
     func testFiveQuickShotsAreAllKeptInOrder() async throws {
@@ -522,12 +522,12 @@ enum ProcessedHEIF {
         _ = await m.fire(); _ = await m.fire()                    // the second shot waits in the capture's own list
         XCTAssertEqual(m.developing, 2)
         let roll = try XCTUnwrap(m.roll)
-        _ = try await m.darkroom.changeFilm(of: roll.id, to: FilmStock.stock(id: "gold-200"))
+        _ = try await m.darkroom.changeFilm(of: roll.id, to: FilmStock.stock(id: "harvest-200"))
         try await drain(m)
         try await m.darkroom.photos.run {}
         XCTAssertEqual(lib.saved.count, 2, "one photo per frame")
         for n in await store.negatives(inRoll: roll.id) {
-            XCTAssertEqual(n.recipe.film.stockID, "gold-200")
+            XCTAssertEqual(n.recipe.film.stockID, "harvest-200")
             XCTAssertNotNil(n.photosAssetID)
             XCTAssertEqual(n.photosRecipeDigest, FrameImages.digest(n.recipe), "Photos holds the new film")
         }
@@ -536,13 +536,13 @@ enum ProcessedHEIF {
         let (m, feed, store, _) = try await make(); defer { feed.stop() }
         _ = await m.fire(); try await drain(m)
         let roll = try XCTUnwrap(m.roll)
-        _ = try await m.darkroom.changeFilm(of: roll.id, to: FilmStock.stock(id: "trio-400"))
+        _ = try await m.darkroom.changeFilm(of: roll.id, to: FilmStock.stock(id: "grit-400"))
         await m.refreshRoll()
-        XCTAssertEqual(m.roll?.id, roll.id); XCTAssertEqual(m.roll?.stockID, "trio-400")
-        XCTAssertEqual(m.liveRecipe.film.stockID, "trio-400")
+        XCTAssertEqual(m.roll?.id, roll.id); XCTAssertEqual(m.roll?.stockID, "grit-400")
+        XCTAssertEqual(m.liveRecipe.film.stockID, "grit-400")
         _ = await m.fire(); try await drain(m)
         let kept = await store.negatives(inRoll: roll.id).sorted { $0.shotAt < $1.shotAt }
-        XCTAssertEqual(kept.last?.recipe.film, FilmSetting.picking(FilmStock.stock(id: "trio-400")))
+        XCTAssertEqual(kept.last?.recipe.film, FilmSetting.picking(FilmStock.stock(id: "grit-400")))
         XCTAssertEqual(m.frame, 2)
     }
     func testLoadIsRefusedBeforeStartAndWhileAShotIsInFlight() async throws {
@@ -550,16 +550,16 @@ enum ProcessedHEIF {
         let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }
         try await Task.sleep(for: .milliseconds(300))
         let m = CaptureModel(camera: feed, darkroom: try Darkroom(root: root, library: MemoryPhotoLibrary()), freeSpace: { 10_000_000_000 })
-        try await m.load(FilmStock.stock(id: "trio-400"))       // start() has not counted the frames
+        try await m.load(FilmStock.stock(id: "grit-400"))       // start() has not counted the frames
         XCTAssertNil(m.roll)
         await m.start()
         let shot = Task { await m.fire() }
         for _ in 0..<100 where !m.firing { await Task.yield() }
         XCTAssertTrue(m.firing)
-        try await m.load(FilmStock.stock(id: "trio-400"))       // a shot is in flight
+        try await m.load(FilmStock.stock(id: "grit-400"))       // a shot is in flight
         XCTAssertEqual(m.roll?.stockID, "neutral-200")
         _ = await shot.value; try await drain(m)
-        try await m.load(FilmStock.stock(id: "trio-400"))
+        try await m.load(FilmStock.stock(id: "grit-400"))
         XCTAssertNotEqual(m.roll?.stockID, "neutral-200")
     }
 }

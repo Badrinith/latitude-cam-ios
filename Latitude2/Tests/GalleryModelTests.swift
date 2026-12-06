@@ -133,8 +133,8 @@ import LatitudeKit
         let folder = root.appendingPathComponent(n.id.uuidString)     // the store keeps each negative in root/<id>
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
-        do { _ = try await m.changeFilm(of: roll.id, to: .stock(id: "gold-200")); XCTFail("the write must fail") } catch {}
-        XCTAssertEqual(m.rolls.first?.roll.stockID, "gold-200", "the book changed, so the gallery shows it")
+        do { _ = try await m.changeFilm(of: roll.id, to: .stock(id: "harvest-200")); XCTFail("the write must fail") } catch {}
+        XCTAssertEqual(m.rolls.first?.roll.stockID, "harvest-200", "the book changed, so the gallery shows it")
     }
 
     private func twoLayers(_ d: Darkroom, roll: UUID, asset: String? = nil, in dir: URL) async throws -> Negative {

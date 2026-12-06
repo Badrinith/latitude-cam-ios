@@ -9,7 +9,7 @@ final class FilmStockTests: XCTestCase {
         XCTAssertEqual(Set(FilmStock.all.map(\.id)).count, 21)
         XCTAssertEqual(Set(FilmStock.all.map(\.name)).count, 21)
         for s in FilmStock.all { XCTAssertEqual(s.id, s.name.lowercased().replacingOccurrences(of: " ", with: "-")) }
-        XCTAssertTrue(FilmStock.all.contains { $0.id == "portrait-160" })
+        XCTAssertTrue(FilmStock.all.contains { $0.id == "petal-160" })
     }
     func testNeutralIsTheIdentityStock() {
         let n = FilmStock.neutral200
@@ -23,11 +23,11 @@ final class FilmStockTests: XCTestCase {
     }
     func testUnknownIdGivesNeutral() {
         XCTAssertEqual(FilmStock.stock(id: "no-such-film"), .neutral200)
-        XCTAssertEqual(FilmStock.stock(id: "sepia-100").name, "Sepia 100")
+        XCTAssertEqual(FilmStock.stock(id: "umber-100").name, "Umber 100")
     }
     func testPickingSetsTheStocksGrainAndFullStrength() {
-        let f = FilmSetting.picking(.stock(id: "trio-400"))
-        XCTAssertEqual(f.stockID, "trio-400"); XCTAssertEqual(f.strength, 1)
+        let f = FilmSetting.picking(.stock(id: "grit-400"))
+        XCTAssertEqual(f.stockID, "grit-400"); XCTAssertEqual(f.strength, 1)
         XCTAssertEqual(f.grain, 0.40, accuracy: 1e-12); XCTAssertEqual(f.grainSize, 0.4)
     }
 }

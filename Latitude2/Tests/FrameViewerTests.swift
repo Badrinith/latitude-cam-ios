@@ -13,8 +13,8 @@ final class FrameViewerTests: XCTestCase {
     func testTheFramesDetails() {
         XCTAssertEqual(FrameViewer.position(12, of: 24), "12 OF 24")
         var film = Recipe.neutral.film
-        film.stockID = "gold-200"; film.strength = 0.8
-        XCTAssertEqual(FrameViewer.filmBadge(film), "GOLD 200 · 80%")
+        film.stockID = "harvest-200"; film.strength = 0.8
+        XCTAssertEqual(FrameViewer.filmBadge(film), "HARVEST 200 · 80%")
         XCTAssertEqual(FrameViewer.exposureLine(seconds: 1.0 / 125, fNumber: 1.78, iso: 400, kelvin: 5612), "1/125 · ƒ1.8 · ISO 400 · 5600 K")
         XCTAssertEqual(FrameViewer.exposureLine(seconds: 2, fNumber: nil, iso: nil, kelvin: nil), "2s")
         XCTAssertEqual(FrameViewer.exposureLine(seconds: nil, fNumber: nil, iso: nil, kelvin: nil), "")

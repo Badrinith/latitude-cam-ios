@@ -121,7 +121,7 @@ final class RecipeTests: XCTestCase {
         XCTAssertEqual(a, try Recipe(data: a).encoded())
     }
     func testUnknownFilmKeysSurviveBesideFadeAndPush() throws {
-        let json = #"{"version":3,"film":{"stockID":"trio-400","strength":1,"grain":0.4,"grainSize":0.4,"fade":0.2,"push":1,"bloom":0.5},"exposure":0}"#
+        let json = #"{"version":3,"film":{"stockID":"grit-400","strength":1,"grain":0.4,"grainSize":0.4,"fade":0.2,"push":1,"bloom":0.5},"exposure":0}"#
         let r = try Recipe(data: Data(json.utf8))
         XCTAssertEqual(r.film.fade, 0.2); XCTAssertEqual(r.film.push, 1)
         XCTAssertEqual(r.film.unknown, ["bloom": .number(0.5)])
@@ -132,7 +132,7 @@ final class RecipeTests: XCTestCase {
         XCTAssertThrowsError(try Recipe(data: Data(json.utf8))) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
     }
     func testPickingStartsWithNoFadeAndNoPush() {
-        let f = FilmSetting.picking(.stock(id: "sepia-100"))
+        let f = FilmSetting.picking(.stock(id: "umber-100"))
         XCTAssertEqual(f.fade, 0); XCTAssertEqual(f.push, 0)
     }
 
