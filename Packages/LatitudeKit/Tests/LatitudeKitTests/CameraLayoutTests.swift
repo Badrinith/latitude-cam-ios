@@ -41,8 +41,8 @@ final class CameraLayoutTests: XCTestCase {
         let wide = s.size.width > s.size.height
         // the picture
         XCTAssertEqual(L.frame.width / L.frame.height, (s.pictureIsWide ?? wide) ? 4.0 / 3.0 : 3.0 / 4.0, accuracy: 0.002, "\(tag): frame shape", file: file, line: line)
-        assertThePictureCoversTheScreen(L, s.size, tag, file: file, line: line)
-        if L.dial == .half { XCTAssertGreaterThanOrEqual(L.dialCentre.x - L.dialRadius, s.safe.left - 0.5, "\(tag): dial leaves the safe area on the left", file: file, line: line); XCTAssertLessThanOrEqual(L.dialCentre.x + L.dialRadius, s.size.width - s.safe.right + 0.5, "\(tag): dial leaves the safe area on the right", file: file, line: line) }
+        assertThePictureFitsTheScreen(L, s.size, tag, file: file, line: line)
+        if L.dial == .half { XCTAssertEqual(L.dialCentre.x, s.safe.left + (s.size.width - s.safe.left - s.safe.right) / 2, accuracy: 0.5, "\(tag): the ring is centred in the safe area", file: file, line: line) }
         assertTheReadingAndMeterDoNotStraddleThePicture(L, tag, file: file, line: line)
         // the controls
         XCTAssertEqual(L.keys.count, 5, file: file, line: line)
@@ -62,22 +62,24 @@ final class CameraLayoutTests: XCTestCase {
         let screen = CGRect(origin: .zero, size: s.size)
         XCTAssertEqual(L.tools.count, 4, file: file, line: line)
         if let sw = L.swap { XCTAssertEqual(sw, L.tools[3], file: file, line: line) }
-        // tool 3 is only on screen as the swap key; the film cartridge stands with the tools and may reach into the strip
-        let tools: [(String, CGRect)] = L.tools.prefix(L.swap == nil ? 3 : 4).enumerated().map { ("tool \($0.offset)", $0.element) } + [("film", L.film)]
+        // tool 3 is only on screen as the swap key
+        let tools: [(String, CGRect)] = L.tools.prefix(L.swap == nil ? 3 : 4).enumerated().map { ("tool \($0.offset)", $0.element) }
         for (i, t) in tools.enumerated() {
             XCTAssertTrue(screen.contains(t.1) && (t.1.maxX > safeRect.maxX || safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1)), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
             for b in named + tools[(i + 1)...] { XCTAssertFalse(t.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(t.0) overlaps \(b.0)", file: file, line: line) }
         }
         named += tools
-        for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "film" || n == "status" || n.hasPrefix("tool") {
+        for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "status" || n.hasPrefix("tool") {
             XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(tag): \(n) under 44 pt", file: file, line: line)
         }
-        // the film cartridge sits off the dial: every corner past the ring's 12 pt touch margin, so a turn never starts on it
-        let f = L.film
-        let near = hypot(max(abs(L.dialCentre.x - f.midX) - f.width / 2, 0), max(abs(L.dialCentre.y - f.midY) - f.height / 2, 0))
-        XCTAssertGreaterThan(near, L.dialRadius + 12, "\(tag): film cartridge on the dial's ring", file: file, line: line)
-        // keys stay inside the dial's label band, and clear of the lens's socket
+        // The callout (toasts and chips) is on screen, off the fold and clear of the keys, the lens, the pill and the readout.
+        XCTAssertTrue(screen.contains(L.callout), "\(tag): callout off the screen \(L.callout)", file: file, line: line)
+        for (n, r) in named where r.height > 0 && (n.hasPrefix("key") || n == "lens" || n == "status" || n == "reading") {
+            XCTAssertFalse(L.callout.insetBy(dx: 0.5, dy: 0.5).intersects(r), "\(tag): callout overlaps \(n)", file: file, line: line)
+        }
+        if let f = s.fold, L.reading.height > 0 { XCTAssertFalse(L.callout.intersects(f), "\(tag): callout on the fold", file: file, line: line) }
+        // keys stay inside the ring's inner edge, and clear of the lens's socket
         for (i, k) in L.keys.enumerated() {
             for p in [CGPoint(x: k.minX, y: k.minY), CGPoint(x: k.maxX, y: k.minY), CGPoint(x: k.minX, y: k.maxY), CGPoint(x: k.maxX, y: k.maxY)] {
                 XCTAssertLessThanOrEqual(hypot(p.x - L.dialCentre.x, p.y - L.dialCentre.y), L.labelBandInner, "\(tag): key \(i) reaches the dial's labels", file: file, line: line)
@@ -85,20 +87,36 @@ final class CameraLayoutTests: XCTestCase {
             XCTAssertFalse(k.intersects(L.lens.insetBy(dx: -7, dy: -7)), "\(tag): key \(i) touches the lens socket", file: file, line: line)
         }
     }
-    /// The picture keeps its shape, is centred, and covers the whole screen without growing past what covering needs.
-    private func assertThePictureCoversTheScreen(_ L: CameraLayout, _ size: CGSize, _ tag: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(L.frame.insetBy(dx: -0.5, dy: -0.5).contains(CGRect(origin: .zero, size: size)), "\(tag): picture does not cover the screen", file: file, line: line)
-        XCTAssertTrue(abs(L.frame.width - size.width) < 0.5 || abs(L.frame.height - size.height) < 0.5, "\(tag): picture larger than covering needs", file: file, line: line)
-        XCTAssertEqual(L.frame.midX, size.width / 2, accuracy: 0.5, file: file, line: line); XCTAssertEqual(L.frame.midY, size.height / 2, accuracy: 0.5, file: file, line: line)
+    /// The picture keeps its shape and fits the screen, filling its width (upright) or its height (wide).
+    private func assertThePictureFitsTheScreen(_ L: CameraLayout, _ size: CGSize, _ tag: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -0.5, dy: -0.5).contains(L.frame), "\(tag): picture runs off the screen \(L.frame)", file: file, line: line)
+        XCTAssertTrue(abs(L.frame.width - size.width) < 0.5 || abs(L.frame.height - size.height) < 0.5, "\(tag): picture smaller than fitting allows", file: file, line: line)
     }
     /// The reading sits wholly on the picture (12 pt in) or wholly off it (6 pt clear); the meter likewise, 6 pt either way.
     private func assertTheReadingAndMeterDoNotStraddleThePicture(_ L: CameraLayout, _ tag: String, file: StaticString = #filePath, line: UInt = #line) {
         let r = L.reading, f = L.frame
-        XCTAssertTrue(f.insetBy(dx: 11.5, dy: 11.5).contains(r) || !f.insetBy(dx: -5.5, dy: -5.5).intersects(r), "\(tag): reading straddles the picture's edge", file: file, line: line)
+        if r.height > 0 { XCTAssertTrue(f.insetBy(dx: 7.5, dy: 7.5).contains(r) || !f.insetBy(dx: -5.5, dy: -5.5).intersects(r), "\(tag): reading straddles the picture's edge", file: file, line: line) }
         let m = L.meter
-        XCTAssertTrue(f.insetBy(dx: 5.5, dy: 5.5).contains(m) || !f.insetBy(dx: -5.5, dy: -5.5).intersects(m), "\(tag): meter straddles the picture's edge", file: file, line: line)
+        if m.height > 0 { XCTAssertTrue(f.insetBy(dx: 5.5, dy: 5.5).contains(m) || !f.insetBy(dx: -5.5, dy: -5.5).intersects(m), "\(tag): meter straddles the picture's edge", file: file, line: line) }
     }
     func testEveryScreenAndHand() { for s in Self.screens { for h in [Hand.right, .left] { check(s, h) } } }
+    /// No text box (the pill, the meter's foot, the readout, the toast or chip) overlaps another, a tool, a key or the ring's
+    /// printed band, on every screen and hand, at the normal readout height and at AX3's two rows.
+    func testNoTextOverlapsOtherTextOrControls() {
+        for s in Self.screens { for h in [Hand.right, .left] { for rh in [CGFloat(30), 80] {
+            let L = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, pictureIsWide: s.pictureIsWide, hand: h, readingHeight: rh)
+            let tag = "\(s.name) \(h) reading \(rh)"
+            let text: [(String, CGRect)] = [("status", L.status), ("meter", L.meter), ("reading", L.reading), ("callout", L.callout)].filter { $0.1.height > 0 }
+            let tools = L.tools.prefix(L.swap == nil ? 3 : 4).map { ("tool", $0) }
+            let others: [(String, CGRect)] = tools + L.keys.map { ("key", $0) } + [("lens", L.lens)]
+            for (i, a) in text.enumerated() {
+                for b in text[(i + 1)...] + others { XCTAssertFalse(a.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(a.0) overlaps \(b.0) \(a.1) \(b.1)") }
+                // The ring's numerals and walls are printed between labelBandInner and the rim: text stays outside the rim.
+                let near = CGPoint(x: min(max(L.dialCentre.x, a.1.minX), a.1.maxX), y: min(max(L.dialCentre.y, a.1.minY), a.1.maxY))
+                XCTAssertGreaterThanOrEqual(hypot(near.x - L.dialCentre.x, near.y - L.dialCentre.y), L.dialRadius - 0.5, "\(tag): \(a.0) over the dial's ring \(a.1)")
+            }
+        } } }
+    }
     func testHandMovesTheDialOnlyOnAWideScreen() {
         let phone = Self.screens[2], open = Self.screens[5]
         XCTAssertEqual(CameraLayout.resolve(size: phone.size, safe: phone.safe, hand: .right), CameraLayout.resolve(size: phone.size, safe: phone.safe, hand: .left))
@@ -107,12 +125,29 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertGreaterThan(r.dialCentre.x, open.size.width / 2); XCTAssertLessThan(l.dialCentre.x, open.size.width / 2)
         XCTAssertLessThan(r.meter.midX, open.size.width / 2); XCTAssertGreaterThan(l.meter.midX, open.size.width / 2)
     }
+    /// The mockup's phone (390 x 844): the picture under the pill, the readout on its foot, the ring rising from the bottom edge.
     func testAStandardPhoneMatchesTheMockup() {
-        let s = Self.screens[2], L = CameraLayout.resolve(size: s.size, safe: s.safe)
-        XCTAssertEqual(L.dialRadius, 196, accuracy: 0.5); XCTAssertEqual(L.dialCentre.y, 874 - 34, accuracy: 0.5)
-        XCTAssertEqual(L.frame, CGRect(x: -126.75, y: 0, width: 655.5, height: 874))
-        XCTAssertEqual(L.keys[0].size, CGSize(width: 52, height: 44))
-        XCTAssertEqual(L.tools[0], CGRect(x: 346, y: 74, width: 44, height: 44))   // the safe area's top-right corner
+        let L = CameraLayout.resolve(size: CGSize(width: 390, height: 844), safe: Insets(top: 47, bottom: 34))
+        XCTAssertEqual(L.frame, CGRect(x: 0, y: 100, width: 390, height: 520))
+        XCTAssertEqual(L.status.midY, 54 + 16)                                     // the 32 pt pill at 54
+        XCTAssertEqual(L.dialRadius, 205); XCTAssertEqual(L.dialCentre, CGPoint(x: 195, y: 844))
+        XCTAssertEqual(L.keys[0].size, CGSize(width: 58, height: 44))
+        XCTAssertEqual(L.keys[2].midY, 713, accuracy: 1); XCTAssertEqual(L.keys[2].midX, 195)
+        XCTAssertEqual(L.lens.width, 66); XCTAssertEqual(L.lens.midY, 777, accuracy: 1)
+        XCTAssertEqual(L.reading, CGRect(x: 12, y: 582, width: 366, height: 30))
+        XCTAssertEqual(L.meter, CGRect(x: 10, y: 140, width: 34, height: 312))
+        XCTAssertEqual(L.callout.maxY, L.reading.minY - 8)
+        XCTAssertEqual(L.tools[0], CGRect(x: 334, y: 100, width: 44, height: 44))   // under the pill, at the top right
+    }
+    /// The mockup's small phone (375 x 667, no home bar): the picture from the top, the ring over its foot, no readout.
+    func testASmallPhoneLetsTheRimCoverThePicture() {
+        let L = CameraLayout.resolve(size: CGSize(width: 375, height: 667), safe: Insets(top: 20))
+        XCTAssertEqual(L.frame, CGRect(x: 0, y: 20, width: 375, height: 500))
+        XCTAssertLessThan(L.dialCentre.y - L.dialRadius, L.frame.maxY)
+        XCTAssertEqual(L.dialCentre.y, 692); XCTAssertEqual(L.lens.midY, 624)
+        XCTAssertEqual(L.reading.height, 0)
+        XCTAssertEqual(L.meter, CGRect(x: 10, y: 60, width: 34, height: 312))
+        XCTAssertEqual(L.status.midY, 28 + 16, accuracy: 1)
     }
     func testTheDuoKeepsItsToolsInTheStripBelowTheStatusIcons() {
         let s = Self.screens.first { $0.name == "Duo folded, real 461x678" }!, L = CameraLayout.resolve(size: s.size, safe: s.safe, cutouts: s.cutouts)
@@ -122,11 +157,11 @@ final class CameraLayoutTests: XCTestCase {
         // Unfolded and upright-shaped, the rear camera's level picture is wide; a wide screen can show a tall one.
         let up = Self.screens[12], u = CameraLayout.resolve(size: up.size, safe: up.safe, fold: up.fold, cutouts: up.cutouts, pictureIsWide: true)
         XCTAssertEqual(u.frame.width / u.frame.height, 4.0 / 3.0, accuracy: 0.002)
-        assertThePictureCoversTheScreen(u, up.size, "upright screen, wide picture")
+        assertThePictureFitsTheScreen(u, up.size, "upright screen, wide picture")
         assertTheReadingAndMeterDoNotStraddleThePicture(u, "upright screen, wide picture")
         let open = Self.screens[5], o = CameraLayout.resolve(size: open.size, safe: open.safe, fold: open.fold, cutouts: open.cutouts, pictureIsWide: false)
         XCTAssertEqual(o.frame.width / o.frame.height, 3.0 / 4.0, accuracy: 0.002)
-        assertThePictureCoversTheScreen(o, open.size, "wide screen, tall picture")
+        assertThePictureFitsTheScreen(o, open.size, "wide screen, tall picture")
         assertTheReadingAndMeterDoNotStraddleThePicture(o, "wide screen, tall picture")
     }
     func testNonsenseSizesDoNotCrash() {
@@ -139,7 +174,7 @@ final class CameraLayoutTests: XCTestCase {
         for size in [CGSize(width: 402, height: 874), CGSize(width: 951, height: 669)] {
             for c in nonsense { for h in [Hand.right, .left] {
                 let L = CameraLayout.resolve(size: size, safe: Insets(top: 20, bottom: 34), cutouts: [c], hand: h)
-                let rects = L.keys + L.tools + [L.frame, L.lens, L.meter, L.reading, L.status]
+                let rects = L.keys + L.tools + [L.frame, L.lens, L.meter, L.reading, L.status, L.callout]
                 for r in rects { XCTAssertTrue([r.minX, r.minY, r.width, r.height].allSatisfy(\.isFinite), "\(size) \(c) \(h): \(r)") }
                 XCTAssertTrue(L.dialCentre.x.isFinite && L.dialCentre.y.isFinite && L.dialRadius.isFinite)
             } }
@@ -163,17 +198,34 @@ final class CameraLayoutTests: XCTestCase {
         }
         for h in [Hand.right, .left] {
             let p = layout("402x874", h)
-            XCTAssertEqual(p.status, CGRect(x: 141, y: 62, width: 120, height: 44)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 74, width: 120, height: 64))
-            XCTAssertEqual(p.meter, CGRect(x: 10, y: 146, width: 30, height: 300)); XCTAssertNil(p.swap)
+            XCTAssertEqual(p.status, CGRect(x: 56, y: 63, width: 290, height: 44)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 613, width: 378, height: 30))
+            XCTAssertEqual(p.meter, CGRect(x: 10, y: 155, width: 34, height: 312)); XCTAssertNil(p.swap)
             let f = layout("Duo folded, real 461x678", h)
-            XCTAssertEqual(f.status, CGRect(x: 128.5, y: 24, width: 120, height: 44)); XCTAssertEqual(f.reading, CGRect(x: 12, y: 76, width: 120, height: 64))
-            XCTAssertEqual(f.meter, CGRect(x: 10, y: 148, width: 30, height: 152)); XCTAssertNil(f.swap)
+            XCTAssertEqual(f.status, CGRect(x: 56, y: 1, width: 265, height: 44)); XCTAssertEqual(f.reading.height, 0)
+            XCTAssertEqual(f.meter, CGRect(x: 10, y: 40, width: 34, height: 312)); XCTAssertNil(f.swap)
         }
+        // Wide: the pill centred over the picture away from the dial, the readout along its foot, the meter at its outer edge, and the
+        // swap at the top of the strip.
         let r = layout("Duo unfolded 951x669 wide cut-out", .right)
-        XCTAssertEqual(r.status, CGRect(x: 14, y: 12, width: 120, height: 44)); XCTAssertEqual(r.reading, CGRect(x: 12, y: 64, width: 120, height: 64))
-        XCTAssertEqual(r.meter, CGRect(x: 10, y: 136, width: 30, height: 463)); XCTAssertEqual(r.swap, CGRect(x: 887, y: 246, width: 44, height: 44))
+        XCTAssertEqual(r.status, CGRect(x: 124.5, y: 8, width: 300, height: 44)); XCTAssertEqual(r.reading, CGRect(x: 12, y: 591, width: 525, height: 30))
+        XCTAssertEqual(r.meter, CGRect(x: 10, y: 40, width: 34, height: 312)); XCTAssertEqual(r.swap, CGRect(x: 887, y: 90, width: 44, height: 44))
         let l = layout("Duo unfolded 951x669 wide cut-out", .left)
-        XCTAssertEqual(l.status, CGRect(x: 679, y: 12, width: 120, height: 44)); XCTAssertEqual(l.reading, CGRect(x: 735, y: 90, width: 120, height: 64))
-        XCTAssertEqual(l.meter, CGRect(x: 827, y: 162, width: 30, height: 437)); XCTAssertEqual(l.swap, CGRect(x: 887, y: 246, width: 44, height: 44))
+        XCTAssertEqual(l.status, CGRect(x: 442.5, y: 8, width: 300, height: 44)); XCTAssertEqual(l.reading, CGRect(x: 330, y: 591, width: 525, height: 30))
+        XCTAssertEqual(l.meter, CGRect(x: 823, y: 90, width: 34, height: 312)); XCTAssertEqual(l.swap, CGRect(x: 887, y: 90, width: 44, height: 44))
+        // A phone on its side: the readout along the picture's top beside the meter, the swap in the corner.
+        let side = layout("phone sideways 874x402", .right)
+        XCTAssertEqual(side.frame, CGRect(x: 0, y: 0, width: 536, height: 402))
+        XCTAssertEqual(side.reading.minY, side.status.maxY); XCTAssertEqual(side.reading.minX, side.meter.maxX + 12)
+        XCTAssertEqual(side.swap, CGRect(x: 756, y: 12, width: 44, height: 44))
+        XCTAssertGreaterThan(side.callout.minY, side.reading.maxY)
+    }
+    /// The open Duo keeps the pill, the readout and the meter off the fold, on the picture's side away from the dial.
+    func testTheOpenDuoKeepsTheReadingsOffTheFold() {
+        let s = Self.screens[5]
+        for h in [Hand.right, .left] {
+            let L = CameraLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, hand: h)
+            for r in [L.status, L.reading, L.meter, L.callout] { XCTAssertFalse(r.intersects(s.fold!), "\(h) \(r)") }
+            XCTAssertEqual(L.reading.midX < s.size.width / 2, h == .right)
+        }
     }
 }

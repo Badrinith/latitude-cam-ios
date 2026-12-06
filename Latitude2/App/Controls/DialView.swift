@@ -1,8 +1,9 @@
 import LatitudeKit
 import SwiftUI
 
-/// The control dial: a raised glass collar with a knurled rim that turns with the lit key's value, the ladder's ticks and numerals,
-/// and the value in use under an amber index. A drag on the ring turns it; a flick coasts. Drawn in screen coordinates.
+/// The control dial: one glass ring rising from the screen's edge, its knurled rim turning with the lit key's value, the ladder's ticks
+/// and numerals, walls at the ladder's ends, and the value in use under an amber index. A drag on the ring turns it; a flick coasts.
+/// Drawn in screen coordinates.
 struct DialView: View {
     let model: ControlsModel
     let layout: CameraLayout
@@ -12,6 +13,7 @@ struct DialView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.uprightDegrees) private var degrees
+    @Environment(\.dynamicTypeSize) private var type
 
     @State private var rim = 0.0                 // the rotation drawn: the model's, sprung across jumps made with no finger down
     @State private var flashes = 0               // one more for each stop crossed, unless it came hard on the last
@@ -30,13 +32,18 @@ struct DialView: View {
     private var fingerDown: Bool { if case .turning = drag { true } else { false } }
 
     var body: some View {
-        let (rect, drawn, shape) = collar
+        let (rect, drawn) = collar
+        let band = Band(centre: layout.dialCentre, inner: layout.labelBandInner, outer: layout.dialRadius, clip: drawn)
         let lit = model.dial.lit
         let face = model.keys[lit.rawValue]
         let automatic = model.dial.stop.value == nil && model.dial.ladders[lit]?.autoIndex != nil   // on its automatic stop: "A" over the camera's live value
         let scale = ControlStyle.dialScale(layout), strong = contrast == .increased
         ZStack(alignment: .topLeading) {
-            plate(shape)
+            plate(band)
+                .frame(width: screen.width, height: screen.height)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            Color.clear
                 .place(drawn)
                 .accessibilityElement()
                 .accessibilityLabel(ControlStyle.dialName(face.name))
@@ -50,17 +57,17 @@ struct DialView: View {
                     }
                 }
             DialFaceLayer(rotation: rim, turn: model.dial.turn, ladder: model.dial.ladders[lit], layout: layout,
-                          collar: shape.path(in: drawn), flashes: flashes, scale: scale, strong: strong)
+                          collar: band.path(in: .zero), flashes: flashes, scale: scale, strong: strong, onlyLit: type > .accessibility3)
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            CollarEdge(layout: layout, right: layout.dialCentre.x > screen.width / 2, collar: shape.path(in: drawn), strong: strong)
+            CollarEdge(layout: layout, right: layout.dialCentre.x > screen.width / 2, collar: band.path(in: .zero), strong: strong)
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             DialIndexLayer(upright: degrees, value: automatic ? model.dial.stop.label : face.value,
                            mark: automatic ? Self.automaticLine(face, stopLabel: model.dial.stop.label) : ControlStyle.markText(for: face),
-                           layout: layout, scale: scale, flashes: flashes, strong: strong)
+                           layout: layout, scale: scale, flashes: flashes, strong: strong, onlyMark: type > .accessibility3)
                 .equatable()
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
@@ -185,47 +192,36 @@ struct DialView: View {
 
     // MARK: - Collar
 
-    /// The glass of the collar. Its curved edge (the lip and the rim) is drawn by `CollarEdge`, so the straight edges carry no line.
-    @ViewBuilder private func plate(_ shape: UnevenRoundedRectangle) -> some View {
+    /// The ring's glass. Its curved edges (the lip and the rim) are drawn by `CollarEdge`, so the straight ends carry no line.
+    @ViewBuilder private func plate(_ shape: Band) -> some View {
         let strong = contrast == .increased
         ZStack {
             if reduceTransparency {
                 shape.fill(ControlStyle.plate)
             } else {
                 Color.clear.glassEffect(.instrument, in: shape)
-                shape.fill(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom))
-                if !strong {
-                    // The deep shade at the foot: the outside, moved up into the collar, blurred, kept inside.
-                    Rectangle().fill(.black.opacity(0.3)).padding(-80)
-                        .overlay { shape.blendMode(.destinationOut) }
-                        .compositingGroup()
-                        .offset(y: -30)
-                        .blur(radius: 25)
-                        .mask(shape)
-                }
+                shape.fill(LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom))
             }
         }
-        .outerShadow(shape, color: strong ? nil : .black.opacity(0.4), radius: 20, y: -12)
+        .outerShadow(shape, color: strong ? nil : .black.opacity(0.35), radius: 16, y: -8)
     }
 
-    /// The dial's collar, as the mockup draws it: a half ring standing on the bottom edge, or a quarter ring in a bottom corner.
-    /// Returns where a touch may reach (the quarter ring ends at the safe edge), the drawn rectangle (a quarter ring runs on under
-    /// the safe inset to the screen's edge, so no cut edge shows) and the shape.
-    private var collar: (CGRect, CGRect, UnevenRoundedRectangle) {
-        let c = layout.dialCentre, R = layout.dialRadius, height = screen.height - (c.y - R)
+    /// The ring's extent, as the mockup draws it: a half ring rising from the bottom edge, or a quarter ring in a bottom corner.
+    /// Returns where a touch may reach (the quarter ring ends at the safe edge) and the drawn rectangle (a quarter ring runs on under
+    /// the safe inset to the screen's edge, so no cut edge shows).
+    private var collar: (CGRect, CGRect) {
+        let c = layout.dialCentre, R = layout.dialRadius, height = max(0, screen.height - (c.y - R))
         switch layout.dial {
         case .half:
             let r = CGRect(x: c.x - R, y: c.y - R, width: 2 * R, height: height)
-            return (r, r, UnevenRoundedRectangle(topLeadingRadius: R, topTrailingRadius: R))
+            return (r, r)
         case .quarter where c.x > screen.width / 2:
             // The centre sits 6 in from the safe side.
             return (CGRect(x: c.x - R, y: c.y - R, width: R + 6, height: height),
-                    CGRect(x: c.x - R, y: c.y - R, width: max(R + 6, screen.width - (c.x - R)), height: height),
-                    UnevenRoundedRectangle(topLeadingRadius: R))
+                    CGRect(x: c.x - R, y: c.y - R, width: max(R + 6, screen.width - (c.x - R)), height: height))
         case .quarter:
             return (CGRect(x: c.x - 6, y: c.y - R, width: R + 6, height: height),
-                    CGRect(x: 0, y: c.y - R, width: max(R + 6, c.x + R), height: height),
-                    UnevenRoundedRectangle(topTrailingRadius: R))
+                    CGRect(x: 0, y: c.y - R, width: max(R + 6, c.x + R), height: height))
         }
     }
 }
@@ -259,6 +255,8 @@ private struct CollarEdge: View {
                 }
             }
             g.stroke(arc(from, to, R - 0.5), with: .color(strong ? .white : .white.opacity(0.18)), lineWidth: 1)
+            // The ring's inner edge: a hairline, or the 2 pt edge under Increase Contrast.
+            g.stroke(arc(from, to, layout.labelBandInner + (strong ? 1 : 0.5)), with: .color(strong ? .white : .white.opacity(0.3)), lineWidth: strong ? 2 : 1)
         }
     }
 }
@@ -277,6 +275,21 @@ private struct Ring: Shape {
     }
 }
 
+/// The ring's glass, in screen coordinates: the band between the ring's inner edge and its rim, inside `clip`.
+private struct Band: Shape {
+    let centre: CGPoint
+    let inner: CGFloat
+    let outer: CGFloat
+    let clip: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        let c = centre, r0 = max(0, inner), r1 = max(r0, outer)
+        return Path(ellipseIn: CGRect(x: c.x - r1, y: c.y - r1, width: 2 * r1, height: 2 * r1))
+            .subtracting(Path(ellipseIn: CGRect(x: c.x - r0, y: c.y - r0, width: 2 * r0, height: 2 * r0)))
+            .intersection(Path(clip))
+    }
+}
+
 /// The turning parts, in screen coordinates. `rotation` animates, so a spring carries the ticks with the rim.
 private struct DialFaceLayer: View, Animatable {
     nonisolated var rotation: Double
@@ -287,6 +300,7 @@ private struct DialFaceLayer: View, Animatable {
     let flashes: Int
     let scale: CGFloat
     let strong: Bool                // Increase Contrast: the fade toward the ends is floored so nothing goes near-invisible
+    var onlyLit = false             // above AX3 only the value in use is printed (DialIndexLayer), large
 
     nonisolated var animatableData: Double {
         get { rotation }
@@ -329,7 +343,12 @@ private struct DialFaceLayer: View, Animatable {
     var body: some View {
         let c = layout.dialCentre, R = layout.dialRadius, index = Double(layout.dialIndex)
         let ticks = ladder.map { DialFace.ticks(ladder: $0, rotation: rotation, index: index, shape: layout.dial, turn: turn) } ?? []
-        let labels = ladder.map { labelled(ticks, $0, index: index) } ?? []
+        let labels = onlyLit ? [] : ladder.map { labelled(ticks, $0, index: index) } ?? []
+        // Walls half a stop past each end of the ladder, where the travel stops, when they are in sight.
+        let walls: [Double] = ladder.map { l in
+            [-0.5, Double(l.stops.count) - 0.5].map { $0 * l.degreesPerStop + rotation }.filter { abs($0) <= DialFace.visibleSpan(layout.dial) }
+                .map { index + $0 * .pi / 180 }
+        } ?? []
         let names = Array(Set(labels.map(\.1))).sorted()
         let faces = Self.knurl(R), turned = Angle.degrees(rotation), collar = collar, size = 11.5 * scale, k = scale
         let tickFloor = strong ? 0.5 : 0, numeralFloor = strong ? 0.6 : 0
@@ -365,6 +384,12 @@ private struct DialFaceLayer: View, Animatable {
                         line.addLine(to: CGPoint(x: c.x + inner * cs, y: c.y + inner * sn))
                         let alpha = t.isSelected ? min(1, 0.95 * (1 + glow)) : (t.isWhole ? 0.95 : 0.5) * max(t.fade, tickFloor)
                         g.stroke(line, with: .color(.white.opacity(alpha)), lineWidth: (long ? 1.6 : 1) * (t.isSelected ? 1 + glow * 0.6 : 1))
+                    }
+                    for a in walls {
+                        var wall = Path()
+                        wall.move(to: CGPoint(x: c.x + (R - 2) * cos(a), y: c.y + (R - 2) * sin(a)))
+                        wall.addLine(to: CGPoint(x: c.x + (R - 36) * cos(a), y: c.y + (R - 36) * sin(a)))
+                        g.stroke(wall, with: .color(.white), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     }
                     for (t, label) in labels {
                         guard let symbol = g.resolveSymbol(id: label) else { continue }
@@ -406,10 +431,11 @@ private struct DialIndexLayer: View, Equatable {
     let scale: CGFloat
     let flashes: Int
     let strong: Bool                // Increase Contrast: the mark line at full white
+    var onlyMark = false            // above AX3 the lit key's plate carries the value; printing it here too would sit under the plate
 
     var body: some View {
         let c = layout.dialCentre, R = layout.dialRadius, index = Double(layout.dialIndex), scale = scale
-        let value = value, mark = mark, tri = ControlStyle.indexMark(layout)
+        let value = value, mark = mark, tri = ControlStyle.indexMark(layout), onlyMark = onlyMark
         KeyframeAnimator(initialValue: 0.0, trigger: flashes) { glow in
             Canvas { g, _ in
                 var v = g
@@ -419,13 +445,13 @@ private struct DialIndexLayer: View, Equatable {
                 v.rotate(by: .degrees(upright))               // 0 unless the interface is locked, where the index is at the top
                 let text = ControlStyle.valueText(value, size: 17 * scale, weight: .bold)
                 let fixed = mark == ControlStyle.markText(.fixed)     // a fixed value is not set here: muted, and no needle
-                v.draw(text.foregroundStyle(fixed ? ControlStyle.muted : Color.amber), at: .zero, anchor: .center)
-                if glow > 0 {
+                if !onlyMark { v.draw(text.foregroundStyle(fixed ? ControlStyle.muted : Color.amber), at: .zero, anchor: .center) }
+                if glow > 0 && !onlyMark {
                     var w = v
                     w.opacity = glow * 0.4
                     w.draw(text.foregroundStyle(.white), at: .zero, anchor: .center)
                 }
-                if let mark {
+                if let mark, !onlyMark {
                     v.draw(Text(mark).font(.system(size: 8 * scale, weight: .semibold, design: .monospaced)).foregroundStyle(.white.opacity(strong ? 1 : 0.6)),
                            at: CGPoint(x: 0, y: 15 * scale), anchor: .center)
                 }

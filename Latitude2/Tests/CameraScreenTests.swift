@@ -4,11 +4,17 @@ import LatitudeKit
 @testable import Latitude2
 
 final class CameraScreenTests: XCTestCase {
-    func testTheMatchSharesTheLostLine() {
-        XCTAssertEqual(ScreenText.readingLine(lost: 0.137, match: 1.234), "14% LOST · ΔE 1.2")
-        XCTAssertEqual(ScreenText.readingLine(lost: 0, match: 0), "ΔE 0.0")
-        XCTAssertEqual(ScreenText.readingLine(lost: 0, match: nil), "NOTHING LOST")
-        XCTAssertEqual(ScreenText.readingLine(lost: 0.137, match: nil), "14% LOST")
+    func testTheMeterFootShowsLostHighlightsToATenth() {
+        XCTAssertEqual(ScreenText.lostPercent(0.021), "2.1%")
+        XCTAssertEqual(ScreenText.lostPercent(0.137), "13.7%")
+        XCTAssertEqual(ScreenText.lostPercent(2), "100.0%")
+        XCTAssertNil(ScreenText.lostPercent(0)); XCTAssertNil(ScreenText.lostPercent(0.0004)); XCTAssertNil(ScreenText.lostPercent(.nan))
+    }
+    func testTheTurningChipWritesTheValueAsTheReadoutDoes() {
+        XCTAssertEqual(ScreenText.chip(KeyFace(name: "ISO", value: "800", mark: .none, isLit: true)), "ISO 800")
+        XCTAssertEqual(ScreenText.chip(KeyFace(name: "SHUTTER", value: "1/125", mark: .none, isLit: true)), "1/125")
+        XCTAssertEqual(ScreenText.chip(KeyFace(name: "WB", value: "5600K", mark: .none, isLit: true)), "5600 K")
+        XCTAssertEqual(ScreenText.kelvin("—"), "—")
     }
     func testReadingWords() {
         XCTAssertEqual(ScreenText.reading(lost: 0), "nothing lost")
@@ -30,13 +36,16 @@ final class CameraScreenTests: XCTestCase {
     }
     func testThePillSaysFilmFrameSizeAndSaving() {
         let roll = Roll(stockID: "neutral-200", startedAt: Date())
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .sensor12, developing: 0, live: true), "NEUTRAL 200\n07 · RAW 12")
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 0, live: true), "NEUTRAL 200\n07 · RAW 48")
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: nil, developing: 0, live: true), "NEUTRAL 200\n07 · PROCESSED")
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 2, live: true), "NEUTRAL 200\n07 · SAVING 2")
-        XCTAssertEqual(ScreenText.pill(roll: nil, frame: 0, size: .sensor12, developing: 0, live: false), "NEUTRAL 200")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .sensor12, developing: 0, live: true), "Neutral 200 · Frame 07 · RAW + HEIF")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 0, live: true), "Neutral 200 · Frame 07 · RAW 48 + HEIF")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: nil, developing: 0, live: true), "Neutral 200 · Frame 07 · HEIF")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 2, live: true), "Neutral 200 · Frame 07 · SAVING 2")
+        XCTAssertEqual(ScreenText.pill(roll: nil, frame: 0, size: .sensor12, developing: 0, live: false), "Neutral 200")
         XCTAssertEqual(ScreenText.pill(roll: Roll(stockID: "neutral-200", startedAt: Date(), length: 36), frame: 7, size: .sensor12, developing: 0, live: true),
-                       "NEUTRAL 200\n07/36 · RAW 12")
+                       "Neutral 200 · Frame 07/36 · RAW + HEIF")
+        // The small phone's pill: the film and the frame.
+        XCTAssertEqual(ScreenText.pillShort(roll: roll, frame: 12, live: true), "Neutral 200 · 12")
+        XCTAssertEqual(ScreenText.pillShort(roll: roll, frame: 12, live: false), "Neutral 200")
     }
     func testANoticeTakesTheSecondLineInAShortWordAndKeepsTheWholeSentenceForVoiceOver() {
         let label: (Int) -> String = { String(format: "%02d", $0) }
@@ -56,7 +65,7 @@ final class CameraScreenTests: XCTestCase {
             XCTAssertEqual(notice.word, word); XCTAssertLessThanOrEqual(notice.word.count, 14)
         }
         XCTAssertEqual(ControlsModel.notice(for: .notSaved("Storage is full."), frameLabel: label).sentence, "Not saved. Storage is full.")
-        XCTAssertEqual(ScreenText.pill(roll: nil, notice: "STORAGE FULL"), "NEUTRAL 200\nSTORAGE FULL")
+        XCTAssertEqual(ScreenText.pill(roll: nil, notice: "STORAGE FULL"), "Neutral 200 · STORAGE FULL")
         XCTAssertLessThanOrEqual(ScreenText.needsProRAW.count, 14)
     }
     @MainActor func testTheCameraAsksBeforeEndingARollAndNotOnAnEmptyOne() {
@@ -66,16 +75,17 @@ final class CameraScreenTests: XCTestCase {
         XCTAssertEqual(ScreenText.filmNotLoaded, "The film could not be loaded.")
     }
 
-    func testTheReadingScalesToAX3AndWrapsThere() {
+    func testTheReadoutScalesToAX3AndWrapsThere() {
         let normal = ReadingType(.large), xxl = ReadingType(.xxxLarge), ax3 = ReadingType(.accessibility3), ax5 = ReadingType(.accessibility5)
-        XCTAssertEqual(normal.height, 64); XCTAssertEqual(normal.rows, 1)
-        XCTAssertGreaterThan(xxl.label, normal.label); XCTAssertEqual(xxl.rows, 1)
-        XCTAssertEqual(ax3.rows, 2); XCTAssertGreaterThan(ax3.height, xxl.height)
-        XCTAssertLessThanOrEqual(ax3.figure, 52)
+        XCTAssertEqual(normal.size, 13); XCTAssertEqual(normal.height, 30); XCTAssertEqual(normal.rows, 1)
+        XCTAssertGreaterThan(xxl.size, normal.size); XCTAssertEqual(xxl.rows, 1)
+        XCTAssertEqual(ax3.rows, 2); XCTAssertEqual(ax3.size, 22); XCTAssertGreaterThan(ax3.height, xxl.height)
         XCTAssertEqual(ax5.height, ax3.height)   // it stops growing at AX3
         let tall = CameraLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, left: 0, bottom: 34, right: 0),
                                         readingHeight: ax3.height)
         XCTAssertEqual(tall.reading.height, ax3.height)
         XCTAssertFalse(tall.reading.intersects(tall.meter))
+        XCTAssertLessThanOrEqual(tall.reading.maxY, tall.frame.maxY - 8)        // still on the picture's foot
+        XCTAssertLessThanOrEqual(tall.callout.maxY, tall.reading.minY)          // the toast rides above it
     }
 }

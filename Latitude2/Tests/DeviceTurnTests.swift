@@ -70,7 +70,8 @@ import LatitudeKit
             if size.height > size.width { XCTAssertGreaterThan(card.midY, size.height / 2, "\(size): upright it sits low, just above the controls") }   // sideways the meter fills the free edge
             let r = layout.dialRadius
             let disc = CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)
-            for c in layout.keys + layout.tools + [layout.lens, layout.film, layout.status, layout.reading, disc] { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }
+            // A zero-height reading is not drawn (the picture's foot is under the ring there).
+            for c in layout.keys + layout.tools + [layout.lens, layout.status, layout.reading, disc] where c.height > 0 { XCTAssertFalse(c.intersects(card), "\(size) \(c)") }
         }
     }
 }

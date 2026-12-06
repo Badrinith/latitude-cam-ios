@@ -8,33 +8,45 @@ enum LiveMeter {
     static var limit: Double { Preferences.meterLimit ?? fallbackLimit }
 }
 
-/// The light meter, as the mockup draws it: each occupied quarter-stop bin is a bar whose length is that bin's share of
-/// the frame (the largest bin fills the strip), in its zone colour, brightest at the top; the sensor's limit in amber
-/// across the strip, and a small index at mid grey. Empty bins draw nothing.
+/// The light meter, as the Liquid Glass mockup draws it: a dark bar on the picture's edge holding one bar a stop, brightest at the top,
+/// each as long as that stop's share of the frame (the largest fills the width), white below the sensor's limit and red above it,
+/// a dashed red line at the limit, and the share of lost highlights in red at its foot.
 struct MeterView: View {
     let reading: MeterReading
 
-    nonisolated private static let top = MeterReading.highestStop, bottom = MeterReading.lowestStop, pad = 10.0, inset = 5.0
+    nonisolated private static let top = MeterReading.highestStop, bottom = MeterReading.lowestStop, pad = 6.0, foot = 20.0
 
     var body: some View {
-        Canvas { context, size in
-            let span = size.height - 2 * Self.pad, width = size.width - 2 * Self.inset
-            func y(_ stop: Double) -> Double { Self.pad + span * (Self.top - stop) / (Self.top - Self.bottom) }
-            let binHeight = span / (Self.top - Self.bottom) / Double(MeterReading.binsPerStop)
-            let largest = Double(reading.bins.max() ?? 0)
-            if largest > 0 {
-                for (i, share) in reading.bins.enumerated() where share > 0 {
-                    let stop = Self.bottom + Double(i) / Double(MeterReading.binsPerStop)
-                    let length = max(3, Double(share) / largest * width)
-                    let bar = CGRect(x: (size.width - length) / 2, y: y(stop) - binHeight / 2 + 0.5, width: length, height: max(2, binHeight - 1))
-                    context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(Meter.zone(stop: stop, limit: LiveMeter.limit).colour))
+        let stops = Int(Self.top - Self.bottom), per = MeterReading.binsPerStop
+        let shares = (0..<stops).map { s in reading.bins.dropFirst(s * per).prefix(per).reduce(0, +) }   // lowest stop first
+        VStack(spacing: 0) {
+            Canvas { context, size in
+                let pitch = size.height / Double(stops), width = size.width
+                let largest = Double(shares.max() ?? 0), limit = LiveMeter.limit
+                func y(_ stop: Double) -> Double { size.height * (Self.top - stop) / (Self.top - Self.bottom) }
+                if largest > 0 {
+                    for (i, share) in shares.enumerated() where share > 0 {
+                        let stop = Self.bottom + Double(i) + 0.5, clipped = stop > limit
+                        let bar = CGRect(x: 0, y: y(stop) - pitch * 0.35, width: max(3, Double(share) / largest * width), height: pitch * 0.7)
+                        context.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(clipped ? .red : .white.opacity(0.75)))
+                    }
                 }
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y(limit)))
+                line.addLine(to: CGPoint(x: width, y: y(limit)))
+                context.stroke(line, with: .color(.red), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
             }
-            context.fill(Path(CGRect(x: 2, y: y(LiveMeter.limit) - 1, width: size.width - 4, height: 2)), with: .color(.amber))
-            context.fill(Path(CGRect(x: 0, y: y(0) - 0.75, width: 4, height: 1.5)), with: .color(.white))
-            context.fill(Path(CGRect(x: size.width - 4, y: y(0) - 0.75, width: 4, height: 1.5)), with: .color(.white))
+            .padding(.vertical, 2)
+            Text(ScreenText.lostPercent(reading.lost) ?? " ")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(.red)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(height: Self.foot - 6)
+                .dynamicTypeSize(...DynamicTypeSize.large)   // the bar is 34 pt wide; VoiceOver has the figure
+                .upright()
         }
-        .glassEffect(.smoked, in: .rect(cornerRadius: 15))
+        .padding(Self.pad)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.black.opacity(0.5)))
         .accessibilityElement()
         .accessibilityLabel("Light meter")
         .accessibilityValue(Self.words(reading))

@@ -32,7 +32,7 @@ import SwiftUI
     static let side: CGFloat = 72
     static func place(layout: CameraLayout, size: CGSize, safe: Insets, avoid: [CGRect]) -> CGRect? {
         let r = layout.dialRadius
-        let blocked = layout.keys + layout.tools + avoid + [layout.lens, layout.film, layout.status, layout.reading, layout.meter,
+        let blocked = layout.keys + layout.tools + avoid + [layout.lens, layout.status, layout.reading, layout.meter,
                                                               CGRect(x: layout.dialCentre.x - r, y: layout.dialCentre.y - r, width: 2 * r, height: 2 * r)]
         let xs = [safe.left + 12, size.width - safe.right - 12 - side]
         for y in stride(from: size.height - safe.bottom - 12 - side, through: safe.top + 12, by: -12) {
