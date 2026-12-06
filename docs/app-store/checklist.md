@@ -14,9 +14,9 @@
 
 ## Needs you
 - [ ] Sign in to Xcode with your Apple developer account (Xcode > Settings > Accounts). Without it Xcode cannot make the App Store signing profile, so the export fails with "No Accounts"
-- [ ] App Store Connect: create the app record for `com.latitude.cam.two` (name, primary language, SKU)
-- [ ] Host `docs/privacy.html` and `docs/support.html`, enter both URLs in App Store Connect, and set `AppInfo.privacyURL` / `supportURL`
-- [ ] After the record exists: set `AppInfo.appStoreID` so "Rate Film-Prograph" opens the review page (a later build)
+- [x] App Store Connect record: Film-Prograph, app ID 6843756874, English (U.K.), SKU filmprograph-ios
+- [x] Privacy and support pages hosted on GitHub Pages: https://badrinith.github.io/latitude-cam-ios/privacy.html and support.html; the app links to both
+- [x] `AppInfo.appStoreID` set, so Rate opens the review page
 - [ ] Paste the listing from `listing.md`
 - [ ] App Privacy: answers in `docs/app-store-privacy.md` (Data Not Collected)
 - [ ] Age rating questionnaire: all None/No (4+)
