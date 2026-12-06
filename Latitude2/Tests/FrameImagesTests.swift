@@ -1,0 +1,250 @@
+import XCTest
+import UniformTypeIdentifiers
+import ImageIO
+import CoreGraphics
+import LatitudeKit
+@testable import Latitude2
+
+final class FrameImagesTests: XCTestCase {
+    private var root: URL!, cache: URL!
+    private var store: NegativeStore!, developer: Developer!, roll: UUID!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        cache = root.appendingPathComponent("cache")
+        store = try NegativeStore(root: root.appendingPathComponent("store"))
+        developer = try Developer(gpu: try GPU.shared(), store: store)
+        roll = UUID()
+    }
+    private func add(_ file: URL) async throws -> UUID {
+        let n = Negative(id: UUID(), rollID: roll, shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: file]); return n.id
+    }
+    private func grey(_ v: UInt8) throws -> URL { try ProcessedHEIF.grey(v, w: 640, h: 480, in: FileManager.default.temporaryDirectory) }
+    private func images() -> FrameImages { FrameImages(developer: developer, store: store, cacheFolder: cache) }
+
+    func testDevelopsToDisplayP3AtTheLongEdgeAndKeepsTheBrightness() async throws {
+        let id = try await add(try grey(119)), fi = images()
+        let got = await fi.image(id, recipe: .neutral, longEdge: 256); let img = try XCTUnwrap(got)
+        XCTAssertEqual(max(img.width, img.height), 256)
+        XCTAssertEqual(img.colorSpace?.name as String?, CGColorSpace.displayP3 as String)
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
+        for c in 0..<3 { XCTAssertEqual(Double(px[c]), 119, accuracy: 6, "channel \(c)") }   // a gamma error would make this foggy or dark
+    }
+    /// Top half white, bottom half black: the picture must not come back upside down.
+    func testThePictureComesBackTheRightWayUp() async throws {
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!, w = 64, h = 48
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.setFillColor(gray: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: h / 2, width: w, height: h / 2))   // CG's origin is bottom-left
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("halves-\(UUID().uuidString).heic")
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil); XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let id = try await add(url)
+        let got = await images().image(id, recipe: .neutral, longEdge: 64)
+        let img = try XCTUnwrap(got)
+        let out = try XCTUnwrap(CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8,
+                                          bytesPerRow: img.width * 4, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        out.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        let px = try XCTUnwrap(out.data).assumingMemoryBound(to: UInt8.self)   // rows top first in memory
+        XCTAssertGreaterThan(px[(2 * img.width + img.width / 2) * 4], 200, "top row should be white")
+        XCTAssertLessThan(px[((img.height - 3) * img.width + img.width / 2) * 4], 40, "bottom row should be black")
+    }
+    func testACancelledWaitSkipsItsDevelop() async throws {
+        let fi = images(), a = try await add(try grey(60)), b = try await add(try grey(180))
+        let first = Task { await fi.image(a, recipe: .neutral, longEdge: 512) }
+        let second = Task { await fi.image(b, recipe: .neutral, longEdge: 512) }
+        second.cancel()
+        _ = await first.value; _ = await second.value
+        let runs = await fi.developsRun
+        XCTAssertEqual(runs, 1)                                // the cancelled one never developed
+        let later = await fi.image(b, recipe: .neutral, longEdge: 512)
+        XCTAssertNotNil(later)                                 // asked again later, it develops
+    }
+    func testAnotherSourceIsAnotherPictureInMemoryAndOnDisk() async throws {
+        let n = Negative(id: UUID(), rollID: roll, shotAt: Date(), recipe: .neutral, layers: [.processed, .proRAW], processed: false, photosAssetID: nil)
+        try await store.add(n, files: [.processed: try grey(80), .proRAW: try grey(80)])
+        let fi = images()
+        _ = await fi.image(n.id, recipe: .neutral, source: .processed, longEdge: 128)
+        _ = await fi.image(n.id, recipe: .neutral, source: .processed, longEdge: 128)
+        var runs = await fi.developsRun; XCTAssertEqual(runs, 1)
+        _ = await fi.image(n.id, recipe: .neutral, source: .proRAW, longEdge: 128)     // same recipe, other source: a fresh develop
+        runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+        let fresh = images()                                        // the disk holds one entry per source
+        _ = await fresh.image(n.id, recipe: .neutral, source: .sensorRAW, longEdge: 128)
+        let freshRuns = await fresh.developsRun; XCTAssertEqual(freshRuns, 1, "a source never developed is not on disk")
+        let files = try FileManager.default.contentsOfDirectory(atPath: cache.path).filter { $0.hasSuffix(".heic") }
+        XCTAssertTrue(files.allSatisfy { $0.contains("-processed.") || $0.contains("-proRAW.") || $0.contains("-sensorRAW.") })
+    }
+    func testSecondCallIsCachedAndANewInstanceReadsTheDisk() async throws {
+        let id = try await add(try grey(80)), fi = images()
+        let first = await fi.image(id, recipe: .neutral, longEdge: 128); XCTAssertNotNil(first); _ = await fi.image(id, recipe: .neutral, longEdge: 128)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 1)
+        let fresh = images(); let again = await fresh.image(id, recipe: .neutral, longEdge: 128)
+        XCTAssertNotNil(again); let freshRuns = await fresh.developsRun; XCTAssertEqual(freshRuns, 0)
+    }
+    func testUnknownAndGarbageGiveNilAndTheNextGoodOneLoads() async throws {
+        let junk = FileManager.default.temporaryDirectory.appendingPathComponent("junk-\(UUID()).heic")
+        try Data("not an image".utf8).write(to: junk)
+        let bad = try await add(junk), good = try await add(try grey(90)), fi = images()
+        let a = await fi.image(UUID(), recipe: .neutral, longEdge: 128), b = await fi.image(bad, recipe: .neutral, longEdge: 128), c = await fi.image(good, recipe: .neutral, longEdge: 128)
+        XCTAssertNil(a); XCTAssertNil(b); XCTAssertNotNil(c)
+    }
+    func testForgetRemovesTheDiskFile() async throws {
+        let id = try await add(try grey(60)), fi = images()
+        _ = await fi.image(id, recipe: .neutral, longEdge: 128)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
+        await fi.forget(id)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
+    }
+    func testMemoryIsBoundedByBytesAndDropsTheOldest() async throws {
+        let id = try await add(try grey(100)), limit = 2 << 20
+        let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, memoryLimit: limit)
+        for edge in stride(from: 256, through: 640, by: 64) { _ = await fi.image(id, recipe: .neutral, longEdge: edge) }   // about 4.5 MB in all; the 640 alone is 1.2 MB
+        let bytes = await fi.memoryBytes, count = await fi.memoryCount
+        XCTAssertLessThanOrEqual(bytes, limit); XCTAssertGreaterThan(count, 0); XCTAssertLessThan(count, 7)
+        let runs = await fi.developsRun
+        _ = await fi.image(id, recipe: .neutral, longEdge: 640)                  // the newest is still held
+        let after = await fi.developsRun; XCTAssertEqual(after, runs)
+    }
+    func testAZoomDevelopStaysOutOfMemoryAndTheFullEdgeIsRead() async throws {
+        let id = try await add(try grey(100)), fi = images()
+        let big = await fi.image(id, recipe: .neutral, longEdge: 1024, inMemory: false)
+        XCTAssertNotNil(big)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0)
+        let full = await fi.fullLongEdge(id); XCTAssertEqual(full, 640)
+        let none = await fi.fullLongEdge(UUID()); XCTAssertNil(none)
+    }
+    func testFullLongEdgeIsTheCroppedSize() async throws {
+        let id = try await add(try ProcessedHEIF.grey(100, w: 4032, h: 3024, in: FileManager.default.temporaryDirectory))
+        var r = Recipe.neutral; r.crop.aspect = .square
+        r.crop.rect = CropGeometry.centredRect(aspect: .square, turned: false, transformedSize: CGSize(width: 4032, height: 3024))
+        try await store.setRecipe(r, for: id)
+        let edge = await images().fullLongEdge(id); XCTAssertEqual(edge, 3024)
+    }
+    private func warm() -> Recipe { var r = Recipe.neutral; r.exposure = 1; return r }
+
+    func testEachRecipeHasItsOwnPictureAndTheFirstIsReadBackFromDisk() async throws {
+        let id = try await add(try grey(100)), fi = images()
+        _ = await fi.image(id, recipe: .neutral, longEdge: 128)
+        _ = await fi.image(id, recipe: warm(), longEdge: 128)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+        let fresh = images()
+        let again = await fresh.image(id, recipe: .neutral, longEdge: 128)
+        XCTAssertNotNil(again); let freshRuns = await fresh.developsRun; XCTAssertEqual(freshRuns, 0)
+    }
+    func testTheDevelopFollowsTheRecipe() async throws {
+        let id = try await add(try grey(100)), fi = images()
+        let plain = await fi.image(id, recipe: .neutral, longEdge: 64), bright = await fi.image(id, recipe: warm(), longEdge: 64)
+        XCTAssertGreaterThan(centre(try XCTUnwrap(bright)), centre(try XCTUnwrap(plain)) + 20)
+    }
+    private func centre(_ img: CGImage) -> Double {
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
+        return Double(px[1])
+    }
+    func testRecipesDifferingOnlyInTheRedCurveHaveDifferentDigests() throws {
+        var red = Recipe.neutral; red.curve.red = [0, 0.3, 0.5, 0.75, 1]
+        let a = try XCTUnwrap(FrameImages.digest(.neutral)), b = FrameImages.digest(red)
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a.count, 16); XCTAssertTrue(a.allSatisfy(\.isHexDigit))
+        XCTAssertEqual(a, FrameImages.digest(.neutral))
+    }
+    func testForgetRemovesEveryRecipesCopy() async throws {
+        let id = try await add(try grey(60)), fi = images()
+        _ = await fi.image(id, recipe: .neutral, longEdge: 128); _ = await fi.image(id, recipe: warm(), longEdge: 128)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 2)
+        await fi.forget(id)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0)
+    }
+    func testARecipeThatCannotBeEncodedIsDevelopedEveryTimeAndNeverCached() async throws {
+        var odd = Recipe.neutral; odd.unknown["later"] = .number(.nan)    // JSON has no NaN, so encoding throws
+        XCTAssertNil(FrameImages.digest(odd))
+        let id = try await add(try grey(100)), fi = images()
+        let first = await fi.image(id, recipe: odd, longEdge: 64), second = await fi.image(id, recipe: odd, longEdge: 64)
+        XCTAssertNotNil(first); XCTAssertNotNil(second)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
+    }
+
+    func testANeutralLookHasTheDigestFormat2Stored() {
+        XCTAssertEqual(FrameImages.digest(.neutral), CaptureModelTests.fnv(CaptureModelTests.formatTwoNeutral))
+        var older = Recipe.neutral; older.version = 2                  // opened from a format-2 file
+        XCTAssertEqual(FrameImages.digest(older), FrameImages.digest(.neutral))
+    }
+    func testAFadedLookDigestsAsFormatThreeBytes() throws {
+        var r = Recipe.neutral; r.film.fade = 0.2
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatThreeFaded))
+    }
+    func testAMixerLookDigestsAsFormatFourBytes() {
+        var r = Recipe.neutral; r.mixer[.red].hue = 0.1
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFourRedHue))
+    }
+    func testNeutralCropRoundTripsAndIsOmittedFromTheDigest() throws {
+        XCTAssertTrue(Recipe.neutral.crop.isNeutral)
+        XCTAssertEqual(try Recipe(data: Recipe.neutral.encoded()), .neutral)
+        XCTAssertEqual(FrameImages.digest(.neutral), CaptureModelTests.fnv(CaptureModelTests.formatTwoNeutral))  // what 4061fd3 hashed
+        var r = Recipe.neutral; r.optics.vignette = -0.3
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFiveDefault))
+    }
+    func testACropChangesTheDigest() {
+        for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
+            var r = Recipe.neutral; change(&r.crop)
+            XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+            r.optics.vignette = -0.3
+            XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFiveDefault))
+        }
+    }
+    func testAVignetteChangesTheDigest() {
+        var r = Recipe.neutral; r.optics.vignette = -0.3
+        XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+    func testMidpointAloneKeepsTheDigest() {
+        var r = Recipe.neutral; r.optics.midpoint = 0.8
+        XCTAssertEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+    func testAMixerShiftChangesTheDigest() {
+        var r = Recipe.neutral; r.mixer[.red].hue = 0.1
+        XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+
+    func testBalanceAloneKeepsTheNeutralDigest() {
+        var r = Recipe.neutral; r.grade.balance = 0.6                  // the renderer skips the grade: the picture is unchanged
+        XCTAssertEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+        r.grade.highlights.amount = 0.3
+        XCTAssertNotEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+    func testAnEditTakenBackToNeutralGivesTheNeutralDigestAgain() {
+        var r = Recipe.neutral; r.grade.shadows = GradeWheel(hue: 200, amount: 0.4)
+        let edited = FrameImages.digest(r)
+        r.grade.shadows.amount = 0                                     // the hue stays at 200
+        XCTAssertNotEqual(edited, FrameImages.digest(.neutral))
+        XCTAssertEqual(FrameImages.digest(r), FrameImages.digest(.neutral))
+    }
+
+    func testFadeOrPushGivesAnotherDigest() {
+        var faded = Recipe.neutral; faded.film.fade = 0.2
+        var pushed = Recipe.neutral; pushed.film.push = 1
+        let plain = FrameImages.digest(.neutral)
+        XCTAssertNotEqual(FrameImages.digest(faded), plain); XCTAssertNotEqual(FrameImages.digest(pushed), plain)
+        XCTAssertNotEqual(FrameImages.digest(faded), FrameImages.digest(pushed))
+    }
+
+    func testWhatPhotosWasSentNamesTheLayerOnlyWhenItIsNotTheBest() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed, .proRAW], processed: false, photosAssetID: nil)
+        let plain = FrameImages.digest(.neutral)
+        XCTAssertEqual(FrameImages.sentDigest(n), plain, "the best layer keeps the digest older builds stored")
+        n.source = .processed
+        XCTAssertEqual(FrameImages.sentDigest(n), plain.map { $0 + "+processed" })
+        n.source = .sensorRAW                                       // not a layer it has: the best one is used
+        XCTAssertEqual(FrameImages.sentDigest(n), plain)
+    }
+}

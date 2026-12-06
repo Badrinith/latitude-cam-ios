@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude 2: editor</title>
+<style>
+:root{--bg:#0b0c0f;--line:#262932;--ink:#f4f2ee;--dim:#a09fa6;--amber:#ffb057;--amber2:#ff8f2b;
+  --ui:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace;--spring:cubic-bezier(.2,1.5,.4,1)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1100px 700px at 75% -10%,#23262f,var(--bg) 62%) fixed,var(--bg);color:var(--ink);font:15px/1.55 var(--ui)}
+.wrap{max-width:1120px;margin:0 auto;padding:30px 16px 90px}
+h1{font:700 clamp(38px,6.5vw,70px)/1.02 var(--ui);letter-spacing:-.03em;margin:8px 0 0}
+h1 em{font-style:normal;color:var(--amber)}
+h2{font:700 26px/1.1 var(--ui);letter-spacing:-.02em;margin:0 0 10px}
+.lede{max-width:650px;color:#d8d6d1;font-size:17px;margin:16px 0 0}
+.sm{font:600 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.sec{display:grid;grid-template-columns:auto 1fr;gap:40px;padding:40px 0;border-top:1px solid var(--line);align-items:start}
+.sec.wide{grid-template-columns:1fr}
+@media(max-width:780px){.sec{grid-template-columns:1fr}.ph{margin:0 auto}}
+.note p,.note li{max-width:580px;color:#d8d6d1}
+.note p{margin:0 0 10px}.note ul{margin:0 0 10px;padding-left:18px}
+.note b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;color:#d8d6d1}
+td,th{border-top:1px solid var(--line);padding:7px 12px 7px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);text-transform:uppercase;color:var(--dim)}
+.scrollx{overflow-x:auto}
+.live{color:var(--amber);font-weight:600}
+canvas{display:block}
+/* device: laid out at real point sizes, then scaled as a whole */
+.ph{width:calc(var(--w)*var(--s)*1px);height:calc(var(--h)*var(--s)*1px);border-radius:calc(var(--r)*var(--s)*1px);overflow:hidden;position:relative;box-shadow:0 0 0 2px #2c2f38,0 30px 80px rgba(0,0,0,.6);flex:none}
+.scr{width:calc(var(--w)*1px);height:calc(var(--h)*1px);position:absolute;left:0;top:0;transform:scale(var(--s));transform-origin:0 0;overflow:hidden;background:#0d0e12;color:#fff;font:15px/1.3 var(--ui);user-select:none;-webkit-user-select:none}
+.abs{position:absolute}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.055));-webkit-backdrop-filter:blur(28px) saturate(1.9);backdrop-filter:blur(28px) saturate(1.9);
+  border:1px solid rgba(255,255,255,.17);box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 12px 32px rgba(0,0,0,.32)}
+.key{display:flex;align-items:center;justify-content:center;height:44px;padding:0 16px;border-radius:22px;font-weight:600;font-size:14px;white-space:nowrap;cursor:pointer;flex:none;
+  transition:transform .32s var(--spring),background .25s,color .25s,box-shadow .25s}
+.key:active{transform:scale(.93)}
+.key.am{background:linear-gradient(180deg,#ffc98a,var(--amber) 40%,var(--amber2));color:#1c1305;border-color:rgba(255,230,196,.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 8px 26px rgba(255,143,43,.42)}
+.key.off{opacity:.38}
+.round{width:44px;padding:0;font-size:19px}
+.lab{font:600 11px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#b9b8bf}
+.hs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 16px}
+.hs::-webkit-scrollbar,.vs::-webkit-scrollbar{display:none}
+.vs{overflow-y:auto;scrollbar-width:none;padding:0 16px}
+.sl{height:52px;position:relative;cursor:pointer;touch-action:pan-y}
+.sl .hd{display:flex;justify-content:space-between;align-items:baseline;padding-top:6px;font-size:13px}
+.sl .hd b{font:600 12px var(--mono);color:var(--amber);font-variant-numeric:tabular-nums}
+.sl .tr{position:absolute;left:13px;right:13px;top:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.16)}
+.sl .tr i{position:absolute;top:0;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--amber2),var(--amber))}
+.sl .tr u{position:absolute;top:-11px;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 3px 10px rgba(0,0,0,.5);transition:transform .3s var(--spring)}
+.sl.drag .tr u{transform:scale(1.22)}
+.sl .tr s{position:absolute;left:50%;top:-3px;width:1px;height:10px;background:rgba(255,255,255,.35)}
+.rowi{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-top:1px solid rgba(255,255,255,.09);cursor:pointer;gap:12px}
+.rowi:first-child{border-top:0}
+.grp{border-radius:20px;padding:0 16px}
+.tg{flex:none;width:51px;height:31px;border-radius:16px;background:rgba(255,255,255,.16);position:relative;transition:background .25s}
+.tg::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.4);transition:left .35s var(--spring)}
+.tg.on{background:linear-gradient(180deg,var(--amber2),var(--amber))}
+.tg.on::after{left:22px}
+.fc{flex:none;width:76px;cursor:pointer;transition:transform .35s var(--spring)}
+.fc canvas{border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.45);transition:box-shadow .25s}
+.fc span{display:block;font-size:10.5px;font-weight:600;margin-top:5px;text-align:center;white-space:nowrap;color:#d8d6d1}
+.fc.on{transform:translateY(-4px)}
+.fc.on canvas{box-shadow:0 0 0 2px var(--amber),0 12px 22px rgba(0,0,0,.55)}
+.fc.on span{color:var(--amber)}
+.fam{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);font:600 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8d8c94;height:101px;text-align:center}
+.dot{flex:1;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.dot i{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 8px rgba(0,0,0,.45);transition:transform .3s var(--spring)}
+.dot.on i{transform:scale(1.3);box-shadow:0 0 0 2px #fff,0 4px 12px rgba(0,0,0,.5)}
+.wheel{width:104px;height:104px;border-radius:50%;position:relative;cursor:pointer;touch-action:none;background:radial-gradient(circle,rgba(40,41,48,1) 0,rgba(40,41,48,.2) 70%),conic-gradient(from 90deg,#ff5a4a,#ff4ad8,#6a6aff,#35c6ff,#3de08a,#f2e24a,#ff5a4a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 8px 20px rgba(0,0,0,.4)}
+.wheel u{position:absolute;width:24px;height:24px;margin:-12px;border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.6)}
+.pic{overflow:hidden;border-radius:12px;background:#000;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.pic canvas{transition:transform .35s cubic-bezier(.2,.9,.3,1)}
+.cropbox{position:absolute;box-shadow:0 0 0 999px rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.85);pointer-events:none;transition:all .4s cubic-bezier(.2,.9,.3,1);
+  background:linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)) 33.33% 0/1px 100% no-repeat,linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)) 66.66% 0/1px 100% no-repeat,linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)) 0 33.33%/100% 1px no-repeat,linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)) 0 66.66%/100% 1px no-repeat}
+.fade{animation:fd .3s}
+@keyframes fd{from{transform:translateY(10px)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="sm">Latitude 2 · editor and film library · 29 Nov 2026 · the picture is a generated scene, not a photograph</p>
+<h1>Every edit.<br>Twenty-one <em>films</em>.</h1>
+<p class="lede">The editor has twelve groups of tools and a film library. Most of it works on this page: move a slider and the picture is redrawn from the scene's light, the way the app would redraw it from the negative.</p>
+
+<div class="sec">
+<div class="ph" style="--w:402;--h:874;--r:46;--s:.86"><div class="scr" id="ed" data-name="Editor"></div></div>
+<div class="note">
+  <h2>The editor</h2>
+  <p><b>Try it.</b></p>
+  <ul>
+    <li><b>Film</b>: swipe the cards and tap one. Strength, grain, glow and fade are under the cards.</li>
+    <li><b>Slide the row of groups</b> sideways for Light, Curve, Colour, Mixer, Grade and the rest.</li>
+    <li><b>Drag any slider.</b> Double-click it to put it back.</li>
+    <li><b>Curve</b>: drag the five points. <b>Grade</b>: drag the white puck in each wheel.</li>
+    <li><b>Hold ◐</b> to see the picture before your edits. <b>↶ ↷</b> undo and redo.</li>
+  </ul>
+  <p>The picture always keeps its true 4:3 shape. Crop shows the new shape as a bright window over the dimmed picture, and nothing is thrown away until you export.</p>
+  <p>Every edit is saved as a short recipe beside the untouched negative. <b>Copy</b> and <b>Paste</b> carry a whole recipe to another frame, and <b>Recipes</b> keeps the ones you name.</p>
+  <p id="audit" class="live"></p>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>Every tool, and what works on this page</h2>
+<div class="scrollx"><table>
+<tr><th>Group</th><th>Tools</th><th>On this page</th></tr>
+<tr><td>Film</td><td>21 stocks in 5 families, strength, grain amount and size, halation (red glow round lights), bloom, fade, push and pull</td><td class="live">All live</td></tr>
+<tr><td>Light</td><td>Exposure, contrast, highlights, shadows, whites, blacks</td><td class="live">All live</td></tr>
+<tr><td>Curve</td><td>Tone curve with five points. Channels: all, red, green, blue</td><td><span class="live">All-channel curve live.</span> Single channels drawn</td></tr>
+<tr><td>Colour</td><td>Temperature, tint, vibrance, saturation</td><td class="live">All live</td></tr>
+<tr><td>Mixer</td><td>Eight colours, each with hue, saturation and brightness</td><td class="live">All live</td></tr>
+<tr><td>Grade</td><td>Colour wheels for shadows, midtones and highlights, and balance</td><td><span class="live">Wheels live.</span> Balance drawn</td></tr>
+<tr><td>Detail</td><td>Sharpen, clarity, texture, dehaze, noise reduction, colour noise</td><td>Drawn. The generated scene has no fine detail to show them on</td></tr>
+<tr><td>Optics</td><td>Lens correction, colour-fringe removal, distortion, vignette and its midpoint</td><td><span class="live">Vignette live.</span> Rest drawn</td></tr>
+<tr><td>Crop</td><td>Five shapes, straighten, flip, rotate, perspective</td><td><span class="live">Shapes, straighten and flip live.</span> Rotate and perspective drawn</td></tr>
+<tr><td>Masks</td><td>By brightness, colour, depth, subject or brush. Every tool above can be applied inside a mask</td><td>Drawn</td></tr>
+<tr><td>Effects</td><td>Light leak, dust and scratches, film border, date stamp, glow</td><td><span class="live">Border live.</span> Rest drawn</td></tr>
+<tr><td>Retouch</td><td>Heal, clone, dust removal, brush size</td><td>Drawn</td></tr>
+<tr><td>Always there</td><td>Undo, redo, before and after, copy and paste edits, recipes, reset</td><td><span class="live">All live</span> except naming recipes</td></tr>
+</table></div>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>The film library</h2>
+<p>Each stock changes colour balance, contrast, saturation, the tint of shadows and highlights, fade, grain and glow together, because that is what makes one film look unlike another. Picking a stock also sets its own grain and glow, which you can then change.</p>
+<div class="scrollx"><table id="films"><tr><th>Family</th><th>Stock</th><th>Character</th><th>Modelled on the look of</th></tr></table></div>
+<p style="margin-top:14px"><b>Two things you should know.</b></p>
+<ul>
+<li>The numbers behind these looks on this page are my hand-tuned starting points, set by eye. They are not measurements of real film. A faithful match needs each real stock shot against a colour chart and compared, which is the measured-colour work from the study.</li>
+<li>The app's stock names are invented. The right-hand column names the real films as references only. Using the real brand names inside the app is a trademark question you would need to clear first.</li>
+</ul>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note"><h2>Settings on the open Duo</h2><p><b>Tap a category on the left.</b> The left half of the screen lists the categories and the right half shows the one you picked, so the fold sits between the two and you never lose your place. On an ordinary iPhone the same lists follow one after another.</p></div>
+<div class="ph" id="dsph" style="--w:951;--h:669;--r:30;--s:.8;margin-top:8px"><div class="scr" id="ds" data-name="Duo settings"></div></div>
+<p class="sm" style="margin-top:14px">Duo unfolded · 951 × 669</p>
+</div>
+
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>Checked, and not checked</h2>
+<ul>
+<li>The layout check on this page opens each of the twelve tool groups and each settings category in turn. It looks for controls or text that overlap, spill their box or leave the screen, touch targets under 44 points, and a picture that is not 4:3. Its result is printed in amber beside the editor.</li>
+<li>Nothing sits in the bottom 34 points of the phone screen, which iPhones keep for the home bar.</li>
+<li>The looks were judged on a generated scene of a dim room with a bright window. Real photographs, and skin tones above all, would show faults this scene can't.</li>
+<li>Not designed yet: the editor on the open Duo, the mask editor in detail, and naming and sharing recipes.</li>
+</ul>
+</div>
+</div>
+
+</div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), DPR=Math.min(2,window.devicePixelRatio||1), CLIP=3.3;
+function hash(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
+// The generated scene: a dim room with a bright window. Returns [stops from mid grey, coolness].
+function scene(u,v){
+  let s=-3.4+1.1*v, c=0;
+  const dx=Math.max(.5-u,0,u-.9), dy=Math.max(.1-v,0,v-.5), d=Math.hypot(dx,dy);
+  s+=2.6*Math.exp(-d/.16); c=Math.exp(-d/.2)*.6;
+  if(d===0){ s=3.2+1.6*(1-(v-.1)/.4); c=1; if(Math.abs(u-.7)<.012||Math.abs(v-.3)<.009){s=-1.5;c=.3} }
+  if(v>.72){const m=.62+(v-.72)*.9; if(Math.abs(u-m)<.16){s+=2.2;c=Math.max(c,.5)}}
+  const e=((u-.27)/.13)**2+((v-.66)/.2)**2; if(e<1) s=-5+.6*(1-e);
+  s+=3.5*Math.exp(-Math.hypot(u-.16,v-.3)/.05);
+  return [s,c];
+}
+// name, family, colour gains, contrast, saturation, shadow tint, highlight tint, fade, mono tint, grain, halation, character, reference
+const STOCKS=[
+ ['Neutral 200','Negative',[1,1,1],1,1,[0,0,0],[0,0,0],0,null,18,10,'Latitude\'s own clean base','None. This is the starting point'],
+ ['Portrait 160','Negative',[1.03,1,.95],.9,.9,[0,.01,.02],[.03,.01,-.01],.12,null,12,12,'Soft contrast, gentle and a little warm','Kodak Portra 160'],
+ ['Portrait 400','Negative',[1.05,1,.93],.94,.95,[-.01,.01,.03],[.04,.02,-.02],.1,null,22,18,'Warm pastel colour with open shadows','Kodak Portra 400'],
+ ['Gold 200','Negative',[1.1,1.02,.85],1.05,1.12,[.02,.01,-.02],[.05,.03,-.04],.05,null,24,20,'Golden and saturated, like sunny snapshots','Kodak Gold 200'],
+ ['Ultra 400','Negative',[1.06,1,.96],1.14,1.28,[0,0,.02],[.02,0,-.01],0,null,26,16,'Punchy colour and strong contrast','Kodak Ultramax 400'],
+ ['Emerald 400','Negative',[.97,1.04,.98],1.04,1.05,[-.02,.03,.02],[.01,.02,0],.04,null,26,14,'Leans green, with cool shadows','Fujifilm Superia 400'],
+ ['Mint 400','Negative',[.96,1.02,1.03],.9,.88,[-.02,.02,.03],[0,.02,.02],.14,null,20,10,'Airy pastels with cyan-green shadows','Fujifilm Pro 400H'],
+ ['Vivid 100','Negative',[1.04,1,.98],1.16,1.35,[0,0,.01],[.01,0,0],0,null,8,6,'Very fine grain, saturated and crisp','Kodak Ektar 100'],
+ ['Daylight 250','Cinema',[1.02,1,.97],.92,.96,[-.01,.01,.03],[.03,.02,-.01],.08,null,20,30,'A motion-picture look with a soft roll-off','Kodak Vision3 250D'],
+ ['Tungsten 500','Cinema',[.86,.97,1.22],.95,1,[-.02,.01,.05],[.02,.02,.02],.08,null,34,60,'Night-city cine stock: cool, with a red glow round lights','Kodak Vision3 500T, CineStill 800T'],
+ ['Velvet 50','Slide',[1.03,1.01,.98],1.3,1.5,[0,0,.02],[0,0,0],0,null,6,4,'Deep saturation and contrast, for landscapes','Fujifilm Velvia 50'],
+ ['Province 100','Slide',[1,1,1.01],1.16,1.12,[0,0,.01],[0,0,0],0,null,8,4,'A neutral, accurate slide','Fujifilm Provia 100F'],
+ ['Chrome 100','Slide',[.97,1,1.06],1.18,1.15,[-.01,0,.03],[0,.01,.02],0,null,8,4,'Clean and cool, with crisp blues','Kodak Ektachrome E100'],
+ ['Koda 64','Slide',[1.08,.99,.94],1.26,1.3,[.01,0,.01],[.03,.01,-.02],0,null,10,8,'Rich reds and deep, dense shadows','Kodachrome 64'],
+ ['Trio 400','Black & white',[1,1,1],1.22,0,[0,0,0],[0,0,0],0,[1,1,1],40,10,'Gritty, contrasty reportage','Kodak Tri-X 400'],
+ ['Hamp 400','Black & white',[1,1,1],1.02,0,[0,0,0],[0,0,0],.05,[1,1,1],32,8,'Flexible mid-contrast with long greys','Ilford HP5 Plus'],
+ ['Tab 100','Black & white',[1,1,1],1.1,0,[0,0,0],[0,0,0],0,[1,1,1],8,4,'Very fine grain and smooth tones','Kodak T-Max 100'],
+ ['Across 100','Black & white',[1,1,1],1.16,0,[0,0,0],[0,0,0],0,[.98,1,1.02],10,4,'Deep blacks and crisp detail','Fujifilm Acros 100'],
+ ['Sepia 100','Black & white',[1,1,1],1,0,[0,0,0],[0,0,0],.1,[1.12,1,.8],14,6,'A warm-toned print','Sepia-toned darkroom prints'],
+ ['Instant 600','Instant',[.98,1.02,1.04],.86,.82,[.02,.04,.06],[.04,.04,0],.3,null,16,14,'Faded and soft, a little cyan','Polaroid 600'],
+ ['Instant Warm','Instant',[1.08,1,.9],.88,.9,[.05,.03,0],[.05,.04,-.02],.26,null,16,14,'Faded, with a cream cast','Polaroid SX-70']];
+$('#films').insertAdjacentHTML('beforeend',STOCKS.map((f,i)=>`<tr><td>${i&&STOCKS[i-1][1]===f[1]?'':f[1]}</td><td><b>${f[0]}</b></td><td>${f[11]}</td><td>${f[12]}</td></tr>`).join(''));
+const BANDS=[['Red',0,'#ff4d3d'],['Orange',30,'#ff9a2e'],['Yellow',58,'#f2de3a'],['Green',120,'#3fcf6a'],['Aqua',180,'#33d0d6'],['Blue',225,'#3f7dff'],['Purple',275,'#9a5cff'],['Magenta',320,'#ff4fc0']];
+const ASPECTS=[['Original',3/4],['Square',1],['2:3',2/3],['4:5',4/5],['9:16',9/16]];
+const fresh=()=>({film:0,strength:100,grain:18,gsize:40,halation:10,bloom:0,fade:0,push:0,exposure:0,contrast:0,highlights:0,shadows:0,whites:0,blacks:0,temp:0,tint:0,vibrance:0,sat:0,
+  curve:[0,.25,.5,.75,1],chan:0,band:1,mix:BANDS.map(()=>[0,0,0]),gs:[0,0],gm:[0,0],gh:[0,0],bal:0,sharpen:20,clarity:0,texture:0,dehaze:0,nr:10,cnr:25,lens:1,fringe:1,distort:0,vignette:0,vmid:50,
+  aspect:0,straighten:0,flipH:0,flipV:0,persp:0,leak:0,dust:0,border:0,stamp:0,glow:0,brush:40,mtype:0,rtool:0});
+let E=fresh(), tab=0, undo=[], redo=[], clip=null, before=false;
+const CATS=['Film','Light','Curve','Colour','Mixer','Grade','Detail','Optics','Crop','Masks','Effects','Retouch'];
+// key, label, min, max, step, format
+const fmt=v=>(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v));
+const SL={strength:['Strength',0,100,1,v=>Math.round(v)+'%',100],grain:['Grain',0,100,1,v=>''+Math.round(v)],gsize:['Grain size',0,100,1,v=>''+Math.round(v)],halation:['Halation',0,100,1,v=>''+Math.round(v)],bloom:['Bloom',0,100,1,v=>''+Math.round(v)],fade:['Fade',0,100,1,v=>''+Math.round(v)],
+  push:['Push and pull',-2,2,.5,v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+' stop'],exposure:['Exposure',-3,3,.05,v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)],contrast:['Contrast',-100,100,1,fmt],highlights:['Highlights',-100,100,1,fmt],shadows:['Shadows',-100,100,1,fmt],whites:['Whites',-100,100,1,fmt],blacks:['Blacks',-100,100,1,fmt],
+  temp:['Temperature',-100,100,1,fmt],tint:['Tint',-100,100,1,fmt],vibrance:['Vibrance',-100,100,1,fmt],sat:['Saturation',-100,100,1,fmt],mh:['Hue',-100,100,1,fmt],ms:['Saturation',-100,100,1,fmt],ml:['Brightness',-100,100,1,fmt],bal:['Balance',-100,100,1,fmt],
+  sharpen:['Sharpen',0,100,1,v=>''+Math.round(v)],clarity:['Clarity',-100,100,1,fmt],texture:['Texture',-100,100,1,fmt],dehaze:['Dehaze',-100,100,1,fmt],nr:['Noise reduction',0,100,1,v=>''+Math.round(v)],cnr:['Colour noise',0,100,1,v=>''+Math.round(v)],
+  distort:['Distortion',-100,100,1,fmt],vignette:['Vignette',-100,100,1,fmt],vmid:['Vignette midpoint',0,100,1,v=>''+Math.round(v)],straighten:['Straighten',-15,15,.5,v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'°'],persp:['Perspective',-100,100,1,fmt],
+  leak:['Light leak',0,100,1,v=>''+Math.round(v)],dust:['Dust and scratches',0,100,1,v=>''+Math.round(v)],glow:['Glow',0,100,1,v=>''+Math.round(v)],brush:['Brush size',1,100,1,v=>''+Math.round(v)]};
+const get=k=>k[0]==='m'&&k.length===2?E.mix[E.band]['hsl'.indexOf(k[1])]:E[k], set=(k,v)=>{if(k[0]==='m'&&k.length===2)E.mix[E.band]['hsl'.indexOf(k[1])]=v;else E[k]=v};
+const D0=fresh(), def=k=>k[0]==='m'&&k.length===2?0:D0[k];
+const sl=k=>{const d=SL[k], v=get(k), p=(v-d[1])/(d[2]-d[1])*100, c=d[1]<0?50:0;return `<div class="t sl" data-k="${k}"><div class="hd"><span>${d[0]}</span><b>${d[4](v)}</b></div><div class="tr">${d[1]<0?'<s></s>':''}<i style="left:${Math.min(p,c)}%;width:${Math.abs(p-c)}%"></i><u style="left:${p}%"></u></div></div>`};
+const rowt=(k,l)=>`<div class="t rowi" data-tg="${k}"><span>${l}</span><i class="tg${E[k]?' on':''}"></i></div>`;
+const keys=(k,arr)=>`<div style="display:flex;gap:6px">${arr.map((t,i)=>`<div class="t key glass${E[k]===i?' am':''}" data-set="${k}" data-v="${i}" style="flex:1;padding:0 4px;font-size:13px">${t}</div>`).join('')}</div>`;
+const PANELS=[
+ ()=>`<div class="hs" id="cards" style="margin:0 -16px;padding-top:6px;padding-bottom:4px">${STOCKS.map((f,i)=>(i===0||STOCKS[i-1][1]!==f[1]?`<div class="fam">${f[1]}</div>`:'')+`<div class="t fc${E.film===i?' on':''}" data-film="${i}"><canvas data-th="${i}"></canvas><span>${f[0]}</span></div>`).join('')}</div>`+['strength','grain','gsize','halation','bloom','fade','push'].map(sl).join(''),
+ ()=>['exposure','contrast','highlights','shadows','whites','blacks'].map(sl).join(''),
+ ()=>keys('chan',['All','Red','Green','Blue'])+`<canvas class="t" id="curve" style="margin-top:8px;border-radius:14px;background:rgba(0,0,0,.28);touch-action:none;cursor:pointer"></canvas>`,
+ ()=>['temp','tint','vibrance','sat'].map(sl).join(''),
+ ()=>`<div style="display:flex">${BANDS.map((b,i)=>`<div class="t dot${E.band===i?' on':''}" data-set="band" data-v="${i}" title="${b[0]}"><i style="background:${b[2]}"></i></div>`).join('')}</div><div class="lab" style="margin:4px 0 0">${BANDS[E.band][0]}</div>`+['mh','ms','ml'].map(sl).join(''),
+ ()=>`<div style="display:flex;justify-content:space-between;padding-top:6px">${[['gs','Shadows'],['gm','Midtones'],['gh','Highlights']].map(([k,l])=>`<div style="width:104px"><div class="t wheel" data-w="${k}"><u style="left:${52+E[k][0]*46}px;top:${52+E[k][1]*46}px"></u></div><div class="lab" style="text-align:center;margin-top:6px">${l}</div></div>`).join('')}</div>`+sl('bal'),
+ ()=>['sharpen','clarity','texture','dehaze','nr','cnr'].map(sl).join(''),
+ ()=>`<div class="glass grp">${rowt('lens','Correct this lens')}${rowt('fringe','Remove colour fringes')}</div>`+['distort','vignette','vmid'].map(sl).join(''),
+ ()=>keys('aspect',ASPECTS.map(a=>a[0]))+sl('straighten')+`<div style="display:flex;gap:6px;margin-top:4px"><div class="t key glass${E.flipH?' am':''}" data-flip="flipH" style="flex:1;padding:0 4px;font-size:13px">Flip sideways</div><div class="t key glass${E.flipV?' am':''}" data-flip="flipV" style="flex:1;padding:0 4px;font-size:13px">Flip upright</div><div class="t key glass" style="flex:1;padding:0 4px;font-size:13px">Rotate</div></div>`+sl('persp'),
+ ()=>keys('mtype',['Bright','Colour','Depth','Subject','Brush'])+`<div class="glass grp" style="margin-top:10px"><div class="rowi"><span>No masks on this frame yet</span></div></div><div class="t key am" style="margin-top:10px">Add a mask</div><div class="lab" style="margin-top:10px">Every tool can be used inside a mask</div>`,
+ ()=>`<div class="glass grp">${rowt('border','Film border')}${rowt('stamp','Date stamp')}</div>`+['leak','dust','glow'].map(sl).join(''),
+ ()=>keys('rtool',['Heal','Clone','Remove dust'])+sl('brush')+`<div class="lab" style="margin-top:6px">Paint over a mark on the picture to remove it</div>`];
+// ---- drawing the picture from the scene's light
+const PW=330,PH=440,RW=165,RH=220,S0=new Float32Array(RW*RH),C0=new Float32Array(RW*RH);
+for(let j=0;j<RH;j++)for(let i=0;i<RW;i++){const [s,c]=scene((i+.5)/RW,(j+.5)/RH);S0[j*RW+i]=s;C0[j*RW+i]=c}
+function lut(pts){const L=new Uint8ClampedArray(256), P=[pts[0],...pts,pts[4]];for(let i=0;i<256;i++){const x=i/255*4, k=Math.min(3,Math.floor(x)), t=x-k, a=P[k],b=P[k+1],c=P[k+2],d=P[k+3];
+  L[i]=255*clamp(.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t),0,1)}return L}
+function develop(st,W,H,grainOn){const im=new ImageData(W,H), o=im.data, F=STOCKS[st.film], k=st.strength/100, L=lut(st.curve), hl=new Uint8Array(W*H), hg=new Uint32Array(64);
+  const ex=st.exposure+st.push, con=(1+st.contrast/100*.6)*(1+(F[3]-1)*k)*(1+st.push*.08), wr=Math.pow(2,st.temp/100*.45), wb=Math.pow(2,-st.temp/100*.45), wg=Math.pow(2,-st.tint/100*.3);
+  const mg=[1+(F[2][0]-1)*k,1+(F[2][1]-1)*k,1+(F[2][2]-1)*k], sat0=(1+st.sat/100)*(1+(F[4]-1)*k), fd=clamp(F[7]*k+st.fade/100,0,1), sh=st.shadows/100, hi=st.highlights/100, wh=st.whites/100, bl=st.blacks/100, vib=st.vibrance/100;
+  const gv=p=>{const m=Math.hypot(p[0],p[1])*.16, a=Math.atan2(p[1],p[0]);return [m*Math.cos(a),m*Math.cos(a+2.094),m*Math.cos(a-2.094)]}, GS=gv(st.gs), GM=gv(st.gm), GH=gv(st.gh);
+  const mixOn=st.mix.some(m=>m[0]||m[1]||m[2]), gr=grainOn?st.grain/100*(1+Math.max(0,st.push)*.3)*.16:0, gz=1+st.gsize/100*2.2, vig=st.vignette/100, vm=.3+st.vmid/100*.9, tn=x=>{const y=Math.pow(x/.18,con)*.18;return y*(1+y/9)/(1+y)*1.9};
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const q=Math.min(RH-1,(j*RH/H)|0)*RW+Math.min(RW-1,(i*RW/W)|0), t=S0[q]+ex, c=C0[q], lin=.18*Math.pow(2,Math.min(t,CLIP));
+    let r=tn(lin*(1.25-.45*c)*wr*mg[0]), g=tn(lin*(1-.02*c)*wg*mg[1]), b=tn(lin*(.62+.6*c)*wb*mg[2]);
+    if(t>CLIP){r=g=b=Math.max(r,g,b)}
+    let l=Math.min(1,.3*r+.6*g+.1*b), m=1+sh*.9*Math.pow(1-l,2.5)+hi*.45*l*l*l+wh*.3*Math.pow(l,6); r*=m;g*=m;b*=m;
+    const lo=(1-l)*(1-l), md=4*l*(1-l), up=l*l, bo=bl*.07*lo*lo;
+    r+=bo+(F[5][0]*k*.4+GS[0])*lo+GM[0]*md+(F[6][0]*k*.4+GH[0])*up; g+=bo+(F[5][1]*k*.4+GS[1])*lo+GM[1]*md+(F[6][1]*k*.4+GH[1])*up; b+=bo+(F[5][2]*k*.4+GS[2])*lo+GM[2]*md+(F[6][2]*k*.4+GH[2])*up;
+    r=r*(1-fd*.16)+fd*.08; g=g*(1-fd*.16)+fd*.08; b=b*(1-fd*.16)+fd*.08;
+    let y=.3*r+.6*g+.1*b, ch=Math.max(r,g,b)-Math.min(r,g,b), sa=Math.max(0,sat0*(1+vib*(1-Math.min(1,ch*3))));
+    r=y+(r-y)*sa; g=y+(g-y)*sa; b=y+(b-y)*sa;
+    if(mixOn&&ch>.004){const mx=Math.max(r,g,b), mn=Math.min(r,g,b), dlt=mx-mn||1e-6; let h=mx===r?((g-b)/dlt)%6:mx===g?(b-r)/dlt+2:(r-g)/dlt+4; h=(h*60+360)%360; let dh=0,ds=0,dl=0;
+      for(let n=0;n<8;n++){let dd=Math.abs(h-BANDS[n][1]);if(dd>180)dd=360-dd;const w=Math.max(0,1-dd/42);if(w){dh+=w*st.mix[n][0];ds+=w*st.mix[n][1];dl+=w*st.mix[n][2]}}
+      const wgt=Math.min(1,ch*4); y=.3*r+.6*g+.1*b; const s2=Math.max(0,1+ds/100*wgt), an=dh/100*.6*wgt, cs=Math.cos(an), sn=Math.sin(an);
+      let I=.596*r-.274*g-.322*b, Q=.211*r-.523*g+.312*b; const I2=(I*cs-Q*sn)*s2, Q2=(I*sn+Q*cs)*s2, y2=y*(1+dl/100*.5*wgt); r=y2+.956*I2+.621*Q2; g=y2-.272*I2-.647*Q2; b=y2-1.106*I2+1.703*Q2}
+    if(F[8]){const y3=.3*r+.6*g+.1*b; r+=(y3*F[8][0]-r)*k; g+=(y3*F[8][1]-g)*k; b+=(y3*F[8][2]-b)*k}
+    if(vig){const rr=Math.hypot((i+.5)/W-.5,((j+.5)/H-.5)*1.15)/.72, v=1-vig*Math.pow(clamp(rr/vm,0,1.6),2.2)*.75; r*=v;g*=v;b*=v}
+    const p=(j*W+i)*4, e=x=>L[(255*Math.pow(clamp(x,0,1),.4545))|0]; let R=e(r),G=e(g),B=e(b);
+    if(gr){const n=(hash(Math.floor(i/gz)+st.film*7,Math.floor(j/gz))-.5)*255*gr*(1.15-Math.abs((R+G+B)/765-.45));R+=n;G+=n;B+=n}
+    o[p]=R;o[p+1]=G;o[p+2]=B;o[p+3]=255; const lum=(R+G+B)/3; hg[Math.min(63,lum>>2)]++; if(lum>236)hl[j*W+i]=1}
+  return {im,hl,hg}}
+let HG=new Uint32Array(64);
+function paint(){const st=before?fresh():E, cv=$('#pic'), {im,hl,hg}=develop(st,RW,RH,true);HG=hg;
+  const x=cv.getContext('2d'), t=document.createElement('canvas');t.width=RW;t.height=RH;t.getContext('2d').putImageData(im,0,0);
+  x.setTransform(DPR,0,0,DPR,0,0);x.filter='none';x.globalCompositeOperation='source-over';x.globalAlpha=1;x.imageSmoothingQuality='high';x.drawImage(t,0,0,PW,PH);
+  const glow=(amt,col,rad)=>{if(amt<=0)return;const g=document.createElement('canvas');g.width=RW;g.height=RH;const gx=g.getContext('2d'),gi=gx.createImageData(RW,RH);
+    for(let n=0;n<hl.length;n++)if(hl[n]){gi.data[n*4]=col[0];gi.data[n*4+1]=col[1];gi.data[n*4+2]=col[2];gi.data[n*4+3]=255}
+    gx.putImageData(gi,0,0);x.filter=`blur(${rad}px)`;x.globalCompositeOperation='screen';x.globalAlpha=Math.min(1,amt);x.drawImage(g,0,0,PW,PH);x.filter='none';x.globalCompositeOperation='source-over';x.globalAlpha=1};
+  glow(st.halation/100*1.1,[255,70,30],9);glow(st.bloom/100*.9,[255,250,240],14);
+  // crop, straighten, flip, border: shown without changing the picture's own shape
+  const a=ASPECTS[st.aspect][1], bw=a<=.75?PH*a:PW, bh=a<=.75?PH:PW/a, box=$('#crop'), on=tab===8&&!before;
+  box.style.cssText=`left:${(PW-bw)/2}px;top:${(PH-bh)/2}px;width:${bw}px;height:${bh}px;opacity:${on||st.aspect?1:0};${on?'':'background:none;border-color:transparent;'}`;
+  const z=1+Math.abs(Math.sin(st.straighten*Math.PI/180))*1.4;cv.style.transform=`rotate(${st.straighten}deg) scale(${(st.flipH?-1:1)*z},${(st.flipV?-1:1)*z})`;
+  $('#frame').style.boxShadow=st.border?'inset 0 0 0 9px #f1ede4,inset 0 0 0 10px rgba(0,0,0,.4)':'none';
+  if($('#curve'))drawCurve();
+}
+let raf=0;const repaint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})};
+function drawCurve(){const cv=$('#curve'), w=370, h=118;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=w*DPR;cv.height=h*DPR;const x=cv.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);
+  const mx=Math.max(...HG)||1;x.fillStyle='rgba(255,255,255,.16)';x.beginPath();x.moveTo(0,h);for(let i=0;i<64;i++)x.lineTo((i+.5)/64*w,h-Math.sqrt(HG[i]/mx)*(h-10));x.lineTo(w,h);x.fill();
+  x.strokeStyle='rgba(255,255,255,.12)';x.lineWidth=1;for(let i=1;i<4;i++){x.beginPath();x.moveTo(w*i/4,0);x.lineTo(w*i/4,h);x.moveTo(0,h*i/4);x.lineTo(w,h*i/4);x.stroke()}
+  const L=lut(E.curve), py=v=>h-8-v*(h-16);x.strokeStyle=['#ffb057','#ff5a4a','#3fcf6a','#4f8dff'][E.chan];x.lineWidth=2.2;x.beginPath();for(let i=0;i<256;i+=3)i?x.lineTo(i/255*w,py(L[i]/255)):x.moveTo(0,py(L[0]/255));x.stroke();
+  E.curve.forEach((v,i)=>{x.fillStyle='#fff';x.beginPath();x.arc(12+i*(w-24)/4,py(v),7,0,7);x.fill()})}
+function thumbs(){$$('canvas[data-th]').forEach(c=>{const st=fresh();st.film=+c.dataset.th;st.grain=0;const {im}=develop(st,72,96,false);c.width=72;c.height=96;c.style.width='72px';c.style.height='96px';c.getContext('2d').putImageData(im,0,0)})}
+// ---- the screen
+function shell(){$('#ed').innerHTML=`
+  <div class="t key glass round abs" id="back" style="left:12px;top:54px">‹</div>
+  <div class="t key glass round abs" id="undo" style="left:64px;top:54px">↶</div>
+  <div class="t key glass round abs" id="redo" style="left:116px;top:54px">↷</div>
+  <div class="t key glass round abs" id="ba" style="right:96px;top:54px;touch-action:none" title="Hold to see the picture before your edits">◐</div>
+  <div class="t key am abs" style="right:12px;top:54px;width:76px;padding:0">Done</div>
+  <div class="pic abs" id="frame" style="left:36px;top:108px;width:${PW}px;height:${PH}px"><canvas id="pic" width="${PW*DPR}" height="${PH*DPR}" style="width:${PW}px;height:${PH}px"></canvas><div class="cropbox" id="crop"></div></div>
+  <div class="hs abs" id="rail" style="left:0;right:0;top:558px">${CATS.map((c,i)=>`<div class="t key glass tab" data-tab="${i}">${c}</div>`).join('')}</div>
+  <div class="vs abs" id="panel" style="left:0;right:0;top:610px;height:178px"></div>
+  <div class="abs" style="left:16px;right:16px;top:794px;display:flex;gap:8px">${['Recipes','Copy','Paste','Reset'].map(t=>`<div class="t key glass" data-act="${t}" style="flex:1;padding:0 4px">${t}</div>`).join('')}</div>`}
+function setTab(i,keep){tab=i;$$('#rail .tab').forEach((t,n)=>t.classList.toggle('am',n===i));const p=$('#panel'), top=keep?p.scrollTop:0, cs=$('#cards'), cx=cs&&keep?cs.scrollLeft:0;
+  p.innerHTML=`<div class="${keep?'':'fade'}" style="padding-bottom:8px">${PANELS[i]()}</div>`;p.scrollTop=top;if($('#cards')){thumbs();$('#cards').scrollLeft=cx}
+  $('#undo').classList.toggle('off',!undo.length);$('#redo').classList.toggle('off',!redo.length);$('[data-act=Paste]').classList.toggle('off',!clip);paint()}
+const snap=()=>JSON.stringify(E), commit=b=>{if(b!==snap()){undo.push(b);if(undo.length>60)undo.shift();redo=[]}};
+function wire(){const ed=$('#ed');let drag=null;
+  ed.addEventListener('pointerdown',e=>{const s=e.target.closest('.sl'), w=e.target.closest('.wheel'), cv=e.target.closest('#curve');
+    if(s){drag={t:'s',el:s,k:s.dataset.k,b:snap(),x:e.clientX,y:e.clientY,go:false}}
+    else if(w){drag={t:'w',el:w,k:w.dataset.w,b:snap()};move(e)}
+    else if(cv){const r=cv.getBoundingClientRect();drag={t:'c',el:cv,i:clamp(Math.round((e.clientX-r.left)/r.width*4),0,4),b:snap()};move(e)}
+    if(drag&&drag.t!=='s')drag.el.setPointerCapture(e.pointerId)});
+  const move=e=>{if(!drag)return;const r=drag.el.getBoundingClientRect();
+    if(drag.t==='s'){if(!drag.go){if(Math.abs(e.clientY-drag.y)>8&&Math.abs(e.clientY-drag.y)>Math.abs(e.clientX-drag.x)){drag=null;return}drag.go=true;drag.el.classList.add('drag')}
+      const d=SL[drag.k], tr=drag.el.querySelector('.tr').getBoundingClientRect(), v=clamp(Math.round((d[1]+(e.clientX-tr.left)/tr.width*(d[2]-d[1]))/d[3])*d[3],d[1],d[2]);set(drag.k,v);
+      const p=(v-d[1])/(d[2]-d[1])*100, c=d[1]<0?50:0;drag.el.querySelector('b').textContent=d[4](v);drag.el.querySelector('u').style.left=p+'%';const f=drag.el.querySelector('i');f.style.left=Math.min(p,c)+'%';f.style.width=Math.abs(p-c)+'%'}
+    else if(drag.t==='w'){let x=((e.clientX-r.left)/r.width-.5)*2.26, y=((e.clientY-r.top)/r.height-.5)*2.26;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}E[drag.k]=[x,y];const u=drag.el.querySelector('u');u.style.left=52+x*46+'px';u.style.top=52+y*46+'px'}
+    else if(drag.t==='c'){const v=clamp(1-((e.clientY-r.top)/r.height*118-8)/102,0,1);if(E.chan===0)E.curve[drag.i]=v}
+    repaint()};
+  ed.addEventListener('pointermove',move);
+  const end=()=>{if(!drag)return;drag.el.classList.remove('drag');commit(drag.b);drag=null;setTab(tab,true)};
+  ed.addEventListener('pointerup',end);ed.addEventListener('pointercancel',end);
+  ed.addEventListener('dblclick',e=>{const s=e.target.closest('.sl'), w=e.target.closest('.wheel'), b=snap();if(s)set(s.dataset.k,def(s.dataset.k));else if(w)E[w.dataset.w]=[0,0];else if(e.target.closest('#curve'))E.curve=[0,.25,.5,.75,1];else return;commit(b);setTab(tab,true)});
+  ed.addEventListener('click',e=>{const q=s=>e.target.closest(s), b=snap();let el;
+    if(el=q('.tab')){setTab(+el.dataset.tab);el.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});return}
+    if(el=q('[data-film]')){E.film=+el.dataset.film;const F=STOCKS[E.film];E.grain=F[9];E.halation=F[10];E.strength=100}
+    else if(el=q('[data-set]'))E[el.dataset.set]=+el.dataset.v;
+    else if(el=q('[data-tg]'))E[el.dataset.tg]=E[el.dataset.tg]?0:1;
+    else if(el=q('[data-flip]'))E[el.dataset.flip]=E[el.dataset.flip]?0:1;
+    else if(q('#undo')){if(undo.length){redo.push(snap());E=JSON.parse(undo.pop())}setTab(tab,true);return}
+    else if(q('#redo')){if(redo.length){undo.push(snap());E=JSON.parse(redo.pop())}setTab(tab,true);return}
+    else if(el=q('[data-act]')){const a=el.dataset.act;if(a==='Copy'){clip=snap();setTab(tab,true);return}if(a==='Paste'&&clip)E=JSON.parse(clip);else if(a==='Reset')E=fresh();else return}
+    else return;
+    commit(b);setTab(tab,true)});
+  const ba=$('#ba');ba.addEventListener('pointerdown',e=>{before=true;ba.classList.add('am');ba.setPointerCapture(e.pointerId);paint()});
+  const up=()=>{if(before){before=false;ba.classList.remove('am');paint()}};ba.addEventListener('pointerup',up);ba.addEventListener('pointercancel',up);
+}
+// ---- settings on the open Duo
+const SET=[['Controls','How the camera feels in your hand',[['Dial side','side'],['Clicks you can feel',1],['Layers move with tilt',1],['Camera Control button turns the dial',1],['Lens shows a magnified centre',1]]],
+ ['Saved with every frame','Each layer can be switched off to save space',[['Sensor RAW',1],['ProRAW 48 MP',1],['Depth',1],['HDR gain map',1],['Three bracketed RAW frames',0]]],
+ ['Film and develop','How pictures are developed',[['Film for new rolls','Neutral 200 ›'],['Classic decode, no machine learning',0],['Grain keeps its size at any resolution',1],['Mirror the viewfinder',0]]],
+ ['Display and HDR','What the screen shows',[['Show HDR brightness',1],['Viewing surround in Colour','Grey ›'],['Zone colours on the meter',1]]],
+ ['Storage','Space used on this phone',[['Used by negatives','About 1.1 GB'],['Keep negatives','Always ›'],['Clear preview files','Clear ›']]],
+ ['Haptics and sound','Feedback when you turn and press',[['Dial clicks',1],['Shutter sound',0],['Click strength','Medium ›']]],
+ ['About','This copy of Latitude',[['Version','2.0 design'],['Colour profile','Not calibrated ›'],['Acknowledgements','›']]]];
+let scat=0, side='Right';
+function drawSet(){$('#ds').innerHTML=`
+  <div class="abs" style="left:28px;top:30px;font:700 32px var(--ui);letter-spacing:-.02em">Settings</div>
+  <div class="glass grp abs" style="left:20px;top:88px;width:428px;padding:6px">${SET.map((c,i)=>`<div class="t rowi cat" data-c="${i}" style="min-height:54px;border:0;border-radius:15px;padding:0 14px;${i===scat?'background:linear-gradient(180deg,#ffc98a,var(--amber) 40%,var(--amber2));color:#1c1305;font-weight:600;box-shadow:0 6px 18px rgba(255,143,43,.35)':''}"><span>${c[0]}</span><span>›</span></div>`).join('')}</div>
+  <div class="abs" style="left:468px;top:0;width:16px;height:669px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.45),transparent)"></div>
+  <div class="abs fade" style="left:504px;right:24px;top:30px"><div style="font:700 24px var(--ui);letter-spacing:-.02em">${SET[scat][0]}</div><div class="lab" style="margin:6px 0 18px">${SET[scat][1]}</div>
+   <div class="glass grp">${SET[scat][2].map((r,j)=>r[1]==='side'?`<div class="rowi" style="min-height:60px"><span>${r[0]}</span><span style="display:flex;gap:6px">${['Right','Left'].map(v=>`<span class="t key glass${side===v?' am':''}" data-side="${v}">${v}</span>`).join('')}</span></div>`:typeof r[1]==='number'?`<div class="t rowi" data-r="${j}" style="min-height:52px"><span>${r[0]}</span><i class="tg${r[1]?' on':''}"></i></div>`:`<div class="t rowi" style="min-height:52px"><span>${r[0]}</span><span class="lab" style="color:#fff">${r[1]}</span></div>`).join('')}</div></div>`}
+$('#ds').addEventListener('click',e=>{let el;if(el=e.target.closest('.cat'))scat=+el.dataset.c;else if(el=e.target.closest('[data-side]'))side=el.dataset.side;else if(el=e.target.closest('[data-r]')){const r=SET[scat][2][+el.dataset.r];r[1]=r[1]?0:1}else return;drawSet()});
+// ---- layout check: every tool group and every settings category
+function check(sc,name,out){const dr=sc.parentNode.getBoundingClientRect(), s=dr.width/(+getComputedStyle(sc.parentNode).getPropertyValue('--w')), hit=(a,b)=>a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5;let minT=1e9;
+  const vis=e=>{let r=e.getBoundingClientRect(), a={left:r.left,right:r.right,top:r.top,bottom:r.bottom}, p=e.parentNode, clipped=false;while(p&&p!==sc){if(p.classList&&(p.classList.contains('hs')||p.classList.contains('vs')||p.classList.contains('pic'))){const c=p.getBoundingClientRect();a.left=Math.max(a.left,c.left);a.right=Math.min(a.right,c.right);a.top=Math.max(a.top,c.top);a.bottom=Math.min(a.bottom,c.bottom);clipped=true}p=p.parentNode}return a.right-a.left>1&&a.bottom-a.top>1?{a,r,clipped}:null};
+  const T=[...sc.querySelectorAll('.t')].map(e=>[e,vis(e)]).filter(x=>x[1]), nm=e=>(e.textContent.trim()||e.id||e.className).slice(0,16);
+  T.forEach(([e,v],i)=>{const m=Math.min(v.r.width,v.r.height)/s;minT=Math.min(minT,m);if(m<43.9)out.push(name+': "'+nm(e)+'" is '+m.toFixed(0)+' pt');
+    if(!v.clipped&&(v.r.left<dr.left-1||v.r.right>dr.right+1||v.r.top<dr.top-1||v.r.bottom>dr.bottom+1))out.push(name+': "'+nm(e)+'" is off screen');
+    if(sc.id==='ed'&&!v.clipped&&v.r.bottom>dr.bottom-34*s+1)out.push(name+': "'+nm(e)+'" is in the home-bar area');
+    T.forEach(([f,u],j)=>{if(j>i&&!e.contains(f)&&!f.contains(e)&&hit(v.a,u.a))out.push(name+': "'+nm(e)+'" overlaps "'+nm(f)+'"')})});
+  const L=[...sc.querySelectorAll('*')].filter(e=>!e.children.length&&e.textContent.trim()&&e.tagName!=='CANVAS').map(e=>{const rg=document.createRange();rg.selectNodeContents(e);const tr=rg.getBoundingClientRect(), v=vis(e);return v?[e,tr,v]:null}).filter(Boolean);
+  L.forEach(([e,a,v],i)=>{if(!v.clipped&&(a.left<dr.left-1||a.right>dr.right+1||a.bottom>dr.bottom+1))out.push(name+': text "'+nm(e)+'" is off screen');
+    const host=e.closest('.t');if(host){const hr=host.getBoundingClientRect();if(a.left<hr.left-1||a.right>hr.right+1)out.push(name+': text "'+nm(e)+'" spills its control')}
+    L.forEach(([f,b,u],j)=>{if(j>i&&!v.clipped&&!u.clipped&&hit(a,b))out.push(name+': text "'+nm(e)+'" overlaps "'+nm(f)+'"')})});
+  return minT}
+function audit(){const out=[];let minT=1e9;const t0=tab, c0=scat;
+  CATS.forEach((c,i)=>{setTab(i);minT=Math.min(minT,check($('#ed'),c,out))});setTab(t0);
+  const pr=$('#frame').getBoundingClientRect();if(Math.abs(pr.width/pr.height/.75-1)>.005)out.push('The picture is not 4:3');
+  SET.forEach((c,i)=>{scat=i;drawSet();minT=Math.min(minT,check($('#ds'),'Settings, '+c[0],out))});scat=c0;drawSet();
+  const u=[...new Set(out)];$('#audit').textContent=u.length?'Layout check found '+u.length+': '+u.join('; '):'Layout check, run on this page just now: all 12 tool groups and all 7 settings categories. No control or text overlaps another or leaves the screen, nothing is in the home-bar area, the picture is a true 4:3, and the smallest touch target is '+minT.toFixed(0)+' pt.';return u}
+$('#dsph').style.setProperty('--s',Math.min(.86,(Math.min(1120,innerWidth)-36)/951));
+shell();wire();setTab(0);drawSet();
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{setTab(0);audit()});
+</script>
+</body>
+</html>

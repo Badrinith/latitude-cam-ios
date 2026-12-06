@@ -1,0 +1,225 @@
+import CoreImage
+import Foundation
+import LatitudeKit
+import Metal
+import Observation
+import os
+import QuartzCore
+
+/// The editor's live picture. The negative is decoded once by `open`; each `show` re-runs only the render graph, into the
+/// attached layer's next drawable (or, with no layer, an offscreen texture of the decode's scale and the canvas's shape). One render at a time:
+/// while one is on the GPU only the newest recipe shown waits, so a fast drag never queues behind itself.
+@MainActor @Observable final class EditorRenderer {
+    enum State: Equatable { case opening, ready(asShot: WhitePoint), failed }
+
+    private(set) var state = State.opening
+    /// Test hooks: renders started, and the recipe of the last one the GPU finished.
+    private(set) var renders = 0
+    private(set) var lastDrawn: Recipe?
+
+    @ObservationIgnored private let developer: Developer
+    @ObservationIgnored private let gpu: GPU
+    @ObservationIgnored private var negative: OpenNegative?
+    @ObservationIgnored private var layer: CAMetalLayer?
+    /// Test hook: the picture drawn with no layer attached.
+    @ObservationIgnored private(set) var offscreen: MTLTexture?
+    @ObservationIgnored private var waiting: Recipe?       // shown, not yet started
+    @ObservationIgnored private var current: Recipe?       // the newest shown: what the picture must end on
+    @ObservationIgnored private var inFlight = false
+    @ObservationIgnored private var retryPending = false
+    @ObservationIgnored private var retries = 0            // since the last render started; bounded so a dead layer stops trying
+    @ObservationIgnored private var generation = 0         // bumped by each open; a stale decode or render writes nothing
+    @ObservationIgnored private var opened = false
+    @ObservationIgnored private var source: (id: UUID, source: Source, longEdge: Int, lens: Bool)?   // the last open, for a reopen
+    /// Test hooks: the lens-correction flag of each open started, and the reopen a change of that flag started.
+    @ObservationIgnored private(set) var opens: [Bool] = []
+    /// The upright full size after a lens-correction reopen (it can change with the flag), so the screen can follow it.
+    private(set) var reopenedSize: CGSize?
+    /// The open negative's upright full size, in pixels (kept through a reopen until the new one is open). The crop's geometry
+    /// and the canvas's shape follow from it.
+    private(set) var fullSize: CGSize?
+    @ObservationIgnored private(set) var sizeRequests: [Bool] = []   // test hook: the flag of each size asked for after a reopen
+    @ObservationIgnored private(set) var reopening: Task<Void, Never>?
+    private static let retryLimit = 60                     // × 16 ms: about a second
+    @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "editor")
+
+    init(developer: Developer, gpu: GPU) {
+        self.developer = developer
+        self.gpu = gpu
+    }
+
+    /// Decodes the negative; a recipe shown before this finishes is drawn when it does. A later open wins: this one's late
+    /// result is dropped. Opening another negative forgets the last one's recipes; the first open keeps a recipe shown before it.
+    func open(_ id: UUID, source: Source, longEdge: Int, lensCorrection: Bool = true) async {
+        await open(id, source: source, longEdge: longEdge, lensCorrection: lensCorrection, keepingRecipes: false)
+    }
+
+    private func open(_ id: UUID, source: Source, longEdge: Int, lensCorrection: Bool, keepingRecipes: Bool) async {
+        generation += 1
+        let mine = generation
+        if opened && !keepingRecipes { waiting = nil; current = nil }
+        if keepingRecipes { waiting = current }
+        opened = true
+        self.source = (id, source, longEdge, lensCorrection)
+        opens.append(lensCorrection)
+        state = .opening
+        negative = nil
+        offscreen = nil
+        lastDrawn = nil
+        let result: Result<OpenNegative, Error>
+        do { result = .success(try await developer.open(id, source: source, longEdge: longEdge, lensCorrection: lensCorrection)) } catch { result = .failure(error) }
+        if keepingRecipes {
+            sizeRequests.append(lensCorrection)
+            let size = try? await developer.fullSize(id, source: source, lensCorrection: lensCorrection, cropped: false)
+            if mine == generation, let size, size.width > 0, size.height > 0 { reopenedSize = size }
+        }
+        guard mine == generation else { return }
+        switch result {
+        case .success(let o):
+            negative = o
+            fullSize = o.image.fullSize
+            state = .ready(asShot: o.asShot)
+        case .failure(let error):
+            log.error("editor could not open the negative: \(error, privacy: .public)")
+            state = .failed
+        }
+        drawNext()
+    }
+
+    /// The layer to draw into from now on. Called again when its size changes: the last picture is drawn again at the new size.
+    func attach(_ layer: CAMetalLayer) {
+        self.layer = layer
+        waiting = waiting ?? current
+        retries = 0
+        drawNext()
+    }
+
+    /// Drops the layer (its view is going away), unless another view's layer has replaced it already; later pictures go
+    /// offscreen until a layer is attached.
+    func detach(_ layer: CAMetalLayer) { if self.layer === layer { self.layer = nil } }
+
+    /// Latest wins: replaces any recipe still waiting.
+    /// A change of `optics.lensCorrection` reopens the negative, as the decode is where it is applied; the recipes shown carry over.
+    func show(_ recipe: Recipe) {
+        waiting = recipe
+        current = recipe
+        retries = 0
+        if var s = source, s.lens != recipe.optics.lensCorrection {
+            s.lens = recipe.optics.lensCorrection; source = s     // at once: a second change before the task runs must not reopen twice
+            reopening = Task { await open(s.id, source: s.source, longEdge: s.longEdge, lensCorrection: recipe.optics.lensCorrection, keepingRecipes: true) }
+            return
+        }
+        drawNext()
+    }
+
+    /// Small pictures of the open negative, one per recipe, all in one command buffer: no second decode. The negative is filtered
+    /// down once to twice their size first, so fine detail does not alias. All nil before the negative is open, or when another
+    /// frame is opened before they finish.
+    func thumbnails(_ recipes: [Recipe], longEdge: Int) async -> [CGImage?] {
+        let none = [CGImage?](repeating: nil, count: recipes.count)
+        guard let opened = negative, longEdge > 0, let cb = gpu.developQueue.makeCommandBuffer(),
+              let negative = try? opened.scaled(toLongEdge: longEdge * 2, gpu: gpu, on: cb) else { return none }
+        let mine = generation
+        let targets = recipes.map { r -> MTLTexture? in
+            let size = Self.canvasSize(r.crop, fullSize: negative.image.fullSize, longEdge: longEdge)
+            guard let t = try? gpu.texture(width: size.width, height: size.height),
+                  (try? developer.encode(negative, recipe: r, into: t, on: cb, crop: false)) != nil else { return nil }
+            return t
+        }
+        let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            cb.addCompletedHandler { @Sendable cb in c.resume(returning: cb.status == .completed) }
+            cb.commit()
+        }
+        guard ok, mine == generation else { return none }
+        return targets.map { $0.flatMap(Self.cgImage) }
+    }
+
+    // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it (as FrameImages).
+    private static let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    private static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+
+    private static func cgImage(_ texture: MTLTexture) -> CGImage? {
+        guard let ci = CIImage(mtlTexture: texture, options: [.colorSpace: displayP3]) else { return nil }
+        let upright = ci.oriented(.downMirrored)    // texture rows run top first, Core Image's run bottom first
+        return context.createCGImage(upright, from: upright.extent, format: .RGBA8, colorSpace: displayP3)
+    }
+
+    /// Returns once no render is on the GPU and none can start now.
+    func idle() async {
+        guard inFlight || retryPending else { return }
+        await withCheckedContinuation { idlers.append($0) }
+    }
+
+    /// The canvas's shape in pixels, `longEdge` on its long side: the whole transformed box, so an odd turn is not stretched.
+    static func canvasSize(_ crop: Crop, fullSize: CGSize, longEdge: Int) -> (width: Int, height: Int) {
+        let s = CropGeometry(crop: crop, fullSize: fullSize).uncropped().outputSize, k = Double(longEdge) / Double(max(s.width, s.height))
+        return (max(1, Int((Double(s.width) * k).rounded())), max(1, Int((Double(s.height) * k).rounded())))
+    }
+
+    private func drawNext() {
+        guard !inFlight, !retryPending else { return }
+        guard let negative, let recipe = waiting else { return settle() }
+        guard let target = nextTarget(for: negative, recipe: recipe) else { return retryLater() }
+        guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
+        do {
+            try developer.encode(negative, recipe: recipe, into: target.texture, on: cb, crop: false)
+        } catch {
+            log.error("editor could not draw: \(error, privacy: .public)")
+            waiting = nil
+            return settle()
+        }
+        if let drawable = target.drawable { cb.present(drawable) }
+        waiting = nil
+        inFlight = true
+        renders += 1
+        let mine = generation
+        cb.addCompletedHandler { @Sendable [weak self] cb in
+            let ok = cb.status == .completed
+            Task { @MainActor in self?.finished(recipe, ok: ok, generation: mine) }
+        }
+        cb.commit()
+    }
+
+    private func finished(_ recipe: Recipe, ok: Bool, generation: Int) {
+        inFlight = false
+        if ok {
+            retries = 0
+            if generation == self.generation { lastDrawn = recipe }
+        } else {
+            log.error("editor GPU work failed")
+            // Try again, unless something newer waits or the failures go on.
+            if generation == self.generation, waiting == nil, retries < Self.retryLimit { retries += 1; waiting = recipe }
+        }
+        drawNext()
+    }
+
+    /// No drawable now (zero size, or none free): try again on a later main-actor turn, a bounded number of times.
+    private func retryLater() {
+        guard layer != nil, retries < Self.retryLimit else { return settle() }
+        retries += 1
+        retryPending = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(16))
+            self?.retryPending = false
+            self?.drawNext()
+        }
+    }
+
+    /// The layer's next drawable, or the offscreen texture with no layer. Nil for a zero-size layer: draw nothing and wait.
+    private func nextTarget(for negative: OpenNegative, recipe: Recipe) -> (texture: MTLTexture, drawable: CAMetalDrawable?)? {
+        if let layer {
+            guard layer.drawableSize.width > 0, layer.drawableSize.height > 0, let drawable = layer.nextDrawable() else { return nil }
+            return (drawable.texture, drawable)
+        }
+        let size = Self.canvasSize(recipe.crop, fullSize: negative.image.fullSize, longEdge: max(negative.image.width, negative.image.height))
+        if offscreen?.width != size.width || offscreen?.height != size.height { offscreen = try? gpu.texture(width: size.width, height: size.height) }
+        return offscreen.map { ($0, nil) }
+    }
+
+    private func settle() {
+        let waking = idlers
+        idlers = []
+        waking.forEach { $0.resume() }
+    }
+}

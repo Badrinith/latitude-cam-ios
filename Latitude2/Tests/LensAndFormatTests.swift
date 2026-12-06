@@ -1,0 +1,118 @@
+import CoreImage
+import XCTest
+import LatitudeKit
+@testable import Latitude2
+
+final class LensTests: XCTestCase {
+    func testLabelsFollowTheSystemCamera() {
+        XCTAssertEqual(Lens(id: "u", zoom: 0.5).label, "0.5")
+        XCTAssertEqual(Lens(id: "w", zoom: 1).label, "1×")
+        XCTAssertEqual(Lens(id: "t", zoom: 3).label, "3×")
+        XCTAssertEqual(Lens(id: "t", zoom: 2.5).label, "2.5×")
+        XCTAssertEqual(Lens(id: "f", zoom: 1, front: true).label, "")
+        XCTAssertEqual(Lens(id: "u", zoom: 0.5).spoken, "Ultra wide 0.5×")
+        XCTAssertEqual(Lens(id: "w", zoom: 1).spoken, "Wide 1×")
+        XCTAssertEqual(Lens(id: "t", zoom: 5).spoken, "Telephoto 5×")
+        XCTAssertEqual(Lens(id: "f", zoom: 1, front: true).spoken, "Front")
+    }
+
+    func testBackLensesInZoomOrderThenTheFront() {
+        let shuffled = [Lens.synthetic[3], Lens.synthetic[2], Lens.synthetic[0], Lens.synthetic[1]]
+        XCTAssertEqual(Lens.sorted(shuffled).map(\.id), ["synthetic.0.5", "synthetic.1", "synthetic.3", "synthetic.front"])
+    }
+
+    func testATapStepsThroughTheBackLensesOnly() {
+        let all = Lens.synthetic
+        XCTAssertEqual(Lens.nextBack(after: all[0], in: all)?.id, "synthetic.1")
+        XCTAssertEqual(Lens.nextBack(after: all[1], in: all)?.id, "synthetic.3")
+        XCTAssertEqual(Lens.nextBack(after: all[2], in: all)?.id, "synthetic.0.5")   // round, never to the front
+        XCTAssertEqual(Lens.nextBack(after: all[3], in: all)?.id, "synthetic.1")     // from the front: the wide
+        XCTAssertEqual(Lens.nextBack(after: nil, in: all)?.id, "synthetic.1")
+    }
+}
+
+final class StillPlanTests: XCTestCase {
+    private let pro = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48)
+    private let bayerOnly = StillAbilities(sensorRAW: true, proRAW: false, fullMegapixels: 12)
+    private let none = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12)   // the front camera
+
+    func testEachFormatAsksForItsFiles() {
+        XCTAssertEqual(StillPlan.plan(.heif, .twelve, abilities: pro), StillPlan(raw: nil, processed: .hevc, full: false))
+        XCTAssertEqual(StillPlan.plan(.jpeg, .full, abilities: pro), StillPlan(raw: nil, processed: .jpeg, full: true))
+        XCTAssertEqual(StillPlan.plan(.raw, .twelve, abilities: pro), StillPlan(raw: .bayer, processed: nil, full: false))
+        XCTAssertEqual(StillPlan.plan(.raw, .full, abilities: pro), StillPlan(raw: .proRAW, processed: nil, full: true))
+        XCTAssertEqual(StillPlan.plan(.rawJPEG, .twelve, abilities: pro), StillPlan(raw: .bayer, processed: .jpeg, full: false))
+        XCTAssertEqual(StillPlan.plan(.rawJPEG, .full, abilities: pro), StillPlan(raw: .proRAW, processed: .jpeg, full: true))
+    }
+
+    func testWhatCannotBeTakenFallsBackNeverRefuses() {
+        // Bayer RAW is never full resolution: without ProRAW it stays 12 MP.
+        XCTAssertEqual(StillPlan.plan(.raw, .full, abilities: bayerOnly), StillPlan(raw: .bayer, processed: nil, full: false))
+        // A zoomed camera cannot take Bayer RAW: ProRAW instead, or the processed photo.
+        XCTAssertEqual(StillPlan.plan(.raw, .twelve, abilities: pro, zoomed: true).raw, .proRAW)
+        XCTAssertEqual(StillPlan.plan(.raw, .twelve, abilities: bayerOnly, zoomed: true), StillPlan(raw: nil, processed: .hevc, full: false))
+        // No RAW at all (the front camera): RAW becomes the HEIF, RAW + JPEG the JPEG.
+        XCTAssertEqual(StillPlan.plan(.raw, .twelve, abilities: none), StillPlan(raw: nil, processed: .hevc, full: false))
+        XCTAssertEqual(StillPlan.plan(.rawJPEG, .full, abilities: none), StillPlan(raw: nil, processed: .jpeg, full: true))
+        // No HEVC encoder: JPEG.
+        XCTAssertEqual(StillPlan.plan(.heif, .twelve, abilities: none, hevc: false).processed, .jpeg)
+    }
+
+    func testThePlanSaysWhatItKeeps() {
+        for f in StillFormat.allCases { XCTAssertEqual(StillPlan.plan(f, .full, abilities: pro).format, f) }
+        XCTAssertEqual(StillPlan.plan(.raw, .twelve, abilities: none).format, .heif)
+        XCTAssertEqual(StillPlan.plan(.rawJPEG, .twelve, abilities: none).format, .jpeg)
+        XCTAssertEqual(Set(StillPlan.plan(.rawJPEG, .twelve, abilities: pro).layers), [.sensorRAW, .processed])
+        XCTAssertEqual(StillPlan.plan(.raw, .full, abilities: pro).layers, [.proRAW])
+        XCTAssertEqual(StillPlan.plan(.jpeg, .twelve, abilities: pro).layers, [.processed])
+        XCTAssertEqual(StillFormat.allCases.map(\.title), ["HEIF", "JPEG", "RAW", "RAW + JPEG"])
+    }
+
+    func testTheFootnoteSaysWhenAFallbackIsTaken() {
+        XCTAssertNil(StillPlan.note(.raw, .twelve, abilities: pro))
+        XCTAssertNil(StillPlan.note(.rawJPEG, .full, abilities: pro))
+        XCTAssertEqual(StillPlan.note(.raw, .twelve, abilities: none), "This camera has no RAW: the processed HEIF is kept instead.")
+        XCTAssertEqual(StillPlan.note(.rawJPEG, .twelve, abilities: none), "This camera has no RAW: the JPEG alone is kept.")
+        XCTAssertEqual(StillPlan.note(.raw, .full, abilities: bayerOnly), "Full resolution RAW needs ProRAW: RAW is kept at 12 MP.")
+        XCTAssertEqual(StillPlan.note(.heif, .full, abilities: none), "This camera's largest is 12 MP.")
+    }
+}
+
+@MainActor final class SyntheticLensTests: XCTestCase {
+    private var saved: UserDefaults!
+    override func setUp() async throws { saved = Preferences.defaults; Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)! }
+    override func tearDown() async throws { Preferences.defaults = saved }
+
+    func testTheSyntheticFeedOffersFakeLensesAndRemembersTheChoice() {
+        let feed = SyntheticFeed()
+        XCTAssertEqual(feed.lenses.map(\.label), ["0.5", "1×", "3×", ""])
+        XCTAssertEqual(feed.lens?.id, "synthetic.1")
+        var reported: [CameraLimits] = []
+        feed.onLimits = { reported.append($0) }
+        feed.choose(Lens.synthetic[3])
+        XCTAssertEqual(Preferences.lens, "synthetic.front")
+        // The front camera's narrower range reaches the ladders, and it has no focus to set.
+        XCTAssertEqual(reported.last?.isoHighest, 2000)
+        XCTAssertEqual(reported.last?.canSetFocus, false)
+        XCTAssertEqual(SyntheticFeed().lens?.front, true)    // a new launch opens on it
+        feed.choose(Lens.synthetic[0])
+        XCTAssertEqual(reported.last?.isoHighest, 6400)
+    }
+
+    func testAJPEGShotIsAJPEGTheDeveloperCanRead() async throws {
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        let still = try await feed.capture(.twelve, .jpeg)
+        let file = try XCTUnwrap(still.files[.processed])
+        XCTAssertEqual(file.pathExtension, "jpg")
+        XCTAssertEqual(try Data(contentsOf: file).prefix(2), Data([0xFF, 0xD8]))
+        // The store names the processed layer .heic whatever it holds; it must still open by its content.
+        let named = file.deletingPathExtension().appendingPathExtension("heic")
+        try FileManager.default.moveItem(at: file, to: named)
+        defer { try? FileManager.default.removeItem(at: named) }
+        XCTAssertNotNil(CIImage(contentsOf: named))
+        // RAW where there is none: the processed HEIF, never a refusal.
+        let fallback = try await feed.capture(.full, .raw)
+        XCTAssertEqual(fallback.files[.processed]?.pathExtension, "heic")
+    }
+}

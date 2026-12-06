@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude 2: ten ideas</title>
+<style>
+:root{--bg:#0e0e0f;--panel:#17171a;--line:#2a2a2f;--ink:#f2efe9;--dim:#9a968e;--amber:#f59a3c;--green:#63c98a;--red:#e5604d;--blue:#6aa8f0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:20px;margin:44px 0 12px}
+h3{font-size:19px;margin:0 0 4px}
+p{margin:0 0 10px}
+.dim{color:var(--dim)}
+.mono{font-family:ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:600}
+.scroll{overflow-x:auto}
+.idea{display:grid;grid-template-columns:260px 1fr;gap:28px;padding:28px 0;border-top:1px solid var(--line)}
+@media(max-width:720px){.idea{grid-template-columns:1fr}.phone{margin:0 auto}}
+.num{font:600 12px ui-monospace,Menlo,monospace;color:var(--amber);letter-spacing:.12em}
+.tag{display:inline-block;font:600 11px ui-monospace,Menlo,monospace;padding:2px 7px;border:1px solid var(--line);border-radius:20px;color:var(--dim);margin:0 4px 4px 0}
+.tag.core{color:var(--amber);border-color:var(--amber)}
+dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:10px 0 0;font-size:14px}
+dt{color:var(--dim)}dd{margin:0}
+/* phone */
+.phone{width:250px;height:520px;border-radius:34px;background:#000;border:2px solid #333;padding:9px;position:relative;flex:none}
+.scr{width:100%;height:100%;border-radius:26px;overflow:hidden;background:#0b0b0c;position:relative;font-size:10px;color:#eee}
+.ph{position:absolute;inset:0;background:
+ radial-gradient(circle at 70% 34%,#ffe2a8 0 5%,#ffb866 9%,transparent 24%),
+ linear-gradient(#27405f 0%,#7a6f86 30%,#e59a63 44%,#3d3a2c 45%,#22301f 70%,#10160f 100%)}
+.ph.cool{filter:saturate(.8) hue-rotate(-18deg)}
+.ph.hdr{filter:brightness(1.25) saturate(1.15)}
+.hill{position:absolute;left:-10%;right:-10%;bottom:28%;height:22%;background:#1a2418;border-radius:50% 60% 0 0/100% 100% 0 0}
+.abs{position:absolute}
+.bar{position:absolute;left:0;right:0;background:rgba(8,8,9,.86);backdrop-filter:blur(6px)}
+.chip{display:inline-block;padding:2px 6px;border-radius:9px;background:rgba(0,0,0,.55);font:600 9px ui-monospace,Menlo,monospace}
+.chip.a{background:var(--amber);color:#000}.chip.g{background:var(--green);color:#000}.chip.r{background:var(--red);color:#000}
+.row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.shut{width:46px;height:46px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px #000,0 0 0 5px var(--amber)}
+.thumb{width:30px;height:30px;border-radius:6px;background:linear-gradient(#7a6f86,#e59a63 50%,#22301f 51%)}
+.k{font:600 9px ui-monospace,Menlo,monospace;color:#bbb}
+.sl{height:3px;background:#333;border-radius:2px;position:relative;margin:7px 0 9px}
+.sl i{position:absolute;top:-4px;width:11px;height:11px;border-radius:50%;background:#eee}
+.sl b{position:absolute;left:0;top:0;bottom:0;background:var(--amber);border-radius:2px}
+.sw{width:100%;aspect-ratio:1;border-radius:3px}
+.lst .it{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #222;font-size:10.5px}
+svg{display:block}
+.callout{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="num">LATITUDE 2 · STUDY AND CONCEPTS · 29 NOV 2026</p>
+<h1>Ten ideas for a camera and editor in one</h1>
+<p class="dim">Based on three studies written today: 20 pro camera apps, 17 editing apps, and what a colour-accurate pipeline can do on an iPhone. Full studies with sources are in <span class="mono">docs/research/2026-11-29-*.md</span>.</p>
+
+<h2>What the research says</h2>
+<div class="callout">
+<p><b>The biggest gap in the category is trust.</b> The most common complaint across camera apps is that the preview doesn't match the saved file. The most common complaints across editors are subscriptions, looks that are baked in and can't be changed, and edits locked inside one app.</p>
+<p><b>Almost nobody joins camera and editor properly.</b> Of 17 editors studied, only Halide and Snapseed were confirmed to do both, and Halide's own advice is to pick the look before you shoot.</p>
+<p style="margin:0"><b>Latitude today has the same weakness.</b> Its film looks are a filter over Apple's already-processed 8-bit photo. The RAW file is saved but never gets the look, the look can't be re-opened, and the 48MP photo doesn't match the preview.</p>
+</div>
+
+<div class="scroll">
+<table>
+<tr><th>What people complain about</th><th>Where it shows up</th><th>Idea that answers it</th></tr>
+<tr><td>Preview doesn't match the saved photo</td><td>Not Boring, Mood, Halide looks, Indigo</td><td>1</td></tr>
+<tr><td>Looks baked in, no clean original kept</td><td>Kino, Halide, most film apps</td><td>2</td></tr>
+<tr><td>Colour accuracy is claimed, never measured</td><td>Every app. No iOS app found publishes numbers</td><td>3, 6</td></tr>
+<tr><td>Film emulation is a colour table and little else</td><td>Most apps. RNI, Dehancer, Darkroom go further</td><td>4</td></tr>
+<tr><td>Exposure tools for stills are thin; controls fight you</td><td>Blackmagic, Indigo, Apple, Leica</td><td>5</td></tr>
+<tr><td>HDR photos look different everywhere</td><td>Lightroom, most editors</td><td>7</td></tr>
+<tr><td>Edits trapped in one app's library</td><td>Lightroom, Photos, VSCO</td><td>2, 8</td></tr>
+<tr><td>No colour management or serious export</td><td>Nearly all mobile editors</td><td>9</td></tr>
+<tr><td>Mobile editors lack serious colour tools</td><td>Capture One iOS, RAW editors</td><td>10</td></tr>
+<tr><td>Subscriptions</td><td>Lightroom, VSCO, Leica, Halide</td><td>Pricing note at the end</td></tr>
+</table>
+</div>
+
+<h2>The ten ideas</h2>
+<p class="dim">Ideas marked CORE are the ones the rest depend on. Effort is S, M, L or XL. Each mockup is a sketch of the main screen, not a final design.</p>
+
+<!-- 1 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph"></div><div class="hill"></div>
+  <div class="abs" style="top:12px;left:10px;right:10px" ><div class="row"><span class="chip">1/250 · ISO 64 · ƒ1.6</span><span class="chip g">MATCH ✓</span></div></div>
+  <div class="abs" style="top:38px;left:10px"><span class="chip a">AMBER 200</span></div>
+  <div class="abs" style="left:50%;top:60px;bottom:118px;width:1px;background:#fff8"></div>
+  <div class="abs k" style="left:14px;bottom:126px">LIVE VIEW</div>
+  <div class="abs k" style="right:14px;bottom:126px">SAVED FILE</div>
+  <div class="bar" style="bottom:0;height:112px;padding:10px 14px">
+    <div class="row k"><span>SAME RENDER, 3 PLACES</span><span style="color:var(--green)">ΔE 0.8</span></div>
+    <div class="row" style="margin-top:14px"><div class="thumb"></div><div class="shut"></div><div class="k" style="text-align:right">EDIT<br>▸</div></div>
+  </div>
+</div></div>
+<div>
+  <p class="num">01 <span class="tag core">CORE</span></p>
+  <h3>One picture, three places</h3>
+  <p>The viewfinder, the editor and the saved file are all drawn by the same rendering code. What you frame is what you get, and a badge shows how closely the live view matches the file.</p>
+  <dl>
+    <dt>Why</dt><dd>Preview-versus-file mismatch is the top complaint in the camera study. It is also Latitude's own weakness today: grain and glow change size between the preview and the 48MP photo.</dd>
+    <dt>Who does it</dt><dd>No app was found doing it end to end.</dd>
+    <dt>Effort</dt><dd>L. A new Metal renderer in 16-bit linear light, replacing the current stack of stock filters.</dd>
+    <dt>Risk</dt><dd>The live video feed is not truly linear, so the match is close, not exact. The badge has to report the real difference.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 2 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph cool" style="bottom:210px"></div>
+  <div class="abs" style="top:12px;left:10px;right:10px"><div class="row"><span class="chip">NEGATIVE · 14 NOV</span><span class="chip">ORIGINAL ◐</span></div></div>
+  <div class="bar" style="bottom:0;height:210px;padding:10px 12px">
+    <div class="k">DEVELOP AGAIN AS</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0">
+      <div><div class="sw" style="background:linear-gradient(#7a6f86,#e59a63 50%,#22301f 51%)"></div><div class="k">AMBER</div></div>
+      <div><div class="sw" style="background:linear-gradient(#5f7f96,#b9c4b0 50%,#1f302c 51%);outline:2px solid var(--amber)"></div><div class="k" style="color:var(--amber)">COAST</div></div>
+      <div><div class="sw" style="background:linear-gradient(#888,#ddd 50%,#222 51%)"></div><div class="k">MONO</div></div>
+      <div><div class="sw" style="background:linear-gradient(#4a5f8a,#d98a8a 50%,#2a2030 51%)"></div><div class="k">LEDGER</div></div>
+    </div>
+    <div class="lst">
+      <div class="it"><span>History</span><span class="k">3 versions ▸</span></div>
+      <div class="it"><span>Negative</span><span class="k" style="color:var(--green)">UNTOUCHED · RAW</span></div>
+      <div class="it" style="border:0"><span>Recipe</span><span class="k">SAVED WITH PHOTO</span></div>
+    </div>
+  </div>
+</div></div>
+<div>
+  <p class="num">02 <span class="tag core">CORE</span></p>
+  <h3>Negative first</h3>
+  <p>Every shot keeps an untouched digital negative plus a small recipe describing the look. You can develop the same shot again with any film, any time, and the original is never overwritten.</p>
+  <dl>
+    <dt>Why</dt><dd>Baked-in looks with no clean backup are a recurring complaint about Kino and Halide. Latitude currently saves a RAW file that never receives the look and can't be re-opened.</dd>
+    <dt>Who does it</dt><dd>Halide's Photo Lab comes closest, for RAW captures only. Apple does it for its own Photographic Styles.</dd>
+    <dt>Effort</dt><dd>M to L. Depends on idea 1.</dd>
+    <dt>Risk</dt><dd>Apple Photos stores one edit record per photo and other apps can't read it, so re-developing works inside Latitude only.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 3 -->
+<section class="idea">
+<div class="phone"><div class="scr" style="padding:12px">
+  <div class="k">COLOUR REPORT · IPHONE 18 PRO · MAIN</div>
+  <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:10px 0">
+    <div class="sw" style="background:#735244"></div><div class="sw" style="background:#c29682"></div><div class="sw" style="background:#627a9d"></div><div class="sw" style="background:#576c43"></div><div class="sw" style="background:#8580b1"></div><div class="sw" style="background:#67bdaa"></div>
+    <div class="sw" style="background:#d67e2c"></div><div class="sw" style="background:#505ba6"></div><div class="sw" style="background:#c15a63"></div><div class="sw" style="background:#5e3c6c"></div><div class="sw" style="background:#9dbc40"></div><div class="sw" style="background:#e0a32e"></div>
+    <div class="sw" style="background:#383d96"></div><div class="sw" style="background:#469449"></div><div class="sw" style="background:#af363c;outline:2px solid var(--red)"></div><div class="sw" style="background:#e7c71f"></div><div class="sw" style="background:#bb5695"></div><div class="sw" style="background:#0885a1"></div>
+    <div class="sw" style="background:#f3f3f2"></div><div class="sw" style="background:#c8c8c8"></div><div class="sw" style="background:#a0a0a0"></div><div class="sw" style="background:#7a7a79"></div><div class="sw" style="background:#555"></div><div class="sw" style="background:#343434"></div>
+  </div>
+  <div class="row" style="margin:14px 0 4px"><div><div style="font:700 30px ui-monospace,Menlo,monospace;color:var(--green)">1.4</div><div class="k">AVERAGE ΔE</div></div><div style="text-align:right"><div style="font:700 30px ui-monospace,Menlo,monospace;color:var(--amber)">3.9</div><div class="k">WORST · RED</div></div></div>
+  <div class="lst" style="margin-top:8px">
+    <div class="it"><span>Profile</span><span class="k">LATITUDE · MEASURED</span></div>
+    <div class="it"><span>Apple default</span><span class="k">ΔE 3.2 AVG</span></div>
+    <div class="it"><span>Light</span><span class="k">DAYLIGHT 5500K</span></div>
+    <div class="it" style="border:0"><span>Calibrate with my chart</span><span class="k">▸</span></div>
+  </div>
+  <div class="abs k" style="left:12px;right:12px;bottom:14px;color:#777">Numbers shown are placeholders, not measurements.</div>
+</div></div>
+<div>
+  <p class="num">03 <span class="tag core">CORE</span></p>
+  <h3>Measured colour</h3>
+  <p>Each iPhone model and lens gets its own colour profile, built from photos of a standard colour chart. The app shows a report card of how far each colour is from the truth, and you can calibrate your own phone with a chart.</p>
+  <dl>
+    <dt>Why</dt><dd>"High colour accuracy" is only believable as a number. No iOS app found publishes one. Latitude's current film colours are hand-tuned multipliers, not measurements.</dd>
+    <dt>Who does it</dt><dd>Desktop only (Adobe, X-Rite). Camera M has grey-card white balance, which is one piece of it.</dd>
+    <dt>Effort</dt><dd>M to L. Needs a colour chart, controlled light and each phone model you want to support.</dd>
+    <dt>Risk</dt><dd>The gain is real mainly on true RAW. Apple's ProRAW has already been processed, so the improvement there is smaller.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 4 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph" style="bottom:270px"></div>
+  <div class="abs" style="top:12px;left:10px"><span class="chip a">STOCK LAB</span></div>
+  <div class="bar" style="bottom:0;height:270px;padding:10px 12px">
+    <div class="row k"><span>NEGATIVE</span><span style="color:#eee">AMBER 200 ▾</span></div>
+    <div class="row k" style="margin-top:6px"><span>PRINT</span><span style="color:#eee">WARM PAPER ▾</span></div>
+    <svg viewBox="0 0 220 84" width="100%" style="margin:8px 0;background:#0c0c0d;border:1px solid #222;border-radius:6px">
+      <path d="M6 76 C60 74 90 60 120 34 S190 10 214 8" fill="none" stroke="#e5604d" stroke-width="1.6"/>
+      <path d="M6 78 C60 76 96 64 126 38 S192 14 214 11" fill="none" stroke="#63c98a" stroke-width="1.6"/>
+      <path d="M6 80 C64 78 102 68 132 44 S194 18 214 15" fill="none" stroke="#6aa8f0" stroke-width="1.6"/>
+      <line x1="118" y1="4" x2="118" y2="80" stroke="#f59a3c" stroke-dasharray="2 3"/>
+    </svg>
+    <div class="row k"><span>EXPOSED</span><span style="color:var(--amber)">+1 STOP OVER</span></div>
+    <div class="k" style="margin-top:8px">PUSH / PULL</div><div class="sl"><b style="width:62%"></b><i style="left:60%"></i></div>
+    <div class="k">HALATION</div><div class="sl"><b style="width:35%"></b><i style="left:33%"></i></div>
+    <div class="k">GRAIN · 35MM</div><div class="sl"><b style="width:50%"></b><i style="left:48%"></i></div>
+  </div>
+</div></div>
+<div>
+  <p class="num">04</p>
+  <h3>Film as chemistry</h3>
+  <p>Film looks are built the way film works: a negative stock, then a print, each with its own colour layers. Overexpose and the film responds as film would. Glow around lights and grain are worked out on the real light in the scene, so they look the same in the preview and at 48MP.</p>
+  <dl>
+    <dt>Why</dt><dd>The editing study found film emulation is mostly a colour table. Latitude's own "halation" is a fixed 12-pixel blur and its grain is one grey layer.</dd>
+    <dt>Who does it</dt><dd>Dehancer, Filmbox and RNI claim parts of it. A full physical model exists only in desktop research tools.</dd>
+    <dt>Effort</dt><dd>M for honest glow and grain. XL for the full negative-and-print model.</dd>
+    <dt>Risk</dt><dd>Published film data is thin and the open desktop code has a licence that can't be copied into an App Store app. Start with glow and grain.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 5 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph"></div><div class="hill"></div>
+  <div class="abs" style="left:58%;top:27%;width:26%;height:14%;background:repeating-linear-gradient(45deg,#fff 0 3px,transparent 3px 6px);opacity:.75;border-radius:50%"></div>
+  <div class="abs" style="top:12px;left:10px;right:10px"><div class="row"><span class="chip a">S · 1/250</span><span class="chip">ISO AUTO 64</span><span class="chip r">+1.3 CLIP</span></div></div>
+  <svg class="abs" style="left:10px;bottom:150px;background:rgba(0,0,0,.6);border-radius:6px" width="110" height="60" viewBox="0 0 110 60">
+    <path d="M2 50 L14 44 L26 46 L38 30 L50 34 L62 18 L74 10 L86 6 L98 22 L108 40" fill="none" stroke="#63c98a" stroke-width="1.4"/>
+    <line x1="0" y1="8" x2="110" y2="8" stroke="#e5604d" stroke-dasharray="2 2"/>
+  </svg>
+  <div class="abs k" style="left:14px;bottom:136px">WAVEFORM · LINEAR</div>
+  <div class="bar" style="bottom:0;height:126px;padding:10px 12px">
+    <div class="row k"><span>M</span><span style="color:var(--amber)">S</span><span>A</span><span>ISO</span><span>WB</span><span>FOCUS</span></div>
+    <div class="k" style="margin-top:10px;color:#888">This camera can't lock ISO. Using a set speed with auto ISO.</div>
+    <div class="row" style="margin-top:10px"><div class="thumb"></div><div class="shut"></div><div class="k">ZEBRA<br>FALSE</div></div>
+  </div>
+</div></div>
+<div>
+  <p class="num">05 <span class="tag core">CORE</span></p>
+  <h3>The exposure desk</h3>
+  <p>Real manual, shutter-priority and aperture-priority modes, with the measuring tools video shooters have: waveform, zebra stripes on blown highlights and false colour. When the phone refuses a setting, the app says so in plain words.</p>
+  <dl>
+    <dt>Why</dt><dd>The camera study found these tools mostly live in video apps, and that exposure "fights the user" in several stills apps. Your own Duo refuses a locked ISO, which broke the dials until this month.</dd>
+    <dt>Who does it</dt><dd>Project Indigo has zebras. Blackmagic and Final Cut Camera have the full set, for video.</dd>
+    <dt>Effort</dt><dd>M. The exposure logic already exists and is tested.</dd>
+    <dt>Risk</dt><dd>Low. The main work is fitting it on a phone screen without clutter.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 6 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph cool"></div><div class="hill"></div>
+  <div class="abs" style="left:50%;top:44%;width:74px;height:74px;margin:-37px;border:1.5px solid #fff;border-radius:6px;background:rgba(128,128,128,.55)"></div>
+  <div class="abs k" style="left:0;right:0;top:54%;text-align:center">HOLD ON GREY CARD</div>
+  <div class="abs" style="top:12px;left:10px"><span class="chip a">WHITE BALANCE</span></div>
+  <div class="bar" style="bottom:0;height:150px;padding:10px 12px">
+    <div class="row"><div><div style="font:700 24px ui-monospace,Menlo,monospace">5180<span style="font-size:11px"> K</span></div><div class="k">MEASURED</div></div><div style="text-align:right"><div style="font:700 24px ui-monospace,Menlo,monospace">+4</div><div class="k">TINT · GREEN</div></div></div>
+    <div class="sl" style="height:6px;background:linear-gradient(90deg,#6aa8f0,#fff,#f59a3c);margin-top:12px"><i style="left:44%;top:-3px"></i></div>
+    <div class="row k" style="margin-top:10px"><span>AUTO</span><span style="color:var(--amber)">CARD</span><span>DAYLIGHT</span><span>SHADE</span><span>LAMP</span></div>
+    <div class="k" style="margin-top:8px;color:#888">Saved with the negative. Change it later with no loss.</div>
+  </div>
+</div></div>
+<div>
+  <p class="num">06</p>
+  <h3>True white balance</h3>
+  <p>Point at a grey card, or any neutral surface, and the app measures the light in real Kelvin and tint. Because it is saved with the negative, you can change it afterwards with no loss of quality.</p>
+  <dl>
+    <dt>Why</dt><dd>Latitude's current temperature control is a warm-or-cool tint laid over the finished picture, not a real white balance.</dd>
+    <dt>Who does it</dt><dd>Camera M has grey-card calibration at capture. Lightroom does proper white balance for RAW in the edit.</dd>
+    <dt>Effort</dt><dd>S to M once ideas 1 and 2 exist.</dd>
+    <dt>Risk</dt><dd>The visible gain is small in ordinary daylight. It matters most under mixed or artificial light.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 7 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph" style="right:50%;bottom:190px"></div>
+  <div class="ph hdr" style="left:50%;bottom:190px"></div>
+  <div class="abs" style="left:50%;top:0;bottom:190px;width:1px;background:#fff"></div>
+  <div class="abs" style="top:12px;left:10px"><span class="chip">STANDARD</span></div>
+  <div class="abs" style="top:12px;right:10px"><span class="chip a">HDR</span></div>
+  <div class="bar" style="bottom:0;height:190px;padding:10px 12px">
+    <div class="row k"><span>HIGHLIGHT HEADROOM</span><span style="color:var(--amber)">+2.6 STOPS</span></div>
+    <div style="height:10px;border-radius:5px;margin:8px 0;background:linear-gradient(90deg,#222 0,#ddd 62%,#fff3c4 63%,#ffb866 100%)"></div>
+    <div class="k">HOW IT WILL LOOK</div>
+    <div class="lst">
+      <div class="it"><span>This iPhone, Photos</span><span class="k" style="color:var(--green)">HDR</span></div>
+      <div class="it"><span>Instagram</span><span class="k" style="color:var(--green)">HDR</span></div>
+      <div class="it"><span>Messages, email</span><span class="k" style="color:var(--amber)">STANDARD</span></div>
+      <div class="it" style="border:0"><span>Print</span><span class="k" style="color:var(--amber)">STANDARD</span></div>
+    </div>
+  </div>
+</div></div>
+<div>
+  <p class="num">07</p>
+  <h3>HDR you can trust</h3>
+  <p>Film looks that keep real highlight brightness on HDR screens, with a side-by-side of the standard and HDR versions and a plain list of where each one will show up.</p>
+  <dl>
+    <dt>Why</dt><dd>The editing study's second-biggest complaint: HDR photos look different in every app, and many editors don't handle HDR at all. Latitude saves 8-bit JPEG with no HDR today.</dd>
+    <dt>Who does it</dt><dd>Apple, Project Indigo and RNI Films in part. None was found showing where the HDR version survives.</dd>
+    <dt>Effort</dt><dd>M.</dd>
+    <dt>Risk</dt><dd>The HDR layer is lost when another app re-saves the photo. The "where it shows up" list in the mockup is illustrative, needs checking per service, and will go stale.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 8 -->
+<section class="idea">
+<div class="phone"><div class="scr" style="padding:12px 10px">
+  <div class="row"><span class="k">ROLL 14 · AMBER 200 · 12 FRAMES</span><span class="chip a">3 PICKED</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 0">
+    <div class="sw" style="background:linear-gradient(#7a6f86,#e59a63 50%,#22301f 51%);outline:2px solid var(--amber)"></div>
+    <div class="sw" style="background:linear-gradient(#27405f,#7a6f86 60%,#3d3a2c 61%)"></div>
+    <div class="sw" style="background:linear-gradient(#e59a63,#ffb866 40%,#10160f 41%);outline:2px solid var(--amber)"></div>
+    <div class="sw" style="background:linear-gradient(#5f7f96,#b9c4b0 50%,#1f302c 51%)"></div>
+    <div class="sw" style="background:linear-gradient(#3d3a2c,#22301f)"></div>
+    <div class="sw" style="background:linear-gradient(#7a6f86,#e59a63 70%,#22301f 71%);outline:2px solid var(--amber)"></div>
+    <div class="sw" style="background:linear-gradient(#27405f,#e59a63 50%,#22301f 51%)"></div>
+    <div class="sw" style="background:linear-gradient(#444,#999 50%,#222 51%)"></div>
+    <div class="sw" style="background:linear-gradient(#7a6f86,#3d3a2c)"></div>
+  </div>
+  <div class="lst">
+    <div class="it"><span>Develop picked frames as</span><span class="k">COAST ▸</span></div>
+    <div class="it"><span>Copy recipe to whole roll</span><span class="k">▸</span></div>
+    <div class="it"><span>Share recipe</span><span class="k">QR ▸</span></div>
+    <div class="it" style="border:0"><span>Also in Apple Photos</span><span class="k" style="color:var(--green)">YES</span></div>
+  </div>
+</div></div>
+<div>
+  <p class="num">08</p>
+  <h3>Rolls and the contact sheet</h3>
+  <p>Shooting and editing share one library. Photos are grouped into rolls, shown as a contact sheet where you pick the keepers, develop them together and share a recipe as a code someone else can scan.</p>
+  <dl>
+    <dt>Why</dt><dd>Edits trapped in one app's own catalogue is the third complaint in the editing study. Latitude already has rolls, so this builds on what exists.</dd>
+    <dt>Who does it</dt><dd>Zerocam has scannable recipes. Darkroom edits inside the Photos library. No app found combines rolls, batch develop and sharing.</dd>
+    <dt>Effort</dt><dd>M. Depends on idea 2.</dd>
+    <dt>Risk</dt><dd>Keeping Latitude's library and Apple Photos in step when a photo is deleted or edited elsewhere.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 9 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph" style="bottom:250px"></div>
+  <div class="abs" style="left:60%;top:13%;width:22%;height:10%;background:var(--red);opacity:.8;border-radius:50%"></div>
+  <div class="abs" style="top:12px;left:10px"><span class="chip r">OUT OF RANGE FOR sRGB</span></div>
+  <div class="bar" style="bottom:0;height:250px;padding:10px 12px">
+    <div class="k">DELIVER</div>
+    <div class="lst">
+      <div class="it"><span>For</span><span class="k" style="color:var(--amber)">WEB · sRGB ▾</span></div>
+      <div class="it"><span>Format</span><span class="k">HEIF 10-BIT ▾</span></div>
+      <div class="it"><span>Size</span><span class="k">48 MP · 8064 × 6048</span></div>
+      <div class="it"><span>Colours out of range</span><span class="k" style="color:var(--red)">2.1%</span></div>
+      <div class="it"><span>Fit colours</span><span class="k">KEEP HUE ▾</span></div>
+      <div class="it" style="border:0"><span>Keep negative</span><span class="k" style="color:var(--green)">ALWAYS</span></div>
+    </div>
+    <div style="margin-top:8px;background:var(--amber);color:#000;text-align:center;padding:8px;border-radius:9px;font-weight:700">Export</div>
+  </div>
+</div></div>
+<div>
+  <p class="num">09</p>
+  <h3>Proof and deliver</h3>
+  <p>Before export, see how the photo will look on the web, on a wide-colour screen or in print. Colours the destination can't show are flagged, and you choose how they're fitted in.</p>
+  <dl>
+    <dt>Why</dt><dd>The editing study found almost no mobile editor documents its colour handling, and users ask for wide-colour and modern formats. Latitude's export may clip wide colours today, since no colour space is set.</dd>
+    <dt>Who does it</dt><dd>Rare on iOS. Standard on desktop.</dd>
+    <dt>Effort</dt><dd>M.</dd>
+    <dt>Risk</dt><dd>A specialist feature. It earns trust with serious photographers more than it attracts casual ones.</dd>
+  </dl>
+</div>
+</section>
+
+<!-- 10 -->
+<section class="idea">
+<div class="phone"><div class="scr">
+  <div class="ph" style="bottom:260px"></div>
+  <div class="abs" style="top:12px;left:10px"><span class="chip a">COLOUR DESK</span></div>
+  <div class="bar" style="bottom:0;height:260px;padding:10px 12px">
+    <div class="row">
+      <div style="width:104px;height:104px;border-radius:50%;background:conic-gradient(#e5604d,#f59a3c,#e7c71f,#63c98a,#67bdaa,#6aa8f0,#8580b1,#c15a63,#e5604d);position:relative;flex:none">
+        <div style="position:absolute;inset:26px;border-radius:50%;background:#111"></div>
+        <div style="position:absolute;left:74px;top:14px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #000"></div>
+      </div>
+      <div style="flex:1;padding-left:12px">
+        <div class="k">ORANGE ONLY</div>
+        <div class="k" style="margin-top:6px">HUE</div><div class="sl"><i style="left:54%"></i></div>
+        <div class="k">COLOUR</div><div class="sl"><b style="width:66%"></b><i style="left:64%"></i></div>
+        <div class="k">BRIGHTNESS</div><div class="sl"><i style="left:40%"></i></div>
+      </div>
+    </div>
+    <div class="row k" style="margin-top:10px"><span style="color:var(--amber)">MIXER</span><span>CURVES</span><span>GRADE</span><span>MASK</span><span>DETAIL</span></div>
+    <div class="k" style="margin-top:8px;color:#888">Changing a colour keeps its brightness steady.</div>
+  </div>
+</div></div>
+<div>
+  <p class="num">10</p>
+  <h3>The colour desk</h3>
+  <p>An editor with the colour tools serious desktop apps have: a colour mixer that changes one colour without shifting its brightness, curves, shadow and highlight grading, and masks by brightness or colour. No generative AI.</p>
+  <dl>
+    <dt>Why</dt><dd>The editing study found mobile editors lack serious colour and local tools, and that paywalled or unwanted generative AI is a complaint in its own right.</dd>
+    <dt>Who does it</dt><dd>Lightroom has most of these tools on a subscription. RAW Power has unusual curve modes for a one-time price.</dd>
+    <dt>Effort</dt><dd>L. This is the biggest piece of new interface.</dd>
+    <dt>Risk</dt><dd>Matching Lightroom tool for tool is a long road. Ship the mixer and curves first.</dd>
+  </dl>
+</div>
+</section>
+
+<h2>What I'd build first</h2>
+<div class="callout">
+<p><b>Ideas 1, 2, 3 and 5 are the product.</b> One renderer for viewfinder, editor and file. A negative you can always re-develop. Colour that comes with a measured number. Exposure controls that tell the truth. Together they answer the top complaint in each study, and no app found does all four.</p>
+<p><b>Then 4 and 10</b> for the look and the editing depth, starting with honest glow and grain and with the mixer and curves.</p>
+<p style="margin:0"><b>Then 6, 7, 8 and 9</b>, which are each smaller once the first four exist.</p>
+</div>
+
+<h2>Limits to plan around</h2>
+<table>
+<tr><th>Limit</th><th>What it means</th></tr>
+<tr><td>Apple gives other apps true RAW at about 12MP only</td><td>48MP means Apple's ProRAW, which Apple has already processed. "No processing" and "48MP" can't both be promised.</td></tr>
+<tr><td>Apple's newest RAW decoder uses machine learning</td><td>Using it conflicts with a strict "no AI" claim. Offer a classic decode as a choice.</td></tr>
+<tr><td>Merging many frames for low noise</td><td>Adobe's Project Indigo already ships this free. It would cost a great deal to match and wouldn't set Latitude apart.</td></tr>
+<tr><td>"No other app has this"</td><td>Only safe to say with numbers: colour error per phone model, and how closely the preview matches the file.</td></tr>
+<tr><td>Pricing</td><td>Subscriptions are the top complaint in the editing study and second in the camera study. A one-time price would itself set Latitude apart. That is your decision.</td></tr>
+<tr><td>What wasn't checked</td><td>Reddit could not be reached by either app study. Several App Store ratings are unverified. Timings on current iPhones were not measured.</td></tr>
+</table>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,223 @@
+import XCTest
+import LatitudeKit
+@testable import Latitude2
+
+@MainActor final class EditorModelTests: XCTestCase {
+    private func make(_ recipe: Recipe = .neutral, on shared: Darkroom? = nil) throws -> (EditorModel, Darkroom) {
+        let d = try shared ?? Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+        return (EditorModel(negative: n, darkroom: d), d)
+    }
+
+    func testADragIsOneUndoStep() throws {
+        let (m, _) = try make()
+        let before = m.recipe
+        m.beginGesture()
+        for i in 1...30 { m.change { $0.exposure = Double(i) / 20 } }
+        m.endGesture()
+        let after = m.recipe
+        XCTAssertNotEqual(before, after)
+        m.undo(); XCTAssertEqual(m.recipe, before); XCTAssertFalse(m.canUndo)
+        m.redo(); XCTAssertEqual(m.recipe, after)
+    }
+
+    func testANewChangeClearsRedo() throws {
+        let (m, _) = try make()
+        m.change { $0.exposure = 1 }; m.undo(); XCTAssertTrue(m.canRedo)
+        m.change { $0.contrast = 0.5 }; XCTAssertFalse(m.canRedo)
+    }
+
+    func testHistoryKeepsSixtySteps() throws {
+        let (m, _) = try make()
+        for i in 1...61 { m.change { $0.exposure = Double(i) / 100 } }
+        var n = 0
+        while m.canUndo { m.undo(); n += 1 }
+        XCTAssertEqual(n, EditorModel.historyLimit)
+        XCTAssertEqual(m.recipe.exposure, 0.01, accuracy: 1e-9)    // the first tap fell off
+    }
+
+    func testAGestureThatChangesNothingAddsNoStep() throws {
+        let (m, _) = try make()
+        m.beginGesture(); m.change { $0.exposure = 0.5 }; m.change { $0.exposure = 0 }; m.endGesture()
+        XCTAssertFalse(m.canUndo)
+    }
+
+    func testResetGoesToUneditedKeepingStockAndUnknown() throws {
+        var r = Recipe.neutral
+        r.film.stockID = "other-400"; r.unknown["dehaze"] = .number(0.3); r.film.unknown["x"] = .number(1); r.curve.unknown["y"] = .number(2); r.exposure = 1; r.contrast = 0.4
+        let (m, _) = try make(r)
+        m.reset()
+        XCTAssertEqual(m.recipe.film.stockID, "other-400")
+        XCTAssertEqual(m.recipe.unknown["dehaze"], .number(0.3))
+        XCTAssertEqual(m.recipe.film.unknown["x"], .number(1)); XCTAssertEqual(m.recipe.curve.unknown["y"], .number(2))
+        XCTAssertEqual(m.unedited.film.unknown["x"], .number(1))
+        XCTAssertEqual(m.recipe.exposure, 0); XCTAssertEqual(m.recipe.contrast, 0)
+        m.undo(); XCTAssertEqual(m.recipe, r); XCTAssertFalse(m.canUndo)
+    }
+
+    func testResetKeepsUnknownFieldsAtEveryLevel() throws {
+        var r = Recipe.neutral
+        r.unknown["dehaze"] = .number(0.3); r.film.unknown["x"] = .number(1); r.curve.unknown["y"] = .number(2)
+        r.mixer.unknown["teal"] = .object(["hue": .number(1)]); r.grade.unknown["split"] = .bool(true)
+        r.mixer[.red] = MixerShift(hue: 0.5, saturation: -1, brightness: 1, unknown: ["glow": .number(2)])
+        r.mixer[.blue].unknown["sheen"] = .string("on")                    // a band with only unknown fields
+        r.grade.shadows = GradeWheel(hue: 200, amount: 0.5, unknown: ["luma": .number(0.1)])
+        r.grade.highlights.unknown["luma"] = .number(-0.2); r.grade.balance = 0.4
+        r.temperature = 4000; r.exposure = 1; r.curve.red = [0, 0.3, 0.5, 0.75, 1]
+        let (m, _) = try make(r)
+        m.reset()
+        var want = Recipe.neutral
+        want.unknown = r.unknown; want.film.unknown = r.film.unknown; want.curve.unknown = r.curve.unknown
+        want.mixer.unknown = r.mixer.unknown; want.grade.unknown = r.grade.unknown
+        want.mixer[.red].unknown = ["glow": .number(2)]; want.mixer[.blue].unknown = ["sheen": .string("on")]
+        want.grade.shadows.unknown = ["luma": .number(0.1)]; want.grade.highlights.unknown = ["luma": .number(-0.2)]
+        XCTAssertEqual(m.recipe, want)                                   // every known value neutral, temperature as shot
+        XCTAssertEqual(m.unedited, want)
+        XCTAssertEqual(try Recipe(data: m.saving.encoded()), want)        // and it survives Done
+    }
+
+    func testComparingShowsUneditedAndChangesNothing() throws {
+        let (m, _) = try make()
+        m.change { $0.exposure = 1 }
+        m.comparing = true
+        XCTAssertEqual(m.shown, m.unedited); XCTAssertEqual(m.recipe.exposure, 1)
+        m.comparing = false
+        XCTAssertEqual(m.shown.exposure, 1)
+        m.undo(); XCTAssertFalse(m.canUndo)
+    }
+
+    func testResetToolUsesNeutral() throws {
+        let (m, _) = try make()
+        m.change { $0.film.grain = 0.9; $0.temperature = 4000; $0.curve.red = [0, 0.1, 0.5, 0.9, 1] }
+        m.resetTool(\.film.grain); XCTAssertEqual(m.recipe.film.grain, 0.18)
+        m.resetTool(\.temperature); XCTAssertNil(m.recipe.temperature)
+        m.resetTool(\.curve.red); XCTAssertEqual(m.recipe.curve.red, ToneCurves.identity)
+    }
+
+    func testCopyThenPasteOnAnotherFrame() throws {
+        let (a, d) = try make()
+        let (b, _) = try make(on: d)
+        XCTAssertFalse(b.canPaste)
+        a.change { $0.exposure = 1; $0.temperature = 5000 }
+        a.copy()
+        XCTAssertTrue(b.canPaste)
+        b.paste()
+        XCTAssertEqual(b.recipe.exposure, 1); XCTAssertEqual(b.recipe.temperature, 5000)
+        b.undo(); XCTAssertFalse(b.canUndo); XCTAssertEqual(b.recipe, b.opened)
+    }
+
+    func testMixerAndGradeCopyPasteAndUndo() throws {
+        let (a, d) = try make()
+        let (b, _) = try make(on: d)
+        a.change { $0.mixer[.blue].saturation = -0.4; $0.grade.shadows = GradeWheel(hue: 220, amount: 0.5); $0.grade.balance = 0.2 }
+        a.copy(); b.paste()
+        XCTAssertEqual(b.recipe.mixer[.blue].saturation, -0.4)
+        XCTAssertEqual(b.recipe.grade.shadows.hue, 220)
+        XCTAssertEqual(b.recipe.grade.balance, 0.2)
+        b.undo(); XCTAssertTrue(b.recipe.mixer.isNeutral); XCTAssertTrue(b.recipe.grade.isNeutral)
+        b.redo(); XCTAssertEqual(b.recipe.mixer[.blue].saturation, -0.4)
+    }
+
+    func testDetailAndOpticsCopyPasteAndUndo() throws {
+        let (a, d) = try make()
+        let (b, _) = try make(on: d)
+        a.change { $0.detail.sharpen = 0.6; $0.detail.dehaze = -0.3; $0.optics.vignette = 0.2; $0.optics.midpoint = 0.7; $0.optics.lensCorrection = false }
+        a.copy(); b.paste()
+        XCTAssertEqual(b.recipe.detail.sharpen, 0.6); XCTAssertEqual(b.recipe.detail.dehaze, -0.3)
+        XCTAssertEqual(b.recipe.optics.midpoint, 0.7); XCTAssertFalse(b.recipe.optics.lensCorrection)
+        b.undo(); XCTAssertTrue(b.recipe.detail.isNeutral); XCTAssertTrue(b.recipe.optics.lensCorrection)
+        b.redo(); XCTAssertEqual(b.recipe.detail.sharpen, 0.6); XCTAssertFalse(b.recipe.optics.lensCorrection)
+    }
+
+    func testResettingAnOpticsToolKeepsTheGroupsUnknownFields() throws {
+        var r = Recipe.neutral
+        r.optics.unknown["bloom"] = .number(2); r.detail.unknown["grit"] = .bool(true)
+        let (m, _) = try make(r)
+        m.change { $0.optics.midpoint = 0.9; $0.detail.sharpen = 0.5 }
+        m.resetTool(\.optics.midpoint); m.resetTool(\.detail.sharpen)
+        XCTAssertEqual(m.recipe.optics.unknown["bloom"], .number(2))
+        XCTAssertEqual(m.recipe.detail.unknown["grit"], .bool(true))
+        XCTAssertEqual(m.recipe.optics.midpoint, 0.5)
+    }
+
+    func testTheLensCorrectionToggleIsOneUndoStep() throws {
+        let (m, _) = try make()
+        m.change { $0.optics.lensCorrection = false }
+        XCTAssertFalse(m.recipe.optics.lensCorrection)
+        m.undo(); XCTAssertTrue(m.recipe.optics.lensCorrection); XCTAssertFalse(m.canUndo)
+    }
+
+    func testCompareKeepsTheLensCorrectionSoItNeverReopens() throws {
+        var r = Recipe.neutral; r.optics.lensCorrection = false
+        let (m, _) = try make(r)
+        m.change { $0.exposure = 1 }
+        m.comparing = true
+        XCTAssertFalse(m.shown.optics.lensCorrection)
+        XCTAssertEqual(m.shown.exposure, 0)
+        m.comparing = false
+        XCTAssertEqual(m.shown, m.recipe)
+    }
+
+    func testSavingRaisesOldVersionsButNeverLowers() throws {
+        var old = Recipe.neutral; old.version = 1
+        XCTAssertEqual(try make(old).0.saving.version, RecipeFormat.version)
+        var future = Recipe.neutral; future.version = RecipeFormat.version + 1; future.unknown["bloom"] = .number(1)
+        let s = try make(future).0.saving
+        XCTAssertEqual(s.version, RecipeFormat.version + 1); XCTAssertEqual(s.unknown["bloom"], .number(1))
+    }
+
+    func testChangedFollowsUndo() throws {
+        let (m, _) = try make()
+        XCTAssertFalse(m.changed)
+        m.change { $0.exposure = 1 }; XCTAssertTrue(m.changed)
+        m.undo(); XCTAssertFalse(m.changed)
+    }
+
+    func testASecondBeginKeepsTheFirstStart() throws {
+        let (m, _) = try make()
+        m.beginGesture(); m.change { $0.exposure = 0.3 }; m.beginGesture(); m.change { $0.exposure = 0.6 }; m.endGesture()
+        m.undo(); XCTAssertEqual(m.recipe, m.opened); XCTAssertFalse(m.canUndo)
+    }
+
+    func testUndoInTheMiddleOfAGestureLosesNoStep() throws {
+        let (m, _) = try make()
+        m.change { $0.exposure = 0.5 }
+        m.beginGesture(); m.change { $0.exposure = 0.9 }
+        m.undo()                       // closes the gesture first, then steps back over it
+        XCTAssertEqual(m.recipe.exposure, 0.5, accuracy: 1e-9)
+        m.endGesture()                 // nothing open now
+        XCTAssertTrue(m.canRedo); XCTAssertTrue(m.canUndo)
+        m.redo(); XCTAssertEqual(m.recipe.exposure, 0.9, accuracy: 1e-9)
+        m.undo(); m.undo(); XCTAssertEqual(m.recipe, m.opened)
+    }
+
+    func testPickingAStockIsOneUndoStepAndKeepsUnknownFilmFields() throws {
+        var r = Recipe.neutral
+        r.film.unknown["halationTint"] = .number(0.4); r.film.strength = 0.3; r.film.grain = 0.9
+        let (m, _) = try make(r)
+        let stock = try XCTUnwrap(FilmStock.all.first { $0.family == .slide })
+        m.pick(stock)
+        XCTAssertEqual(m.recipe.film.stockID, stock.id)
+        XCTAssertEqual(m.recipe.film.strength, 1)
+        XCTAssertEqual(m.recipe.film.grain, stock.grain)
+        XCTAssertEqual(m.recipe.film.unknown["halationTint"], .number(0.4))
+        m.pick(stock)                                   // already chosen: no second step
+        m.undo(); XCTAssertEqual(m.recipe, r); XCTAssertFalse(m.canUndo)
+    }
+
+    func testPickingKeepsFadeAndPush() throws {
+        var r = Recipe.neutral
+        r.film.fade = 0.3; r.film.push = -2.0 / 3
+        let (m, _) = try make(r)
+        m.pick(FilmStock.all[4])
+        XCTAssertEqual(m.recipe.film.fade, 0.3)
+        XCTAssertEqual(m.recipe.film.push, -2.0 / 3)
+    }
+
+    func testPickingSetsTheGrainSizeBackToItsStart() throws {
+        var r = Recipe.neutral; r.film.grainSize = 0.9
+        let (m, _) = try make(r)
+        m.pick(.stock(id: "gold-200"))
+        XCTAssertEqual(m.recipe.film.grainSize, 0.4)
+    }
+}

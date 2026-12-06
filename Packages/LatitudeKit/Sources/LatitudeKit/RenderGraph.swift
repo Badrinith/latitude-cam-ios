@@ -1,0 +1,243 @@
+import Foundation
+import Metal
+import CoreGraphics
+import simd
+
+public enum Display: Sendable { case sdr }             // HDR is phase 8
+
+/// Why a render could not happen: the shader is not in the bundle, or the GPU would not start the work.
+public enum RenderGraphError: Error { case shaderMissing, couldNotStart }
+
+/// Must match DevelopParams in Develop.metal.
+private struct DevelopParams {
+    var whiteBalance: simd_float3x3
+    var gains: SIMD4<Float>
+    var origin: SIMD2<Float>
+    var step: SIMD2<Float>
+    var exposure: Float
+    var contrast: Float
+    var white: Float
+    var grainAmount: Float
+    var grainFrequency: Float
+    var longEdge: Float
+    var seed: UInt32
+    var toneContrast: Float
+    var highlights: Float
+    var shadows: Float
+    var blacks: Float
+    var saturation: Float
+    var vibrance: Float
+    var curveOn: UInt32
+    var filmSaturation: Float
+    var fade: Float
+    var pivot: Float
+    var mono: SIMD4<Float>
+    var shadowTint: SIMD4<Float>
+    var highlightTint: SIMD4<Float>
+    var toLMS: simd_float3x3, toLab: simd_float3x3, fromLab: simd_float3x3, fromLMS: simd_float3x3
+    var mixerOn: UInt32
+    var gradeOn: UInt32
+    var gradeBalance: Float
+    var gradeShadows: SIMD4<Float>
+    var gradeMidtones: SIMD4<Float>
+    var gradeHighlights: SIMD4<Float>
+    var fullSize: SIMD2<Float>
+    var vignette: Float
+    var vignetteMid: Float
+}
+
+/// Turns a linear picture and a recipe into display pixels, in one compute pass.
+public struct RenderGraph: Sendable {
+    private let gpu: GPU
+    private let pipeline: MTLComputePipelineState
+    private let spatialPass: SpatialPass
+
+    /// Compiles Develop.metal once.
+    public init(gpu: GPU) throws {
+        guard let url = Bundle.module.url(forResource: "Develop", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
+        let options = MTLCompileOptions()
+        options.mathMode = .safe                         // the tests hold mid grey to a few thousandths
+        let library = try gpu.device.makeLibrary(source: try String(contentsOf: url, encoding: .utf8), options: options)
+        guard let function = library.makeFunction(name: "develop") else { throw RenderGraphError.shaderMissing }
+        self.gpu = gpu
+        self.pipeline = try gpu.device.makeComputePipelineState(function: function)
+        self.spatialPass = try SpatialPass(gpu: gpu)
+    }
+
+    /// `frame` says where this image sits in the full frame, so a tile gets the same grain as the whole.
+    /// `seed` picks the grain field: give every render of one photograph the same seed.
+    /// `asShot` is the white the camera measured; the recipe's temperature and tint move away from it.
+    /// `geometry` crops, turns and straightens the picture: `frame` is then in its output pixels, and the result is the output's.
+    /// Nil, or a neutral crop, renders as before crops existed.
+    public func render(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint = .d65, display: Display = .sdr,
+                       frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil,
+                       geometry: CropGeometry? = nil) throws -> MTLTexture {
+        try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot, display: display,
+                   frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame, geometry: geometry)
+    }
+
+    /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
+    func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, display: Display = .sdr,
+                frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil,
+                geometry: CropGeometry? = nil) throws -> MTLTexture {
+        let g = spatial ? SpatialPass.cropping(geometry) : nil
+        let whole = CGRect(origin: .zero, size: image.fullSize), shown = frame ?? CGRect(origin: .zero, size: g?.outputSize ?? image.fullSize)
+        let (w, h) = spatial && SpatialPass.needed(recipe, geometry: g)
+            ? SpatialPass.outputSize(source: image.texture, sourceFrame: sourceFrame ?? (g == nil ? shown : whole), frame: shown) : (image.width, image.height)
+        let output = try gpu.texture(width: w, height: h)
+        guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
+        try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed,
+                   spatial: spatial, sourceFrame: sourceFrame, geometry: g)
+        cb.commit()
+        cb.waitUntilCompleted()
+        if let error = cb.error { throw error }
+        return output
+    }
+
+    /// Encodes one develop pass onto `commandBuffer` and returns at once. The caller commits and, for a screen, presents.
+    /// `source`: linear rgba16Float in the working space. `target`: any texture the device can write from a compute
+    /// kernel, any size; the source is sampled smoothly when the sizes differ.
+    /// `fullSize` and `frame` place the picture in the full frame for grain, as in `render`.
+    /// `spatial: false` skips the Detail pre-pass (the viewfinder never runs it), and with it the crop; `sourceFrame` is where
+    /// `source` sits, `frame` when nil (the whole source with a crop).
+    /// `geometry`: as in `render`. `fullSize` stays the source's; `frame`, grain, vignette and the blurs follow the output.
+    public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, asShot: WhitePoint = .d65, into target: MTLTexture,
+                       on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
+                       spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil) throws {
+        try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot,
+                   into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame,
+                   geometry: geometry)
+    }
+
+    func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, into target: MTLTexture,
+                on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
+                spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil) throws {
+        let g = spatial ? SpatialPass.cropping(geometry) : nil
+        let sourceSize = fullSize
+        let fullSize = g?.outputSize ?? sourceSize      // from here on, the output's size: grain, vignette and `frame` follow it
+        let film = recipe.film
+        let strength = min(max(film.strength, 0), 1), grainSize = min(max(film.grainSize, 0), 1)
+        let grainAmount = min(max(film.grain, 0), 1), exposure = min(max(recipe.exposure, -8), 8)
+        let push = min(max(film.push, -2), 2), fade = min(max(stock.fade * strength + film.fade, 0), 1)
+        let frame = frame ?? CGRect(origin: .zero, size: fullSize)
+        let sourceFrame = sourceFrame ?? (g == nil ? frame : CGRect(origin: .zero, size: sourceSize))
+        let gains = (1 - strength) + stock.gains * strength
+        func tool(_ v: Double) -> Float { Float(min(max(v, -1), 1)) }
+        // A wheel is an OKLab a/b offset: amount * 0.06 along its hue.
+        func wheel(_ w: GradeWheel) -> SIMD4<Float> {
+            let h = w.hue * .pi / 180, a = min(max(w.amount, 0), 1) * 0.06
+            return SIMD4(Float(a * cos(h)), Float(a * sin(h)), 0, 0)
+        }
+        var params = DevelopParams(
+            whiteBalance: WhiteBalance.matrix(asShot: asShot, temperature: recipe.temperature, tint: recipe.tint),
+            gains: SIMD4(SIMD3<Float>(gains), 1),
+            origin: SIMD2(Float(frame.minX), Float(frame.minY)),
+            // Per target pixel, so a scaled preview lands each pixel where it sits in the full frame and shows the same grain field.
+            step: SIMD2(Float(frame.width) / Float(target.width), Float(frame.height) / Float(target.height)),
+            exposure: Float(pow(2, exposure + push)),
+            contrast: Float((1 + (stock.contrast - 1) * strength) * (1 + push * 0.08)),
+            // At least 0.6: below that the S-curve's constant k is not positive.
+            white: Float(max(stock.shoulder * 0.18 * pow(2, -Double(tool(recipe.whites))), 0.6)),
+            grainAmount: grain ? Float(grainAmount * 0.08 * (1 + max(0, push) * 0.3)) : 0,
+            grainFrequency: Float(48 + 400 * (1 - grainSize)),
+            longEdge: Float(max(fullSize.width, fullSize.height)),
+            seed: seed,
+            toneContrast: tool(recipe.contrast), highlights: tool(recipe.highlights), shadows: tool(recipe.shadows),
+            blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance), curveOn: recipe.curve.isIdentity ? 0 : 1,
+            filmSaturation: Float(1 + (stock.saturation - 1) * strength), fade: Float(fade), pivot: Float(0.18 * pow(2, push)),
+            mono: stock.mono.map { SIMD4(SIMD3<Float>($0), Float(strength)) } ?? .zero,
+            shadowTint: SIMD4(SIMD3<Float>(stock.shadowTint * strength * 0.4), 0),
+            highlightTint: SIMD4(SIMD3<Float>(stock.highlightTint * strength * 0.4), 0),
+            toLMS: OKLab.fromLinearP3, toLab: OKLab.toLab, fromLab: OKLab.fromLab, fromLMS: OKLab.fromLMS,
+            mixerOn: recipe.mixer.isNeutral ? 0 : 1, gradeOn: recipe.grade.isNeutral ? 0 : 1,   // balance alone changes nothing
+            gradeBalance: Float(min(max(recipe.grade.balance, -1), 1)),
+            gradeShadows: wheel(recipe.grade.shadows), gradeMidtones: wheel(recipe.grade.midtones), gradeHighlights: wheel(recipe.grade.highlights),
+            fullSize: SIMD2(Float(fullSize.width), Float(fullSize.height)),
+            vignette: tool(recipe.optics.vignette), vignetteMid: Float(min(max(recipe.optics.midpoint, 0), 1)))
+
+        // The pre-pass writes the frame, at the source's scale; the command buffer keeps that texture alive until it completes.
+        var source = source
+        if spatial && SpatialPass.needed(recipe, geometry: g) {
+            let (w, h) = SpatialPass.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
+            let detailed = try gpu.texture(width: w, height: h)
+            try spatialPass.encode(source, sourceFrame: sourceFrame, into: detailed, frame: frame, fullSize: sourceSize, recipe: recipe,
+                                   geometry: g, on: commandBuffer)
+            source = detailed
+        }
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(source, index: 0)
+        encoder.setTexture(target, index: 1)
+        encoder.setBytes(&params, length: MemoryLayout<DevelopParams>.stride, index: 0)
+        // 256 entries, 4 KB: setBytes is fine. An identity curve is skipped by the shader, so the viewfinder binds one unread entry.
+        var table = recipe.curve.isIdentity ? [SIMD4<Float>.zero] : ToneCurve.combined(recipe.curve)
+        encoder.setBytes(&table, length: table.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+        // Per band: centre in radians, then hue, saturation and brightness shifts. An off mixer is skipped, so one unread entry is bound.
+        var bands = recipe.mixer.isNeutral ? [SIMD4<Float>.zero] : MixerBand.allCases.map { b -> SIMD4<Float> in
+            let m = recipe.mixer[b]
+            return SIMD4(Float(b.hue * .pi / 180), tool(m.hue), tool(m.saturation), tool(m.brightness))
+        }
+        encoder.setBytes(&bands, length: bands.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
+        let group = MTLSize(width: 16, height: 16, depth: 1)
+        encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
+        encoder.endEncoding()
+    }
+
+    /// As `render` for a picture decoded smaller than its full size, in square tiles of `tile` pixels, each with a halo of context.
+    /// The pre-pass then never works on more than a tile plus its halo, however large the picture is. Each tile is placed in the
+    /// full frame (`frame`, `sourceFrame`), so grain and Detail agree with the whole-frame render. With a crop the tiles cover the
+    /// output, at the picture's scale, and each decodes the source its pixels read.
+    func renderInTiles(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint, grain: Bool, seed: UInt32, tile: Int,
+                       geometry: CropGeometry? = nil) throws -> MTLTexture {
+        let g = SpatialPass.cropping(geometry), full = image.fullSize, out = g?.outputSize ?? full
+        let kx = Double(image.width) / full.width, ky = Double(image.height) / full.height
+        // The size the whole-frame render gives; the picture's own without a crop.
+        let (w, h) = g == nil ? (image.width, image.height)
+            : SpatialPass.outputSize(source: image.texture, sourceFrame: CGRect(origin: .zero, size: full), frame: CGRect(origin: .zero, size: out))
+        let halo = Int(ceil(Double(SpatialPass.halo(recipe, fullSize: out)) * max(kx, ky))) + 2
+        let sx = out.width / Double(w), sy = out.height / Double(h)
+        let bounds = CGRect(x: 0, y: 0, width: w, height: h), picture = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        func inFull(_ r: CGRect) -> CGRect { CGRect(x: r.minX / kx, y: r.minY / ky, width: r.width / kx, height: r.height / ky) }
+        let output = try gpu.texture(width: w, height: h)
+        for y in stride(from: 0, to: h, by: tile) { for x in stride(from: 0, to: w, by: tile) {
+            try autoreleasepool {
+                let region = CGRect(x: x, y: y, width: min(tile, w - x), height: min(tile, h - y))
+                let outer = region.insetBy(dx: -Double(halo), dy: -Double(halo)).intersection(bounds)
+                // With a crop the whole-frame render's step is the output's size over its rounded pixel size, per axis, which
+                // is not quite 1 / kx: the tiles take that step, so they land where the whole frame's pixels do.
+                let frame = g == nil ? inFull(outer) : CGRect(x: outer.minX * sx, y: outer.minY * sy, width: outer.width * sx, height: outer.height * sy)
+                // A cropped or distorted picture reads from beyond `outer`: decode that, snapped out to whole pixels.
+                let wanted = SpatialPass.sourceRect(for: frame, recipe: recipe, fullSize: full, geometry: g)
+                let source = g == nil && wanted == frame ? outer : CGRect(x: floor(wanted.minX * kx), y: floor(wanted.minY * ky),
+                                                                          width: ceil(wanted.maxX * kx) - floor(wanted.minX * kx),
+                                                                          height: ceil(wanted.maxY * ky) - floor(wanted.minY * ky)).intersection(picture)
+                let part = try crop(image.texture, to: MTLRegionMake2D(Int(source.minX), Int(source.minY), Int(source.width), Int(source.height)))
+                let rendered = try render(LinearImage(texture: part, fullSize: full), recipe: recipe, asShot: asShot, frame: frame,
+                                          grain: grain, seed: seed, sourceFrame: inFull(source), geometry: g)
+                guard let cb = gpu.developQueue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { throw RenderGraphError.couldNotStart }
+                blit.copy(from: rendered, sourceSlice: 0, sourceLevel: 0,
+                          sourceOrigin: MTLOrigin(x: Int(region.minX - outer.minX), y: Int(region.minY - outer.minY), z: 0),
+                          sourceSize: MTLSize(width: Int(region.width), height: Int(region.height), depth: 1),
+                          to: output, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: x, y: y, z: 0))
+                blit.endEncoding()
+                cb.commit()
+                cb.waitUntilCompleted()
+                if let error = cb.error { throw error }
+            }
+        } }
+        return output
+    }
+
+    /// The `region` part of `texture`, as a texture of its own: a tile's halo comes off here.
+    func crop(_ texture: MTLTexture, to region: MTLRegion) throws -> MTLTexture {
+        let out = try gpu.texture(width: region.size.width, height: region.size.height)
+        guard let cb = gpu.developQueue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { throw RenderGraphError.couldNotStart }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: region.origin, sourceSize: region.size,
+                  to: out, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        blit.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        if let error = cb.error { throw error }
+        return out
+    }
+}

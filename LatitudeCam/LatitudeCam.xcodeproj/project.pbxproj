@@ -23,19 +23,88 @@
 		A014 /* ViewfinderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B014 /* ViewfinderScreen.swift */; };
 		A015 /* LibraryScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = B015 /* LibraryScreens.swift */; };
 		A016 /* ReviewSettingsScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = B016 /* ReviewSettingsScreens.swift */; };
+		A017 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B017 /* Haptics.swift */; };
+		A018 /* SplashScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B018 /* SplashScreen.swift */; };
+		A019 /* FilmKnob.swift in Sources */ = {isa = PBXBuildFile; fileRef = B019 /* FilmKnob.swift */; };
+		A020 /* RotaryDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = B020 /* RotaryDial.swift */; };
+		A021 /* Barrel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B021 /* Barrel.swift */; };
+		A022 /* ViewfinderControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B022 /* ViewfinderControls.swift */; };
+		A023 /* CameraControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B023 /* CameraControls.swift */; };
+		A024 /* StripDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B024 /* StripDeck.swift */; };
+		A025 /* PillDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B025 /* PillDeck.swift */; };
+		A032 /* WaistLevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B032 /* WaistLevelLayout.swift */; };
+		A034 /* MechanismHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B034 /* MechanismHaptics.swift */; };
+		A035 /* WaistLevelScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B035 /* WaistLevelScreen.swift */; };
+		A026 /* FilmStock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B026 /* FilmStock.swift */; };
+		A027 /* Roll.swift in Sources */ = {isa = PBXBuildFile; fileRef = B027 /* Roll.swift */; };
+		A028 /* RollStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B028 /* RollStore.swift */; };
+		A029 /* ExposureResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B029 /* ExposureResolver.swift */; };
+		A030 /* DeviceApertureCapability.swift in Sources */ = {isa = PBXBuildFile; fileRef = B030 /* DeviceApertureCapability.swift */; };
+		A031 /* ExposureReadout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B031 /* ExposureReadout.swift */; };
+		A033 /* WaistLevelModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B033 /* WaistLevelModel.swift */; };
 		A100 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100 /* Assets.xcassets */; };
 		A200 /* FilmProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200 /* FilmProfileTests.swift */; };
 		A201 /* ExposureControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B201 /* ExposureControlTests.swift */; };
 		A202 /* CameraIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B202 /* CameraIntegrationTests.swift */; };
 		A203 /* PreviewEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B203 /* PreviewEngineTests.swift */; };
 		A204 /* Phase0_4_AllTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B204 /* Phase0_4_AllTests.swift */; };
+		A205 /* AppStateWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B205 /* AppStateWiringTests.swift */; };
+		A206 /* EditScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B206 /* EditScreenTests.swift */; };
+		A207 /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B207 /* SettingsTests.swift */; };
+		A208 /* LiveHistogramTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B208 /* LiveHistogramTests.swift */; };
+		A209 /* HapticsAndDetentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B209 /* HapticsAndDetentTests.swift */; };
+		A210 /* SplashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B210 /* SplashTests.swift */; };
+		A211 /* FilmStockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B211 /* FilmStockTests.swift */; };
+		A212 /* RollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B212 /* RollTests.swift */; };
+		A213 /* RollStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B213 /* RollStoreTests.swift */; };
+		A214 /* ExposureResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B214 /* ExposureResolverTests.swift */; };
+		A215 /* DeviceApertureCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B215 /* DeviceApertureCapabilityTests.swift */; };
+		A216 /* ExposureCoreWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B216 /* ExposureCoreWiringTests.swift */; };
+		A220 /* CameraStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B220 /* CameraStyleTests.swift */; };
+		A221 /* ControlPhysicsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B221 /* ControlPhysicsTests.swift */; };
+		A036 /* CameraStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B036 /* CameraStyle.swift */; };
+		A037 /* PanelArrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = B037 /* PanelArrangement.swift */; };
+		A038 /* CameraStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B038 /* CameraStyles.swift */; };
+		A039 /* ControlPhysics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B039 /* ControlPhysics.swift */; };
+		A040 /* ValueControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B040 /* ValueControls.swift */; };
+		A041 /* MechanismControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B041 /* MechanismControls.swift */; };
+		A042 /* StylePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B042 /* StylePanel.swift */; };
+		A043 /* CameraStylePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B043 /* CameraStylePicker.swift */; };
+		A217 /* WaistLevelLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B217 /* WaistLevelLayoutTests.swift */; };
+		A222 /* PhotoStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B222 /* PhotoStoreTests.swift */; };
+		A218 /* WaistLevelModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B218 /* WaistLevelModelTests.swift */; };
+		A219 /* MechanismHapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B219 /* MechanismHapticsTests.swift */; };
+		A900 /* LevelSwipeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B900 /* LevelSwipeTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E031 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = G001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E001;
+			remoteInfo = LatitudeCam;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		B001 /* LatitudeCamApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatitudeCamApp.swift; sourceTree = "<group>"; };
 		B002 /* FilmProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmProfiles.swift; sourceTree = "<group>"; };
 		B003 /* ExposureControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureControl.swift; sourceTree = "<group>"; };
 		B004 /* CameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraManager.swift; sourceTree = "<group>"; };
+		B023 /* CameraControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControls.swift; sourceTree = "<group>"; };
+		B024 /* StripDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripDeck.swift; sourceTree = "<group>"; };
+		B025 /* PillDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillDeck.swift; sourceTree = "<group>"; };
+		B032 /* WaistLevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayout.swift; sourceTree = "<group>"; };
+		B034 /* MechanismHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHaptics.swift; sourceTree = "<group>"; };
+		B035 /* WaistLevelScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelScreen.swift; sourceTree = "<group>"; };
+		B026 /* FilmStock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStock.swift; sourceTree = "<group>"; };
+		B027 /* Roll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Roll.swift; sourceTree = "<group>"; };
+		B028 /* RollStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollStore.swift; sourceTree = "<group>"; };
+		B029 /* ExposureResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolver.swift; sourceTree = "<group>"; };
+		B030 /* DeviceApertureCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapability.swift; sourceTree = "<group>"; };
+		B031 /* ExposureReadout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureReadout.swift; sourceTree = "<group>"; };
+		B033 /* WaistLevelModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelModel.swift; sourceTree = "<group>"; };
 		B005 /* PhotoExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoExporter.swift; sourceTree = "<group>"; };
 		B006 /* PreviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewEngine.swift; sourceTree = "<group>"; };
 		B007 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoGallery.swift; sourceTree = "<group>"; };
@@ -48,44 +117,164 @@
 		B014 /* ViewfinderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewfinderScreen.swift; sourceTree = "<group>"; };
 		B015 /* LibraryScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreens.swift; sourceTree = "<group>"; };
 		B016 /* ReviewSettingsScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewSettingsScreens.swift; sourceTree = "<group>"; };
+		B017 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		B018 /* SplashScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashScreen.swift; sourceTree = "<group>"; };
+		B019 /* FilmKnob.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmKnob.swift; sourceTree = "<group>"; };
+		B020 /* RotaryDial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RotaryDial.swift; sourceTree = "<group>"; };
+		B021 /* Barrel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Barrel.swift; sourceTree = "<group>"; };
+		B022 /* ViewfinderControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewfinderControls.swift; sourceTree = "<group>"; };
 		B100 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		C001 /* LatitudeCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LatitudeCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		C002 /* LatitudeCamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatitudeCamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B200 /* FilmProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmProfileTests.swift; sourceTree = "<group>"; };
 		B201 /* ExposureControlTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureControlTests.swift; sourceTree = "<group>"; };
 		B202 /* CameraIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraIntegrationTests.swift; sourceTree = "<group>"; };
 		B203 /* PreviewEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewEngineTests.swift; sourceTree = "<group>"; };
 		B204 /* Phase0_4_AllTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase0_4_AllTests.swift; sourceTree = "<group>"; };
+		B205 /* AppStateWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateWiringTests.swift; sourceTree = "<group>"; };
+		B206 /* EditScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditScreenTests.swift; sourceTree = "<group>"; };
+		B207 /* SettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTests.swift; sourceTree = "<group>"; };
+		B208 /* LiveHistogramTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveHistogramTests.swift; sourceTree = "<group>"; };
+		B209 /* HapticsAndDetentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsAndDetentTests.swift; sourceTree = "<group>"; };
+		B210 /* SplashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashTests.swift; sourceTree = "<group>"; };
+		B211 /* FilmStockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmStockTests.swift; sourceTree = "<group>"; };
+		B212 /* RollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollTests.swift; sourceTree = "<group>"; };
+		B213 /* RollStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollStoreTests.swift; sourceTree = "<group>"; };
+		B214 /* ExposureResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureResolverTests.swift; sourceTree = "<group>"; };
+		B215 /* DeviceApertureCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceApertureCapabilityTests.swift; sourceTree = "<group>"; };
+		B216 /* ExposureCoreWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureCoreWiringTests.swift; sourceTree = "<group>"; };
+		B220 /* CameraStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyleTests.swift; sourceTree = "<group>"; };
+		B221 /* ControlPhysicsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPhysicsTests.swift; sourceTree = "<group>"; };
+		B036 /* CameraStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyle.swift; sourceTree = "<group>"; };
+		B037 /* PanelArrangement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelArrangement.swift; sourceTree = "<group>"; };
+		B038 /* CameraStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStyles.swift; sourceTree = "<group>"; };
+		B039 /* ControlPhysics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPhysics.swift; sourceTree = "<group>"; };
+		B040 /* ValueControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValueControls.swift; sourceTree = "<group>"; };
+		B041 /* MechanismControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismControls.swift; sourceTree = "<group>"; };
+		B042 /* StylePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePanel.swift; sourceTree = "<group>"; };
+		B043 /* CameraStylePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStylePicker.swift; sourceTree = "<group>"; };
+		B217 /* WaistLevelLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelLayoutTests.swift; sourceTree = "<group>"; };
+		B222 /* PhotoStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoStoreTests.swift; sourceTree = "<group>"; };
+		B218 /* WaistLevelModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaistLevelModelTests.swift; sourceTree = "<group>"; };
+		B219 /* MechanismHapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MechanismHapticsTests.swift; sourceTree = "<group>"; };
+		B900 /* LevelSwipeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSwipeTests.swift; sourceTree = "<group>"; };
+		C001 /* LatitudeCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LatitudeCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C002 /* LatitudeCamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatitudeCamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		D020 /* Styles */ = {
+			isa = PBXGroup;
+			children = (
+				B036 /* CameraStyle.swift */,
+				B037 /* PanelArrangement.swift */,
+				B038 /* CameraStyles.swift */,
+				B039 /* ControlPhysics.swift */,
+				B040 /* ValueControls.swift */,
+				B041 /* MechanismControls.swift */,
+				B042 /* StylePanel.swift */,
+				B043 /* CameraStylePicker.swift */,
+			);
+			path = Styles;
+			sourceTree = "<group>";
+		};
 		D000 /* UI */ = {
 			isa = PBXGroup;
-			children = (B011, B012, B013, B014, B015, B016);
+			children = (
+				B011 /* Theme.swift */,
+				B012 /* Components.swift */,
+				B013 /* EntryScreens.swift */,
+				B014 /* ViewfinderScreen.swift */,
+				B015 /* LibraryScreens.swift */,
+				B016 /* ReviewSettingsScreens.swift */,
+				B017 /* Haptics.swift */,
+				B018 /* SplashScreen.swift */,
+				B019 /* FilmKnob.swift */,
+				B020 /* RotaryDial.swift */,
+				B021 /* Barrel.swift */,
+				B022 /* ViewfinderControls.swift */,
+				B024 /* StripDeck.swift */,
+				B025 /* PillDeck.swift */,
+				B032 /* WaistLevelLayout.swift */,
+				B034 /* MechanismHaptics.swift */,
+				B035 /* WaistLevelScreen.swift */,
+				D020 /* Styles */,
+			);
 			path = UI;
 			sourceTree = "<group>";
 		};
 		D001 /* Sources */ = {
 			isa = PBXGroup;
-			children = (B001, D000, B002, B003, B004, B005, B006, B007, B008, B009, B010);
+			children = (
+				B001 /* LatitudeCamApp.swift */,
+				D000 /* UI */,
+				B002 /* FilmProfiles.swift */,
+				B003 /* ExposureControl.swift */,
+				B004 /* CameraManager.swift */,
+				B023 /* CameraControls.swift */,
+				B026 /* FilmStock.swift */,
+				B027 /* Roll.swift */,
+				B028 /* RollStore.swift */,
+				B029 /* ExposureResolver.swift */,
+				B030 /* DeviceApertureCapability.swift */,
+				B031 /* ExposureReadout.swift */,
+				B033 /* WaistLevelModel.swift */,
+				B005 /* PhotoExporter.swift */,
+				B006 /* PreviewEngine.swift */,
+				B007 /* PhotoGallery.swift */,
+				B008 /* HistogramEngine.swift */,
+				B009 /* AdvancedFeatures.swift */,
+				B010 /* ProductionFeatures.swift */,
+			);
 			path = Sources;
 			sourceTree = "<group>";
 		};
 		D002 /* Products */ = {
 			isa = PBXGroup;
-			children = (C001, C002);
+			children = (
+				C001 /* LatitudeCam.app */,
+				C002 /* LatitudeCamTests.xctest */,
+			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		D003 = {
+			isa = PBXGroup;
+			children = (
+				D001 /* Sources */,
+				D004 /* Tests */,
+				B100 /* Assets.xcassets */,
+				D002 /* Products */,
+			);
 			sourceTree = "<group>";
 		};
 		D004 /* Tests */ = {
 			isa = PBXGroup;
-			children = (B200, B201, B202, B203, B204);
+			children = (
+				B200 /* FilmProfileTests.swift */,
+				B201 /* ExposureControlTests.swift */,
+				B202 /* CameraIntegrationTests.swift */,
+				B203 /* PreviewEngineTests.swift */,
+				B204 /* Phase0_4_AllTests.swift */,
+				B205 /* AppStateWiringTests.swift */,
+				B206 /* EditScreenTests.swift */,
+				B207 /* SettingsTests.swift */,
+				B208 /* LiveHistogramTests.swift */,
+				B209 /* HapticsAndDetentTests.swift */,
+				B210 /* SplashTests.swift */,
+				B211 /* FilmStockTests.swift */,
+				B212 /* RollTests.swift */,
+				B213 /* RollStoreTests.swift */,
+				B214 /* ExposureResolverTests.swift */,
+				B215 /* DeviceApertureCapabilityTests.swift */,
+				B216 /* ExposureCoreWiringTests.swift */,
+				B217 /* WaistLevelLayoutTests.swift */,
+				B220 /* CameraStyleTests.swift */,
+				B221 /* ControlPhysicsTests.swift */,
+				B222 /* PhotoStoreTests.swift */,
+				B218 /* WaistLevelModelTests.swift */,
+				B219 /* MechanismHapticsTests.swift */,
+				B900 /* LevelSwipeTests.swift */,
+			);
 			path = Tests;
-			sourceTree = "<group>";
-		};
-		D003 /* LatitudeCam */ = {
-			isa = PBXGroup;
-			children = (D001, D004, B100, D002);
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -94,9 +283,14 @@
 		E001 /* LatitudeCam */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E010 /* Build configuration list for PBXNativeTarget "LatitudeCam" */;
-			buildPhases = (F001 /* Sources */, F002 /* Resources */);
-			buildRules = ();
-			dependencies = ();
+			buildPhases = (
+				F001 /* Sources */,
+				F002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
 			name = LatitudeCam;
 			productName = LatitudeCam;
 			productReference = C001 /* LatitudeCam.app */;
@@ -105,15 +299,146 @@
 		E002 /* LatitudeCamTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E020 /* Build configuration list for PBXNativeTarget "LatitudeCamTests" */;
-			buildPhases = (F003 /* Sources */);
-			buildRules = ();
-			dependencies = (E030 /* PBXTargetDependency */);
+			buildPhases = (
+				F003 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E030 /* PBXTargetDependency */,
+			);
 			name = LatitudeCamTests;
 			productName = LatitudeCamTests;
 			productReference = C002 /* LatitudeCamTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		G001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					E001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = G010 /* Build configuration list for PBXProject "LatitudeCam" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D003;
+			productRefGroup = D002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E001 /* LatitudeCam */,
+				E002 /* LatitudeCamTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A100 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A001 /* LatitudeCamApp.swift in Sources */,
+				A002 /* FilmProfiles.swift in Sources */,
+				A003 /* ExposureControl.swift in Sources */,
+				A004 /* CameraManager.swift in Sources */,
+				A005 /* PhotoExporter.swift in Sources */,
+				A006 /* PreviewEngine.swift in Sources */,
+				A007 /* PhotoGallery.swift in Sources */,
+				A008 /* HistogramEngine.swift in Sources */,
+				A009 /* AdvancedFeatures.swift in Sources */,
+				A010 /* ProductionFeatures.swift in Sources */,
+				A011 /* Theme.swift in Sources */,
+				A012 /* Components.swift in Sources */,
+				A013 /* EntryScreens.swift in Sources */,
+				A014 /* ViewfinderScreen.swift in Sources */,
+				A015 /* LibraryScreens.swift in Sources */,
+				A016 /* ReviewSettingsScreens.swift in Sources */,
+				A017 /* Haptics.swift in Sources */,
+				A018 /* SplashScreen.swift in Sources */,
+				A019 /* FilmKnob.swift in Sources */,
+				A020 /* RotaryDial.swift in Sources */,
+				A021 /* Barrel.swift in Sources */,
+				A022 /* ViewfinderControls.swift in Sources */,
+				A023 /* CameraControls.swift in Sources */,
+				A024 /* StripDeck.swift in Sources */,
+				A025 /* PillDeck.swift in Sources */,
+				A032 /* WaistLevelLayout.swift in Sources */,
+				A036 /* CameraStyle.swift in Sources */,
+				A037 /* PanelArrangement.swift in Sources */,
+				A038 /* CameraStyles.swift in Sources */,
+				A039 /* ControlPhysics.swift in Sources */,
+				A040 /* ValueControls.swift in Sources */,
+				A041 /* MechanismControls.swift in Sources */,
+				A042 /* StylePanel.swift in Sources */,
+				A043 /* CameraStylePicker.swift in Sources */,
+				A034 /* MechanismHaptics.swift in Sources */,
+				A035 /* WaistLevelScreen.swift in Sources */,
+				A026 /* FilmStock.swift in Sources */,
+				A027 /* Roll.swift in Sources */,
+				A028 /* RollStore.swift in Sources */,
+				A029 /* ExposureResolver.swift in Sources */,
+				A030 /* DeviceApertureCapability.swift in Sources */,
+				A031 /* ExposureReadout.swift in Sources */,
+				A033 /* WaistLevelModel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A200 /* FilmProfileTests.swift in Sources */,
+				A201 /* ExposureControlTests.swift in Sources */,
+				A202 /* CameraIntegrationTests.swift in Sources */,
+				A203 /* PreviewEngineTests.swift in Sources */,
+				A204 /* Phase0_4_AllTests.swift in Sources */,
+				A205 /* AppStateWiringTests.swift in Sources */,
+				A206 /* EditScreenTests.swift in Sources */,
+				A207 /* SettingsTests.swift in Sources */,
+				A208 /* LiveHistogramTests.swift in Sources */,
+				A209 /* HapticsAndDetentTests.swift in Sources */,
+				A210 /* SplashTests.swift in Sources */,
+				A211 /* FilmStockTests.swift in Sources */,
+				A212 /* RollTests.swift in Sources */,
+				A213 /* RollStoreTests.swift in Sources */,
+				A214 /* ExposureResolverTests.swift in Sources */,
+				A215 /* DeviceApertureCapabilityTests.swift in Sources */,
+				A216 /* ExposureCoreWiringTests.swift in Sources */,
+				A217 /* WaistLevelLayoutTests.swift in Sources */,
+				A220 /* CameraStyleTests.swift in Sources */,
+				A221 /* ControlPhysicsTests.swift in Sources */,
+				A222 /* PhotoStoreTests.swift in Sources */,
+				A218 /* WaistLevelModelTests.swift in Sources */,
+				A219 /* MechanismHapticsTests.swift in Sources */,
+				A900 /* LevelSwipeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
 		E030 /* PBXTargetDependency */ = {
@@ -123,79 +448,52 @@
 		};
 /* End PBXTargetDependency section */
 
-/* Begin PBXContainerItemProxy section */
-		E031 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = G001 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = E001;
-			remoteInfo = LatitudeCam;
-		};
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXProject section */
-		G001 /* Project object */ = {
-			isa = PBXProject;
-			attributes = {
-				BuildIndependentTargetsInParallel = 1;
-				LastUpgradeCheck = 1500;
-				TargetAttributes = { E001 = {CreatedOnToolsVersion = 15.0;}; };
-			};
-			buildConfigurationList = G010 /* Build configuration list for PBXProject "LatitudeCam" */;
-			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
-			mainGroup = D003;
-			productRefGroup = D002;
-			projectDirPath = "";
-			projectRoot = "";
-			targets = (E001, E002);
-		};
-/* End PBXProject section */
-
-/* Begin PBXResourcesBuildPhase section */
-		F002 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (A100 /* Assets.xcassets in Resources */);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXResourcesBuildPhase section */
-
-/* Begin PBXSourcesBuildPhase section */
-		F001 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (A001, A002, A003, A004, A005, A006, A007, A008, A009, A010, A011, A012, A013, A014, A015, A016);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		F003 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (A200, A201, A202, A203, A204);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXSourcesBuildPhase section */
-
 /* Begin XCBuildConfiguration section */
 		H001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.9;
@@ -206,17 +504,45 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.9;
@@ -230,18 +556,20 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 73;
+				DEVELOPMENT_TEAM = CF52J3SDFC;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Latitude;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Latitude uses the camera to shoot photos with manual controls and film simulations.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Latitude saves your captures to your photo library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Latitude shows your Latitude roll by reading it back from Photos, so it does not keep a second copy of every frame.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.latitude.cam;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -257,18 +585,20 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 73;
+				DEVELOPMENT_TEAM = CF52J3SDFC;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Latitude;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Latitude uses the camera to shoot photos with manual controls and film simulations.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Latitude saves your captures to your photo library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Latitude shows your Latitude roll by reading it back from Photos, so it does not keep a second copy of every frame.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.latitude.cam;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -318,21 +648,30 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		G010 /* Build configuration list for PBXProject "LatitudeCam" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (H001, H002);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		E010 /* Build configuration list for PBXNativeTarget "LatitudeCam" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (H003, H004);
+			buildConfigurations = (
+				H003 /* Debug */,
+				H004 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 		E020 /* Build configuration list for PBXNativeTarget "LatitudeCamTests" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (H005, H006);
+			buildConfigurations = (
+				H005 /* Debug */,
+				H006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		G010 /* Build configuration list for PBXProject "LatitudeCam" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				H001 /* Debug */,
+				H002 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

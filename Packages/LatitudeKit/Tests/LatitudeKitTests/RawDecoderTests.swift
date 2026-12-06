@@ -1,0 +1,131 @@
+import XCTest
+import Metal
+import CoreGraphics
+import CoreImage
+@testable import LatitudeKit
+
+final class RawDecoderTests: XCTestCase {
+    func testNonRawFileIsUnreadableNotACrash() throws {
+        let dir = try temporaryDirectory(), u = dir.appendingPathComponent("fake.dng")
+        try Data("this is not a raw file".utf8).write(to: u)
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).decode(u)) { XCTAssertEqual($0 as? RawError, .unreadable) }
+    }
+    func testFullSizeIsTheSizeDecodeReports() throws {
+        let d = try RawDecoder(gpu: .shared()), u = try fixture("sensor.dng")
+        let size = try d.fullSize(u)
+        XCTAssertEqual(size, try d.decode(u).fullSize)
+        XCTAssertEqual(size, try d.decode(u, .init(longEdge: 256)).fullSize)
+    }
+    func testLensCorrectionLeftAloneByDefault() throws {
+        let u = try fixture("sensor.dng")
+        let fresh = try XCTUnwrap(CIRAWFilter(imageURL: u)).isLensCorrectionEnabled
+        XCTAssertEqual(try RawDecoder(gpu: .shared()).open(u, .init()).isLensCorrectionEnabled, fresh)
+    }
+    func testLensCorrectionOff() throws {
+        let u = try fixture("sensor.dng")
+        XCTAssertFalse(try RawDecoder(gpu: .shared()).open(u, .init(lensCorrection: false)).isLensCorrectionEnabled)
+    }
+    func testFullSizeOfANonRawFileIsUnreadable() throws {
+        let dir = try temporaryDirectory(), u = dir.appendingPathComponent("fake.dng")
+        try Data("this is not a raw file".utf8).write(to: u)
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).fullSize(u)) { XCTAssertEqual($0 as? RawError, .unreadable) }
+    }
+    func testTruncatedRawIsUnreadable() throws {
+        let real = try fixture("sensor.dng"), dir = try temporaryDirectory(), u = dir.appendingPathComponent("cut.dng")
+        try Data(contentsOf: real).prefix(4096).write(to: u)
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).decode(u)) { XCTAssertEqual($0 as? RawError, .unreadable) }
+    }
+    func testDecodeGivesARealPictureAtTheAskedSize() throws {
+        let gpu = try GPU.shared(), img = try RawDecoder(gpu: gpu).decode(try fixture("sensor.dng"), .init(longEdge: 512))
+        XCTAssertEqual(max(img.width, img.height), 512)
+        let px = gpu.read(img.texture)
+        XCTAssertFalse(px.contains { $0.isNaN })
+        XCTAssertGreaterThan(px.max() ?? 0, 0.05)          // not a blank frame
+        XCTAssertEqual(img.fullSize.width / img.fullSize.height, CGFloat(img.width) / CGFloat(img.height), accuracy: 0.01)
+    }
+    func testTurnedPhoneComesOutUpright() throws {
+        let d = RawDecoder(gpu: try .shared())
+        let upright = try d.decode(try fixture("sensor.dng"), .init(longEdge: 256))
+        let turned = try d.decode(try fixture("sensor-turned.dng"), .init(longEdge: 256))
+        XCTAssertGreaterThan(upright.height, upright.width)   // shot upright: taller than wide
+        XCTAssertGreaterThan(turned.width, turned.height)     // shot on its side: wider than tall
+    }
+    func testRegionMatchesTheSamePartOfTheWholeImage() throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), u = try fixture("sensor.dng")
+        let whole = try d.decode(u)
+        let tile = try d.decode(u, region: CGRect(x: 256, y: 512, width: 64, height: 64))
+        let a = gpu.read(whole.texture), b = gpu.read(tile.texture)
+        for y in 0..<64 { for x in 0..<64 { for c in 0..<3 {
+            XCTAssertEqual(a[((512 + y) * whole.width + 256 + x) * 4 + c], b[(y * 64 + x) * 4 + c], accuracy: 0.002)
+        } } }
+    }
+    func testProRawDecodesThroughTheSamePath() throws {
+        let img = try RawDecoder(gpu: try .shared()).decode(try fixture("proraw.dng"), .init(longEdge: 512))
+        XCTAssertEqual(max(img.width, img.height), 512)
+    }
+    /// The only fixture-free check of the decoder's last step: Core Image's top must land in the texture's first row.
+    func testRenderPutsTheTopOfThePictureInTheFirstRow() throws {
+        let gpu = try GPU.shared(), p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+        let red = CIImage(color: CIColor(red: 1, green: 0, blue: 0, colorSpace: p3)!).cropped(to: CGRect(x: 0, y: 2, width: 4, height: 2))
+        let blue = CIImage(color: CIColor(red: 0, green: 0, blue: 1, colorSpace: p3)!).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 2))
+        let img = try RawDecoder(gpu: gpu).render(red.composited(over: blue), size: CGSize(width: 4, height: 4), fullSize: .zero, wholeFrame: true)
+        let px = gpu.read(img.texture)
+        XCTAssertEqual(px[0], 1, accuracy: 0.01)                 // top row red
+        XCTAssertEqual(px[2], 0, accuracy: 0.01)
+        XCTAssertEqual(px[(3 * 4) * 4 + 2], 1, accuracy: 0.01)   // bottom row blue
+        XCTAssertGreaterThanOrEqual(gpu.largestEdgeRequested, 4)  // went through GPU.texture
+    }
+    func testTextureWrittenFromTheCPUReadsBackTopRowFirst() throws {
+        let gpu = try GPU.shared(), t = try gpu.texture(width: 3, height: 2)
+        let values: [Float16] = (0..<24).map { Float16(Float($0) * 0.25 - 1) }   // includes negatives, as extended range does
+        values.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, 3, 2), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: 3 * 8) }
+        XCTAssertEqual(gpu.read(t), values.map(Float.init))
+    }
+    func testAllBlackRenderIsUnreadable() throws {
+        let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        XCTAssertThrowsError(try RawDecoder(gpu: .shared()).render(black, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: true)) {
+            XCTAssertEqual($0 as? RawError, .unreadable)
+        }
+    }
+    /// Empty, infinite and fractional regions are rejected before the file is opened, so a non-RAW file still gives outOfBounds.
+    func testBadRegionsAreOutOfBoundsNotATrap() throws {
+        let dir = try temporaryDirectory(), u = dir.appendingPathComponent("fake.dng")
+        try Data("this is not a raw file".utf8).write(to: u)
+        let d = RawDecoder(gpu: try .shared())
+        for r in [CGRect.infinite, .zero, CGRect(x: 0, y: 0, width: 0, height: 8), CGRect(x: 0.5, y: 0, width: 8, height: 8), CGRect.null] {
+            XCTAssertThrowsError(try d.decode(u, region: r)) { XCTAssertEqual($0 as? RawError, .outOfBounds, "\(r)") }
+        }
+    }
+    /// The bounds check needs the image size, so it is tested on the helper the decoder calls after opening the file.
+    func testRegionMustLieInsideTheImageAndFlipsToCoreImage() throws {
+        let full = CGSize(width: 100, height: 50)
+        for r in [CGRect(x: 90, y: 0, width: 20, height: 10), CGRect(x: -1, y: 0, width: 10, height: 10), CGRect(x: 0, y: 45, width: 10, height: 10)] {
+            XCTAssertThrowsError(try RawDecoder.coreImageRect(of: r, in: full)) { XCTAssertEqual($0 as? RawError, .outOfBounds, "\(r)") }
+        }
+        XCTAssertEqual(try RawDecoder.coreImageRect(of: CGRect(x: 10, y: 5, width: 20, height: 10), in: full),
+                       CGRect(x: 10, y: 35, width: 20, height: 10))
+        XCTAssertEqual(try RawDecoder.pixelAligned(CGRect(x: 1.0000001, y: 2, width: 3, height: 4)), CGRect(x: 1, y: 2, width: 3, height: 4))
+    }
+    /// A tile may honestly be black; the region path renders with wholeFrame false, so it must not throw.
+    func testBlackTileIsNotUnreadable() throws {
+        let gpu = try GPU.shared()
+        let black = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let tile = try RawDecoder(gpu: gpu).render(black, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: false)
+        let px = gpu.read(tile.texture)
+        XCTAssertTrue(px.indices.allSatisfy { $0 % 4 == 3 || px[$0] == 0 })   // RGB all zero (alpha is 1)
+    }
+    /// Row 100 of a 256-row frame lies between the rows the old 32-row sample read (98 and 106): the check must be exact.
+    func testOneBrightPixelAnywhereIsSignal() throws {
+        let p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+        let dot = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5, colorSpace: p3)!)
+            .cropped(to: CGRect(x: 200, y: 255 - 100, width: 1, height: 1))   // texture row 100, top-down
+        let frame = dot.composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 256, height: 256)))
+        XCTAssertNoThrow(try RawDecoder(gpu: .shared()).render(frame, size: CGSize(width: 256, height: 256), fullSize: .zero, wholeFrame: true))
+    }
+    func testOneNegativePixelIsSignal() throws {
+        let p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+        let dot = CIImage(color: CIColor(red: -0.25, green: 0, blue: 0, colorSpace: p3)!).cropped(to: CGRect(x: 3, y: 3, width: 1, height: 1))
+        let frame = dot.composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8)))
+        XCTAssertNoThrow(try RawDecoder(gpu: .shared()).render(frame, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: true))
+    }
+}

@@ -1,0 +1,943 @@
+import AVFoundation
+import ImageIO
+import LatitudeKit
+import os
+import Synchronization
+
+/// One upright camera frame. The pixel buffer is kept alive by this value.
+/// Frames come from the capture pool: keep them no longer than it takes to draw, or the camera drops frames.
+struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; the buffer is never written after capture
+    let buffer: CVPixelBuffer               // 32BGRA
+    let colour: FrameColour
+    let size: CGSize
+    var rotation: CGFloat? = nil            // the angle the camera turned it by, for the debug figures; nil for a synthetic frame
+}
+
+@MainActor protocol FrameSource: AnyObject {
+    var status: FeedStatus { get }
+    var onFrame: (@Sendable (CameraFrame) -> Void)? { get set }     // called off the main thread
+    var onStatus: (@MainActor (FeedStatus) -> Void)? { get set }
+    func start()
+    func stop()
+    func attach(previewLayer: CALayer)                              // the layer the frames are shown in
+}
+
+/// The chosen camera (the back wide until another is chosen), delivering upright BGRA frames.
+@MainActor final class CameraFeed: FrameSource, LensCamera {
+    private(set) var status: FeedStatus = .starting {
+        didSet { if status != oldValue { onStatus?(status) } }
+    }
+    var onStatus: (@MainActor (FeedStatus) -> Void)?
+    var onFrame: (@Sendable (CameraFrame) -> Void)? {
+        get { pipeline.sink.withLock { $0.onFrame } }
+        set { pipeline.sink.withLock { $0.onFrame = newValue } }
+    }
+
+    private let pipeline = Capture()
+    private var wanted = false
+    private weak var previewLayer: CALayer?
+    private var rotation: (coordinator: AVCaptureDevice.RotationCoordinator, watch: NSKeyValueObservation)?
+
+    private(set) var limits = CameraLimits.none {
+        didSet { if limits != oldValue { onLimits?(limits) } }
+    }
+    var onLimits: (@MainActor (CameraLimits) -> Void)?
+    var onReadback: (@MainActor (CameraReadback) -> Void)?
+    var onRefused: (@MainActor (ControlKey) -> Void)?
+    private(set) var readback: CameraReadback?    // nil until the camera has reported
+    private let stills = OneAtATime()
+    var stillAbilities: StillAbilities { pipeline.stillAbilities.withLock { $0 } }
+    let lenses = CameraFeed.discoverLenses()
+    private(set) var lens: Lens?
+
+    init() {
+        lens = Lens.chosen(id: Preferences.lens, in: lenses)
+        if let lens { pipeline.use(lens.id) }
+        let events = pipeline.events
+        Task { [weak self] in
+            for await event in events { self?.handle(event) }
+        }
+        let reports = pipeline.reports
+        Task { [weak self] in
+            for await report in reports {
+                guard let self else { return }
+                switch report {
+                case let .limits(limits): self.limits = limits
+                case let .readback(readback): self.readback = readback; onReadback?(readback)
+                case let .refused(key): onRefused?(key)
+                }
+            }
+        }
+    }
+
+    func setExposure(_ command: ExposureCommand) { pipeline.order(.exposure) { $0.exposure = command } }
+    func setFocus(lensPosition: Double?) { pipeline.order(.focus) { $0.focus = lensPosition } }
+    func setWhiteBalance(kelvin: Double?, tint: Double) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin; $0.tint = tint } }
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? { await pipeline.measureWhite(centre: centre) }
+    func setLocked(_ locked: Bool) { pipeline.order(.lock) { $0.locked = locked } }
+    /// Where to focus and meter, in the upright picture (0...1, origin top-left); nil is the centre.
+    /// A set focus or a set exposure is left alone: the point steers only what is automatic.
+    func setPoint(_ point: CGPoint?) { pipeline.order(.point) { $0.point = point } }
+
+    /// An upright-picture point as the camera's point of interest, which is in the sensor's own landscape frame. `angle` is
+    /// the clockwise turn applied to the frames (the connection's videoRotationAngle).
+    nonisolated static func devicePoint(_ p: CGPoint, angle: CGFloat) -> CGPoint {
+        switch (Int(angle.rounded()) % 360 + 360) % 360 {
+        case 90: CGPoint(x: p.y, y: 1 - p.x)
+        case 180: CGPoint(x: 1 - p.x, y: 1 - p.y)
+        case 270: CGPoint(x: 1 - p.y, y: p.x)
+        default: p
+        }
+    }
+
+    /// The rotation is the coordinator's horizon-level capture angle at the moment of the shot, not when it was asked for.
+    func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
+        try await stills.run { [self] in
+            try await pipeline.still(size, format, angle: rotation?.coordinator.videoRotationAngleForHorizonLevelCapture)
+        }
+    }
+
+    /// Changes camera in the running session, on its queue; the manual orders are given again within the new camera's limits,
+    /// which are reported, so the ladders follow them. The rotation is followed again for the new camera once it runs.
+    func choose(_ lens: Lens) {
+        guard lenses.contains(lens), lens != self.lens else { return }
+        self.lens = lens
+        Preferences.lens = lens.id
+        rotation = nil
+        pipeline.use(lens.id)
+    }
+
+    /// The back cameras by their zoom relative to the wide, from the switch-over factors of the virtual camera that joins them
+    /// (the triple camera's [2, 6] makes the ultra wide 0.5, the wide 1 and the telephoto 3), then the front camera.
+    nonisolated static func discoverLenses() -> [Lens] {
+        var lenses: [Lens] = []
+        let joined = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera],
+                                                      mediaType: .video, position: .back).devices.first
+        if let joined {
+            let parts = joined.constituentDevices.sorted { $0.activeFormat.videoFieldOfView > $1.activeFormat.videoFieldOfView }   // widest first
+            let factors = [1.0] + joined.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue)
+            if factors.count == parts.count, let wide = parts.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
+                lenses = zip(parts, factors).map { Lens(id: $0.uniqueID, zoom: ($1 / factors[wide] * 10).rounded() / 10) }
+            }
+        }
+        if lenses.isEmpty, let wide = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) {
+            lenses = [Lens(id: wide.uniqueID, zoom: 1)]
+        }
+        if let front = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) {
+            lenses.append(Lens(id: front.uniqueID, zoom: 1, front: true))
+        }
+        return Lens.sorted(lenses)
+    }
+
+    /// Puts the ladder on the Camera Control button, if this phone has one; a slide on it reports the stop it reached, on the main actor.
+    func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
+        pipeline.showOnButton(ladder, onSelect: onSelect)
+    }
+
+    func start() {
+        wanted = true
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            handle(.authorised)
+            pipeline.start()
+        case .notDetermined:
+            Task { [weak self] in
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                guard let self, self.wanted else { return }
+                if granted {
+                    self.handle(.authorised)
+                    self.pipeline.start()
+                } else {
+                    self.handle(.refusedByUser)
+                }
+            }
+        default:   // .denied or .restricted; the refused message may be wrong for a restricted device
+            handle(.refusedByUser)
+        }
+    }
+
+    func stop() {
+        wanted = false
+        pipeline.stop()
+    }
+
+    func attach(previewLayer: CALayer) {
+        self.previewLayer = previewLayer
+        rotation = nil
+        Task { [weak self] in self?.coordinate() }   // next turn of the main actor, once the layer is in its window
+    }
+
+    private func handle(_ event: FeedEvent) {
+        status = FeedState.next(status, event)
+        if event == .started || event == .restarted { coordinate() }   // the session was (re)configured
+    }
+
+    /// Follows the system's horizon-level angle for the preview layer, from when both the camera and the layer exist;
+    /// made again if the camera it watched has gone. The coordinator reports on the main queue; the angle is applied on the session queue.
+    private func coordinate() {
+        guard rotation?.coordinator.device == nil, let previewLayer, let id = lens?.id, let device = AVCaptureDevice(uniqueID: id) else { return }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+        let pipeline = pipeline
+        let watch = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { coordinator, _ in
+            pipeline.setRotation(coordinator.videoRotationAngleForHorizonLevelPreview)
+        }
+        rotation = (coordinator, watch)
+    }
+}
+
+/// The capture session and its sample-buffer delegate, kept off the main actor.
+// @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
+private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
+    struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var colour = FrameColour.sRGB }
+    enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock, point }
+    /// The last command of each kind, and the kinds given since they were last carried out.
+    struct Orders: Sendable {
+        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, point: CGPoint?
+        var waiting: Set<Part> = []
+    }
+    enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
+
+    let sink = Mutex(Sink())
+    let stillAbilities = Mutex(StillAbilities(sensorRAW: false, proRAW: false))
+    let events: AsyncStream<FeedEvent>
+    private let emit: AsyncStream<FeedEvent>.Continuation
+    let reports: AsyncStream<Report>
+    private let report: AsyncStream<Report>.Continuation
+    private let orders = Mutex(Orders())
+    private let pacing = Mutex((scheduled: false, last: DispatchTime(uptimeNanoseconds: 0)))   // readbacks at most ten a second
+
+    private let sessionQueue = DispatchQueue(label: "Latitude2.camera.session")
+    private let frameQueue = DispatchQueue(label: "Latitude2.camera.frames")
+    // sessionQueue only, from here down
+    private var session: AVCaptureSession?
+    private var device: AVCaptureDevice?
+    private var output: AVCaptureVideoDataOutput?
+    private var photo: AVCapturePhotoOutput?          // nil when the session would not take one
+    private var stills: [Int64: StillDelegate] = [:]  // AVFoundation holds its delegate weakly: each is kept until its shot finishes
+    private var observers: [NSObjectProtocol] = []
+    private var interruption: String?     // the sentence for the interruption in force, if any
+    private var wantsRunning = false
+    private var restarting = false
+    private var watches: [NSKeyValueObservation] = []
+    private var subjectWatch: NSObjectProtocol?   // the current camera's scene-change notification
+    private var wantedLens: String?               // the unique ID of the camera to run
+    private var heldAtTap = false       // a tap focused once and holds there until the scene changes
+    private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
+    private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
+    private var picker: (ladder: ButtonLadder, control: AVCaptureIndexPicker)?                    // what it offers now
+    private var pickerShows: Int?          // the stop the picker last reported or was given
+    private var pickerSaid: Int?           // the stop the picker itself last reported: never pushed back to it
+    private var refused: ButtonLadder?     // a picker the session would not take: not asked for again until the key or its stops change
+    private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
+
+    override init() {
+        (events, emit) = AsyncStream.makeStream()
+        (reports, report) = AsyncStream.makeStream()
+        super.init()
+    }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        if let subjectWatch { NotificationCenter.default.removeObserver(subjectWatch) }
+        emit.finish()
+        report.finish()
+    }
+
+    func start() {
+        sessionQueue.async { [self] in
+            wantsRunning = true
+            guard let session = session ?? configure() else { return }
+            if !session.isRunning { session.startRunning() }
+            if session.isRunning {
+                restarting = false   // running again: the next runtime error may restart it
+                readColour()
+                emit.yield(.started)
+                resume()
+            }
+        }
+    }
+
+    /// Latest wins: a command replaces one of its kind that has not been carried out, and one pass carries out all that wait.
+    func order(_ part: Part, _ change: (inout Orders) -> Void) {
+        let first = orders.withLock { o in
+            change(&o)
+            defer { o.waiting.insert(part) }
+            return o.waiting.isEmpty
+        }
+        if first { sessionQueue.async { [self] in carryOut() } }
+    }
+
+    func stop() {
+        sessionQueue.async { [self] in
+            wantsRunning = false
+            restarting = false
+            session?.stopRunning()
+            emit.yield(.stopped)
+        }
+    }
+
+    func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
+        sessionQueue.async { [self] in
+            button = (ladder, onSelect)
+            showButton()
+        }
+    }
+
+    /// The camera to run: taken at the next configure, or swapped into the session now if it exists.
+    func use(_ id: String) {
+        sessionQueue.async { [self] in
+            wantedLens = id
+            guard let session, let new = AVCaptureDevice(uniqueID: id), new != device else { return }
+            let input: AVCaptureDeviceInput
+            do { input = try AVCaptureDeviceInput(device: new) } catch {
+                return log.error("Camera input could not be created: \(error.localizedDescription, privacy: .public)")
+            }
+            session.beginConfiguration()
+            let old = session.inputs
+            old.forEach(session.removeInput)
+            guard session.canAddInput(input) else {
+                old.filter(session.canAddInput).forEach(session.addInput)   // the camera that was running stays
+                session.commitConfiguration()
+                return log.error("The session would not take that camera")
+            }
+            session.addInput(input)
+            session.commitConfiguration()
+            device = new
+            heldAtTap = false
+            lockThirtyFramesASecond(new)
+            orient()
+            watch(new)
+            guard session.isRunning else { return configurePhoto() }   // `start` reads the limits and gives the orders again
+            readColour()
+            resume()
+            emit.yield(.started)   // the main actor follows the new camera's rotation
+        }
+    }
+
+    func setRotation(_ degrees: CGFloat) {
+        sessionQueue.async { [self] in
+            angle = degrees
+            orient()
+        }
+    }
+
+    // MARK: sessionQueue
+
+    private func configure() -> AVCaptureSession? {
+        guard let camera = wantedLens.flatMap(AVCaptureDevice.init(uniqueID:))
+                ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+            emit.yield(.noDevice)
+            return nil
+        }
+        let session = AVCaptureSession()
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        output.setSampleBufferDelegate(self, queue: frameQueue)
+
+        let photo = AVCapturePhotoOutput()
+
+        let input: AVCaptureDeviceInput
+        do {
+            input = try AVCaptureDeviceInput(device: camera)
+        } catch {
+            log.error("Camera input could not be created: \(error.localizedDescription, privacy: .public)")
+            emit.yield(.setupFailed)
+            return nil
+        }
+        session.beginConfiguration()
+        session.sessionPreset = .photo
+        guard session.canAddInput(input), session.canAddOutput(output) else {
+            session.commitConfiguration()
+            log.error("Camera input or output could not be added to the session")
+            emit.yield(.setupFailed)
+            return nil
+        }
+        session.addInput(input)
+        session.addOutput(output)
+        if session.canAddOutput(photo) { session.addOutput(photo) }
+        let takesPhotos = session.outputs.contains(photo)
+        session.commitConfiguration()
+        if !takesPhotos { log.error("The photo output could not be added: the camera will not take photographs") }
+        lockThirtyFramesASecond(camera)
+
+        self.session = session
+        self.device = camera
+        self.output = output
+        self.photo = takesPhotos ? photo : nil
+        configurePhoto()
+        orient()
+        // The controls delegate is set once, before any control is offered.
+        if session.supportsControls { session.setControlsDelegate(self, queue: sessionQueue) }
+        showButton()
+        observe(session)
+        watch(camera)
+        return session
+    }
+
+    /// One picker on the Camera Control, made again only when the key or its stops change; otherwise only its stop moves.
+    /// The action queue is set before the stop: a picker asserts against its queue, and the other order crashes.
+    private func showButton() {
+        guard let session, session.supportsControls, let (ladder, onSelect) = button else { return }
+        let index = min(max(ladder.selected, 0), ladder.labels.count - 1)
+        func same(_ other: ButtonLadder?) -> Bool { other?.title == ladder.title && other?.labels == ladder.labels }
+        if let picker, same(picker.ladder) {
+            // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back; never the slide's own echo.
+            // Once the model has moved away from what the picker said, that echo is spent: a return to it must be pushed.
+            if index != pickerSaid, index != pickerShows { picker.control.selectedIndex = index; pickerShows = index; pickerSaid = nil }
+            return
+        }
+        let offered = ladder.labels.count > 1       // one stop (a fixed aperture) is nothing to choose
+        if same(refused) || (picker == nil && !offered) { return }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if let old = picker?.control { session.removeControl(old) }
+        picker = nil
+        pickerSaid = nil
+        refused = nil
+        guard session.maxControlsCount > 0, offered else { return }
+        let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
+                                           localizedTitleTransform: { ladder.pickerTitle($0) })
+        control.setActionQueue(sessionQueue) { [weak self] index in
+            self?.pickerShows = index         // on the session queue, like everything else here
+            self?.pickerSaid = index
+            Task { @MainActor in onSelect(index) }
+        }
+        control.selectedIndex = index
+        guard session.canAddControl(control) else {
+            refused = ladder
+            return log.notice("The Camera Control refused the picker")
+        }
+        session.addControl(control)
+        picker = (ladder, control)
+        pickerShows = index
+    }
+
+    // The system's own overlay needs nothing from the screen.
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
+    func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) {}
+    func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) {}
+    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {}
+
+    /// Horizon-level for the preview layer, at the rotation coordinator's angle.
+    /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.
+    /// The front camera's frames are mirrored, as the system camera's preview is; its stills are not, as the system camera keeps them
+    /// by default.
+    private func orient() {
+        if let connection = output?.connection(with: .video) {
+            if connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = device?.position == .front
+            }
+            turn(connection, to: angle)
+        }
+        if let connection = photo?.connection(with: .video) { turn(connection, to: angle) }
+    }
+
+    private func turn(_ connection: AVCaptureConnection, to wanted: CGFloat) {
+        if let angle = [wanted, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
+            connection.videoRotationAngle = angle
+        }
+    }
+
+    /// The quality ceiling is raised first: a shot that asks above it raises an exception Swift cannot catch.
+    /// The quick-shutter modes are off: a still here takes the time it needs. No depth in this plan.
+    private func configurePhoto() {
+        guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false) } }
+        // A RAW the previous camera had may be gone: off first, so the output never holds a setting this camera cannot take.
+        photo.isAppleProRAWEnabled = false
+        photo.maxPhotoQualityPrioritization = .quality
+        photo.isAppleProRAWEnabled = photo.isAppleProRAWSupported
+        photo.isZeroShutterLagEnabled = false
+        photo.isResponsiveCaptureEnabled = false
+        photo.isFastCapturePrioritizationEnabled = false
+        if let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
+            photo.maxPhotoDimensions = largest
+        }
+        let abilities = StillAbilities(sensorRAW: photo.availableRawPhotoPixelFormatTypes.contains { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) },
+                                       proRAW: photo.isAppleProRAWSupported,
+                                       fullMegapixels: Int((Double(photo.maxPhotoDimensions.width) * Double(photo.maxPhotoDimensions.height) / 1e6).rounded()))
+        stillAbilities.withLock { $0 = abilities }
+    }
+
+    /// The frame duration for a shutter: 1/30, or the shutter itself when longer, so the viewfinder shows the long exposure; nil is automatic.
+    private func frameDuration(for shutter: Double?) -> CMTime {
+        guard let shutter, shutter > 1.0 / 30 else { return CMTime(value: 1, timescale: 30) }
+        return CMTime(seconds: shutter, preferredTimescale: 1_000_000)
+    }
+
+    /// The longest frame the format can run, in seconds: no shutter can be longer than a frame.
+    private func longestFrame(of format: AVCaptureDevice.Format) -> Double {
+        format.videoSupportedFrameRateRanges.map { 1 / $0.minFrameRate }.max() ?? 1.0 / 30
+    }
+
+    /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
+    private func lockThirtyFramesASecond(_ camera: AVCaptureDevice) {
+        guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && 30 <= $0.maxFrameRate }) else {
+            log.notice("The camera's format does not support 30 frames a second; its own rate is kept")
+            return
+        }
+        do {
+            try camera.lockForConfiguration()
+            camera.activeVideoMinFrameDuration = frameDuration(for: nil)
+            camera.activeVideoMaxFrameDuration = frameDuration(for: nil)
+            camera.unlockForConfiguration()
+        } catch {
+            log.error("The camera could not be held at 30 frames a second: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func readColour() {
+        let colour: FrameColour = device?.activeColorSpace == .P3_D65 ? .displayP3 : .sRGB
+        sink.withLock { $0.colour = colour }
+    }
+
+    private func observe(_ session: AVCaptureSession) {
+        let centre = NotificationCenter.default
+        observers = [
+            centre.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) { [weak self] note in
+                guard let self else { return }
+                let reason = Self.sentence(for: note)
+                sessionQueue.async {
+                    self.interruption = reason
+                    self.emit.yield(.interrupted(reason))
+                }
+            },
+            centre.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                sessionQueue.async {
+                    self.interruption = nil
+                    self.emit.yield(.interruptionEnded)
+                    self.resume()
+                }
+            },
+            centre.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] note in
+                guard let self else { return }
+                let message = (note.userInfo?[AVCaptureSessionErrorKey] as? Error)?.localizedDescription ?? "Unknown error"
+                sessionQueue.async { self.recover(from: message) }
+            },
+        ]
+    }
+
+    /// Restarts once. A second error before the restart takes is reported, and FeedState turns it into failed.
+    private func recover(from message: String) {
+        guard wantsRunning else { return }   // stopped: nothing to restart, and no "Restarting." to show
+        emit.yield(.runtimeError(message))
+        guard !restarting, let session else { return }
+        restarting = true   // one restart per error; staying true after a failed restart is what prevents a loop
+        session.startRunning()
+        if session.isRunning {
+            restarting = false
+            readColour()
+            emit.yield(.restarted)
+            resume()
+        } else {
+            emit.yield(.runtimeError("The session did not start again"))
+        }
+    }
+
+    /// Running again: read what the camera can do and give it the last four commands again.
+    /// The photo output is set up again too: ProRAW is offered only once the session's connection is live.
+    private func resume() {
+        configurePhoto()
+        readLimits()
+        carryOut(also: Set(Part.allCases))
+    }
+
+    private func carryOut(also: Set<Part> = []) {
+        let (o, waiting) = orders.withLock { o in
+            defer { o.waiting = [] }
+            return (o, o.waiting)
+        }
+        let parts = waiting.union(also)
+        guard let device, !parts.isEmpty else { return }   // no camera yet: `resume` carries them out once there is one
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            log.error("The camera refused a command: \(error.localizedDescription, privacy: .public)")
+            return publish()   // the readback shows what it is still doing
+        }
+        if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, tint: o.tint, on: device) }
+        // Before the modes: a new point of interest takes effect when a focus or exposure mode is next set.
+        if parts.contains(.point) { setPoint(o.point, on: device) }
+        if device.isSubjectAreaChangeMonitoringEnabled == false { device.isSubjectAreaChangeMonitoringEnabled = true }   // ends a tap's hold
+        if o.locked {
+            if parts.contains(.lock) {   // the lens rest: hold exposure and focus where they are
+                if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
+                if device.isFocusModeSupported(.locked) { device.focusMode = .locked }
+            }
+        } else {
+            if !parts.isDisjoint(with: [.exposure, .lock, .point]) { setExposure(o.exposure, on: device) }
+            if !parts.isDisjoint(with: [.focus, .lock, .point]) {
+                setFocus(o.focus, on: device, newPoint: parts.contains(.point), tapped: parts.contains(.point) && o.point != nil)
+            }
+        }
+        device.unlockForConfiguration()
+        publish()
+    }
+
+    /// Inside the configuration lock. `.held` reads the live value now; values are clamped to the active format,
+    /// and a set shutter longer than 1/30 slows the frame rate to match (1/30 or faster, or automatic, restores 30 frames a second).
+    /// A value that is not finite and above zero drops the command: min and max would pass a NaN through to the camera.
+    private func setExposure(_ command: ExposureCommand, on device: AVCaptureDevice) {
+        guard case let .manual(shutter, iso, aperture) = command else {
+            setFrameDuration(for: nil, on: device)
+            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+            return
+        }
+        func usable(_ setting: ExposureSetting) -> Bool { if case let .value(v) = setting { v.isFinite && v > 0 } else { true } }
+        guard usable(shutter), usable(iso), usable(aperture) else { return log.notice("An exposure value that is not a number was dropped") }
+        guard device.isExposureModeSupported(.custom) else { return log.notice("The camera takes no custom exposure") }
+        let format = device.activeFormat
+        // No longer than the format's longest frame; an automatic shutter stays within the 1/30 frame (a live value may be left over from a long shot).
+        let longest = CMTimeMinimum(CMTimeMinimum(format.maxExposureDuration, CMTime(seconds: longestFrame(of: format), preferredTimescale: 1_000_000)),
+                                    shutter == .automatic ? CMTime(value: 1, timescale: 30) : .positiveInfinity)
+        let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
+        let set = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
+                                          range: CMTimeRange(start: format.minExposureDuration, end: longest))
+        setFrameDuration(for: shutter == .automatic ? nil : CMTimeGetSeconds(set), on: device)
+        let fixed: Float = switch iso {
+        case let .value(i): min(max(Float(i), format.minISO), format.maxISO)
+        case .held, .automatic: min(max(device.iso, format.minISO), format.maxISO)
+        }
+        if #available(iOS 27.0, *) {
+            let lens: Float = switch aperture {
+            case .automatic: AVCaptureDevice.autoLensAperture
+            case .held: AVCaptureDevice.currentLensAperture
+            case let .value(a): min(max(Float(a), format.minLensAperture), format.maxLensAperture)
+            }
+            // An automatic shutter stays automatic: the system keeps it, and keeps it within the 1/30 frame.
+            let duration = shutter == .automatic ? AVCaptureDevice.autoExposureDuration : set
+            let capability = DeviceApertureCapability(format: format)
+            let asked: Float? = if case .automatic = iso {
+                capability.sensorISO(aperture: lens, duration: duration, iso: AVCaptureDevice.autoISO) ?? capability.sensorISO(aperture: lens, duration: duration, iso: fixed)
+            } else {
+                capability.sensorISO(aperture: lens, duration: duration, iso: fixed)
+            }
+            guard let sensorISO = asked else {
+                // The part the camera could not take: a set ISO, else a set shutter, else a set aperture.
+                let part: ControlKey? = if case .value = iso { .iso } else if case .value = shutter { .shutter } else if case .value = aperture { .aperture } else { nil }
+                if let part { report.yield(.refused(part)) }
+                return log.notice("The camera refused that exposure")
+            }
+            device.setExposureModeCustom(lensAperture: lens, duration: duration, iso: sensorISO) { [self] _ in landed() }
+        } else {
+            device.setExposureModeCustom(duration: set, iso: fixed) { [self] _ in landed() }
+        }
+    }
+
+    /// Inside the configuration lock. Only where the format can run at that frame rate; otherwise the rate is left as it is.
+    private func setFrameDuration(for shutter: Double?, on device: AVCaptureDevice) {
+        let duration = frameDuration(for: shutter)
+        let rate = 1 / CMTimeGetSeconds(duration)
+        guard device.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= rate + 1e-6 && rate <= $0.maxFrameRate + 1e-6 }) else { return }
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+    }
+
+    private func setPoint(_ point: CGPoint?, on device: AVCaptureDevice) {
+        var upright = point ?? CGPoint(x: 0.5, y: 0.5)
+        if device.position == .front { upright.x = 1 - upright.x }   // the picture shown is mirrored; the sensor is not
+        let p = CameraFeed.devicePoint(upright, angle: angle)
+        guard p.x.isFinite, p.y.isFinite else { return log.notice("A point that is not a number was dropped") }
+        let clamped = CGPoint(x: min(max(p.x, 0), 1), y: min(max(p.y, 0), 1))
+        if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = clamped }
+        if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = clamped }
+    }
+
+    /// A tap focuses once at its point and holds there, through shots, until the scene changes, as Apple's Camera does:
+    /// continuous focus kept searching around the point. Continuous focus is set again only when it is off or for a new point,
+    /// since setting it restarts a search.
+    private func setFocus(_ lensPosition: Double?, on device: AVCaptureDevice, newPoint: Bool = false, tapped: Bool = false) {
+        if lensPosition != nil || !tapped && newPoint { heldAtTap = false }
+        if tapped, lensPosition == nil, device.isFocusModeSupported(.autoFocus) {
+            heldAtTap = true
+            device.focusMode = .autoFocus
+        } else if heldAtTap, lensPosition == nil, device.isFocusModeSupported(.locked) {
+            device.focusMode = .locked
+        } else if let lensPosition {
+            guard lensPosition.isFinite else { return log.notice("A lens position that is not a number was dropped") }
+            guard device.isLockingFocusWithCustomLensPositionSupported else { return }
+            device.setFocusModeLocked(lensPosition: Float(min(max(lensPosition, 0), 1))) { [self] _ in landed() }
+        } else if device.isFocusModeSupported(.continuousAutoFocus), newPoint || device.focusMode != .continuousAutoFocus {
+            device.focusMode = .continuousAutoFocus
+        }
+    }
+
+    /// The scene moved away from a tapped focus: back to following it continuously, at the same point. Not while the lens rests.
+    private func sceneChanged() {
+        guard heldAtTap, let device, !orders.withLock({ $0.locked }), (try? device.lockForConfiguration()) != nil else { return }
+        heldAtTap = false
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        device.unlockForConfiguration()
+    }
+
+    /// Runs on the session queue; the caller awaits, so the main actor is never blocked behind a slow start or recovery.
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? {
+        await withCheckedContinuation { (k: CheckedContinuation<(kelvin: Double, tint: Double)?, Never>) in
+            sessionQueue.async { [self] in
+                guard let device, device.isWhiteBalanceModeSupported(.locked), (try? device.lockForConfiguration()) != nil else { return k.resume(returning: nil) }
+                defer { device.unlockForConfiguration() }
+                let g = device.deviceWhiteBalanceGains
+                guard let new = GreyCard.gains(current: SIMD3(Double(g.redGain), Double(g.greenGain), Double(g.blueGain)), centre: centre,
+                                               maxGain: Double(device.maxWhiteBalanceGain)) else { return k.resume(returning: nil) }
+                let gains = AVCaptureDevice.WhiteBalanceGains(redGain: Float(new.x), greenGain: Float(new.y), blueGain: Float(new.z))
+                device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
+                let v = device.temperatureAndTintValues(for: gains)
+                k.resume(returning: (Double(v.temperature), Double(v.tint)))
+            }
+        }
+    }
+
+    /// Gains outside 1...maxWhiteBalanceGain throw, and the temperature conversion can return them.
+    private func setWhiteBalance(_ kelvin: Double?, tint: Double, on device: AVCaptureDevice) {
+        if let kelvin {
+            guard kelvin.isFinite, kelvin > 0 else { return log.notice("A white balance that is not a number was dropped") }
+            guard device.isWhiteBalanceModeSupported(.locked) else { return }
+            let gains = Self.clamped(device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: tint.isFinite ? Float(tint) : 0)), max: device.maxWhiteBalanceGain)
+            device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
+        } else if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            device.whiteBalanceMode = .continuousAutoWhiteBalance
+        }
+    }
+
+    private static func clamped(_ g: AVCaptureDevice.WhiteBalanceGains, max: Float) -> AVCaptureDevice.WhiteBalanceGains {
+        func clamp(_ v: Float) -> Float { Swift.min(Swift.max(v, 1), Swift.max(1, max)) }
+        return .init(redGain: clamp(g.redGain), greenGain: clamp(g.greenGain), blueGain: clamp(g.blueGain))
+    }
+
+    private func readLimits() {
+        guard let device else { return }
+        let format = device.activeFormat
+        let fastest = CMTimeGetSeconds(format.minExposureDuration)
+        var abilities = ExposureAbilities(canLockISO: true, canSetShutterWithAutoISO: false, hasVariableAperture: false)   // below iOS 27: a set shutter and ISO only
+        var stops = [Double(device.lensAperture)]
+        if #available(iOS 27.0, *) {
+            let capability = DeviceApertureCapability(format: format)
+            // Probed at two shutters, and compared with a tolerance: the capability may round the ISO it would use.
+            let probes = [CMTime(value: 1, timescale: 60), CMTime(value: 1, timescale: 250)]
+            let middle = (format.minISO * format.maxISO).squareRoot()
+            func gives(_ iso: Float) -> Bool {
+                probes.allSatisfy { d in capability.sensorISO(aperture: nil, duration: d, iso: iso).map { abs($0 - iso) <= Swift.max(0.5, abs(iso) * 0.01) } ?? false }
+            }
+            abilities = ExposureAbilities(
+                canLockISO: gives(middle),
+                canSetShutterWithAutoISO: gives(AVCaptureDevice.autoISO),
+                hasVariableAperture: capability.isVariable)
+            if capability.isVariable { stops = capability.recommendedStops.map(Double.init) }
+        }
+        let max = Swift.max(1, device.maxWhiteBalanceGain)
+        let kelvins = stride(from: 2800.0, through: 8400, by: 100).filter { k in
+            let g = device.deviceWhiteBalanceGains(for: .init(temperature: Float(k), tint: 0))
+            return [g.redGain, g.greenGain, g.blueGain].allSatisfy { (1...max).contains($0) }
+        }
+        report.yield(.limits(CameraLimits(
+            abilities: abilities,
+            shutterFastest: fastest, shutterSlowest: Swift.max(fastest, Swift.min(1, CMTimeGetSeconds(format.maxExposureDuration), longestFrame(of: format))),
+            isoLowest: Double(format.minISO), isoHighest: Double(format.maxISO),
+            apertureStops: stops,
+            kelvinCoolest: kelvins.first ?? 5500, kelvinWarmest: kelvins.last ?? 5500,   // no temperature in range: none to choose from
+            canSetFocus: device.isLockingFocusWithCustomLensPositionSupported)))
+    }
+
+    /// Key-value observation reports on whatever thread changed the value; readbacks are paced on the session queue.
+    private func watch(_ device: AVCaptureDevice) {
+        watches = [
+            device.observe(\.iso) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.exposureDuration) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.lensAperture) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.lensPosition) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.deviceWhiteBalanceGains) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.exposureTargetOffset) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.exposureMode) { [weak self] _, _ in self?.paceReadback() },
+            device.observe(\.focusMode) { [weak self] _, _ in self?.paceReadback() },
+        ]
+        if let subjectWatch { NotificationCenter.default.removeObserver(subjectWatch) }
+        subjectWatch = NotificationCenter.default.addObserver(forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: device, queue: nil) {
+            [weak self] _ in self?.sessionQueue.async { self?.sceneChanged() }
+        }
+    }
+
+    private func paceReadback() {
+        let due: DispatchTime? = pacing.withLock { p in
+            guard !p.scheduled else { return nil }
+            p.scheduled = true
+            return Swift.max(.now(), p.last + .milliseconds(100))
+        }
+        guard let due else { return }
+        sessionQueue.asyncAfter(deadline: due) { [self] in publish() }
+    }
+
+    /// A command landed: report at once, outside the ten-a-second pace.
+    private func landed() {
+        sessionQueue.async { [self] in publish() }
+    }
+
+    private func publish() {
+        pacing.withLock { $0 = (false, .now()) }
+        guard let device else { return }
+        // What the camera holds, not what was asked: exposure locked, and focus too where it can be.
+        let locked = device.exposureMode == .locked && (!device.isFocusModeSupported(.locked) || device.focusMode == .locked)
+        report.yield(.readback(CameraReadback(
+            shutter: CMTimeGetSeconds(device.exposureDuration),
+            iso: Double(device.iso),
+            aperture: Double(device.lensAperture),
+            lensPosition: Double(device.lensPosition),
+            kelvin: Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).temperature),
+            tint: device.whiteBalanceMode == .continuousAutoWhiteBalance ? 0
+                : Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).tint),
+            meterOffset: Double(device.exposureTargetOffset),
+            isLocked: locked)))
+    }
+
+    // MARK: stills
+
+    func still(_ size: StillSize, _ format: StillFormat, angle: CGFloat?) async throws -> CapturedStill {
+        try await withCheckedThrowingContinuation { done in
+            sessionQueue.async { [self] in shoot(size, format, angle: angle, done) }
+        }
+    }
+
+    /// On the session queue. What the format asks for where the camera offers it (StillPlan), otherwise the processed photograph:
+    /// never a refusal for want of RAW. RAW + JPEG is one request; the delegate is called once for each file.
+    private func shoot(_ size: StillSize, _ format: StillFormat, angle: CGFloat?, _ done: CheckedContinuation<CapturedStill, Error>) {
+        if let session, session.isInterrupted { return done.resume(throwing: StillError.interrupted(interruption ?? "The camera is paused.")) }
+        guard let session, session.isRunning, let device else { return done.resume(throwing: StillError.notReady) }
+        guard let photo else { return done.resume(throwing: StillError.failed("The camera cannot take photographs.")) }
+        let plan = StillPlan.plan(format, size, abilities: stillAbilities.withLock { $0 },
+                                  hevc: photo.availablePhotoCodecTypes.contains(.hevc), zoomed: device.videoZoomFactor != 1)
+        let codec = plan.processed.map { [AVVideoCodecKey: $0 == .hevc ? AVVideoCodecType.hevc : .jpeg] }
+        let settings: AVCapturePhotoSettings, raw: Layer?
+        if let kind = plan.raw, let type = photo.availableRawPhotoPixelFormatTypes.first(where: { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) == (kind == .proRAW) }) {
+            settings = AVCapturePhotoSettings(rawPixelFormatType: type, processedFormat: codec)
+            raw = kind == .proRAW ? .proRAW : .sensorRAW
+            if kind == .bayer { settings.photoQualityPrioritization = .speed }   // and no dimensions: Bayer RAW throws on anything higher
+        } else {
+            settings = AVCapturePhotoSettings(format: codec ?? [AVVideoCodecKey: AVVideoCodecType.jpeg])
+            settings.photoQualityPrioritization = .quality
+            raw = nil
+        }
+        if raw != .sensorRAW { settings.maxPhotoDimensions = dimensions(full: plan.full, device: device, photo: photo) }   // a ProRAW shot is 12 MP without it
+        var paths: [Layer: String] = [:]
+        if let raw { paths[raw] = "dng" }
+        if raw == nil || codec != nil { paths[.processed] = plan.processed == .hevc ? "heic" : "jpg" }
+        var files: [Layer: URL] = [:]
+        do { for (layer, ext) in paths { files[layer] = try StillFiles.make(ext) } } catch {
+            log.error("No file for the photograph: \(error.localizedDescription, privacy: .public)")
+            return done.resume(throwing: StillError.failed("The photograph could not be written."))
+        }
+        // Horizon-level at the moment of the shot; the file carries it as its orientation tag.
+        if let connection = photo.connection(with: .video) { turn(connection, to: angle ?? self.angle) }
+        let known = StillDelegate.Known(shotAt: Date(), exposureSeconds: CMTimeGetSeconds(device.exposureDuration), iso: Double(device.iso),
+                                        fNumber: Double(device.lensAperture), lens: device.localizedName)
+        let id = settings.uniqueID
+        let delegate = StillDelegate(files: files, known: known, log: log, done: done) { [self] in
+            sessionQueue.async { self.stills[id] = nil }
+        }
+        stills[id] = delegate
+        photo.capturePhoto(with: settings, delegate: delegate)
+    }
+
+    /// The largest dimensions for full resolution; for 12 MP the largest at or under 12 MP (the smallest offered where none is).
+    private func dimensions(full: Bool, device: AVCaptureDevice, photo: AVCapturePhotoOutput) -> CMVideoDimensions {
+        guard !full else { return photo.maxPhotoDimensions }
+        func area(_ d: CMVideoDimensions) -> Int { Int(d.width) * Int(d.height) }
+        let offered = device.activeFormat.supportedMaxPhotoDimensions.filter { area($0) <= area(photo.maxPhotoDimensions) }
+        return offered.filter { area($0) <= 12_700_000 }.max { area($0) < area($1) } ?? offered.min { area($0) < area($1) } ?? photo.maxPhotoDimensions
+    }
+
+    private static func sentence(for note: Notification) -> String {
+        let raw = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int ?? -1
+        switch AVCaptureSession.InterruptionReason(rawValue: raw) {
+        case .videoDeviceInUseByAnotherClient, .audioDeviceInUseByAnotherClient: return "A call or another app is using the camera."
+        case .videoDeviceNotAvailableWithMultipleForegroundApps: return "The camera is not available with multiple apps on screen."
+        case .videoDeviceNotAvailableDueToSystemPressure: return "The camera is too hot and has paused."
+        case .videoDeviceNotAvailableInBackground: return "The camera pauses while the app is in the background."
+        default: return "The camera is paused."
+        }
+    }
+
+    // MARK: frameQueue
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let (onFrame, colour) = sink.withLock { ($0.onFrame, $0.colour) }
+        guard let onFrame else { return }
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        #if DEBUG
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle))   // the angle is for the stats line only
+        #else
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size))
+        #endif
+    }
+}
+
+/// One shot's delegate. Writes the photograph to its file and finishes the waiting call exactly once.
+// @unchecked: AVFoundation calls it on one queue, one callback at a time; `written` is touched only there, and `done` is in a Mutex.
+private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
+    /// What the device said at the shot, for what the photograph's own metadata leaves out.
+    struct Known { var shotAt: Date, exposureSeconds: Double, iso: Double, fNumber: Double, lens: String }
+
+    private let files: [Layer: URL], known: Known, log: Logger   // one file per photograph asked for: a RAW, the processed photo, or both
+    private let done: Mutex<CheckedContinuation<CapturedStill, Error>?>
+    private let finished: @Sendable () -> Void
+    private var written: [Layer: CaptureMetadata] = [:]
+    private var failure: StillError?
+
+    init(files: [Layer: URL], known: Known, log: Logger, done: CheckedContinuation<CapturedStill, Error>, finished: @escaping @Sendable () -> Void) {
+        self.files = files; self.known = known; self.log = log
+        self.done = Mutex(done)
+        self.finished = finished
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let layer = photo.isRawPhoto ? files.keys.first { $0 != .processed } : .processed
+        guard let layer, let file = files[layer], written[layer] == nil else { return }   // one photograph per file
+        if let error { return failure = stillError(error) }
+        guard let data = photo.fileDataRepresentation() else { return failure = .failed("The camera returned no photograph.") }
+        do {
+            try data.write(to: file)
+            written[layer] = metadata(photo.metadata)
+        } catch {
+            log.error("The photograph could not be written: \(error.localizedDescription, privacy: .public)")
+            failure = .failed("The photograph could not be written.")
+        }
+    }
+
+    /// Whatever arrived is kept: a RAW + JPEG shot whose JPEG failed is still a shot.
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        let kept = error == nil ? files.filter { written[$0.key] != nil } : [:]
+        let outcome: Result<CapturedStill, Error> = if let error { .failure(stillError(error)) }
+            else if let metadata = written[.processed] ?? written.values.first { .success(CapturedStill(files: kept, metadata: metadata)) }
+            else { .failure(failure ?? StillError.failed("The camera returned no photograph.")) }
+        for (layer, file) in files where kept[layer] == nil { try? FileManager.default.removeItem(at: file) }
+        done.withLock { d in d.take() }?.resume(with: outcome)
+        finished()
+    }
+
+    private func stillError(_ error: Error) -> StillError {
+        log.error("The shot failed: \(error.localizedDescription, privacy: .public)")
+        return (error as? AVError)?.code == .sessionWasInterrupted ? .interrupted("The camera was interrupted.") : .failed("The camera could not take the photograph.")
+    }
+
+    private func metadata(_ m: [String: Any]) -> CaptureMetadata {
+        let exif = m[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+        let tiff = m[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+        return CaptureMetadata(
+            shotAt: known.shotAt, timeZone: .current,
+            exposureSeconds: exif[kCGImagePropertyExifExposureTime as String] as? Double ?? known.exposureSeconds,
+            iso: (exif[kCGImagePropertyExifISOSpeedRatings as String] as? [Double])?.first ?? known.iso,
+            fNumber: exif[kCGImagePropertyExifFNumber as String] as? Double ?? known.fNumber,
+            focalLengthMM: exif[kCGImagePropertyExifFocalLength as String] as? Double,
+            lensModel: exif[kCGImagePropertyExifLensModel as String] as? String ?? known.lens,
+            make: tiff[kCGImagePropertyTIFFMake as String] as? String ?? "Apple",
+            model: tiff[kCGImagePropertyTIFFModel as String] as? String ?? Self.modelIdentifier)
+    }
+
+    /// The phone's model identifier (e.g. "iPhone18,1"), for a photograph whose metadata does not name it.
+    private static let modelIdentifier: String = {
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }()
+}

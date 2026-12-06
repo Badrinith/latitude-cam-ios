@@ -1,0 +1,184 @@
+import XCTest
+import Metal
+import CoreVideo
+import QuartzCore
+import LatitudeKit
+@testable import Latitude2
+
+final class ViewfinderRendererTests: XCTestCase {
+    private func greyFrame(_ v: UInt8, _ w: Int = 64, _ h: Int = 48) throws -> CameraFrame {
+        var pb: CVPixelBuffer?
+        let attrs = [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs, &pb), kCVReturnSuccess)
+        let b = try XCTUnwrap(pb); CVPixelBufferLockBaseAddress(b, [])
+        memset(CVPixelBufferGetBaseAddress(b), Int32(v), CVPixelBufferGetDataSize(b)); CVPixelBufferUnlockBaseAddress(b, [])
+        return CameraFrame(buffer: b, colour: .sRGB, size: CGSize(width: w, height: h))
+    }
+    private func centreLitFrame(_ w: Int, _ h: Int) throws -> CameraFrame {
+        var pb: CVPixelBuffer?
+        let attrs = [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        XCTAssertEqual(CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs, &pb), kCVReturnSuccess)
+        let b = try XCTUnwrap(pb); CVPixelBufferLockBaseAddress(b, [])
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(b)).assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(b)
+        memset(base, 0, CVPixelBufferGetDataSize(b))
+        for y in h / 3..<2 * h / 3 { memset(base + y * row + w / 3 * 4, 255, (2 * w / 3 - w / 3) * 4) }   // the middle third lit, alpha included
+        CVPixelBufferUnlockBaseAddress(b, [])
+        return CameraFrame(buffer: b, colour: .sRGB, size: CGSize(width: w, height: h))
+    }
+    private func target(_ gpu: GPU, _ w: Int, _ h: Int) throws -> MTLTexture {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
+        return try XCTUnwrap(gpu.device.makeTexture(descriptor: d))
+    }
+    func testTheZebraStripesOnlyTheClippedHighlights() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        func draw(_ v: UInt8, zebra: Bool) throws -> [UInt8] {
+            r.zebra = zebra
+            let t = try target(gpu, 64, 48), done = expectation(description: "presented")
+            XCTAssertTrue(r.draw(try greyFrame(v), into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+            var out = [UInt8](repeating: 0, count: 64 * 48 * 4)
+            t.getBytes(&out, bytesPerRow: 64 * 4, from: MTLRegionMake2D(0, 0, 64, 48), mipmapLevel: 0)
+            return out
+        }
+        let white = try draw(255, zebra: true)                      // BGRA: (0, 0) is in a stripe, (12, 0) between stripes
+        XCTAssertGreaterThan(Int(white[2]), Int(white[0]) + 40, "a stripe is red")
+        XCTAssertEqual(Int(white[12 * 4]), Int(white[12 * 4 + 2]), accuracy: 3, "between stripes stays white")
+        let grey = try draw(119, zebra: true), plain = try draw(119, zebra: false)
+        XCTAssertEqual(Int(grey[0]), Int(plain[0]), accuracy: 2); XCTAssertEqual(Int(grey[2]), Int(plain[2]), accuracy: 2)
+        let off = try draw(255, zebra: false)
+        XCTAssertEqual(Int(off[0]), Int(off[2]), accuracy: 3, "off, nothing is striped")
+    }
+    func testAMidGreyFrameComesOutMidGreyAndTheMeterSaysStopZero() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        for _ in 0..<4 {                                                   // the meter updates on the fourth frame
+            let done = expectation(description: "presented")
+            XCTAssertTrue(r.draw(try greyFrame(119), into: t) { done.fulfill() })
+            wait(for: [done], timeout: 5)
+        }
+        var out = [UInt8](repeating: 0, count: 64 * 48 * 4)
+        t.getBytes(&out, bytesPerRow: 64 * 4, from: MTLRegionMake2D(0, 0, 64, 48), mipmapLevel: 0)
+        XCTAssertEqual(Int(out[1]), 119, accuracy: 6)
+        let deadline = Date().addingTimeInterval(2); while r.reading == .empty && Date() < deadline { usleep(1_000) }
+        XCTAssertEqual(r.reading.bins[32], 1, accuracy: 0.05)
+        XCTAssertEqual(r.framesDrawn, 4); XCTAssertEqual(r.framesDropped, 0)
+        XCTAssertGreaterThan(r.lastFrameMilliseconds, 0)
+    }
+    func testTheLoupeShowsTheCentreOfTheLastFrame() throws {
+        // A frame that is black except for a white centre ninth: the loupe must come out bright, the corners of the main picture dark.
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), main = try target(gpu, 126, 126), loupe = try target(gpu, 32, 32)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        let drawn = expectation(description: "main"); XCTAssertTrue(r.draw(try centreLitFrame(126, 126), into: main) { drawn.fulfill() }); wait(for: [drawn], timeout: 5)
+        let done = expectation(description: "loupe"); XCTAssertTrue(r.drawLoupe(into: loupe) { done.fulfill() }); wait(for: [done], timeout: 5)
+        var px = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        loupe.getBytes(&px, bytesPerRow: 32 * 4, from: MTLRegionMake2D(0, 0, 32, 32), mipmapLevel: 0)
+        XCTAssertGreaterThan(px[(16 * 32 + 16) * 4 + 1], 200); XCTAssertGreaterThan(px[(2 * 32 + 2) * 4 + 1], 200)      // the whole loupe is inside the lit centre
+        XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("no new frame since the last loupe") })                          // nothing new: skipped
+    }
+    private func colourFrame(_ b: UInt8, _ g: UInt8, _ r: UInt8, _ w: Int = 64, _ h: Int = 48) throws -> CameraFrame {
+        let frame = try greyFrame(0, w, h)
+        CVPixelBufferLockBaseAddress(frame.buffer, [])
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(frame.buffer)).assumingMemoryBound(to: UInt8.self)
+        for i in 0..<(CVPixelBufferGetDataSize(frame.buffer) / 4) { base[i * 4] = b; base[i * 4 + 1] = g; base[i * 4 + 2] = r; base[i * 4 + 3] = 255 }
+        CVPixelBufferUnlockBaseAddress(frame.buffer, [])
+        return frame
+    }
+    func testASnapshotAskedForIsMadeByTheNextFrameInTheViewfindersColours() async throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
+        let request = r.requestSnapshot()
+        let done = expectation(description: "presented"); XCTAssertTrue(r.draw(try colourFrame(38, 51, 230), into: t) { done.fulfill() })   // red 0.9, green 0.2, blue 0.15
+        await fulfillment(of: [done], timeout: 5)
+        let maybe = await request.value(); let shot = try XCTUnwrap(maybe)
+        XCTAssertEqual(shot.width, 32); XCTAssertEqual(shot.height, 24)
+        XCTAssertEqual(shot.colorSpace?.name as String?, CGColorSpace.displayP3 as String)
+        // The same colour in sRGB, as the camera sent it: a perfect viewfinder reads as a perfect match.
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: 32, height: 24, bitsPerComponent: 8, bytesPerRow: 128, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(colorSpace: cs, components: [230.0 / 255, 51.0 / 255, 38.0 / 255, 1])!); ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        XCTAssertLessThan(try XCTUnwrap(MatchFigure.figure(live: shot, still: try XCTUnwrap(ctx.makeImage()))), 0.5)
+        XCTAssertFalse(r.isBusy)
+    }
+    func testTheSnapshotWaitsLongerThanASlowFramesInterval() {
+        XCTAssertGreaterThanOrEqual(ViewfinderRenderer.snapshotTimeout(shutter: 1), 1.6)
+        XCTAssertEqual(ViewfinderRenderer.snapshotTimeout(shutter: 1.0 / 125), 0.5)
+        XCTAssertEqual(ViewfinderRenderer.snapshotTimeout(shutter: .nan), 0.5)
+    }
+    func testASlowFrameIsMeteredAndStampedEvenOffTheFourthFrame() async throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        XCTAssertNil(r.centreSample)
+        let first = expectation(description: "first"); XCTAssertTrue(r.draw(try greyFrame(119), into: t) { first.fulfill() }); await fulfillment(of: [first], timeout: 5)
+        try await Task.sleep(for: .milliseconds(250))                       // a frame interval longer than a tenth of a second
+        let before = CACurrentMediaTime()
+        let second = expectation(description: "second"); XCTAssertTrue(r.draw(try greyFrame(119), into: t) { second.fulfill() }); await fulfillment(of: [second], timeout: 5)
+        for _ in 0..<300 where r.centreSample == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let sample = try XCTUnwrap(r.centreSample)
+        XCTAssertGreaterThanOrEqual(sample.at, before)
+    }
+    func testASnapshotWithNoFrameComingTimesOutToNil() async {
+        let r = try! ViewfinderRenderer(gpu: try! GPU.shared())
+        let started = Date()
+        let shot = await r.requestSnapshot(timeout: 0.1).value()
+        XCTAssertNil(shot); XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+    func testTheLoupeBeforeAnyFrameDrawsNothing() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), loupe = try target(gpu, 32, 32)
+        XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("nothing to present") })
+    }
+    func testAFrameThatArrivesWhileOneIsDrawingIsDropped() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        let done = expectation(description: "presented")
+        let first = r.draw(try greyFrame(119), into: t) { done.fulfill() }
+        let second = r.draw(try greyFrame(200), into: t) { }
+        XCTAssertTrue(first)
+        wait(for: [done], timeout: 5)
+        if !second { XCTAssertEqual(r.framesDropped, 1) } else { XCTAssertEqual(r.framesDrawn, 2) }   // the GPU may already have finished
+        XCTAssertEqual(r.framesDrawn + r.framesDropped, 2)
+    }
+    func testAnUprightFrameIntoAWideTargetIsDroppedNotStretched() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
+        let drew = r.draw(try greyFrame(119, 48, 64), into: t) { XCTFail("a frame of the wrong shape was presented") }
+        XCTAssertFalse(drew)
+        XCTAssertEqual(r.framesDropped, 1); XCTAssertEqual(r.framesDrawn, 0)
+    }
+    func testFiveHundredFramesDoNotGrowMemoryOrLeakBuffers() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 320, 240)
+        weak var lastBuffer: CVPixelBuffer?
+        for i in 0..<500 {
+            let done = expectation(description: "p\(i)")
+            let f = try greyFrame(UInt8(i % 255), 320, 240); lastBuffer = f.buffer
+            let drew = r.draw(f, into: t, present: { done.fulfill() }); if !drew { done.fulfill() }
+            wait(for: [done], timeout: 5)
+        }
+        let settled = expectation(description: "settled"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settled.fulfill() }
+        wait(for: [settled], timeout: 2)
+        XCTAssertNil(lastBuffer, "the last frame's pixel buffer is still held after its frame finished")
+    }
+    func testTheSyntheticFeedDeliversUprightFrames() async throws {
+        let feed = await SyntheticFeed(size: CGSize(width: 96, height: 128), framesPerSecond: 60)
+        let got = expectation(description: "frame")
+        got.assertForOverFulfill = false
+        await MainActor.run {
+            feed.onFrame = { f in XCTAssertEqual(f.size, CGSize(width: 96, height: 128)); got.fulfill() }
+            feed.start()
+        }
+        await fulfillment(of: [got], timeout: 3)
+        await MainActor.run { feed.stop() }
+    }
+    @MainActor func testTheSyntheticFeedTakesAWideLayersShapeAndTheTapSaysSo() async throws {
+        let feed = SyntheticFeed(size: CGSize(width: 96, height: 128), framesPerSecond: 60)
+        let tap = AmbientTap(feed, device: nil)
+        let wideFrame = expectation(description: "wide frame"), told = expectation(description: "told wide")
+        wideFrame.assertForOverFulfill = false
+        let layer = CALayer()   // the feed holds it weakly: this local keeps it alive to the end of the test
+        layer.bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
+        tap.attach(previewLayer: layer)
+        tap.onShape = { wide in XCTAssertTrue(wide); told.fulfill() }   // once: the shape never changes after
+        tap.onFrame = { f in XCTAssertEqual(f.size, CGSize(width: 128, height: 96)); wideFrame.fulfill() }
+        tap.start()
+        await fulfillment(of: [wideFrame, told], timeout: 3)
+        tap.stop()
+        withExtendedLifetime(layer) {}
+    }
+}

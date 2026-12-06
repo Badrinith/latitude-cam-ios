@@ -1,0 +1,344 @@
+import CoreImage
+import CoreVideo
+import QuartzCore
+import Foundation
+import LatitudeKit
+import os
+import Synchronization
+
+/// A moving test picture for the simulator and for tests: a dim room with a bright window that slowly brightens and dims.
+/// It simulates a fixed-lens phone camera: automatic exposure is 1/60 at ISO 100, and a manual exposure brightens or darkens
+/// the picture by its difference from that in stops, which it reports as the meter offset.
+@MainActor final class SyntheticFeed: FrameSource, LensCamera {
+    private(set) var status: FeedStatus = .starting {
+        didSet { if status != oldValue { onStatus?(status) } }
+    }
+    var onStatus: (@MainActor (FeedStatus) -> Void)?
+    var onFrame: (@Sendable (CameraFrame) -> Void)? {
+        get { painter.sink.withLock { $0.onFrame } }
+        set { painter.sink.withLock { $0.onFrame = newValue } }
+    }
+
+    private let painter: Painter
+    private let interval: DispatchTimeInterval
+    private var timer: DispatchSourceTimer?
+    private weak var previewLayer: CALayer?
+    private var follow: Task<Void, Never>?
+
+    private(set) var limits: CameraLimits {
+        didSet { if limits != oldValue { onLimits?(limits) } }
+    }
+    var onLimits: (@MainActor (CameraLimits) -> Void)?     // called when the lens changes: the front camera's limits are narrower
+    let lenses = Lens.synthetic
+    private(set) var lens: Lens?
+    var onReadback: (@MainActor (CameraReadback) -> Void)?
+    var onRefused: (@MainActor (ControlKey) -> Void)?
+    private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
+                                               kelvin: SyntheticFeed.autoKelvin, meterOffset: 0, isLocked: false)
+    private let refusesLockedISO: Bool
+    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false
+    private var landing: Task<Void, Never>?   // the next readback; commands given before it lands land together, the latest of each
+
+    private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
+
+    /// No RAW here: every still is the processed HEIF or JPEG. The back lenses claim 48 MP so the full-resolution setting can be shown.
+    var stillAbilities: StillAbilities { StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: lens?.front == true ? 12 : 48) }
+    var failNextCapture: StillError?                                         // the next capture throws this, once
+    private let stills = OneAtATime()
+
+    init(size: CGSize = CGSize(width: 1440, height: 1920), framesPerSecond: Int = 30, refusesLockedISO: Bool = false) {
+        painter = Painter(width: Int(size.width), height: Int(size.height))
+        interval = .nanoseconds(1_000_000_000 / max(framesPerSecond, 1))
+        self.refusesLockedISO = refusesLockedISO
+        let chosen = Lens.chosen(id: Preferences.lens, in: Lens.synthetic)
+        limits = Self.limits(front: chosen?.front == true, refusesLockedISO: refusesLockedISO)
+        lens = chosen
+        painter.sink.withLock { $0.mirrored = chosen?.front == true }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LAT2_FAIL_CAPTURE"] == "1" { failNextCapture = .interrupted("A call is using the camera.") }
+        #endif
+    }
+
+    /// The front camera has a narrower ISO range and a fixed focus, so a lens change moves the ladders as a real camera's does.
+    private static func limits(front: Bool, refusesLockedISO: Bool) -> CameraLimits {
+        CameraLimits(
+            abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: false),
+            shutterFastest: 1.0 / 8000, shutterSlowest: 1, isoLowest: 32, isoHighest: front ? 2000 : 6400,
+            apertureStops: [front ? 1.9 : 1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: !front)
+    }
+
+    /// The front camera's picture is mirrored, as the system camera's preview is.
+    func choose(_ lens: Lens) {
+        guard lenses.contains(lens), lens != self.lens else { return }
+        self.lens = lens
+        Preferences.lens = lens.id
+        painter.sink.withLock { $0.mirrored = lens.front }
+        limits = Self.limits(front: lens.front, refusesLockedISO: refusesLockedISO)
+        land()   // the last commands again, within the new limits
+    }
+
+    /// The picture as it is now, as a HEIF (or a JPEG where the format asks), with the simulated exposure as its metadata.
+    func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
+        try await stills.run { [self] in
+            guard timer != nil else { throw StillError.notReady }
+            if let failure = failNextCapture { failNextCapture = nil; throw failure }
+            let r = readback
+            let metadata = CaptureMetadata(shotAt: Date(), exposureSeconds: r.shutter, iso: r.iso, fNumber: r.aperture, model: "Simulator")
+            let jpeg = StillPlan.plan(format, size, abilities: stillAbilities).processed == .jpeg
+            return CapturedStill(files: [.processed: try await painter.still(jpeg: jpeg)], metadata: metadata)
+        }
+    }
+
+    /// A value that is not finite and above zero is dropped, as the camera feed drops it.
+    func setExposure(_ command: ExposureCommand) {
+        if case let .manual(shutter, iso, aperture) = command {
+            for case let .value(v) in [shutter, iso, aperture] where !(v.isFinite && v > 0) { return }
+        }
+        exposure = command; land()
+    }
+    func setFocus(lensPosition: Double?) { guard lensPosition?.isFinite != false else { return }; focus = lensPosition; land() }
+    func setWhiteBalance(kelvin: Double?, tint: Double) {
+        guard kelvin.map({ $0.isFinite && $0 > 0 }) != false, tint.isFinite else { return }
+        self.kelvin = kelvin; self.tint = kelvin == nil ? 0 : tint; land()
+    }
+    /// The simulated sensor has unit gains, so the card's ratios are the correction: a warm card needs blue boosted over red, which is a lower kelvin.
+    func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? {
+        guard let g = GreyCard.gains(current: [1, 1, 1], centre: centre, maxGain: 4) else { return nil }
+        let k = min(max(Self.autoKelvin * g.x / g.z, limits.kelvinCoolest), limits.kelvinWarmest), t = 50 * log2(g.y)
+        setWhiteBalance(kelvin: k, tint: t)
+        return (k, t)
+    }
+    func setLocked(_ locked: Bool) { self.locked = locked; land() }
+
+    private func land() {
+        guard landing == nil else { return }
+        landing = Task { [weak self] in self?.apply() }
+    }
+
+    /// The lens rest freezes exposure and focus; unlocking applies the last commands again.
+    private func apply() {
+        landing = nil
+        var r = readback
+        r.isLocked = locked
+        if !locked {
+            switch exposure {
+            case .automatic:
+                (r.shutter, r.iso) = (Self.autoShutter, Self.autoISO)
+            case let .manual(shutter, iso, _):   // a fixed lens: the aperture is always where it is
+                // Like a camera that can neither lock ISO nor choose it beside a set shutter: it refuses a set ISO, and then a set
+                // shutter, and keeps on as it was.
+                let refusedPart: ControlKey? = if case .value = iso { .iso } else if case .value = shutter { .shutter } else { nil }
+                if refusesLockedISO, let part = refusedPart {
+                    onRefused?(part)
+                    break
+                }
+                if case let .value(s) = shutter { r.shutter = min(max(s, limits.shutterFastest), limits.shutterSlowest) }
+                // An automatic ISO brings the meter back to zero as far as its range allows.
+                let automatic = min(max(Self.autoISO * Self.autoShutter / r.shutter, limits.isoLowest), limits.isoHighest)
+                switch iso {
+                case .automatic: r.iso = automatic
+                case .held: break
+                case let .value(i): r.iso = min(max(i, limits.isoLowest), limits.isoHighest)
+                }
+            }
+            r.lensPosition = focus.map { min(max($0, 0), 1) } ?? Self.autoFocus
+        }
+        r.tint = tint
+        r.kelvin = kelvin.map { min(max($0, limits.kelvinCoolest), limits.kelvinWarmest) } ?? Self.autoKelvin
+        r.meterOffset = log2(r.shutter * r.iso / (Self.autoShutter * Self.autoISO))
+        readback = r
+        let (stops, warmth) = (r.meterOffset, (r.kelvin - Self.autoKelvin) / (limits.kelvinWarmest - Self.autoKelvin))
+        painter.sink.withLock { $0.stops = stops; $0.warmth = warmth }
+        onReadback?(r)
+    }
+
+    func start() {
+        guard timer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: painter.queue)
+        timer.schedule(deadline: .now(), repeating: interval)
+        timer.setEventHandler { @Sendable [painter] in painter.paint() }   // runs on the painter's queue, never the main actor
+        timer.resume()
+        self.timer = timer
+        follow = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }   // ends with the feed
+                readShape()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        status = FeedState.next(status, .started)
+        land()   // the last commands again, as a camera would after a restart
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+        follow?.cancel()
+        follow = nil
+        status = FeedState.next(status, .stopped)
+    }
+
+    /// No frames until the layer has a size: a frame of the wrong shape would set the layout, and the layout the layer.
+    func attach(previewLayer: CALayer) {
+        self.previewLayer = previewLayer
+        painter.sink.withLock { $0.wide = nil }
+        Task { [weak self] in self?.readShape() }   // next turn of the main actor, once the layer has been laid out
+    }
+
+    /// There is no camera to turn: the frames take the shape of the window the layer is shown in (wide bounds, wide frames).
+    /// The window's, not the layer's own: the layout sizes the layer from the frames, so its own shape would never change.
+    private func readShape() {
+        var root = previewLayer
+        while let up = root?.superlayer { root = up }
+        guard let bounds = root?.bounds, bounds.width > 0, bounds.height > 0 else { return }
+        painter.sink.withLock { $0.wide = bounds.width > bounds.height }
+    }
+}
+
+/// Paints frames on its own queue.
+// @unchecked: `pool`, `poolSize` and `context` are touched only on `queue`; what the main actor sets is in the `sink` Mutex.
+private final class Painter: @unchecked Sendable {
+    struct Sink {
+        var onFrame: (@Sendable (CameraFrame) -> Void)?
+        var wide: Bool? = false
+        var stops = 0.0     // the exposure's difference from the meter
+        var warmth = 0.0    // -1 (2800 K, blue) ... 0 (5500 K) ... 1 (8400 K, amber)
+        var mirrored = false   // the front camera: the patches run the other way
+    }
+
+    let sink = Mutex(Sink())
+    let queue = DispatchQueue(label: "Latitude2.synthetic.frames", qos: .userInitiated)   // the main actor waits on `sink`: no inversion
+    private let width: Int, height: Int
+    private let started = Date()
+    private var pool: CVPixelBufferPool?
+    private var poolSize = (0, 0)
+    private var failed = false          // the first failure is logged, later ones are not
+    private lazy var context = CIContext()
+
+    init(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+    }
+
+    func paint() {
+        let (onFrame, wide) = sink.withLock { ($0.onFrame, $0.wide) }
+        guard let onFrame, let wide, let buffer = draw(wide: wide) else { return }
+        onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))))
+    }
+
+    /// A frame painted now, written as a HEIF (or JPEG) to a new temporary file. Painted even when no one is watching the frames.
+    func still(jpeg: Bool = false) async throws -> URL {
+        try await withCheckedThrowingContinuation { done in
+            queue.async { [self] in
+                done.resume(with: Result {
+                    guard let buffer = draw(wide: sink.withLock { $0.wide } ?? false) else { throw StillError.failed("The camera could not take the photograph.") }
+                    let colour = CGColorSpace(name: CGColorSpace.sRGB)!   // a named system space: always there
+                    var file: URL?
+                    do {
+                        let made = try StillFiles.make(jpeg ? "jpg" : "heic")
+                        file = made
+                        if jpeg {
+                            try context.writeJPEGRepresentation(of: CIImage(cvPixelBuffer: buffer), to: made, colorSpace: colour)
+                        } else {
+                            try context.writeHEIFRepresentation(of: CIImage(cvPixelBuffer: buffer), to: made, format: .RGBA8, colorSpace: colour)
+                        }
+                        return made
+                    } catch {
+                        if let file { try? FileManager.default.removeItem(at: file) }   // nothing half-written is left behind
+                        throw StillError.failed("The photograph could not be written.")
+                    }
+                })
+            }
+        }
+    }
+
+    private func draw(wide: Bool) -> CVPixelBuffer? {
+        let (stops, warmth, mirrored) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored) }
+        let (w, h) = wide ? (height, width) : (width, height)
+        guard let buffer = makeBuffer(w, h) else { return nil }
+
+        // A room shading from 1 stop under mid grey at the top to 6 under at the bottom, a soft-edged window that swings
+        // between +0.5 and +2.5 stops over six seconds (8-bit sRGB tops out at +2.47), and five fixed patches below it at
+        // -4, -2, 0, +2 and full white (+2.47, near the limit). Levels are sRGB codes for 0.18 x 2^stop in linear light.
+        let phase = Date().timeIntervalSince(started) * 2 * .pi / 6
+        func level(_ stop: Double) -> Double { Self.level(stop + stops) }
+        func pixel(_ level: Double) -> UInt32 { Self.pixel(level, warmth: warmth) }
+        let window = level(1.5 + sin(phase))
+        let (x0, x1, y0, y1) = (Double(w) * 0.3, Double(w) * 0.7, Double(h) / 6, Double(h) / 2)
+        let edge = max(2, Double(min(w, h)) / 40)      // the window's soft edge, in pixels
+        let patches = (mirrored ? [9.0, 2, 0, -2, -4] : [-4.0, -2, 0, 2, 9]).map(level)
+        let side = Double(w) / 8, gap = (Double(w) - 5 * side) / 6
+        let (py0, py1) = (Int(Double(h) * 0.66), Int(Double(h) * 0.66 + side))
+
+        let locked = CVPixelBufferLockBaseAddress(buffer, [])
+        guard locked == kCVReturnSuccess else { fail("lock", locked); return nil }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { fail("base address", kCVReturnError); return nil }
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        func ramp(_ d: Double) -> Double { min(1, max(0, d / edge)) }   // 0 outside, 1 a full edge inside
+        for y in 0..<h {
+            let row = (base + y * stride).assumingMemoryBound(to: UInt32.self)
+            let room = level(-1 - 5 * Double(y) / Double(h))
+            var pattern = pixel(room)
+            memset_pattern4(row, &pattern, w * 4)
+            let fy = Double(y) + 0.5, wy = min(ramp(fy - y0 + edge / 2), ramp(y1 + edge / 2 - fy))
+            if wy > 0 {
+                let a = max(0, Int(x0 - edge / 2)), b = min(w, Int(x1 + edge / 2) + 1)
+                let inner = room + (window - room) * wy
+                pattern = pixel(inner)
+                memset_pattern4(row + a, &pattern, (b - a) * 4)
+                let e = Int(edge) + 1   // only the soft edge pixels at each end differ from the inner level
+                for x in Array(a..<min(b, a + e)) + Array(max(a, b - e)..<b) {
+                    let fx = Double(x) + 0.5, wx = min(ramp(fx - x0 + edge / 2), ramp(x1 + edge / 2 - fx))
+                    row[x] = pixel(room + (window - room) * wy * wx)
+                }
+            }
+            if y >= py0 && y < py1 {
+                for (i, level) in patches.enumerated() {
+                    let a = Int(gap + Double(i) * (side + gap)), b = min(w, Int(gap + Double(i) * (side + gap) + side))
+                    pattern = pixel(level)
+                    memset_pattern4(row + a, &pattern, (b - a) * 4)
+                }
+            }
+        }
+        return buffer
+    }
+
+    /// The sRGB code (0...255) of a grey `stop` stops from mid grey, clipped at white.
+    private static func level(_ stop: Double) -> Double {
+        let linear = min(1, 0.18 * pow(2, stop))
+        return 255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055)
+    }
+
+    /// BGRA in memory; `warmth` tints the grey towards amber (positive) or blue (negative).
+    private static func pixel(_ level: Double, warmth: Double) -> UInt32 {
+        func code(_ v: Double) -> UInt32 { UInt32(min(255, max(0, v.rounded()))) }
+        return 0xFF00_0000 | code(level * (1 + 0.2 * warmth)) << 16 | code(level) << 8 | code(level * (1 - 0.2 * warmth))
+    }
+
+    private func makeBuffer(_ w: Int, _ h: Int) -> CVPixelBuffer? {
+        if pool == nil || poolSize != (w, h) {
+            let attributes: [CFString: Any] = [
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey: w, kCVPixelBufferHeightKey: h,
+                kCVPixelBufferMetalCompatibilityKey: true,
+                kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+            ]
+            pool = nil
+            let made = CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
+            guard made == kCVReturnSuccess else { fail("pool", made); return nil }
+            poolSize = (w, h)
+        }
+        guard let pool else { return nil }
+        var buffer: CVPixelBuffer?
+        let made = CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        guard made == kCVReturnSuccess else { fail("buffer", made); return nil }
+        return buffer
+    }
+
+    private func fail(_ step: String, _ code: CVReturn) {
+        guard !failed else { return }
+        failed = true
+        Logger(subsystem: "com.latitude.cam.two", category: "synthetic").error("synthetic feed \(step, privacy: .public) failed: \(code, privacy: .public)")
+    }
+}

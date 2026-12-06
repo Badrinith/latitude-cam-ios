@@ -1,0 +1,235 @@
+import Foundation
+import Photos
+import os
+
+enum LibraryAccess: Sendable, Equatable { case full, limited, refused, notAsked }
+enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetGone }
+
+@MainActor protocol PhotoLibrary: AnyObject {
+    var access: LibraryAccess { get }
+    func requestAccess() async -> LibraryAccess
+    /// Adds one asset: the developed HEIF as the photo and the RAW, when given, as its alternate; into the "Latitude" album.
+    /// If the pair is refused, adds the two as separate assets and returns the photo's identifier.
+    func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String
+    /// Which of these asset identifiers are still in the library.
+    func existing(_ ids: [String]) async -> Set<String>
+    /// Replaces the asset's photo in place with `photo` (a HEIF), keeping `adjustment` as its edit's data.
+    /// Throws `assetGone` when the asset is no longer in the library.
+    func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws
+}
+
+/// Apple Photos. Files are read, never moved or deleted: the caller owns them.
+@MainActor final class SystemPhotoLibrary: PhotoLibrary {
+    nonisolated static let albumName = "Latitude"
+    nonisolated static let recipeFormat = "com.latitude.cam.two.recipe"
+    private let queue = OneAtATime()
+
+    init() {}
+
+    // .readWrite rather than .addOnly: the library is where the app reads its photographs back from.
+    var access: LibraryAccess { Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
+    func requestAccess() async -> LibraryAccess {
+        Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
+    }
+
+    /// One fetch for all ids. Without read access nothing can be checked, so every id is taken as still there.
+    func existing(_ ids: [String]) async -> Set<String> {
+        guard !ids.isEmpty, access == .full || access == .limited else { return Set(ids) }
+        let found = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        return Set((0..<found.count).map { found.object(at: $0).localIdentifier })
+    }
+
+    /// One save at a time: two overlapping saves would each find no album and create one.
+    func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        try await queue.run { try await self.store(photo: photo, raw: raw, shotAt: shotAt) }
+    }
+
+    func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
+        try await queue.run { try await self.edit(assetID, photo: photo, adjustment: adjustment, version: version) }
+    }
+
+    private func allowed() async throws {
+        var granted = access
+        if granted == .notAsked { granted = await requestAccess() }
+        guard granted == .full || granted == .limited else { throw LibraryError.refused }
+    }
+
+    private func edit(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
+        try await allowed()
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject else { throw LibraryError.assetGone }
+        do {
+            // Not Sendable, but handed to PhotoKit's queue only after this task is done with it.
+            nonisolated(unsafe) let output = PHContentEditingOutput(contentEditingInput: try await Self.editingInput(asset))
+            output.adjustmentData = PHAdjustmentData(formatIdentifier: Self.recipeFormat, formatVersion: version, data: adjustment)
+            try FileManager.default.copyItem(at: photo, to: try output.renderedContentURL(for: .heic))
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                PHAssetChangeRequest(for: asset).contentEditingOutput = output
+            }
+        } catch {
+            throw LibraryError.couldNotSave(Self.describe(error))
+        }
+    }
+
+    private nonisolated static func editingInput(_ asset: PHAsset) async throws -> PHContentEditingInput {
+        let options = PHContentEditingInputRequestOptions()
+        options.isNetworkAccessAllowed = true
+        return try await withCheckedThrowingContinuation { (done: CheckedContinuation<Unchecked<PHContentEditingInput>, Error>) in
+            asset.requestContentEditingInput(with: options) { @Sendable input, info in
+                if let input { return done.resume(returning: Unchecked(value: input)) }
+                let error = info[PHContentEditingInputErrorKey] as? Error
+                done.resume(throwing: error ?? LibraryError.couldNotSave("Photos gave no editing input"))
+            }
+        }.value
+    }
+
+    private func store(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        try await allowed()
+
+        // Photos wants RAW on disk under a .dng extension; added as data with a UTI it refused
+        // the change with PHPhotosErrorDomain 3300. A copy under that name is ours to remove.
+        var temporary: URL?
+        if let raw, raw.pathExtension.lowercased() != "dng" {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-\(UUID().uuidString).dng")
+            do { try FileManager.default.copyItem(at: raw, to: copy) } catch { throw LibraryError.couldNotSave(Self.describe(error)) }
+            temporary = copy
+        }
+        let dng = temporary ?? raw
+        defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+
+        let album = Self.albumIdentifier()
+        let id = OSAllocatedUnfairLock<String?>(initialState: nil)
+        // The change blocks are @Sendable: PhotoKit runs them on its own queue, and a block that
+        // inherited this class's main-actor isolation would trap on Swift 6's executor check.
+        do {
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                let request = Self.add(photo, as: .photo, shotAt: shotAt)
+                if let dng { request.addResource(with: .alternatePhoto, fileURL: dng, options: Self.keepFile()) }
+                let placeholder = request.placeholderForCreatedAsset?.localIdentifier
+                id.withLock { $0 = placeholder }
+                Self.file([request], into: album)
+            }
+        } catch let pairError {
+            guard let dng else { throw LibraryError.couldNotSave(Self.describe(pairError)) }
+            // Photos refuses an alternate whose frame differs from the photo's (a cropped aspect).
+            // Two entries in the roll are better than a lost shot.
+            do {
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                    let request = Self.add(photo, as: .photo, shotAt: shotAt)
+                    let placeholder = request.placeholderForCreatedAsset?.localIdentifier
+                    id.withLock { $0 = placeholder }
+                    Self.file([request, Self.add(dng, as: .photo, shotAt: shotAt)], into: album)
+                }
+            } catch {
+                throw LibraryError.couldNotSave("\(Self.describe(pairError)); apart: \(Self.describe(error))")
+            }
+        }
+        guard let identifier = id.withLock({ $0 }) else { throw LibraryError.couldNotSave("Photos returned no identifier; the photo may have been added") }
+        return identifier
+    }
+
+    private nonisolated static func access(_ status: PHAuthorizationStatus) -> LibraryAccess {
+        switch status {
+        case .authorized: .full
+        case .limited: .limited
+        case .notDetermined: .notAsked
+        case .denied, .restricted: .refused
+        @unknown default: .refused
+        }
+    }
+
+    private nonisolated static func keepFile() -> PHAssetResourceCreationOptions {
+        let options = PHAssetResourceCreationOptions()
+        options.shouldMoveFile = false
+        return options
+    }
+
+    private nonisolated static func add(_ file: URL, as type: PHAssetResourceType, shotAt: Date) -> PHAssetCreationRequest {
+        let request = PHAssetCreationRequest.forAsset()
+        request.creationDate = shotAt
+        request.addResource(with: type, fileURL: file, options: keepFile())
+        return request
+    }
+
+    private nonisolated static func albumIdentifier() -> String? {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "title = %@", albumName)
+        return PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options)
+            .firstObject?.localIdentifier
+    }
+
+    /// Files the new assets in the album, creating it in this same change if it is not there,
+    /// so a photograph is never in the library but outside the roll.
+    private nonisolated static func file(_ requests: [PHAssetCreationRequest], into album: String?) {
+        let placeholders = requests.compactMap(\.placeholderForCreatedAsset)
+        let change = album
+            .flatMap { PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [$0], options: nil).firstObject }
+            .flatMap { PHAssetCollectionChangeRequest(for: $0) }
+            ?? PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: albumName)
+        change.addAssets(placeholders as NSArray)
+    }
+
+    /// Carries the domain and code through; "could not save" alone gave nothing to work from.
+    private nonisolated static func describe(_ error: Error) -> String {
+        let error = error as NSError
+        return "Photos \(error.domain) \(error.code): \(error.localizedDescription)"
+    }
+}
+
+/// Carries a PhotoKit object across one hand-off from its callback.
+private struct Unchecked<T>: @unchecked Sendable { let value: T }
+
+#if DEBUG
+/// In memory, for tests and the DEBUG synthetic feed.
+@MainActor final class MemoryPhotoLibrary: PhotoLibrary {
+    var access: LibraryAccess                        // settable: a test turns access on as Settings would
+    private(set) var saved: [(id: String, photo: Data, raw: Data?)] = []
+    private(set) var edits: [String: (photo: Data, adjustment: Data)] = [:]
+    var failNextSave: LibraryError?
+    /// Holds the next save this long before it reads its files, to test that saves run one at a time.
+    var holdNextSave: Duration?
+    private let queue = OneAtATime()
+
+    init(access: LibraryAccess = .full) { self.access = access }
+
+    func requestAccess() async -> LibraryAccess {
+        if access == .notAsked { access = .full }
+        return access
+    }
+
+    func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        try await queue.run { try await self.store(photo: photo, raw: raw, shotAt: shotAt) }
+    }
+
+    private var forgotten: Set<String> = []
+    /// Test hook: the asset is gone from Photos.
+    func forgetInPhotos(_ id: String) { forgotten.insert(id) }
+    func existing(_ ids: [String]) async -> Set<String> {
+        Set(saved.map(\.id)).subtracting(forgotten).intersection(ids)
+    }
+
+    func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
+        try await queue.run {
+            if self.access == .notAsked { _ = await self.requestAccess() }
+            guard self.access == .full || self.access == .limited else { throw LibraryError.refused }
+            guard self.saved.contains(where: { $0.id == assetID }), !self.forgotten.contains(assetID) else { throw LibraryError.assetGone }
+            do { self.edits[assetID] = (try Data(contentsOf: photo), adjustment) }
+            catch { throw LibraryError.couldNotSave(error.localizedDescription) }
+        }
+    }
+
+    private func store(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
+        if access == .notAsked { _ = await requestAccess() }
+        guard access == .full || access == .limited else { throw LibraryError.refused }
+        if let failure = failNextSave { failNextSave = nil; throw failure }
+        if let hold = holdNextSave { holdNextSave = nil; try? await Task.sleep(for: hold) }
+        do {
+            let id = UUID().uuidString
+            saved.append((id, try Data(contentsOf: photo), try raw.map { try Data(contentsOf: $0) }))
+            return id
+        } catch {
+            throw LibraryError.couldNotSave(error.localizedDescription)
+        }
+    }
+}
+#endif

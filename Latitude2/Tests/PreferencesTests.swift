@@ -1,0 +1,54 @@
+import XCTest
+@testable import Latitude2
+
+final class PreferencesTests: XCTestCase {
+    private var saved: UserDefaults!
+    override func setUp() { saved = Preferences.defaults; Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)! }
+    override func tearDown() { Preferences.defaults = saved }
+
+    func testDefaults() {
+        XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
+        XCTAssertEqual(Preferences.size, .twelve)
+        XCTAssertTrue(Preferences.quickPreview)
+    }
+    func testRoundTrips() {
+        Preferences.hand = .left; XCTAssertEqual(Preferences.hand, .left)
+        Preferences.clicks = false; XCTAssertFalse(Preferences.clicks)
+        Preferences.size = .full; XCTAssertEqual(Preferences.size, .full)
+        Preferences.quickPreview = false; XCTAssertFalse(Preferences.quickPreview)
+        XCTAssertEqual(Preferences.defaults.object(forKey: "latitude2.quickPreview") as? Bool, false)
+        Preferences.quickPreview = true; XCTAssertTrue(Preferences.quickPreview)
+    }
+    func testMeterLimitPersistsAndLiveMeterFallsBackTo2_4() {
+        XCTAssertNil(Preferences.meterLimit); XCTAssertEqual(LiveMeter.limit, 2.4)
+        Preferences.meterLimit = 3.1
+        XCTAssertEqual(Preferences.meterLimit, 3.1); XCTAssertEqual(LiveMeter.limit, 3.1)
+    }
+    func testFirstRunDefaultsToNotDone() {
+        XCTAssertFalse(Preferences.firstRunDone)
+        Preferences.firstRunDone = true; XCTAssertTrue(Preferences.firstRunDone)
+        XCTAssertTrue(Preferences.defaults.bool(forKey: "latitude2.firstRun"))
+    }
+    func testUnknownHandReadsRight() {
+        Preferences.defaults.set("sideways", forKey: "latitude2.hand")
+        XCTAssertEqual(Preferences.hand, .right)
+    }
+    func testSizeIsStoredUnderTheExistingKey() {
+        Preferences.size = .full
+        XCTAssertEqual(Preferences.defaults.string(forKey: "latitude2.size"), "48")
+    }
+    func testFormatDefaultsToRAWAndRoundTrips() {
+        XCTAssertEqual(Preferences.format, .raw)
+        for f in StillFormat.allCases { Preferences.format = f; XCTAssertEqual(Preferences.format, f) }
+        Preferences.defaults.set("tiff", forKey: "latitude2.format")
+        XCTAssertEqual(Preferences.format, .raw)
+    }
+    func testLensIsRememberedAndFallsBackToTheWide() {
+        XCTAssertNil(Preferences.lens)
+        XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
+        Preferences.lens = "synthetic.front"
+        XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.front, true)
+        Preferences.lens = "a lens this phone lacks"
+        XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
+    }
+}

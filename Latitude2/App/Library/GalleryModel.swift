@@ -1,0 +1,146 @@
+import Foundation
+import LatitudeKit
+import Observation
+
+/// One roll as the gallery shows it: its frames oldest first, and what they take up.
+struct GalleryRoll: Identifiable, Equatable {
+    let roll: Roll
+    /// Counts rolls from the first started, 1-based.
+    let number: Int
+    var frames: [Negative]
+    var bytes: Int64
+    /// The start date as "14 NOV", made by the model so the locale and time zone are its own.
+    let dateText: String
+
+    var id: UUID { roll.id }
+    var title: String { "Roll \(String(format: "%02d", number))" }
+    /// The roll's film, in capitals.
+    var film: String { FilmStock.stock(id: roll.stockID).name.uppercased() }
+    var subtitle: String {
+        let n = frames.count
+        return "\(film) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
+    }
+}
+
+/// The rolls and frames of the store, kept in step with it while `follow()` runs.
+@MainActor @Observable final class GalleryModel {
+    private(set) var rolls: [GalleryRoll] = []
+    private(set) var loaded = false
+    private let darkroom: Darkroom, images: FrameImages
+    private let dates = DateFormatter()
+    private var inPhotosIDs: Set<String> = []
+    private var generation = 0
+
+    init(darkroom: Darkroom, images: FrameImages, locale: Locale = .current, timeZone: TimeZone = .current) {
+        self.darkroom = darkroom; self.images = images
+        dates.dateFormat = "d MMM"; dates.locale = locale; dates.timeZone = timeZone
+    }
+
+    func load() async {
+        generation += 1
+        let mine = generation
+        let negatives = await darkroom.store.allNegatives()
+        let known = await darkroom.rolls.all()
+        var built: [GalleryRoll] = []
+        let knownIDs = Set(known.map(\.id))
+        let byRoll = Dictionary(grouping: negatives, by: \.rollID)
+        // A negative whose roll the book has lost (a damaged rolls.json) is kept in a roll made from its frames.
+        let orphans: [Roll] = byRoll.filter { !knownIDs.contains($0.key) }.compactMap { id, frames in
+            guard let first = frames.first, let started = frames.map(\.shotAt).min() else { return nil }
+            return Roll(id: id, stockID: first.recipe.film.stockID, startedAt: started)
+        }
+        let ordered = known.sorted { $0.startedAt < $1.startedAt } + orphans.sorted { $0.startedAt < $1.startedAt }
+        for (i, roll) in ordered.enumerated() {
+            let frames = byRoll[roll.id] ?? []
+            guard !frames.isEmpty else { continue }
+            built.append(GalleryRoll(roll: roll, number: i + 1, frames: frames,
+                                     bytes: await darkroom.store.bytes(inRoll: roll.id),
+                                     dateText: dates.string(from: roll.startedAt).uppercased()))
+        }
+        let linked = negatives.compactMap(\.photosAssetID)
+        let present = await darkroom.library.existing(linked)
+        guard mine == generation else { return }     // a newer load is under way and wins
+        rolls = built.reversed()
+        inPhotosIDs = present
+        loaded = true
+    }
+
+    /// Loads, then reloads on each change of the store until the task is cancelled.
+    func follow() async {
+        let changes = await darkroom.store.changes()   // subscribed before the first load, so no change falls between
+        await load()
+        for await _ in changes {
+            if Task.isCancelled { break }
+            await load()
+        }
+    }
+
+    /// What Latitude may do in Apple Photos, read fresh each time so a change in iPhone Settings shows on return.
+    var photosAccess: LibraryAccess { darkroom.library.access }
+
+    func inPhotos(_ n: Negative) -> Bool { n.photosAssetID.map(inPhotosIDs.contains) ?? false }
+
+    /// Gives the roll's frames the film, drops their developed pictures, and returns how many changed.
+    /// Reloads even when a write fails: the frames written before it, and the roll's film, have changed.
+    func changeFilm(of roll: UUID, to stock: FilmStock) async throws -> Int {
+        let images = images
+        do {
+            let changed = try await darkroom.changeFilm(of: roll, to: stock, forgetting: { await images.forget($0) })
+            await load()
+            return changed
+        } catch {
+            await load()
+            throw error
+        }
+    }
+
+    /// "/" and ":" are stripped from both parts so a name can't make a path.
+    static func recipeFileName(stock: String, title: String) -> String {
+        let clean = { (s: String) in s.filter { $0 != "/" && $0 != ":" } }
+        return "\(clean(stock)) — \(clean(title)).latrecipe"
+    }
+
+    /// The newest frame's recipe as a .latrecipe file in the temporary folder; nil for an empty roll.
+    func recipeFile(for rollID: UUID) throws -> URL? {
+        guard let roll = rolls.first(where: { $0.id == rollID }), let newest = roll.frames.max(by: { $0.shotAt < $1.shotAt }) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(Self.recipeFileName(stock: FilmStock.stock(id: newest.recipe.film.stockID).name, title: roll.title))
+        try newest.recipe.encoded().write(to: url, options: .atomic)
+        return url
+    }
+
+    func delete(_ id: UUID) async throws {
+        try await darkroom.store.delete(id)
+        await images.forget(id)
+        await load()
+    }
+
+    /// Removes Latitude's copy of the negatives the owner confirmed. Apple Photos is not touched.
+    func deleteRAWs(_ ids: [UUID]) async throws {
+        for id in ids {
+            try await darkroom.store.delete(id)
+            await images.forget(id)
+        }
+        await load()
+    }
+
+    /// Drops one layer; the frame stays, and a chosen source that was this layer is cleared by the store.
+    /// The picture is forgotten, since the layer it was developed from may be the one that went.
+    func deleteLayer(_ layer: Layer, of id: UUID) async throws {
+        let wasChosen = (try? await darkroom.store.negative(id)).map { Source.chosen(for: $0).layer == layer && $0.photosAssetID != nil } ?? false
+        do { try await darkroom.store.delete(layer: layer, of: id) } catch { await load(); throw error }
+        await images.forget(id)
+        if wasChosen { darkroom.updatePhotos(id) }     // Photos holds a render of the layer that went
+        await load()
+    }
+
+    /// The size of each layer's file, 0 for a missing one; empty when the frame is gone.
+    func layerBytes(of id: UUID) async -> [Layer: Int64] { (try? await darkroom.store.bytes(of: id)) ?? [:] }
+
+    /// Sets the layer the frame develops from, forgets its pictures, and re-develops it in Photos when it is there.
+    func developFrom(_ source: Source, for id: UUID) async throws {
+        try await darkroom.store.setSource(source, for: id)
+        await images.forget(id)
+        if let n = try? await darkroom.store.negative(id), n.photosAssetID != nil { darkroom.updatePhotos(id) }
+        await load()
+    }
+}

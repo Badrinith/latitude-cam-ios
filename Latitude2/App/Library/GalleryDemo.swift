@@ -1,0 +1,88 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+import ImageIO
+import LatitudeKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// LAT2_SCREEN=gallery (debug builds): the gallery over a temporary darkroom of drawn test cards, for simulator screenshots.
+/// LAT2_SCREEN=settings: the settings over the same darkroom, as an iPhone without ProRAW.
+/// LAT2_SCREEN=editor: the editor on the darkroom's first frame.
+/// LAT2_SCREEN=firstrun: the first-run screen (set in Latitude2App).
+struct GalleryDemo: View {
+    var settings = false
+    var editor = false
+    @State private var parts: (GalleryModel, FrameImages, Darkroom, Negative)?
+    @State private var hand = Preferences.hand
+
+    var body: some View {
+        ZStack {
+            GalleryStyle.background.ignoresSafeArea()
+            if let (_, images, darkroom, first) = parts, editor {
+                EditorScreen(negative: first, darkroom: darkroom, images: images, onClose: {})
+            } else if let (model, _, _, _) = parts, settings {
+                SettingsScreen(gallery: model, capture: nil, abilities: StillAbilities(sensorRAW: true, proRAW: false), hand: $hand, onClose: {})
+            } else if let (model, images, darkroom, _) = parts {
+                GalleryScreen(model: model, images: images, darkroom: darkroom, onClose: {})
+            }
+        }
+        .task { parts = try? await Self.make() }
+    }
+
+    private static func make() async throws -> (GalleryModel, FrameImages, Darkroom, Negative) {
+        let root = URL.temporaryDirectory.appendingPathComponent("GalleryDemo-\(UUID().uuidString)", isDirectory: true)
+        let library = MemoryPhotoLibrary()
+        let darkroom = try Darkroom(root: root, library: library)
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let now = Date()
+        var first: Negative?
+        let older = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-86_400 * 9))
+        let newer = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-3_600))
+        for i in 0..<14 {
+            let roll = i < 4 ? older : newer
+            let shotAt = roll.startedAt.addingTimeInterval(Double(i) * 60)
+            let card = try testCard(i, landscape: i == 9, in: URL.temporaryDirectory)
+            let asset = i % 5 == 3 ? nil : try await library.save(photo: card, raw: nil, shotAt: shotAt)
+            let n = Negative(id: UUID(), rollID: roll.id, shotAt: shotAt, recipe: .neutral, layers: [.processed],
+                             processed: true, photosAssetID: asset)
+            try await darkroom.store.add(n, files: [.processed: card], moving: true)
+            first = first ?? n
+        }
+        guard let first else { throw CocoaError(.fileNoSuchFile) }
+        return (GalleryModel(darkroom: darkroom, images: images), images, darkroom, first)
+    }
+
+    /// A gradient sky over a darker ground with a sun, its hue turned by `i`, so each frame is told apart at a glance.
+    private static func testCard(_ i: Int, landscape: Bool, in dir: URL) throws -> URL {
+        let (w, h) = landscape ? (800, 600) : (600, 800)
+        let cs = CGColorSpace(name: CGColorSpace.displayP3)!
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw CocoaError(.fileWriteUnknown) }
+        func colour(_ hue: Double, _ s: Double, _ b: Double) -> CGColor {
+            let c = Color(hue: hue.truncatingRemainder(dividingBy: 1), saturation: s, brightness: b).resolve(in: .init())
+            return CGColor(colorSpace: cs, components: [CGFloat(c.red), CGFloat(c.green), CGFloat(c.blue), 1])!
+        }
+        let hue = Double(i) * 0.137, grey = i % 7 == 5
+        let sat = grey ? 0 : 0.55
+        let sky = CGGradient(colorsSpace: cs, colors: [colour(hue, sat, 0.85), colour(hue + 0.08, sat * 0.7, 0.45)] as CFArray,
+                             locations: [0, 1])!
+        // Core Graphics counts y from the bottom: the sky runs down from the top edge to the horizon.
+        let horizon = CGFloat(h) * (0.3 + 0.25 * CGFloat(i % 3) / 2)
+        ctx.drawLinearGradient(sky, start: CGPoint(x: 0, y: CGFloat(h)), end: CGPoint(x: 0, y: horizon), options: [])
+        ctx.setFillColor(colour(hue + 0.5, sat * 0.6, 0.22))
+        ctx.fill(CGRect(x: 0, y: 0, width: CGFloat(w), height: horizon))
+        ctx.setFillColor(colour(0.12, grey ? 0 : 0.35, 0.98))
+        let r = CGFloat(min(w, h)) * 0.11
+        ctx.fillEllipse(in: CGRect(x: CGFloat(w) * (0.2 + 0.06 * CGFloat(i % 10)) - r, y: horizon + CGFloat(h) * 0.18, width: r * 2, height: r * 2))
+        let url = dir.appendingPathComponent("card-\(i)-\(UUID().uuidString).heic")
+        guard let image = ctx.makeImage(),
+              let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        CGImageDestinationAddImage(dest, image, nil)
+        guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
+        return url
+    }
+}
+#endif

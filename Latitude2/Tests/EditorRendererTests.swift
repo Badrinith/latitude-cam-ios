@@ -1,0 +1,240 @@
+import XCTest
+import QuartzCore
+@testable import LatitudeKit
+@testable import Latitude2
+
+@MainActor
+final class EditorRendererTests: XCTestCase {
+    private var store: NegativeStore!, developer: Developer!
+
+    override func setUp() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        store = try NegativeStore(root: root)
+        developer = try Developer(gpu: try GPU.shared(), store: store)
+    }
+    private func add(_ file: URL) async throws -> UUID {
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: file]); return n.id
+    }
+    private func grey() async throws -> UUID {
+        try await add(try ProcessedHEIF.grey(119, w: 640, h: 480, in: FileManager.default.temporaryDirectory))
+    }
+    private func renderer() throws -> EditorRenderer { EditorRenderer(developer: developer, gpu: try GPU.shared()) }
+    private func exposure(_ e: Double) -> Recipe { var r = Recipe.neutral; r.exposure = e; return r }
+
+    func testFiftyQuickChangesDrawTheLastAndFew() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 512)
+        await r.idle()
+        let before = r.renders
+        for i in 1...50 { r.show(exposure(Double(i) / 100)) }
+        await r.idle()
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.50)
+        XCTAssertLessThanOrEqual(r.renders - before, 3)
+    }
+
+    func testAChangeBeforeOpenIsDrawnAfter() async throws {
+        let id = try await grey(), r = try renderer()
+        r.show(exposure(1))
+        XCTAssertEqual(r.renders, 0)
+        await r.open(id, source: .processed, longEdge: 256)
+        await r.idle()
+        XCTAssertEqual(r.lastDrawn?.exposure, 1)
+        XCTAssertEqual(r.renders, 1)
+    }
+
+    func testAnUnreadableNegativeFails() async throws {
+        let junk = FileManager.default.temporaryDirectory.appendingPathComponent("junk-\(UUID()).heic")
+        try Data("not an image".utf8).write(to: junk)
+        let id = try await add(junk), r = try renderer()
+        r.show(.neutral)
+        await r.open(id, source: .processed, longEdge: 256)
+        await r.idle()
+        XCTAssertEqual(r.state, .failed)
+        XCTAssertNil(r.lastDrawn)
+    }
+
+    func testOpenGivesTheAsShotWhite() async throws {
+        let id = try await grey(), r = try renderer()
+        XCTAssertEqual(r.state, .opening)
+        await r.open(id, source: .processed, longEdge: 256)
+        XCTAssertEqual(r.state, .ready(asShot: .d65))
+    }
+
+    private func layer(_ w: Int, _ h: Int) throws -> CAMetalLayer {
+        let l = CAMetalLayer()
+        l.device = try GPU.shared().device
+        l.pixelFormat = .rgba16Float
+        l.framebufferOnly = false
+        l.drawableSize = CGSize(width: w, height: h)
+        return l
+    }
+
+    func testAttachDuringARenderEndsOnTheNewest() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        r.show(exposure(0.1)); await r.idle()
+        r.show(exposure(0.2))                       // on the GPU now
+        r.attach(try layer(64, 48))
+        await r.idle()
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.2)
+    }
+
+    func testALayerWithASizeIsDrawn() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        r.attach(try layer(64, 48))
+        r.show(exposure(0.3)); await r.idle()
+        XCTAssertEqual(r.renders, 1)
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.3)
+    }
+
+    func testAZeroSizeLayerWaitsThenDrawsOnceSized() async throws {
+        let id = try await grey(), r = try renderer(), l = try layer(0, 0)
+        await r.open(id, source: .processed, longEdge: 256)
+        r.attach(l)
+        r.show(exposure(0.4))
+        XCTAssertEqual(r.renders, 0)
+        l.drawableSize = CGSize(width: 64, height: 48)    // no attach: the renderer must retry by itself
+        await r.idle()
+        XCTAssertEqual(r.renders, 1)
+        XCTAssertEqual(r.lastDrawn?.exposure, 0.4)
+    }
+
+    func testASecondOpenIgnoresTheFirstsLateResult() async throws {
+        let good = try await grey(), r = try renderer()
+        let junk = FileManager.default.temporaryDirectory.appendingPathComponent("junk-\(UUID()).heic")
+        try Data("not an image".utf8).write(to: junk)
+        let bad = try await add(junk)
+        let first = Task { await r.open(good, source: .processed, longEdge: 512) }
+        await Task.yield()                                 // the first open is decoding
+        await r.open(bad, source: .processed, longEdge: 256)
+        await first.value
+        await r.idle()
+        XCTAssertEqual(r.state, .failed)
+        XCTAssertNil(r.lastDrawn)
+    }
+
+    func testLensCorrectionChangeReopens() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        r.show(.neutral); await r.idle()
+        XCTAssertEqual(r.opens, [true])
+        r.show(exposure(0.2)); await r.idle()
+        XCTAssertEqual(r.opens, [true])                       // not a lens change: no second open
+        var off = exposure(0.2); off.optics.lensCorrection = false
+        r.show(off)
+        await r.reopening?.value
+        await r.idle()
+        XCTAssertEqual(r.opens, [true, false])
+        XCTAssertEqual(r.state, .ready(asShot: .d65))
+        XCTAssertEqual(r.sizeRequests, [false])               // the size is asked for again with the new flag
+        XCTAssertNotNil(r.reopenedSize)
+        XCTAssertEqual(r.lastDrawn, off)                      // the recipe shown is drawn on the new open
+    }
+
+    func testHoldingCompareWithLensCorrectionOffStartsNoSecondOpen() async throws {
+        let id = try await grey(), r = try renderer()
+        var off = Recipe.neutral; off.optics.lensCorrection = false
+        let n = Negative(id: id, rollID: UUID(), shotAt: Date(), recipe: off, layers: [.processed], processed: true, photosAssetID: nil)
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let m = EditorModel(negative: n, darkroom: darkroom)
+        m.change { $0.exposure = 0.5 }
+        r.show(m.shown)
+        await r.open(id, source: .processed, longEdge: 256, lensCorrection: false)
+        m.comparing = true
+        r.show(m.shown); await r.idle()
+        m.comparing = false
+        r.show(m.shown); await r.idle()
+        XCTAssertNil(r.reopening)
+        XCTAssertEqual(r.opens, [false])
+    }
+
+    func testALateResultFromTheOldLensOpenIsDropped() async throws {
+        let id = try await grey(), r = try renderer()
+        let first = Task { await r.open(id, source: .processed, longEdge: 512) }
+        await Task.yield()
+        var off = Recipe.neutral; off.optics.lensCorrection = false
+        r.show(off)
+        await r.reopening?.value
+        await first.value
+        await r.idle()
+        XCTAssertEqual(r.opens, [true, false])
+        XCTAssertEqual(r.lastDrawn, off)
+    }
+
+    func testExposureChangesTheOffscreenPicture() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
+        await r.open(id, source: .processed, longEdge: 64)
+        func centre() throws -> Float {
+            let t = try XCTUnwrap(r.offscreen), px = gpu.read(t)
+            return px[((t.height / 2) * t.width + t.width / 2) * 4]
+        }
+        r.show(exposure(0)); await r.idle()
+        let flat = try centre()
+        r.show(exposure(1)); await r.idle()
+        XCTAssertGreaterThan(try centre(), flat + 0.05)
+    }
+
+    func testThumbnailsComeFromTheOpenNegativeInOneDecode() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        try FileManager.default.removeItem(at: try await store.url(for: .processed, of: id))   // a second decode would fail
+        let opened = RawDecoder.filesOpened.withLock { $0 }
+        let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
+        let thumbs = await r.thumbnails(recipes, longEdge: 96)
+        XCTAssertEqual(RawDecoder.filesOpened.withLock { $0 } - opened, 0)
+        XCTAssertEqual(thumbs.count, 21)
+        XCTAssertTrue(thumbs.allSatisfy { $0 != nil })
+        XCTAssertEqual(thumbs.compactMap { $0.map { max($0.width, $0.height) } }, Array(repeating: 96, count: 21))
+    }
+
+    func testThumbnailsBeforeOpenAreNil() async throws {
+        let r = try renderer()
+        let thumbs = await r.thumbnails([.neutral, .neutral], longEdge: 64)
+        XCTAssertEqual(thumbs.count, 2)
+        XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
+    }
+
+    private func centre(_ image: CGImage?) throws -> [UInt8] {
+        let img = try XCTUnwrap(image)
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = try XCTUnwrap(CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.draw(img, in: CGRect(x: -img.width / 2, y: -img.height / 2, width: img.width, height: img.height))
+        return Array(px[0..<3])
+    }
+
+    func testTwoStocksGiveDifferentThumbnails() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 256)
+        let recipes = ["neutral-200", "sepia-100"].map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(.stock(id: s)); x.film.grain = 0; return x }
+        let thumbs = await r.thumbnails(recipes, longEdge: 64)
+        let neutral = try centre(thumbs[0]), sepia = try centre(thumbs[1])
+        XCTAssertNotEqual(neutral, sepia)
+        XCTAssertGreaterThan(sepia[0], sepia[2])            // sepia is warm on a grey frame
+    }
+
+    func testThumbnailsAreNilWhenAnotherFrameOpensFirst() async throws {
+        let first = try await grey(), second = try await grey(), r = try renderer()
+        await r.open(first, source: .processed, longEdge: 256)
+        let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
+        let pending = Task { await r.thumbnails(recipes, longEdge: 96) }
+        for _ in 0..<3 { await Task.yield() }              // the thumbnails are on the GPU
+        await r.open(second, source: .processed, longEdge: 256)
+        let thumbs = await pending.value
+        XCTAssertEqual(thumbs.count, 21)
+        XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
+    }
+}
+
+extension EditorRendererTests {
+    /// The offscreen and thumbnail targets take the canvas's shape: an odd quarter turn swaps it rather than stretching.
+    @MainActor func testTheCanvasSizeFollowsAQuarterTurn() {
+        let full = CGSize(width: 4000, height: 3000)
+        XCTAssertTrue(EditorRenderer.canvasSize(Crop(), fullSize: full, longEdge: 400) == (400, 300))
+        XCTAssertTrue(EditorRenderer.canvasSize(Crop(quarterTurns: 1), fullSize: full, longEdge: 400) == (300, 400))
+        // The crop's window does not change the canvas: it shows the whole box.
+        XCTAssertTrue(EditorRenderer.canvasSize(Crop(aspect: .square, rect: CGRect(x: 0.2, y: 0, width: 0.6, height: 1)), fullSize: full, longEdge: 400) == (400, 300))
+    }
+}

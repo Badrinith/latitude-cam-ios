@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude 2: depth</title>
+<style>
+:root{--bg:#0c0d10;--panel:#15171c;--line:#2a2d35;--ink:#f3f1ec;--dim:#9b9aa0;--amber:#ffb057;--amber2:#ff8f2b;
+  --ui:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 700px at 70% -10%,#22242c,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:15px/1.55 var(--ui)}
+.wrap{max-width:1120px;margin:0 auto;padding:30px 16px 90px}
+h1{font:700 clamp(40px,7vw,76px)/1 var(--ui);letter-spacing:-.03em;margin:8px 0 0}
+h1 em{font-style:normal;color:var(--amber)}
+h2{font:700 26px/1.1 var(--ui);letter-spacing:-.02em;margin:0 0 10px}
+.lede{max-width:640px;color:#d6d4cf;font-size:17px;margin:16px 0 0}
+.sm{font:600 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.sec{display:grid;grid-template-columns:auto 1fr;gap:40px;padding:40px 0;border-top:1px solid var(--line);align-items:start}
+.sec.wide{grid-template-columns:1fr}
+@media(max-width:780px){.sec{grid-template-columns:1fr}.stage{margin:0 auto}}
+.note p,.note li{max-width:560px;color:#d6d4cf}
+.note p{margin:0 0 10px}.note ul{margin:0 0 10px;padding-left:18px}
+.note b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;color:#d6d4cf}
+td,th{border-top:1px solid var(--line);padding:7px 12px 7px 0;text-align:left;vertical-align:top}
+th{font:600 11px var(--mono);text-transform:uppercase;color:var(--dim)}
+.scroll{overflow-x:auto}
+.btn{font:600 14px var(--ui);color:#111;background:var(--amber);border:0;border-radius:22px;padding:11px 18px;cursor:pointer;min-height:44px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.n{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--amber);color:#111;font:700 11px/20px var(--mono);justify-content:center;margin-right:8px}
+canvas{display:block}
+.abs{position:absolute}
+/* device */
+.stage{perspective:1500px;flex:none}
+.dev{position:relative;overflow:hidden;background:#000;box-shadow:0 0 0 2px #2c2f38,0 30px 80px rgba(0,0,0,.6);color:#fff;user-select:none;transition:transform .7s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
+.L{position:absolute;inset:0;pointer-events:none;transition:transform .7s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.L>*{pointer-events:auto}
+.dev.ex{overflow:visible;transform:rotateY(32deg) rotateX(6deg) translateX(4%)}
+.dev.ex .L{transform:translateZ(calc(var(--z)*1.3px))!important}
+.dev.ex .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(38,40,48,.72)}
+/* Liquid Glass stand-in. The app uses Apple's material, which also bends what is behind it. */
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(16,17,22,.22);-webkit-backdrop-filter:blur(30px) saturate(1.9);backdrop-filter:blur(30px) saturate(1.9);
+  border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 12px 34px rgba(0,0,0,.34)}
+.chip{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transform:translate(-50%,-50%);transition:transform .34s cubic-bezier(.2,1.5,.4,1),box-shadow .25s,background .25s,color .25s;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 20px rgba(0,0,0,.4)}
+.chip:active{transform:translate(-50%,-50%) scale(.92)}
+.chip.on{background:linear-gradient(180deg,#ffc98a,var(--amber) 40%,var(--amber2));color:#1c1305;border-color:rgba(255,230,196,.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 8px 26px rgba(255,143,43,.45)}
+/* the dial: a raised collar with a knurled rim that turns with the value */
+.ring{--R:0px;--rot:0deg;--kk:1;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -30px 50px rgba(0,0,0,.3),0 -12px 40px rgba(0,0,0,.4)}
+.ring::before{content:"";position:absolute;left:var(--bx,0px);top:0;width:calc(var(--R)*2);height:calc(var(--R)*2);border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from var(--rot),rgba(255,255,255,.42) 0 .7deg,rgba(0,0,0,.3) .7deg 1.4deg,rgba(255,255,255,.06) 1.4deg 2.8deg);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 5px*var(--kk)),#000 calc(100% - 5px*var(--kk)));mask:radial-gradient(closest-side,transparent calc(100% - 5px*var(--kk)),#000 calc(100% - 5px*var(--kk)))}
+.well{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:radial-gradient(circle,#08080a 60%,#1e2026);box-shadow:inset 0 5px 12px rgba(0,0,0,.95),inset 0 -1px 0 rgba(255,255,255,.3),0 1px 0 rgba(255,255,255,.2)}
+.gauge{box-shadow:inset 0 4px 10px rgba(0,0,0,.7),inset 0 -1px 0 rgba(255,255,255,.28),0 6px 20px rgba(0,0,0,.3)}
+.chip span{font-family:var(--mono);font-weight:600;letter-spacing:.05em;opacity:.8}
+.chip b{font-weight:650;font-variant-numeric:tabular-nums}
+.orb{position:absolute;border-radius:50%;cursor:pointer;transform:translate(-50%,-50%);transition:transform .34s cubic-bezier(.2,1.5,.4,1),box-shadow .2s;box-shadow:0 0 0 2.5px rgba(255,255,255,.9),0 0 0 4px rgba(255,255,255,.22),0 14px 30px rgba(0,0,0,.55)}
+.orb:active{transform:translate(-50%,-50%) scale(.9);box-shadow:0 0 0 2.5px #fff,0 0 0 4px rgba(255,255,255,.22),0 4px 12px rgba(0,0,0,.55)}
+.orb canvas{border-radius:50%}
+.orb i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.75),rgba(255,255,255,.08) 34%,transparent 52%),radial-gradient(circle at 60% 110%,rgba(255,171,74,.5),transparent 55%);box-shadow:inset 0 -8px 16px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.6)}
+.flash{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+.flash.go{animation:fl .3s}
+@keyframes fl{15%{opacity:1}55%{opacity:1}100%{opacity:0}}
+.card{flex:none;border-radius:10px;overflow:hidden;cursor:pointer;transition:transform .25s,box-shadow .25s;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.card.on{transform:translateY(-8px) scale(1.1);box-shadow:0 0 0 2px var(--amber),0 14px 28px rgba(0,0,0,.55)}
+.track{height:5px;border-radius:3px;background:rgba(255,255,255,.16);position:relative}
+.track b{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--amber2),var(--amber))}
+.track i{position:absolute;top:50%;width:20px;height:20px;border-radius:50%;margin:-10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+input.sl{width:100%;accent-color:#ffab4a;margin:0}
+
+/* the other screens: drawn at real point sizes, then scaled as a whole */
+.shelf{display:flex;flex-wrap:wrap;gap:34px 28px}
+.shelf figure{margin:0;width:calc(402px*var(--s))}
+.shelf figcaption{margin-top:14px;color:#d6d4cf;font-size:14px}
+.shelf figcaption b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+.ph{width:calc(402px*var(--s));height:calc(874px*var(--s));border-radius:calc(46px*var(--s));overflow:hidden;position:relative;box-shadow:0 0 0 2px #2c2f38,0 30px 80px rgba(0,0,0,.6)}
+.scr{width:402px;height:874px;position:absolute;left:0;top:0;transform:scale(var(--s));transform-origin:0 0;overflow:hidden;background:#0d0e11;color:#fff;font:15px/1.3 var(--ui);user-select:none}
+.scr .key{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.18);background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.06)),rgba(22,23,29,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 10px 22px rgba(0,0,0,.36);font-weight:600;font-size:14px;cursor:pointer;transition:transform .34s cubic-bezier(.2,1.5,.4,1),box-shadow .2s;white-space:nowrap}
+.scr .key:active{transform:scale(.93)}
+.scr .key.am{background:linear-gradient(180deg,#ffc98a,var(--amber) 40%,var(--amber2));color:#1c1305;border-color:rgba(255,230,196,.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 8px 26px rgba(255,143,43,.42)}
+.scr .round{width:44px;height:44px;border-radius:50%;font-size:22px;position:absolute}
+.scr .sheet{position:absolute;left:0;right:0;bottom:0;border-radius:28px 28px 0 0;padding:10px 16px 0}
+.scr .grab{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.4);margin:0 auto 12px}
+.scr .lab{font:600 11px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#b9b8bd}
+.scr .h1{font:700 34px/1.1 var(--ui);letter-spacing:-.02em}
+.scr .rowi{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-top:1px solid rgba(255,255,255,.1);cursor:pointer}
+.scr .rowi:first-child{border-top:0}
+.scr .grp{border-radius:20px;padding:0 16px}
+.scr .tg{flex:none;width:51px;height:31px;border-radius:16px;background:#33353d;position:relative;box-shadow:inset 0 2px 5px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.15);transition:background .2s}
+.scr .tg::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.4);transition:left .35s cubic-bezier(.2,1.5,.4,1)}
+.scr .tg.on{background:linear-gradient(180deg,var(--amber2),var(--amber))}
+.scr .tg.on::after{left:22px}
+.scr .sld{height:44px;position:relative;cursor:pointer}
+.scr .sld::before{content:"";position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:#1a1b20;box-shadow:inset 0 2px 3px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.15)}
+.scr .sld b{position:absolute;left:0;top:19px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--amber2),var(--amber))}
+.scr .sld i{position:absolute;top:8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c8c8d0 60%,#9a9aa4);box-shadow:0 3px 0 rgba(0,0,0,.45),0 6px 12px rgba(0,0,0,.5)}
+.scr .plate{height:48px;border-radius:18px;display:flex;justify-content:space-between;align-items:center;padding:0 14px;margin-bottom:7px;border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 20px rgba(0,0,0,.35);cursor:pointer;transition:transform .34s cubic-bezier(.2,1.5,.4,1)}
+.scr .plate:active{transform:scale(.97)}
+.scr .sw{position:relative;overflow:hidden;border-radius:6px;cursor:pointer;transition:transform .15s}
+.scr .sw u{position:absolute;inset:0;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.scr .sw.on{transform:translateY(-3px);box-shadow:0 0 0 2px var(--amber),0 8px 14px rgba(0,0,0,.6)}
+.scr .th{position:relative;border-radius:6px;overflow:hidden;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.5)}
+.scr .th.on{box-shadow:0 0 0 2px var(--amber),0 10px 18px rgba(0,0,0,.6);transform:translateY(-3px)}
+@media(prefers-reduced-motion:reduce){.dev,.L{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="sm">Latitude 2 · depth design · 29 Nov 2026 · the picture is a generated scene, not a photograph</p>
+<h1>One dial.<br>One <em>lens</em>.</h1>
+<p class="lede">On a real camera the shutter button sits inside a dial, so one thumb turns the ring and presses the middle. Latitude 2 is built on that. A glass dial rises from the bottom of the screen. The release sits in its hub, and it is a lens: it magnifies the centre of your picture so you can check focus where your thumb already is.</p>
+
+<!-- HERO -->
+<div class="sec">
+<div>
+  <div class="stage"><div class="dev" id="hero"></div></div>
+  <div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap">
+    <button class="btn" id="exBtn">Pull the layers apart</button>
+    <button class="btn ghost" id="viewBtn">View: look</button>
+  </div>
+</div>
+<div class="note">
+  <h2>The camera</h2>
+  <p><b>Try it.</b></p>
+  <ul>
+    <li><b>Turn the dial</b> by dragging along the glass ring. Flick it and it keeps turning, slowing through the stops. It sets whichever control is lit.</li>
+    <li><b>Tap a control</b> above the ring: shutter, ISO, aperture, focus or white balance. The ring's scale changes to match.</li>
+    <li><b>Press the lens</b> in the middle to take the picture.</li>
+    <li><b>Move the pointer over the phone</b> and the layers shift against each other. On the phone this follows the tilt of your hand.</li>
+  </ul>
+  <p>The glass strip on the left is the meter. It plots the scene's tones from shadows at the bottom to highlights at the top. Anything above the amber line is brighter than the sensor can record, and it turns red. The figure beside it is how far you are from the meter's reading.</p>
+  <h2 style="margin-top:26px">Five layers</h2>
+  <p><span class="n">1</span><b>The picture</b>, shown as the true 4:3 frame that gets saved, never cropped or stretched. Behind it is a dim blur of the same scene.</p>
+  <p><span class="n">2</span><b>Readings</b>: the meter and the exposure figure.</p>
+  <p><span class="n">3</span><b>The status bar</b>: film, frame count, what is being saved.</p>
+  <p><span class="n">4</span><b>The dial</b> and its controls, in glass.</p>
+  <p><span class="n">5</span><b>The lens</b>, nearest your thumb and the brightest thing on screen.</p>
+  <p>Nearer layers are brighter, cast longer shadows and move more when you tilt the phone. That is how the eye knows what to press without reading anything.</p>
+  <h2 style="margin-top:26px">Glass that moves</h2>
+  <p>The dial has a fine knurled rim that turns as you turn it. Keys and the lens are soft glass that springs back when pressed. The lens sits in a recessed socket, and the meter is a window sunk into the glass. Every control stays above the home bar at the bottom of the screen.</p>
+</div>
+</div>
+
+<!-- FEEL -->
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>How the controls feel</h2>
+<div class="scroll"><table>
+<tr><th>Control</th><th>Touch</th><th>What your hand feels</th><th>When the phone can't do it</th></tr>
+<tr><td>Dial</td><td>Drag along the ring. A flick keeps it turning.</td><td>A light tick every third of a stop, a firmer one at each full stop, and a soft wall at either end.</td><td>The ring stops at the last value the camera accepts.</td></tr>
+<tr><td>Shutter, ISO, aperture</td><td>Tap to light it, then turn the dial.</td><td>A click as the control lights.</td><td>A control the phone can't set shows its automatic value and a small AUTO mark. Your Duo's ISO is one.</td></tr>
+<tr><td>Focus</td><td>Tap FOCUS and turn. The lens in the hub is your focus magnifier.</td><td>A tick at each marked distance, and a heavier stop at autofocus.</td><td>None found so far.</td></tr>
+<tr><td>White balance</td><td>Tap WB and turn, or hold the lens on a grey card.</td><td>A tick every 100 K.</td><td>The ring stops at the camera's limits.</td></tr>
+<tr><td>Lens release</td><td>Rest your thumb to lock exposure and focus. Press to shoot.</td><td>A light bump at the lock and a sharp snap at the shot.</td><td>If the frame can't be saved the lens turns red and says why.</td></tr>
+<tr><td>Camera Control button</td><td>Slide to turn the dial. Press to shoot.</td><td>The same ticks as the dial.</td><td>Phones without the button use the dial only.</td></tr>
+</table></div>
+</div>
+</div>
+
+<!-- EDITOR -->
+<div class="sec wide">
+<div class="note"><h2>Develop</h2><p>The editor now has its own page, with twelve groups of tools and a library of 21 films, most of it working: <a href="latitude-2-editor.html" style="color:var(--amber)">latitude-2-editor.html</a>. That page also has the two-pane settings for the open Duo.</p></div>
+</div>
+
+<!-- SMALL + DUO -->
+<div class="sec">
+<div><div class="stage"><div class="dev" id="small"></div></div><p class="sm" style="margin-top:14px">Small iPhone · 375 × 667</p></div>
+<div class="note">
+  <h2>Small phones</h2>
+  <p>The same dial, lens and five controls. The ring is a little smaller, and the meter is shorter. A small screen can't hold the full 4:3 frame and the dial one above the other, so the dial's glass rim covers the bottom edge of the frame. You still see the picture through it. Nothing is taken away, so an older or smaller iPhone gets the whole camera.</p>
+  <p>What a phone's hardware can't record, such as the 48-megapixel layer on a phone without that sensor, is shown greyed out with the reason. It is never silently missing.</p>
+</div>
+</div>
+
+<div class="sec wide">
+<div class="note"><h2>Duo, unfolded</h2><p><b>Tap the ⇄ key in the top corner</b> to move the controls to the other hand. The dial, lens and keys mirror to the left corner, the meter and the reading cross to the right, and the picture slides over so the dial covers as little of it as possible. The app remembers the side.</p><p>A 4:3 photo almost exactly fills the open Duo, so the picture takes the full height with no cropping. The dial moves to the bottom-right corner as a quarter ring, with the lens in the corner under your right thumb. The meter stands on the left edge. It follows the main camera above.</p></div>
+<div class="stage" style="margin-top:8px"><div class="dev" id="duo"></div></div>
+<p class="sm" style="margin-top:14px">Duo unfolded · 951 × 669, from your Duo's log</p>
+</div>
+
+
+<div class="sec wide">
+<div class="note"><h2>The rest of the app</h2><p>Seven more screens in the same language. Controls are keys with thickness, switches with a metal thumb, and sliders sunk into the glass. Each tool is a sheet of glass that rises over the picture. Keys, switches, colour patches and frames respond to a tap here; the sliders are drawn but don't move.</p></div>
+<div class="shelf" id="shelf" style="--s:.62"></div>
+</div>
+<div class="sec wide">
+<div class="note" style="max-width:none">
+<h2>Checked, and not checked</h2>
+<p id="audit" style="color:var(--amber);font-weight:600"></p>
+<ul>
+<li>This page imitates Liquid Glass with a blur. Apple's real material also bends and brightens what is behind it, so the app will look richer than this.</li>
+<li>With Reduce Motion on, the layers stop shifting with tilt. With Reduce Transparency on, the glass becomes solid dark plates.</li>
+<li>The magnifying lens needs a second live image of the picture's centre. I have not measured what that costs in battery or frame rate.</li>
+<li>The amber line on the meter is at a placeholder position. The real limit comes from measuring each phone's sensor.</li>
+<li>The layout check covers the three camera screens and the seven screens under "The rest of the app". The editor page has its own check.</li>
+<li>Figures such as file sizes and storage are rough guides. Colour error and out-of-range amounts are left blank until they can be measured.</li>
+<li>Not designed yet: an ordinary iPhone held sideways, the Duo's versions of the seven screens, and video.</li>
+</ul>
+</div>
+</div>
+
+</div>
+<script>
+const DPR=Math.min(2,window.devicePixelRatio||1), CLIP=3.3, TOP=6, BOT=-8;
+const P={S:0,I:0,A:0,F:3,W:0}; let sel='S', mode=0, film=0, con=1;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), ev=()=>P.S+P.I+P.A, rad=d=>d*Math.PI/180;
+function hash(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
+// One generated scene: a dim room with a bright window. Returns [stops from mid grey, coolness].
+function scene(u,v){
+  let s=-3.4+1.1*v, c=0;
+  const dx=Math.max(.5-u,0,u-.9), dy=Math.max(.1-v,0,v-.5), d=Math.hypot(dx,dy);
+  s+=2.6*Math.exp(-d/.16); c=Math.exp(-d/.2)*.6;
+  if(d===0){ s=3.2+1.6*(1-(v-.1)/.4); c=1; if(Math.abs(u-.7)<.012||Math.abs(v-.3)<.009){s=-1.5;c=.3} }
+  if(v>.72){const m=.62+(v-.72)*.9; if(Math.abs(u-m)<.16){s+=2.2;c=Math.max(c,.5)}}
+  const e=((u-.27)/.13)**2+((v-.66)/.2)**2; if(e<1) s=-5+.6*(1-e);
+  s+=3.5*Math.exp(-Math.hypot(u-.16,v-.3)/.05);
+  s+=(hash(Math.floor(u*500),Math.floor(v*500))-.5)*.25;
+  return [s,c];
+}
+function fc(t){
+  if(t>=CLIP) return [226,62,48]; if(t>2.3) return [240,214,84]; if(t>1) return [236,150,170];
+  if(t>.45){const g=170+40*(t-.45);return [g,g,g]} if(t>-.45) return [84,176,98];
+  if(t>-3){const g=170+38*t;return [g,g,g]} if(t>-5) return [70,124,214]; return [128,74,190];
+}
+const FILMS=[['Neutral',[1,1,1],0,1],['Amber',[1.1,.98,.8],0,1.08],['Coast',[.9,1,1.12],0,.95],['Ledger',[.82,.95,1.28],0,1.05],['Mono',[1,1,1],1,1.15]];
+function px(t,c,o){
+  if(o.mode===1) return fc(t);
+  const f=FILMS[o.film??film], g0=(o.con??1)*f[3], lin=.18*Math.pow(2,Math.min(t,CLIP)), tn=x=>{const y=Math.pow(x/.18,g0)*.18;return y*(1+y/9)/(1+y)*1.9};
+  let r=tn(lin*(1.25-.45*c))*f[1][0], g=tn(lin*(1-.02*c))*f[1][1], b=tn(lin*(.62+.6*c))*f[1][2];
+  if(t>CLIP){r=g=b=Math.max(r,g,b)} if(f[2]){r=g=b=.3*r+.6*g+.1*b}
+  const k=x=>255*Math.pow(Math.min(x,1.3)/1.3,1/2.2); return [k(r),k(g),k(b)];
+}
+function size(cv,w,h){cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);const x=cv.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);return x}
+function crop(w,h){const a=w/h; if(a<.75){const sp=a/.75,u0=clamp(.56-sp/2,0,1-sp);return [u0,u0+sp,0,1]} const sp=Math.min(1,.75/a),v0=(1-sp)/2;return [0,1,v0,v0+sp]}
+function picture(cv,w,h,o={}){
+  const e=o.ev??ev(), x=size(cv,w,h), n=o.res||2, W=Math.ceil(w/n), H=Math.ceil(h/n), im=x.createImageData(W,H), [u0,u1,v0,v1]=o.crop||crop(w,h), m=o.mode??0;
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){const [s,c]=scene(u0+(u1-u0)*i/W,v0+(v1-v0)*j/H), t=s+e; let p=px(t,c,{...o,mode:m});
+    if(m===2&&t>CLIP&&((i+j)%6<3)) p=[12,12,12]; const q=(j*W+i)*4; im.data[q]=p[0];im.data[q+1]=p[1];im.data[q+2]=p[2];im.data[q+3]=255}
+  const t=document.createElement('canvas');t.width=W;t.height=H;t.getContext('2d').putImageData(im,0,0);x.imageSmoothingQuality='high';x.drawImage(t,0,0,w,h);
+}
+function hist(w,h,e=ev()){const b=new Float32Array((TOP-BOT)*4), [u0,u1,v0,v1]=crop(w,h);let lost=0,n=0;
+  for(let j=0;j<70;j++)for(let i=0;i<52;i++){const t=scene(u0+(u1-u0)*i/52,v0+(v1-v0)*j/70)[0]+e;n++;if(t>CLIP)lost++;b[Math.floor((clamp(t,BOT,TOP-.01)-BOT)*4)]++}
+  return {b,lost:lost/n}}
+function meter(cv,w,h,b,k){const x=size(cv,w,h), mx=Math.max(...b), pad=8*k, y=s=>pad+(h-2*pad)*(TOP-s)/(TOP-BOT), bh=(h-2*pad)/(TOP-BOT)/4;
+  b.forEach((v,i)=>{if(!v)return;const s=BOT+i/4,c=fc(s+.12),L=Math.max(2,Math.sqrt(v/mx)*(w-8*k));x.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+    x.beginPath();x.roundRect((w-L)/2,y(s+.25)+.5,L,Math.max(1.5,bh-1),1);x.fill()});
+  x.fillStyle='#ffab4a';x.fillRect(2*k,y(CLIP)-1,w-4*k,2);x.fillStyle='rgba(255,255,255,.9)';x.fillRect(w/2-5*k,y(0)-.5,10*k,1);}
+const STEPS=[8000,6400,5000,4000,3200,2500,2000,1600,1250,1000,800,640,500,400,320,250,200,160,125,100,80,60,50,40,30,25,20,15,13,10,8,6,5,4];
+const near=(L,d)=>L.reduce((a,b)=>Math.abs(Math.log(b/d))<Math.abs(Math.log(a/d))?b:a);
+const ISOS=[32,40,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400];
+const FOC=['0.2','0.5','1','2.4','5','∞','AF'];
+const DEF={ // lo, hi, step, format, label, steps per printed label, degrees per step
+  S:[-4,6,1/3,v=>'1/'+near(STEPS,250/Math.pow(2,v)),'SHUTTER',3,6],
+  I:[-1,6.6,1/3,v=>''+near(ISOS,64*Math.pow(2,v)),'ISO',3,6],
+  A:[-5,0,1/3,v=>'ƒ'+(1.78*Math.pow(2,-v/2)).toFixed(1),'APERTURE',3,6],
+  F:[0,6,1,v=>FOC[Math.round(v)]+(v<5?' m':''),'FOCUS',1,16],
+  W:[-6,8,.25,v=>Math.round(5200+400*v)+'K','WB',4,4.5]};
+const snap=(k,v)=>{const d=DEF[k];return clamp(Math.round(v/d[2])*d[2],d[0],d[1])};
+function dial(cv,I){const {w,h,k,cx,cy,R,phi0,span}=I, x=size(cv,w,h), d=DEF[sel], v=P[sel], sa=rad(d[6])*I.as;
+  x.textAlign='center';x.textBaseline='middle';
+  for(let i=Math.round((d[0]-v)/d[2]);i<=Math.round((d[1]-v)/d[2]);i++){const off=i*sa; if(Math.abs(off)>span)continue;
+    const a=phi0+off*I.dir, whole=Math.round((v+i*d[2])/d[2])%d[5]===0, fade=1-Math.pow(Math.abs(off)/span,3), r0=R-5*k, r1=R-(whole?17:11)*k;
+    x.strokeStyle=`rgba(255,255,255,${(whole?.95:.5)*fade})`;x.lineWidth=whole?1.6:1;x.beginPath();x.moveTo(cx+r0*Math.cos(a),cy+r0*Math.sin(a));x.lineTo(cx+r1*Math.cos(a),cy+r1*Math.sin(a));x.stroke();
+    if(whole&&i!==0&&Math.abs(off)>rad(sel==='S'||sel==='W'?17:12)){x.save();x.translate(cx+(R-31*k)*Math.cos(a),cy+(R-31*k)*Math.sin(a));x.rotate(a+Math.PI/2);
+      x.fillStyle=`rgba(255,255,255,${.85*fade})`;x.font=`600 ${Math.max(6,11.5*k)}px -apple-system,"Helvetica Neue",sans-serif`;x.fillText(d[3](v+i*d[2]),0,0);x.restore()}}
+  // the reading under the index
+  x.save();x.translate(cx+(R-32*k)*Math.cos(phi0),cy+(R-32*k)*Math.sin(phi0));x.rotate(phi0+Math.PI/2);x.fillStyle='#ffab4a';x.font=`700 ${Math.max(8,17*k)}px -apple-system,"Helvetica Neue",sans-serif`;x.fillText(d[3](v),0,0);x.restore();
+  x.save();x.translate(cx+(R+1)*Math.cos(phi0),cy+(R+1)*Math.sin(phi0));x.rotate(phi0+Math.PI/2);x.fillStyle='#ffab4a';x.beginPath();x.moveTo(-6*k,-9*k);x.lineTo(6*k,-9*k);x.lineTo(0,2*k);x.fill();x.restore();
+}
+function orb(cv,r,I){const x=size(cv,2*r,2*r), n=2, W=Math.ceil(2*r/n), im=x.createImageData(W,W), [u0,u1,v0,v1]=crop(I.fw,I.fh), uc=(u0+u1)/2, vc=(v0+v1)/2, zu=(u1-u0)/7, zv=zu*.75;
+  for(let j=0;j<W;j++)for(let i=0;i<W;i++){const [s,c]=scene(uc+zu*(i/W-.5),vc+zv*(j/W-.5)), p=px(s+ev(),c,{mode:0}), q=(j*W+i)*4;im.data[q]=p[0];im.data[q+1]=p[1];im.data[q+2]=p[2];im.data[q+3]=255}
+  const t=document.createElement('canvas');t.width=W;t.height=W;t.getContext('2d').putImageData(im,0,0);x.drawImage(t,0,0,2*r,2*r);}
+const insts=[];
+function build(id,W,H,k,side='right'){
+  const host=document.getElementById(id), w=W*k, h=H*k, open=W>H, small=H<700&&!open, rc=(open?30:46)*k, left=open&&side==='left', dir=left?-1:1;
+  const old=insts.findIndex(i=>i.host===host);if(old>=0)insts.splice(old,1);
+  host.style.cssText+=`width:${w}px;height:${h}px;border-radius:${rc}px`;
+  const fw=open?h*4/3:w, fh=open?h:w*4/3, fx=left?w-(open?h*4/3:w):0, fy=open?0:small?20*k:104*k;
+  const as=small?1.25:1, R=open?300*k:small?180*k:Math.min(196*k,w/2-5*k), hb=small?8*k:34*k, cx=open?(left?6*k:w-6*k):w/2, cy=h-hb, phi0=open?rad(left?-45:-135):rad(-90), span=open?rad(40):rad(78);
+  const ro=(open?92:small?40:46)*k, orbR=(small?24:32)*k, rchip=open?204*k:small?100*k:R-82*k, gap=open?rad(18.5):rad(small?34:35);
+  const ox=cx+ro*Math.cos(phi0), oy=cy+ro*Math.sin(phi0);
+  const mT=(open?190:small?150:206)*k, mH=(open?h-260*k:small?150*k:240*k);
+  host.innerHTML=`
+   <div class="L" style="--z:0"><canvas class="amb" style="filter:blur(${26*k}px) brightness(.45) saturate(1.2);transform:scale(1.25)"></canvas>
+     <canvas class="pic abs" style="left:${fx}px;top:${fy}px;border-radius:${(open?0:8)*k}px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 12px 40px rgba(0,0,0,.5)"></canvas></div>
+   <div class="L" style="--z:40">
+     <div class="abs glass gauge mtr" style="left:${left?w-40*k:10*k}px;top:${mT}px;width:${30*k}px;height:${mH}px;border-radius:${15*k}px"><canvas class="mt"></canvas></div>
+     <div class="abs rd" style="${left?`right:${14*k}px;text-align:right`:`left:${14*k}px`};top:${(open?70:small?74:116)*k}px;text-shadow:0 0 3px rgba(0,0,0,.95),0 1px 6px rgba(0,0,0,.9),0 2px 16px rgba(0,0,0,.8)">
+       <div class="evn" style="font:650 ${(small?40:56)*k}px/1 var(--ui);letter-spacing:-.03em;font-variant-numeric:tabular-nums"></div>
+       <div class="wd" style="font:600 ${Math.max(6,10*k)}px/1.45 var(--mono);letter-spacing:.05em;text-transform:uppercase;margin-top:${4*k}px"></div></div></div>
+   <div class="L" style="--z:70">
+     <div class="abs glass bar" style="left:50%;top:${(open?12:small?24:54)*k}px;transform:translateX(-50%);height:${44*k}px;border-radius:${22*k}px;padding:0 ${16*k}px;display:flex;align-items:center;gap:${8*k}px;font:600 ${Math.max(6,11*k)}px var(--mono);letter-spacing:.05em;white-space:nowrap">
+       <i style="width:${7*k}px;height:${7*k}px;border-radius:50%;background:var(--amber);display:block"></i><span class="st"></span></div>
+     ${open?`<div class="abs glass swap" title="Move the controls to the other side" style="${left?'left':'right'}:${12*k}px;top:${12*k}px;width:${44*k}px;height:${44*k}px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font:600 ${18*k}px var(--ui)">⇄</div>`:''}</div>
+   <div class="L" style="--z:100">
+     <div class="abs glass ring" style="${open?(left?`left:0;bottom:0;width:${R+6*k}px;height:${R+hb}px;border-radius:0 ${R}px 0 ${rc}px;--bx:${6*k-R}px`:`right:0;bottom:0;width:${R+6*k}px;height:${R+hb}px;border-radius:${R}px 0 ${rc}px 0`):`left:${cx-R}px;bottom:0;width:${2*R}px;height:${R+hb}px;border-radius:${R}px ${R}px 0 0`};touch-action:none;cursor:grab;--R:${R}px;--kk:${k}"></div>
+     <div class="well" style="left:${ox}px;top:${oy}px;width:${2*orbR+14*k}px;height:${2*orbR+14*k}px"></div>
+     <canvas class="abs dl" style="left:0;top:0;pointer-events:none"></canvas></div>
+   <div class="L chips" style="--z:140"></div>
+   <div class="L" style="--z:190"><div class="orb" style="left:${ox}px;top:${oy}px;width:${2*orbR}px;height:${2*orbR}px"><canvas></canvas><i></i></div></div>
+   <div class="flash" style="border-radius:${rc}px"></div>`;
+  const q=s=>host.querySelector(s), chips=q('.chips');
+  ['S','I','A','F','W'].forEach((key,j)=>{const a=phi0+(j-2)*gap*dir, c=document.createElement('div');c.className='chip glass';c.dataset.k=key;
+    c.style.cssText=`left:${cx+rchip*Math.cos(a)}px;top:${cy+rchip*Math.sin(a)}px;width:${(small?48:52)*k}px;height:${44*k}px;border-radius:${18*k}px`;
+    c.innerHTML=`<span style="font-size:${Math.max(5,8*k)}px"></span><b style="font-size:${Math.max(6,13*k)}px"></b>`;c.onclick=()=>{sel=key;draw()};chips.append(c)});
+  const I={host,q,w,h,k,cx,cy,R,phi0,span,open,small,orbR,fw,fh,as,dir,hb};insts.push(I);
+  if(open)q('.swap').onclick=()=>{build(id,W,H,k,left?'right':'left');draw();report()};
+  const ring=q('.ring');let a0=null,v0=0;const ang=p=>{const r=host.getBoundingClientRect();return Math.atan2(p.clientY-r.top-cy,p.clientX-r.left-cx)};
+  let vel=0,lt=0,lv=0,spin=0;
+  ring.onpointerdown=p=>{cancelAnimationFrame(spin);a0=ang(p);v0=P[sel];vel=0;lt=performance.now();lv=v0;ring.setPointerCapture(p.pointerId);ring.style.cursor='grabbing'};
+  ring.onpointermove=p=>{if(a0===null)return;let da=ang(p)-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;const raw=v0-I.dir*da/(rad(DEF[sel][6])*I.as)*DEF[sel][2], now=performance.now();if(now>lt){vel=.6*vel+.4*(raw-lv)/(now-lt);lt=now;lv=raw}P[sel]=snap(sel,raw);draw()};
+  ring.onpointerup=ring.onpointercancel=()=>{if(a0===null)return;a0=null;ring.style.cursor='grab';if(matchMedia('(prefers-reduced-motion:reduce)').matches||Math.abs(vel)<.0012)return;
+    let x=P[sel], v=vel, t=performance.now();const d=DEF[sel], go=n=>{const dt=Math.min(40,n-t);t=n;x+=v*dt;v*=Math.pow(.994,dt);const s2=snap(sel,x);if(s2!==P[sel]){P[sel]=s2;draw()}if(Math.abs(v)>.0008&&x>d[0]&&x<d[1])spin=requestAnimationFrame(go)};spin=requestAnimationFrame(go)};
+  q('.orb').onclick=()=>{const f=q('.flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')};
+  // tilt: nearer layers move more
+  host.onpointermove=p=>{if(host.classList.contains('ex')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const r=host.getBoundingClientRect(),nx=(p.clientX-r.left)/r.width-.5,ny=(p.clientY-r.top)/r.height-.5;
+    host.querySelectorAll('.L').forEach(l=>{const z=+l.style.getPropertyValue('--z');l.style.transition='none';l.style.transform=z?`translate(${nx*z*.09}px,${ny*z*.09}px)`:`scale(1.03) translate(${-nx*5}px,${-ny*5}px)`})};
+  host.onpointerleave=()=>host.querySelectorAll('.L').forEach(l=>{l.style.transition='';l.style.transform=''});
+}
+function draw(){
+  insts.forEach(I=>{const {q,w,h,k,fw,fh}=I, e=ev();
+    picture(q('.pic'),fw,fh,{mode});picture(q('.amb'),w,h,{mode:0,res:8});const {b,lost}=hist(fw,fh);
+    const m=q('.mt');meter(m,m.parentNode.clientWidth,m.parentNode.clientHeight,b,k);
+    q('.evn').textContent=(e>.04?'+':e<-.04?'−':'')+Math.abs(e).toFixed(1);
+    q('.wd').innerHTML=(Math.abs(e)<.05?'on the meter':e>0?'stops over':'stops under')+'<br>'+(lost<.001?'nothing lost':(lost*100).toFixed(0)+'% lost');
+    q('.st').textContent=FILMS[film][0].toUpperCase()+' 200 · 07/12 · RAW + 48';
+    dial(q('.dl'),I);orb(q('.orb canvas'),I.orbR,I);
+    q('.ring').style.setProperty('--rot',(-P[sel]/DEF[sel][2]*DEF[sel][6])+'deg');
+    const sig=sel+P[sel];if(I.sig&&I.sig!==sig&&q('.dl').animate)q('.dl').animate([{filter:'brightness(1.9)'},{filter:'brightness(1)'}],{duration:130});I.sig=sig;
+    q('.chips').childNodes.forEach(c=>{const key=c.dataset.k;c.classList.toggle('on',key===sel);c.firstChild.textContent=key==='A'?'ƒ':DEF[key][4];c.lastChild.textContent=DEF[key][3](P[key])})});
+}
+// Develop
+let E=null;
+function buildEdit(){const host=document.getElementById('edit'), k=.68, w=402*k, h=874*k, rc=46*k, sy=h*.47;
+  host.style.cssText+=`width:${w}px;height:${h}px;border-radius:${rc}px`;
+  host.innerHTML=`<canvas class="pic"></canvas>
+   <div class="abs glass" style="left:0;right:0;top:${sy}px;bottom:0;border-radius:${28*k}px ${28*k}px 0 0;padding:${10*k}px ${16*k}px">
+     <div style="width:${40*k}px;height:${5*k}px;border-radius:3px;background:rgba(255,255,255,.4);margin:0 auto ${12*k}px"></div>
+     <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font:700 ${22*k}px var(--ui);letter-spacing:-.02em">Develop</b><span class="fn" style="font:600 ${10*k}px var(--mono);letter-spacing:.06em;color:var(--amber)"></span></div>
+     <div class="cards" style="display:flex;gap:${9*k}px;margin:${18*k}px 0 ${16*k}px;padding:0 ${4*k}px"></div>
+     <canvas class="cv" style="border-radius:${12*k}px;background:rgba(0,0,0,.28)"></canvas>
+     <div style="font:600 ${9.5*k}px var(--mono);letter-spacing:.06em;margin:${14*k}px 0 ${4*k}px;color:#cfcdc8">CONTRAST</div>
+     <input class="sl" type="range" min="0.6" max="1.7" step="0.02" value="1" aria-label="Contrast">
+     <div style="display:flex;gap:${8*k}px;margin-top:${12*k}px">${['Tone','Colour','Mask','Detail','Export'].map((t,i)=>`<div class="glass" style="flex:1;height:${44*k}px;border-radius:${22*k}px;display:flex;align-items:center;justify-content:center;font:600 ${11*k}px var(--ui);${i?'':'background:linear-gradient(180deg,var(--amber),var(--amber2));color:#161109;border-color:#ffd9a8'}">${t}</div>`).join('')}</div>
+   </div>`;
+  const q=s=>host.querySelector(s), cards=q('.cards'), cw=(w-32*k-8*k-36*k)/5;
+  FILMS.forEach((f,i)=>{const c=document.createElement('div');c.className='card';const cv=document.createElement('canvas');c.append(cv);c.onclick=()=>{film=i;draw()};cards.append(c);
+    picture(cv,cw,cw*4/3,{film:i,ev:0,res:1,mode:0})});
+  q('.sl').oninput=e=>{con=+e.target.value;drawEdit()};
+  E={q,w,h,k,sy,cw};
+}
+function drawEdit(){if(!E)return;const {q,w,h,k,sy}=E;
+  picture(q('.pic'),w,sy+30*k,{ev:0,con,mode:0});
+  q('.fn').textContent=FILMS[film][0].toUpperCase()+' 200';q('.cards').childNodes.forEach((c,i)=>c.classList.toggle('on',i===film));
+  const cv=q('.cv'), cwid=w-32*k, ch=96*k, x=size(cv,cwid,ch), {b}=hist(w,h,0), mx=Math.max(...b), X=s=>cwid*(s-BOT)/(TOP-BOT);
+  x.fillStyle='rgba(255,255,255,.2)';x.beginPath();x.moveTo(0,ch);b.forEach((v,i)=>x.lineTo(X(BOT+i/4+.125),ch-Math.sqrt(v/mx)*(ch-10*k)));x.lineTo(cwid,ch);x.fill();
+  x.strokeStyle='#ffab4a';x.lineWidth=2;x.beginPath();const g0=con*FILMS[film][3];
+  for(let s=BOT;s<=TOP;s+=.25){const lin=.18*Math.pow(2,Math.min(s,CLIP)), y0=Math.pow(lin/.18,g0)*.18, d=Math.pow(Math.min(y0*(1+y0/9)/(1+y0)*1.9,1.3)/1.3,1/2.2);s===BOT?x.moveTo(X(s),ch-4-d*(ch-10)):x.lineTo(X(s),ch-4-d*(ch-10))}
+  x.stroke();x.fillStyle='rgba(255,255,255,.75)';x.font=`600 ${Math.max(6,8.5*k)}px ui-monospace,Menlo,monospace`;x.fillText('SHADOWS',8*k,12*k);x.textAlign='right';x.fillText('HIGHLIGHTS',cwid-8*k,ch-8*k);
+}
+// Layout check: no overlaps, nothing off screen, touch targets at least 44 pt, dial labels clear of each other and of the keys
+function audit(){const out=[];let minT=1e9;document.querySelectorAll('.L').forEach(l=>{l.style.transition='none';l.style.transform=''});const hit=(a,b)=>a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5;
+  insts.forEach(I=>{const {host,k,R,cx,cy,phi0,span}=I, name=host.id, dr=host.getBoundingClientRect(), el=s=>[...host.querySelectorAll(s)];
+    const items=[...el('.chip'),...el('.well'),...el('.bar'),...el('.mtr'),...el('.rd'),...el('.swap')].map(e=>[e,e.getBoundingClientRect()]);
+    items.forEach(([e,a],i)=>{if(a.left<dr.left-1||a.right>dr.right+1||a.top<dr.top-1||a.bottom>dr.bottom+1)out.push(name+': '+e.className+' is off screen');
+      items.forEach(([f,b],j)=>{if(j>i&&hit(a,b))out.push(name+': '+e.className+' overlaps '+f.className)})});
+    [...el('.chip'),...el('.orb'),...el('.bar'),...el('.swap')].forEach(e=>{const r=e.getBoundingClientRect(),m=Math.min(r.width,r.height)/k;minT=Math.min(minT,m);if(m<43.9)out.push(name+': '+e.className+' is '+m.toFixed(0)+' pt, under 44')});
+    const pr=host.querySelector('.pic').getBoundingClientRect(), ar=pr.width/pr.height, want=I.open?4/3:3/4;if(Math.abs(ar/want-1)>.005)out.push(name+': picture is '+ar.toFixed(3)+', not '+want.toFixed(3));
+    const x=document.createElement('canvas').getContext('2d'), rl=R-31*k;
+    let chipMax=0;el('.chip').forEach(e=>{const r=e.getBoundingClientRect();[[r.left,r.top],[r.right,r.top],[r.left,r.bottom],[r.right,r.bottom]].forEach(([px,py])=>chipMax=Math.max(chipMax,Math.hypot(px-dr.left-cx,py-dr.top-cy)))});
+    if(chipMax>rl-12*k)out.push(name+': a key is within 4 pt of the dial labels');
+    if(!I.small)[...el('.chip'),...el('.orb')].forEach(e=>{if(e.getBoundingClientRect().bottom>dr.bottom-34*k+1)out.push(name+': '+e.className+' is in the home-bar area')});
+    Object.keys(DEF).forEach(key=>{const d=DEF[key];[d[0],(d[0]+d[1])/2,d[1]].forEach(v0=>{const v=snap(key,v0), sa=rad(d[6])*I.as, L=[];
+      x.font=`700 ${Math.max(8,17*k)}px -apple-system,"Helvetica Neue",sans-serif`;L.push([0,x.measureText(d[3](v)).width]);
+      x.font=`600 ${Math.max(6,11.5*k)}px -apple-system,"Helvetica Neue",sans-serif`;
+      for(let i=Math.round((d[0]-v)/d[2]);i<=Math.round((d[1]-v)/d[2]);i++){const off=i*sa;if(Math.abs(off)>span||i===0)continue;
+        if(Math.round((v+i*d[2])/d[2])%d[5]===0&&Math.abs(off)>rad(key==='S'||key==='W'?17:12))L.push([off,x.measureText(d[3](v+i*d[2])).width])}
+      L.sort((a,b)=>a[0]-b[0]);for(let i=1;i<L.length;i++){const gap=(L[i][0]-L[i-1][0])*rl-(L[i][1]+L[i-1][1])/2;if(gap<2)out.push(name+': '+d[4]+' labels touch at '+d[3](v))}})})});
+  return {problems:[...new Set(out)],minTouch:minT}}
+
+// ---- The rest of the app. Each screen is laid out at real point sizes (402 x 874).
+const CC=['735244','c29682','627a9d','576c43','8580b1','67bdaa','d67e2c','505ba6','c15a63','5e3c6c','9dbc40','e0a32e','383d96','469449','af363c','e7c71f','bb5695','0885a1','f3f3f2','c8c8c8','a0a0a0','7a7a79','555555','343434'];
+const nav=(t,r)=>`<div class="t key round" style="left:12px;top:54px">‹</div><div style="position:absolute;left:70px;right:90px;top:54px;height:44px;display:flex;align-items:center;justify-content:center"><span class="glass" style="font-weight:600;font-size:16px;padding:8px 16px;border-radius:20px">${t}</span></div>${r?`<div class="t key" style="position:absolute;right:12px;top:54px;padding:0 14px;min-width:44px">${r}</div>`:''}`;
+const sld=(l,v)=>`<div class="lab" style="margin-top:6px">${l}</div><div class="t sld"><b style="width:${v}%"></b><i style="left:${v}%"></i></div>`;
+const row=(l,r)=>`<div class="t rowi"><span>${l}</span>${r}</div>`, tg=on=>`<i class="tg${on?' on':''}"></i>`, val=v=>`<span class="lab" style="color:#fff">${v}</span>`;
+const FRM=[[1,0,0,.4],[.7,.3,.02,-.6],[.62,.38,.04,1.9],[.7,0,.3,.9],[1,0,0,0],[.6,.4,.02,-1.4],[.7,0,.18,1.2],[.66,.2,.34,.3],[.6,.4,.06,2.3],[1,0,0,-.4],[.6,.06,.4,1.6],[.7,.3,.3,-.2]];
+const SCREENS=[
+['The roll','The library is a contact sheet of true 4:3 frames. A red dot marks a frame that lost highlights, so you can find the badly exposed ones without opening any. One key develops the whole roll again with another film.',
+ ()=>nav('Rolls','Select')+`<div style="position:absolute;left:16px;top:106px"><div class="h1">Roll 14</div><div class="lab" style="margin-top:4px">Neutral 200 · 12 frames · 14 Nov</div></div>
+  <div style="position:absolute;left:16px;top:176px;display:grid;grid-template-columns:repeat(4,86px);gap:8px">${FRM.map((f,i)=>`<div><div class="t th${i===4?' on':''}" style="width:86px;height:115px"><canvas data-p="86,115,${f[3]},0,0,${f[1]},${f[0]},${f[2]}"></canvas>${f[3]>1.8?'<i style="position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:#e23e30;box-shadow:0 0 0 1.5px #fff"></i>':''}</div><div class="lab" style="margin-top:4px">${String(i+1).padStart(2,'0')}</div></div>`).join('')}</div>
+  <div class="glass grp" style="position:absolute;left:16px;right:16px;top:612px">${row('Lost highlights',val('Frames 03 · 09'))}${row('Storage',val('1.1 GB'))}</div>
+  <div style="position:absolute;left:16px;right:16px;top:740px;display:flex;gap:10px"><div class="t key" style="flex:1;height:52px">Share recipe</div><div class="t key am" style="flex:1.4;height:52px">Develop roll</div></div>`],
+['The negative','Everything Apple gives an app, saved with each frame and shown as a stack of plates. Switch a layer off to save space. The untouched sensor data is the bottom plate. A layer this phone can\'t record would be greyed out with the reason.',
+ ()=>`<canvas data-p="402,536,0,0,0" style="position:absolute;left:0;top:0"></canvas>`+nav('Frame 07','⋯')+`<div class="glass sheet" style="top:372px"><div class="grab"></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px"><span style="font:700 22px var(--ui)">The negative</span><span class="lab">5 layers · about 90 MB</span></div>
+  ${[['Recipe · the look, as text','#f3f1ec','#111',1],['HDR gain map','#a9a9b0','#111',1],['Depth','#7b7c85','#fff',1],['ProRAW 48 MP · merged by Apple','#4a4b54','#fff',1],['Sensor RAW 12 MP · untouched','#16171b','#fff',1]].map(l=>`<div class="t plate" style="background:${l[1]};color:${l[2]}"><span style="font-weight:600;font-size:14px">${l[0]}</span>${tg(l[3])}</div>`).join('')}
+  <div class="glass grp" style="margin-top:6px">${row('Develop from',val('Sensor RAW ›'))}</div></div>`],
+['Colour','A standard 24-patch colour chart is the tool. Each patch is cut corner to corner: the true colour above, what this phone and film produce below. Tap a patch to adjust that colour. The picture sits on neutral grey here so nothing skews your eye.',
+ ()=>nav('Colour','Done')+`<div style="position:absolute;left:0;right:0;top:106px;height:300px;background:#767676;display:flex;align-items:center;justify-content:center"><canvas data-p="204,272,0,1,0" style="box-shadow:0 8px 24px rgba(0,0,0,.4)"></canvas></div>
+  <div class="glass sheet" style="top:414px"><div class="grab"></div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">${CC.map((c,i)=>{const n=parseInt(c,16),o=[(n>>16)&255,(n>>8)&255,n&255],d=[[10,-4,-9],[-6,5,4],[14,-10,-12]][i%3].map(v=>v*(i===14?2.2:i>17?.15:.7));return `<div class="t sw${i===6?' on':''}" style="height:44px;background:#${c}"><u style="background:rgb(${o.map((v,k)=>clamp(v+d[k],0,255))})"></u></div>`}).join('')}</div>
+  <div style="display:flex;justify-content:space-between;margin:12px 0 2px"><span class="lab" style="color:var(--amber)">Orange selected</span><span class="lab">Error shown after calibration</span></div>
+  ${sld('Hue',52)}${sld('Colourfulness',64)}${sld('Brightness',46)}</div>`],
+['Masks','A mask picks part of the picture by brightness, colour, depth or subject. Here the bright window is selected and tinted amber. The two thumbs set the range on the scene\'s own tone graph, so you can see what you are selecting.',
+ ()=>nav('Mask','Done')+`<canvas data-p="330,440,0,0,1" style="position:absolute;left:36px;top:106px;border-radius:8px"></canvas>
+  <div class="glass sheet" style="top:556px"><div class="grab"></div><div style="display:flex;gap:6px">${['Bright','Colour','Depth','Subject','Brush'].map((t,i)=>`<div class="t key${i?'':' am'}" style="flex:1;font-size:13px">${t}</div>`).join('')}</div>
+  <div class="lab" style="margin:12px 0 4px">Range · highlights only</div><canvas data-h="370,36" style="border-radius:8px;background:rgba(0,0,0,.3)"></canvas>
+  <div class="t sld"><b style="left:68%;width:32%"></b><i style="left:68%"></i><i style="left:100%;margin-left:-28px"></i></div>
+  <div style="display:flex;gap:10px;margin-top:6px"><div class="t key" style="flex:1">Invert</div><div class="t key" style="flex:1">Soften edge</div><div class="t key" style="flex:1">Add mask</div></div></div>`],
+['Export','Pick where the photo is going and the app shows what that place can\'t display. The negative is always kept, so an export never replaces the original.',
+ ()=>`<canvas data-p="402,536,0,0,0" style="position:absolute;left:0;top:0;filter:brightness(.55)"></canvas>`+nav('Export','')+`<canvas data-p="210,280,0,0,0" style="position:absolute;left:96px;top:110px;border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.6)"></canvas>
+  <div class="glass sheet" style="top:404px"><div class="grab"></div><div style="display:flex;gap:6px">${['Web','Wide colour','HDR','Print'].map((t,i)=>`<div class="t key${i===0?' am':''}" style="flex:1;font-size:13px">${t}</div>`).join('')}</div>
+  <div class="glass grp" style="margin-top:14px">${row('Format',val('HEIF 10-bit ›'))}${row('Size',val('48 MP'))}${row('Colours out of range',val('Shown after render'))}${row('Fit colours',val('Keep hue ›'))}${row('Keep negative',val('Always'))}</div>
+  <div class="t key am" style="height:56px;margin-top:16px;font-size:17px">Export 1 photo</div></div>`],
+['First run','One screen teaches the one idea: turn the ring, press the lens. Then it asks for the camera. There is no account and no tour.',
+ ()=>`<div style="position:absolute;left:51px;top:150px;width:300px;height:150px"><div class="glass ring" style="position:absolute;inset:0;border-radius:150px 150px 0 0;--R:150px;--kk:1;--rot:8deg"></div>
+   <div class="well" style="left:150px;top:112px;width:86px;height:86px"></div><div class="orb" style="left:150px;top:112px;width:72px;height:72px;background:radial-gradient(circle at 40% 35%,#8b7a66,#2a2520)"><i></i></div>
+   <div style="position:absolute;left:142px;top:-12px;border:8px solid transparent;border-top:12px solid var(--amber)"></div></div>
+  <div style="position:absolute;left:28px;right:28px;top:352px"><div class="h1">Turn the ring.</div><div class="h1" style="color:var(--amber);margin-top:8px">Press the lens.</div></div>
+  <div style="position:absolute;left:28px;right:28px;top:462px">${['The ring sets whichever control is lit.','The lens magnifies the centre, so you can check focus.','Every frame keeps an untouched negative.'].map((t,i)=>`<div style="display:flex;gap:12px;align-items:center;min-height:52px"><span class="n" style="flex:none;margin:0">${i+1}</span><span style="color:#d6d4cf">${t}</span></div>`).join('')}</div>
+  <div class="t key am" style="position:absolute;left:28px;right:28px;top:680px;height:56px;font-size:17px">Allow the camera</div>
+  <div class="lab" style="position:absolute;left:28px;right:28px;top:756px;text-align:center">Photos stay on this phone</div>`],
+['Settings','Short, and in plain words. The controls-side switch here moves the Duo\'s dial above. Each layer of the negative can be switched off to save space.',
+ ()=>nav('Settings','')+`<div style="position:absolute;left:16px;right:16px;top:112px">
+  <div class="lab" style="margin:0 0 6px 4px">Controls</div><div class="glass grp"><div class="rowi" style="min-height:60px"><span>Dial side on the open Duo</span><span style="display:flex;gap:6px"><span class="t key side am" data-side="right" style="padding:0 14px">Right</span><span class="t key side" data-side="left" style="padding:0 14px">Left</span></span></div>${row('Clicks you can feel',tg(1))}${row('Layers move with tilt',tg(1))}</div>
+  <div class="lab" style="margin:18px 0 6px 4px">Saved with every frame</div><div class="glass grp">${row('Sensor RAW',tg(1))}${row('ProRAW 48 MP',tg(1))}${row('Depth',tg(1))}${row('HDR gain map',tg(1))}</div>
+  <div class="lab" style="margin:18px 0 6px 4px">Develop</div><div class="glass grp">${row('Classic decode, no machine learning',tg(0))}${row('Mirror the viewfinder',tg(0))}</div></div>`]];
+function buildScreens(){const shelf=document.getElementById('shelf');
+  shelf.innerHTML=SCREENS.map((S,i)=>`<figure><div class="ph"><div class="scr" data-name="${S[0]}">${S[2]()}</div></div><figcaption><b>${S[0]}</b>${S[1]}</figcaption></figure>`).join('');
+  shelf.querySelectorAll('canvas[data-p]').forEach(c=>{const [w,h,e,f,m,u0,z,v0]=c.dataset.p.split(',').map(Number), cr=z?[u0,u0+z,v0,v0+z]:undefined;
+    picture(c,w,h,{ev:e,film:f,mode:0,res:1,crop:cr});
+    if(m){const x=c.getContext('2d');x.fillStyle='rgba(255,171,74,.55)';for(let j=0;j<h;j+=2)for(let i=0;i<w;i+=2)if(scene(i/w,j/h)[0]>1.5)x.fillRect(i,j,2,2)}});
+  shelf.querySelectorAll('canvas[data-h]').forEach(c=>{const [w,h]=c.dataset.h.split(',').map(Number), x=size(c,w,h), {b}=hist(3,4,0), mx=Math.max(...b);
+    b.forEach((v,i)=>{const s0=BOT+i/4;x.fillStyle=s0>1.5?'#ffab4a':'rgba(255,255,255,.35)';const bh=Math.sqrt(v/mx)*(h-6);x.fillRect(w*i/b.length+1,h-bh,w/b.length-2,bh)})});
+  shelf.querySelectorAll('.rowi,.plate').forEach(r=>{const t=r.querySelector('.tg');if(t)r.onclick=()=>t.classList.toggle('on')});
+  shelf.querySelectorAll('.sw').forEach(e=>e.onclick=()=>{shelf.querySelectorAll('.sw').forEach(o=>o.classList.toggle('on',o===e))});
+  shelf.querySelectorAll('.th').forEach(e=>e.onclick=()=>{shelf.querySelectorAll('.th').forEach(o=>o.classList.toggle('on',o===e))});
+  shelf.querySelectorAll('.side').forEach(e=>e.onclick=()=>{shelf.querySelectorAll('.side').forEach(o=>o.classList.toggle('am',o===e));const d=insts.find(i=>i.open);build('duo',951,669,d.k,e.dataset.side);draw();report()});
+}
+// Layout check for those screens: touch targets, nothing off screen, no control or text overlapping another
+function auditScreens(){const out=[];let minT=1e9, n=0;const hit=(a,b)=>a.left<b.right-.5&&b.left<a.right-.5&&a.top<b.bottom-.5&&b.top<a.bottom-.5;
+  document.querySelectorAll('.scr').forEach(sc=>{n++;const name=sc.dataset.name, dr=sc.parentNode.getBoundingClientRect(), s=dr.width/402;
+    const T=[...sc.querySelectorAll('.t')].map(e=>[e,e.getBoundingClientRect()]);
+    T.forEach(([e,a],i)=>{const m=Math.min(a.width,a.height)/s;minT=Math.min(minT,m);if(m<43.9)out.push(name+': "'+e.textContent.trim().slice(0,18)+'" is '+m.toFixed(0)+' pt');
+      if(a.left<dr.left-1||a.right>dr.right+1||a.top<dr.top-1||a.bottom>dr.bottom+1)out.push(name+': "'+e.textContent.trim().slice(0,18)+'" is off screen');
+      T.forEach(([f,b],j)=>{if(j>i&&!e.contains(f)&&!f.contains(e)&&hit(a,b))out.push(name+': "'+e.textContent.trim().slice(0,14)+'" overlaps "'+f.textContent.trim().slice(0,14)+'"')})});
+    const L=[...sc.querySelectorAll('*')].filter(e=>!e.children.length&&e.textContent.trim()&&e.tagName!=='CANVAS').map(e=>{const r=document.createRange();r.selectNodeContents(e);return [e,r.getBoundingClientRect(),e.getBoundingClientRect()]});
+    L.forEach(([e,a,box],i)=>{if(a.left<dr.left-1||a.right>dr.right+1||a.bottom>dr.bottom+1)out.push(name+': text "'+e.textContent.trim().slice(0,18)+'" is off screen');
+      if(a.width>box.width+1.5&&getComputedStyle(e).display!=='inline')out.push(name+': text "'+e.textContent.trim().slice(0,18)+'" spills its box');
+      const host=e.closest('.t');if(host){const hr=host.getBoundingClientRect();if(a.left<hr.left-1||a.right>hr.right+1)out.push(name+': text "'+e.textContent.trim().slice(0,18)+'" spills its control')}
+      L.forEach(([f,b],j)=>{if(j>i&&hit(a,b))out.push(name+': text "'+e.textContent.trim().slice(0,14)+'" overlaps "'+f.textContent.trim().slice(0,14)+'"')})});
+    sc.querySelectorAll('canvas[data-p]').forEach(c=>{const r=c.getBoundingClientRect();if(Math.abs(r.width/r.height/.75-1)>.01)out.push(name+': a picture is not 4:3')})});
+  return {problems:[...new Set(out)],minTouch:minT,count:n}}
+build('hero',402,874,.8);build('small',375,667,.62);build('duo',951,669,Math.min(.9,(Math.min(1120,innerWidth)-36)/951));buildScreens();
+document.getElementById('exBtn').onclick=e=>{const d=document.getElementById('hero');d.querySelectorAll('.L').forEach(l=>{l.style.transition='';l.style.transform=''});const on=d.classList.toggle('ex');e.target.textContent=on?'Put the layers back':'Pull the layers apart'};
+document.getElementById('viewBtn').onclick=e=>{mode=(mode+1)%3;e.target.textContent='View: '+['look','false colour','what is lost'][mode];draw()};
+function report(){const a=audit(), b=auditScreens(), side=insts.find(i=>i.open).dir<0?'left':'right', bad=[...a.problems,...b.problems];
+  document.getElementById('audit').textContent=bad.length?'Layout check found '+bad.length+': '+bad.join('; '):'Layout check, run on this page just now. Camera on 3 screens (Duo controls on the '+side+'), every control at 3 positions, and '+b.count+' other screens. No control or text overlaps another, nothing is off screen, every picture is a true 4:3, smallest touch target '+Math.min(a.minTouch,b.minTouch).toFixed(0)+' pt.';return bad}
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{draw();report()});
+</script>
+</body>
+</html>

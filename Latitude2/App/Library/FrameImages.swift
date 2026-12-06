@@ -1,0 +1,165 @@
+import CoreImage
+import CoreGraphics
+import Foundation
+import ImageIO
+import LatitudeKit
+import Metal
+import UniformTypeIdentifiers
+
+/// Developed pictures of stored negatives for the screen: one develop at a time, kept in memory (about 200 MB at most) and on disk.
+actor FrameImages {
+    private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int
+    private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it.
+    private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+    private var memory: [String: CGImage] = [:], order: [String] = [], held = 0
+    private var tail: Task<Void, Never>?
+    /// Test hook: how many develops have run.
+    private(set) var developsRun = 0
+    /// Test hook: images held in memory.
+    var memoryCount: Int { memory.count }
+    /// Test hook: bytes of the images held in memory.
+    var memoryBytes: Int { held }
+
+    init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20) {
+        self.developer = developer; self.store = store; folder = cacheFolder; self.memoryLimit = memoryLimit
+        try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
+    }
+
+    // shortcut: the disk cache has no size cap; cap it if old looks pile up.
+    /// Nil when the recipe cannot be encoded: such a look is developed every time and never cached.
+    /// The source is in the key, so a develop that began before a change of source can only write under the old source's key.
+    /// (Entries from before the source was keyed have no source suffix and are never read.)
+    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
+        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-\(source.rawValue)" }
+    }
+
+    /// What Photos was last sent for a frame: the recipe's digest, plus the layer when it is not the best one. A frame on its best
+    /// layer keeps the plain digest it was stored with, so adding the layer does not make every sent frame look changed.
+    static func sentDigest(_ n: Negative) -> String? {
+        let source = Source.chosen(for: n)
+        return digest(n.recipe).map { source == Source.best(for: n) ? $0 : "\($0)+\(source.rawValue)" }
+    }
+
+    /// FNV-1a 64 of the recipe's encoded bytes, as 16 hex digits: a picture is kept per look. Nil when the recipe cannot be encoded.
+    /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
+    static func digest(_ r: Recipe) -> String? {
+        guard var bytes = try? r.encoded() else { return nil }
+        // A look an older format could hold hashes that format's bytes, so a format bump does not look like an edit to the digests
+        // already stored (resume() would re-send every photo to Photos).
+        // A grade with no wheel amount above 0 is the picture without it (a leftover hue or a balance moves nothing), so it
+        // drops to format 3 like the renderer drops it: same picture, same digest. A neutral crop drops first, to format 5;
+        // then detail and optics, to format 4.
+        let noCrop = r.crop.isNeutral
+        let noDetailOptics = noCrop && r.detail.isNeutral && r.optics.isNeutral
+        let noMixerGrade = noDetailOptics && r.mixer.isNeutral && r.grade.isNeutral
+        let noFilmExtras = noMixerGrade && r.film.fade == 0 && r.film.push == 0
+        if noCrop, let old = oldest(bytes, dropDetailOptics: noDetailOptics, dropMixerGrade: noMixerGrade, dropFilmExtras: noFilmExtras) {
+            bytes = old
+        }
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return String(format: "%016llx", h)
+    }
+    /// Format 6's bytes as format 5 wrote them (no `crop`, version 5); with `dropDetailOptics` as format 4 wrote them (no `detail`
+    /// or `optics`, version 4); with `dropMixerGrade` as format 3 wrote them (no `mixer` or `grade`, version 3); and with
+    /// `dropFilmExtras` as format 2 wrote them (no film `fade` or `push`, version 2).
+    /// Keys stay sorted. Each step applies only when the ones before it did.
+    private static func oldest(_ bytes: Data, dropDetailOptics: Bool, dropMixerGrade: Bool, dropFilmExtras: Bool) -> Data? {
+        guard case .object(var r)? = try? JSONDecoder().decode(JSONValue.self, from: bytes),
+              case .object(var film)? = r["film"], case .number(let version)? = r["version"] else { return nil }
+        r["crop"] = nil
+        var v = version == 6 ? 5 : version
+        if dropDetailOptics {
+            r["detail"] = nil; r["optics"] = nil
+            if v == 5 { v = 4 }
+            if dropMixerGrade {
+                r["mixer"] = nil; r["grade"] = nil
+                if v == 4 { v = 3 }
+                if dropFilmExtras {
+                    film["fade"] = nil; film["push"] = nil
+                    r["film"] = .object(film)
+                    if v == 3 { v = 2 }
+                }
+            }
+        }
+        r["version"] = .number(v)
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        return try? e.encode(JSONValue.object(r))
+    }
+    private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".heic") }
+
+    /// The picture developed with `recipe`, or nil when it cannot be developed. Never throws.
+    /// `inMemory: false` (a zoomed frame's large develop) keeps it on disk only, so a few of them cannot fill the memory cache.
+    /// `source` is the layer to develop from; nil reads the frame's chosen one from the store.
+    func image(_ id: UUID, recipe: Recipe, source: Source? = nil, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
+        guard let source = await resolve(source, id) else { return nil }
+        let k = key(id, longEdge, recipe, source)
+        if let k, let hit = memory[k] { return hit }
+        let previous = tail
+        let work = Task { () -> CGImage? in
+            await previous?.value
+            return await self.load(id, recipe, source, longEdge, k, inMemory)
+        }
+        tail = Task { _ = await work.value }
+        // A cell scrolled away cancels its wait; its develop is then skipped if it has not started.
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
+    private func resolve(_ source: Source?, _ id: UUID) async -> Source? {
+        if let source { return source }
+        return (try? await store.negative(id)).map { Source.chosen(for: $0) }
+    }
+
+    func forget(_ id: UUID) {
+        let prefix = id.uuidString + "-"
+        for k in memory.keys where k.hasPrefix(prefix) { drop(k) }
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where f.hasPrefix(prefix) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(f))
+        }
+    }
+
+    /// The long edge, in pixels, of the picture the frame develops to, its saved crop applied; nil when it cannot be read.
+    func fullLongEdge(_ id: UUID) async -> Int? {
+        guard let n = try? await store.negative(id), let size = try? await developer.fullSize(id, source: Source.chosen(for: n), lensCorrection: n.recipe.optics.lensCorrection) else { return nil }
+        return Int(max(size.width, size.height))
+    }
+
+    private func load(_ id: UUID, _ recipe: Recipe, _ source: Source, _ longEdge: Int, _ k: String?, _ inMemory: Bool) async -> CGImage? {
+        if let k, let hit = memory[k] { return hit }
+        if let k, let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            if inMemory { remember(img, k) }
+            return img
+        }
+        guard !Task.isCancelled, (try? await store.negative(id)) != nil else { return nil }
+        developsRun += 1
+        guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge),
+              let img = cgImage(texture) else { return nil }
+        // A frame deleted during its develop must not come back into the cache.
+        guard let k, (try? await store.negative(id)) != nil else { return img }
+        if let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+            if !CGImageDestinationFinalize(dest) { try? FileManager.default.removeItem(at: file(k)) }
+        }
+        if inMemory { remember(img, k) }
+        return img
+    }
+
+    private func cgImage(_ texture: MTLTexture) -> CGImage? {
+        guard let ci = CIImage(mtlTexture: texture, options: [.colorSpace: displayP3]) else { return nil }
+        let upright = ci.oriented(.downMirrored)    // texture rows run top first, Core Image's run bottom first
+        return context.createCGImage(upright, from: upright.extent, format: .RGBA8, colorSpace: displayP3)
+    }
+
+    private func remember(_ img: CGImage, _ k: String) {
+        drop(k)
+        order.append(k); memory[k] = img; held += img.bytesPerRow * img.height
+        while held > memoryLimit, order.count > 1 { drop(order[0]) }
+    }
+
+    private func drop(_ k: String) {
+        guard let img = memory.removeValue(forKey: k) else { return }
+        held -= img.bytesPerRow * img.height
+        order.removeAll { $0 == k }
+    }
+}
