@@ -172,16 +172,19 @@ struct FilmSheet: View {
     private func sizeSwitch(_ capture: CaptureModel, _ abilities: StillAbilities) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                sizeKey(capture, "12 MP", .sensor12, enabled: true)
-                sizeKey(capture, "48 MP", .proRAW48, enabled: abilities.proRAW)
+                sizeKey(capture, "12 MP", .twelve, enabled: true)
+                sizeKey(capture, "\(abilities.fullMegapixels > 12 ? abilities.fullMegapixels : 48) MP", .full, enabled: abilities.fullMegapixels > 12)
             }
             .padding(4)
             .instrumentGlass(in: .capsule)
-            if !abilities.proRAW {
-                Text(ScreenText.needsProRAWSentence).font(.footnote).foregroundStyle(GalleryStyle.quietColour).multilineTextAlignment(.center)
+            if abilities.fullMegapixels <= 12 {
+                Text(Self.onlyTwelve).font(.footnote).foregroundStyle(GalleryStyle.quietColour).multilineTextAlignment(.center)
             }
         }
     }
+
+    /// The same resolution as Settings: both write `Preferences.size` through the capture model.
+    static let onlyTwelve = "This camera's largest is 12 MP."
 
     private func sizeKey(_ capture: CaptureModel, _ name: String, _ size: StillSize, enabled: Bool) -> some View {
         let on = capture.size == size
@@ -195,7 +198,7 @@ struct FilmSheet: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(name)
-        .accessibilityHint(enabled ? "" : ScreenText.needsProRAWSentence)
+        .accessibilityHint(enabled ? "" : Self.onlyTwelve)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

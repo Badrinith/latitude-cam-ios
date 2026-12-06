@@ -23,10 +23,20 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.quickPreview") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.quickPreview") }
     }
-    /// Stored as "12" or "48" under the key earlier versions used.
+    /// The resolution, shared by Settings and the film sheet. Stored as "12" or "48" (full) under the key earlier versions used.
     static var size: StillSize {
-        get { defaults.string(forKey: "latitude2.size") == "48" ? .proRAW48 : .sensor12 }
-        set { defaults.set(newValue == .proRAW48 ? "48" : "12", forKey: "latitude2.size") }
+        get { defaults.string(forKey: "latitude2.size") == "48" ? .full : .twelve }
+        set { defaults.set(newValue == .full ? "48" : "12", forKey: "latitude2.size") }
+    }
+    /// The files each shot keeps; RAW, as earlier versions always kept, until changed.
+    static var format: StillFormat {
+        get { defaults.string(forKey: "latitude2.format").flatMap(StillFormat.init(rawValue:)) ?? .raw }
+        set { defaults.set(newValue.rawValue, forKey: "latitude2.format") }
+    }
+    /// The chosen camera's id (`Lens.id`); nil until one is chosen, which is the back wide.
+    static var lens: String? {
+        get { defaults.string(forKey: "latitude2.lens") }
+        set { defaults.set(newValue, forKey: "latitude2.lens") }
     }
     /// Stops above mid grey where the sensor clips, learned from the RAW of each shot; nil until one has been measured.
     static var meterLimit: Double? {

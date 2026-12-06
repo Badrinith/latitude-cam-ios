@@ -38,6 +38,7 @@ struct SettingsScreen: View {
     @State private var clicks = Preferences.clicks
     @State private var quickPreview = Preferences.quickPreview
     @State private var size = Preferences.size          // shown while there is no capture model to ask
+    @State private var format = Preferences.format
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -66,18 +67,24 @@ struct SettingsScreen: View {
     }
 
     /// What a category is set to, shown muted at the end of its row.
-    static func value(_ c: SettingsCategory, hand: Hand, kept: StillSize, clicks: Bool, bytes: Int64?, version: String) -> String {
+    static func value(_ c: SettingsCategory, hand: Hand, kept: String, clicks: Bool, bytes: Int64?, version: String) -> String {
         switch c {
         case .controls: hand == .left ? "Dial left" : "Dial right"
-        case .saved: kept == .proRAW48 ? "ProRAW · 48 MP" : "RAW · 12 MP"
+        case .saved: kept
         case .haptics: clicks ? "Clicks on" : "Clicks off"
         case .storage: bytes.map(Self.bytes) ?? ""
         case .about: version
         }
     }
 
-    /// The size the camera keeps: 48 MP only where this iPhone has ProRAW.
-    private var kept: StillSize { (capture?.size ?? size) == .proRAW48 && abilities.proRAW ? .proRAW48 : .sensor12 }
+    /// What the camera really keeps, after any fallback: "RAW · 12 MP", "RAW + JPEG · 48 MP", "HEIF · 12 MP".
+    static func kept(_ format: StillFormat, _ size: StillSize, abilities: StillAbilities) -> String {
+        let plan = StillPlan.plan(format, size, abilities: abilities)
+        return "\(plan.format.title) · \(plan.full ? abilities.fullMegapixels : min(12, abilities.fullMegapixels)) MP"
+    }
+    private var chosenSize: StillSize { capture?.size ?? size }
+    private var chosenFormat: StillFormat { capture?.format ?? format }
+    private var kept: String { Self.kept(chosenFormat, chosenSize, abilities: abilities) }
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -221,39 +228,59 @@ struct SettingsScreen: View {
         }
     }
 
+    /// The resolution and the files each shot keeps. What this camera cannot keep falls back, and the footnote says so.
     private var saved: some View {
-        SettingsGroup {
-            sizeRow(.sensor12, "12 MP · untouched sensor data", kept: kept, note: nil)
-            sizeRow(.proRAW48, "48 MP · ProRAW", kept: kept, note: abilities.proRAW ? nil : "This iPhone has no ProRAW.")
+        VStack(alignment: .leading, spacing: 0) {
+            Text("RESOLUTION").galleryLabel().padding(.horizontal, 6).padding(.bottom, 8)
+            SettingsGroup {
+                choiceRow("12 MP", detail: nil, on: chosenSize == .twelve) { setSize(.twelve) }
+                choiceRow("Full resolution", detail: "\(abilities.fullMegapixels) MP", on: chosenSize == .full) { setSize(.full) }
+            }
+            .padding(.bottom, 16)
+            Text("FORMAT").galleryLabel().padding(.horizontal, 6).padding(.bottom, 8)
+            SettingsGroup {
+                ForEach(StillFormat.allCases, id: \.self) { f in
+                    choiceRow(f.title, detail: Self.detail(f), on: chosenFormat == f) { setFormat(f) }
+                }
+            }
+            if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) {
+                Text(note).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
+            }
         }
     }
 
-    private func sizeRow(_ s: StillSize, _ title: String, kept: StillSize, note: String?) -> some View {
-        let enabled = note == nil
-        return Button {
-            size = s
-            if let capture { capture.size = s } else { Preferences.size = s }
-        } label: {
+    private static func detail(_ f: StillFormat) -> String {
+        switch f {
+        case .heif: "Processed by Apple, small files"
+        case .jpeg: "Processed by Apple, opens anywhere"
+        case .raw: "Untouched sensor data (DNG)"
+        case .rawJPEG: "Both files for each shot"
+        }
+    }
+
+    private func setSize(_ s: StillSize) { size = s; if let capture { capture.size = s } else { Preferences.size = s } }
+    private func setFormat(_ f: StillFormat) { format = f; if let capture { capture.format = f } else { Preferences.format = f } }
+
+    /// A choice with a check when chosen. At AX3 and above the detail moves under the title.
+    private func choiceRow(_ title: String, detail: String?, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).foregroundStyle(enabled ? ControlStyle.text : GalleryStyle.quietColour)
-                    if let note { Text(note).font(.footnote).foregroundStyle(GalleryStyle.labelColour) }
+                RowStack {
+                    Text(title).foregroundStyle(ControlStyle.text)
+                    Spacer(minLength: 8)
+                    if let detail { Text(detail).font(.subheadline).foregroundStyle(ControlStyle.muted) }
                 }
-                Spacer(minLength: 8)
-                if kept == s {
-                    Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.amberText)
-                }
+                Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.amberText).opacity(on ? 1 : 0)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 52)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityHint(note ?? "")
-        .accessibilityAddTraits(kept == s ? [.isButton, .isSelected] : .isButton)
+        .accessibilityValue(detail ?? "")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     private static func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }

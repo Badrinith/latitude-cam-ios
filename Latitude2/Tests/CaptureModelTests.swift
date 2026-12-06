@@ -60,10 +60,43 @@ enum ProcessedHEIF {
     /// A camera that hands back a RAW-named file whose contents the injected measure never reads.
     @MainActor private final class RawStub: StillCamera {
         let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false)
-        func capture(_ size: StillSize) async throws -> CapturedStill {
+        func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
             let f = FileManager.default.temporaryDirectory.appendingPathComponent("raw-\(UUID().uuidString).dng")
             try Data([0]).write(to: f)
-            return CapturedStill(layer: .sensorRAW, file: f, metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+            return CapturedStill(files: [.sensorRAW: f], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+        }
+    }
+    /// RAW + JPEG: both files of one shot, as the camera feed hands them over.
+    @MainActor private final class PairStub: StillCamera {
+        let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false)
+        private(set) var asked: [StillFormat] = []
+        func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
+            asked.append(format)
+            let dir = FileManager.default.temporaryDirectory
+            let raw = dir.appendingPathComponent("raw-\(UUID().uuidString).dng")
+            try Data([0]).write(to: raw)
+            return CapturedStill(files: [.sensorRAW: raw, .processed: try ProcessedHEIF.grey(120, in: dir)], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+        }
+    }
+    func testARawAndJPEGShotKeepsBothLayersOnOneNegative() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let camera = PairStub()
+        let m = CaptureModel(camera: camera, darkroom: try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                                                    library: MemoryPhotoLibrary(access: .refused)),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
+        m.format = .rawJPEG
+        XCTAssertEqual(Preferences.format, .rawJPEG)
+        await m.start()
+        _ = await m.fire()
+        XCTAssertEqual(camera.asked, [.rawJPEG])
+        let kept = await m.darkroom.store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept.map(\.layers), [[.sensorRAW, .processed]])
+        XCTAssertEqual(kept.map(\.processed), [false])
+        XCTAssertEqual(Source.chosen(for: kept[0]), .sensorRAW)   // develops from the RAW; the JPEG stays beside it
+        for layer in [Layer.sensorRAW, .processed] {
+            let url = try await m.darkroom.store.url(for: layer, of: kept[0].id)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         }
     }
     private func waitFor(_ what: String, _ ok: @MainActor () async -> Bool) async throws {

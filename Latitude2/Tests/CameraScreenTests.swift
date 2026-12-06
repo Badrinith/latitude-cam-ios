@@ -36,13 +36,14 @@ final class CameraScreenTests: XCTestCase {
     }
     func testThePillSaysFilmFrameSizeAndSaving() {
         let roll = Roll(stockID: "neutral-200", startedAt: Date())
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .sensor12, developing: 0, live: true), "Neutral 200 · Frame 07 · RAW + HEIF")
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 0, live: true), "Neutral 200 · Frame 07 · RAW 48 + HEIF")
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: nil, developing: 0, live: true), "Neutral 200 · Frame 07 · HEIF")
-        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, size: .proRAW48, developing: 2, live: true), "Neutral 200 · Frame 07 · SAVING 2")
-        XCTAssertEqual(ScreenText.pill(roll: nil, frame: 0, size: .sensor12, developing: 0, live: false), "Neutral 200")
-        XCTAssertEqual(ScreenText.pill(roll: Roll(stockID: "neutral-200", startedAt: Date(), length: 36), frame: 7, size: .sensor12, developing: 0, live: true),
-                       "Neutral 200 · Frame 07/36 · RAW + HEIF")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, format: .raw, developing: 0, live: true), "Neutral 200 · Frame 07 · RAW")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, format: .rawJPEG, developing: 0, live: true), "Neutral 200 · Frame 07 · RAW + JPEG")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, format: .heif, developing: 0, live: true), "Neutral 200 · Frame 07 · HEIF")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, format: .jpeg, developing: 0, live: true), "Neutral 200 · Frame 07 · JPEG")
+        XCTAssertEqual(ScreenText.pill(roll: roll, frame: 7, format: .raw, developing: 2, live: true), "Neutral 200 · Frame 07 · SAVING 2")
+        XCTAssertEqual(ScreenText.pill(roll: nil, frame: 0, format: .raw, developing: 0, live: false), "Neutral 200")
+        XCTAssertEqual(ScreenText.pill(roll: Roll(stockID: "neutral-200", startedAt: Date(), length: 36), frame: 7, format: .raw, developing: 0, live: true),
+                       "Neutral 200 · Frame 07/36 · RAW")
         // The small phone's pill: the film and the frame.
         XCTAssertEqual(ScreenText.pillShort(roll: roll, frame: 12, live: true), "Neutral 200 · 12")
         XCTAssertEqual(ScreenText.pillShort(roll: roll, frame: 12, live: false), "Neutral 200")
