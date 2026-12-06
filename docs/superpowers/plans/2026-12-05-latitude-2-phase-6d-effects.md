@@ -348,7 +348,7 @@ These come after the final review and a Release install.
 
 1. Turn each effect up on one photo. The gallery, the viewer and the Photos copy should all look like the editor.
 2. Put a black and then a white border on a cropped, rotated photo. In the editor the border should hug the crop window, and the export should match.
-3. Switch the date stamp on. It should show the day the photo was taken, bottom right and upright, and be readable both in the thumbnail and in a 48 MP export.
+3. Switch the date stamp on. It should show the day the photo was taken, bottom right and upright, and be readable in the frame viewer and in a 48 MP export (in a gallery thumbnail it is too small to read).
 4. Add glow to a night scene with street lights, then export at 48 MP. There should be no squares or seams in the glow.
 5. Copy a look with effects onto another photo. The effects should come across and the crop should stay. The date should be the other photo's own.
 6. Open an old edited photo. It should look unchanged and must not be re-sent to Photos. Then walk the Effects group with VoiceOver: every control should say its name and value.
