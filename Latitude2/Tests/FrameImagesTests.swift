@@ -195,6 +195,13 @@ final class FrameImagesTests: XCTestCase {
         var r = Recipe.neutral; r.optics.vignette = -0.3
         XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatFiveDefault))
     }
+    func testFormatSixLookKeepsItsDigest() {
+        var r = Recipe.neutral
+        r.crop = Crop(aspect: .square, rect: CGRect(x: 0.125, y: 0, width: 0.75, height: 1))
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSixSquare))
+        r.effects.leak = 0.2
+        XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSixSquare))
+    }
     func testACropChangesTheDigest() {
         for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
             var r = Recipe.neutral; change(&r.crop)

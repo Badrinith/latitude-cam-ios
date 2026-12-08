@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class EditorScreenTests: XCTestCase {
     func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop"])
+        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop", "Effects"])
     }
 
     func testToolsOfEachGroup() {
@@ -171,6 +171,7 @@ extension EditorScreenTests {
         }
         XCTAssertEqual(EditorScreen.swatchValue(r.mixer[.red], selected: false), "hue 100, saturation -100, brightness 100")
         for g in EditorGroup.allCases { for t in Tool.tools(g) { _ = Tool.readout(r[keyPath: t.key], t) } }
+        for k in [\Recipe.effects.leak, \.effects.dust, \.effects.glow] { _ = Tool.readout(1e300, Tool(label: "", key: k, range: 0...1, step: 0.01)) }
         XCTAssertEqual(Tool.readout(r.mixer[.red].hue, Tool.mixer(.red)[0]), "+100")
         _ = Tool.readout(kelvin: r.temperature!)
         XCTAssertEqual(GradeWheelView.value(hue: r.grade.shadows.hue, amount: r.grade.shadows.amount).hasSuffix("100%"), true)
@@ -208,7 +209,7 @@ extension EditorScreenTests {
         let (m, _) = try model()
         XCTAssertEqual(EditorScreen.pictureAspect(m.recipe.crop, fullSize: Self.full), 4.0 / 3, accuracy: 1e-9)
         m.rotate(fullSize: Self.full)
-        XCTAssertEqual(m.recipe.crop.quarterTurns, 1)
+        XCTAssertEqual(m.recipe.crop.quarterTurns, 3)     // anti-clockwise, as Photos turns
         XCTAssertEqual(EditorScreen.pictureAspect(m.recipe.crop, fullSize: Self.full), 3.0 / 4, accuracy: 1e-9)
         for _ in 0..<3 { m.rotate(fullSize: Self.full) }
         XCTAssertEqual(m.recipe.crop.quarterTurns, 0)
@@ -305,7 +306,7 @@ extension EditorScreenTests {
                     XCTAssertEqual(a.y, b.y, accuracy: 1e-3, "k \(k), \(straighten)°, \(u)")
                 }
                 m.flip(fullSize: Self.full)
-                XCTAssertEqual(m.recipe.crop.quarterTurns, k)
+                XCTAssertEqual(m.recipe.crop.quarterTurns, (4 - k) % 4)     // k anti-clockwise presses
                 XCTAssertEqual(m.recipe.crop.straighten, straighten)
             }
         }
@@ -323,18 +324,93 @@ extension EditorScreenTests {
         XCTAssertEqual(Double(sa.width / sa.height), 4.0 / 3, accuracy: 0.002)
     }
 
-    /// A clockwise turn carries the keystone with the picture: the whole canvas after it is the one before, turned.
+    /// An anti-clockwise turn carries the keystone with the picture: the whole canvas after it is the one before, turned.
     @MainActor func testRotateCarriesThePerspective() throws {
         let (m, _) = try model()
         m.changeCrop(fullSize: Self.full) { $0.vertical = 0.5; $0.horizontal = -0.3; $0.straighten = 4 }
         let before = CropGeometry(crop: m.recipe.crop, fullSize: Self.full).uncropped()
         m.rotate(fullSize: Self.full)
-        XCTAssertEqual(m.recipe.crop.vertical, 0.3); XCTAssertEqual(m.recipe.crop.horizontal, 0.5)
+        XCTAssertEqual(m.recipe.crop.vertical, -0.3); XCTAssertEqual(m.recipe.crop.horizontal, -0.5)
         let after = CropGeometry(crop: m.recipe.crop, fullSize: Self.full).uncropped()
-        for u in Self.samples {      // turned clockwise, (x, y) of the old canvas lands at (1 - y, x)
-            let a = source(after, CGPoint(x: 1 - u.y, y: u.x)), b = source(before, u)
+        for u in Self.samples {      // turned anti-clockwise, (x, y) of the old canvas lands at (y, 1 - x)
+            let a = source(after, CGPoint(x: u.y, y: 1 - u.x)), b = source(before, u)
             XCTAssertEqual(a.x, b.x, accuracy: 1e-3, "\(u)"); XCTAssertEqual(a.y, b.y, accuracy: 1e-3, "\(u)")
         }
     }
 }
 
+
+// MARK: Effects
+
+extension EditorScreenTests {
+    @MainActor private func effectsModel(_ recipe: Recipe = .neutral, on d: Darkroom? = nil, shotAt: Date = Date()) throws -> (EditorModel, Darkroom) {
+        let d = try d ?? Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: shotAt, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+        return (EditorModel(negative: n, darkroom: d), d)
+    }
+
+    func testEffectsTools() {
+        let tools = Tool.tools(.effects)
+        XCTAssertEqual(tools.map(\.label), ["Light leak", "Dust and scratches", "Glow"])
+        XCTAssertEqual(tools.map(\.key), [\Recipe.effects.leak, \.effects.dust, \.effects.glow])
+        XCTAssertEqual(tools.map(\.range), [0...1, 0...1, 0...1])
+        XCTAssertEqual(tools.map(\.step), [0.01, 0.01, 0.01])
+        XCTAssertEqual(Tool.readout(0.35, tools[0]), "35")
+        XCTAssertEqual(FilmBorder.allCases.map(\.title), ["None", "Black", "White"])
+        XCTAssertEqual(EditorScreen.stampHint(shotAt: Date()), "Shows the day the photo was taken.")
+        XCTAssertEqual(EditorScreen.stampHint(shotAt: .distantPast), "This photo has no date.")
+    }
+
+    func testHugeEffectValuesReadOut() {
+        let t = Tool.tools(.effects)[0]
+        XCTAssertEqual(Tool.readout(1e300, t), "100")
+        XCTAssertEqual(Tool.readout(-1e9, t), "0")
+    }
+
+    func testBorderStepsStopAtTheEnds() {
+        XCTAssertEqual(EditorScreen.border(.none, stepped: 1), .black)
+        XCTAssertEqual(EditorScreen.border(.black, stepped: 1), .white)
+        XCTAssertEqual(EditorScreen.border(.white, stepped: 1), .white)
+        XCTAssertEqual(EditorScreen.border(.white, stepped: -1), .black)
+        XCTAssertEqual(EditorScreen.border(.none, stepped: -1), .none)
+    }
+
+    @MainActor func testPasteCarriesEffectsButNotCrop() throws {
+        var r = Recipe.neutral
+        r.effects = Effects(leak: 0.4, border: .black, dateStamp: true)
+        let (source, d) = try effectsModel(r)
+        source.copy()
+        let (target, _) = try effectsModel(on: d)
+        target.pick(.fourFive, fullSize: CGSize(width: 4000, height: 3000))
+        let crop = target.recipe.crop
+        target.paste()
+        XCTAssertEqual(target.recipe.effects, r.effects)
+        XCTAssertEqual(target.recipe.crop, crop)
+        let (named, _) = try effectsModel(on: d)
+        named.pick(.fourFive, fullSize: CGSize(width: 4000, height: 3000))
+        named.apply(NamedRecipe(name: "Look", recipe: r))
+        XCTAssertEqual(named.recipe.effects, r.effects)
+        XCTAssertEqual(named.recipe.crop, crop)
+    }
+
+    @MainActor func testBorderAndStampAreOneUndoStep() throws {
+        let (m, _) = try effectsModel()
+        m.change { $0.effects.border = .white }
+        m.change { $0.effects.dateStamp = true }
+        m.undo()
+        XCTAssertEqual(m.recipe.effects.border, .white); XCTAssertFalse(m.recipe.effects.dateStamp)
+        m.undo()
+        XCTAssertEqual(m.recipe.effects.border, .none)
+    }
+
+    @MainActor func testResetInEffectsResetsTheLook() throws {
+        var r = Recipe.neutral
+        r.effects = Effects(leak: 0.4, dust: 0.2, glow: 0.7, border: .black, dateStamp: true, unknown: ["future": .number(3)])
+        r.exposure = 0.5
+        let (m, _) = try effectsModel(r)
+        m.reset()
+        XCTAssertEqual(m.recipe, m.unedited)
+        XCTAssertTrue(m.recipe.effects.isNeutral)
+        XCTAssertEqual(m.recipe.effects.unknown["future"], .number(3))
+    }
+}

@@ -140,12 +140,12 @@ import LatitudeKit
         if c != recipe.crop { change { $0.crop = c } }
     }
 
-    /// A quarter turn clockwise of the picture on screen. The keystone turns with it: the top edge becomes the right one.
+    /// A quarter turn anti-clockwise of the picture on screen, as Photos turns. The keystone turns with it: the top edge becomes the left one.
     func rotate(fullSize: CGSize) {
         endGesture()
         changeCrop(fullSize: fullSize) { c in
-            c.quarterTurns = (c.quarterTurns + 1) % 4
-            (c.vertical, c.horizontal) = (-c.horizontal, c.vertical)
+            c.quarterTurns = (c.quarterTurns + 3) % 4
+            (c.vertical, c.horizontal) = (c.horizontal, -c.vertical)
         }
     }
 

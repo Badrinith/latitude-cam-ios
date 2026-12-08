@@ -4,7 +4,7 @@ import XCTest
 final class CropTests: XCTestCase {
     private let film = #""film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4}"#
     private func recipe(_ crop: String) throws -> Recipe {
-        try Recipe(data: Data(#"{"version":6,\#(film),"exposure":0,"crop":\#(crop)}"#.utf8))
+        try Recipe(data: Data(#"{"version":7,\#(film),"exposure":0,"crop":\#(crop)}"#.utf8))
     }
 
     func testNeutralCropRoundTrips() throws {
