@@ -519,7 +519,7 @@ struct CameraScreen: View {
                 controls?.show(frontScreen ? "FRONT ON" : "FRONT OFF",
                                saying: frontScreen ? "The front screen shows the viewfinder." : "The front screen is off.")
             } label: {
-                Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.system(size: 20, weight: .semibold))
+                Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(frontScreen ? Color.onAmber : .white)
                     .dynamicTypeSize(...DynamicTypeSize.large).upright()
             }

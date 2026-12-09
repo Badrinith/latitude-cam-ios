@@ -36,7 +36,7 @@ private struct SideStripHost: ViewModifier {
             .environment(\.sideStrip, strip != nil)
             .overlayPreferenceValue(StripKeys.self, alignment: .topLeading) { keys in
                 if let strip, !keys.isEmpty {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 8) {          // the camera's tool pitch: 52 + 8
                         ForEach(keys) { k in
                             Button(action: k.action) { BarGlyph.face(k.symbol) }
                                 .buttonStyle(.plain)
