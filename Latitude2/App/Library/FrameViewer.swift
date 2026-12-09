@@ -14,6 +14,7 @@ struct FrameViewer: View {
     @State private var exposure: CaptureMetadata?
     @State private var reading: MeterReading?   // the frame's own meter reading, for the band badge
     @State private var right: CGFloat?          // where the open Duo's right pane starts
+    @State private var details = false          // the Details dialog
     @State private var showingNegative = false  // the open Duo: the negative in the right pane, the frame still beside it
     @Environment(\.dismiss) private var dismiss
     @Environment(\.sideStrip) private var inStrip   // the Duo: the bottom rail's round keys go to the side strip
@@ -81,7 +82,7 @@ struct FrameViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
-            .overlay(alignment: .bottomLeading) { if chrome { bandBadge.padding(12).transition(.opacity) } }
+            .overlay(alignment: .bottom) { if chrome { bandBadge.padding(12).transition(.opacity) } }     // under the photo's middle, on the photo
             if chrome {
                 VStack(spacing: 0) {
                     meta
@@ -134,23 +135,16 @@ struct FrameViewer: View {
             Spacer(minLength: 0)
             if let negative {
                 let inPhotos = model.inPhotos(negative)
-                Menu {
-                    Section(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)) {
-                        Text(Self.filmBadge(negative.recipe.film))
-                    }
-                    Section(inPhotos ? "In Photos" : "Not in Photos") {
-                        Button("Open in Photos", systemImage: "photo.on.rectangle") {
-                            if let url = URL(string: "photos-redirect://") { openURL(url) }
+                // A key, not a menu, so on the Duo it can go to the side strip; the details come up as a dialog.
+                BarGlyph(symbol: "info.circle", label: "Details", hint: inPhotos ? "In Photos" : "Not in Photos") { details = true }
+                    .confirmationDialog(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current),
+                                        isPresented: $details, titleVisibility: .visible) {
+                        if inPhotos {
+                            Button("Open in Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
                         }
-                        .disabled(!inPhotos)
+                    } message: {
+                        Text(Self.filmBadge(negative.recipe.film) + " · " + (inPhotos ? "In Photos" : "Not in Photos"))
                     }
-                } label: {
-                    BarGlyph.face("info.circle")
-                }
-                .foregroundStyle(ControlStyle.text)
-                .instrumentGlass(in: .circle, interactive: true)
-                .accessibilityLabel("Details")
-                .accessibilityValue(inPhotos ? "In Photos" : "Not in Photos")
             }
             BarGlyph(symbol: "square.and.arrow.up", label: "Share", action: share)
         }
