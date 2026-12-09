@@ -224,7 +224,7 @@ struct EditorScreen: View {
             .onChange(of: group) { model.endGesture() }
             .onChange(of: band) { model.endGesture() }
             .place(layout.groups)
-            panel.disabled(!ready).padding(.horizontal, 4).place(layout.panel)
+            panel(layout.panel.height).disabled(!ready).padding(.horizontal, 4).place(layout.panel)
             HStack(spacing: 8) {     // the camera's 60 pt pitch
                 RoundKey(symbol: "square.stack.3d.up", label: "Recipes") { recipes = true }
                 RoundKey(symbol: "doc.on.doc", label: "Copy Edits", action: model.copy)
@@ -307,7 +307,7 @@ struct EditorScreen: View {
 
     // MARK: Panel
 
-    @ViewBuilder private var panel: some View {
+    @ViewBuilder private func panel(_ height: CGFloat) -> some View {
         Group {
             if group == .curve {
                 curve
@@ -320,7 +320,7 @@ struct EditorScreen: View {
                         }
                         if group == .colour { temperature }
                         if group == .mixer { mixerBands }
-                        if group == .grade { gradeWheels }
+                        if group == .grade { gradeWheels(height) }
                         if group == .optics { lensCorrection }
                         if group == .crop { cropKeys }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
@@ -509,20 +509,24 @@ struct EditorScreen: View {
         ("Shadows", \.grade.shadows), ("Midtones", \.grade.midtones), ("Highlights", \.grade.highlights),
     ]
 
-    /// Shadows, Midtones and Highlights as three keys over one big wheel for the chosen one.
-    private var gradeWheels: some View {
+    /// Shadows, Midtones and Highlights as three keys over one big wheel for the chosen one. The wheel is as big as fits under
+    /// the keys in a panel `height` tall, up to 168 pt, so it never needs a scroll to be seen whole.
+    private func gradeWheels(_ height: CGFloat) -> some View {
+        // The keys (44 + 10), the padding (12) and the wheel's name and reading (36) come out of the panel's height.
+        let side = min(168, max(64, height - 44 - 10 - 12 - 36))
+        return
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 ForEach(Self.tones.indices, id: \.self) { i in
                     GlassKey(title: Self.tones[i].name, on: i == tone, fill: true) { model.endGesture(); tone = i }
                 }
             }
-            wheel(Self.tones[tone].name, Self.tones[tone].key).id(tone)   // a new wheel per tone: a drag held across ends there
+            wheel(Self.tones[tone].name, Self.tones[tone].key, side: side).id(tone)   // a new wheel per tone: a drag held across ends there
         }
         .padding(.top, 6).padding(.bottom, 6)
     }
 
-    private func wheel(_ title: String, _ key: WritableKeyPath<Recipe, GradeWheel>) -> some View {
+    private func wheel(_ title: String, _ key: WritableKeyPath<Recipe, GradeWheel>, side: CGFloat) -> some View {
         let w = model.recipe[keyPath: key]
         func set(_ hue: Double, _ amount: Double) {
             let h = GradeWheelMath.wrapped((hue * 10).rounded() / 10), a = (amount * 100).rounded() / 100
@@ -537,7 +541,7 @@ struct EditorScreen: View {
                               nudge: { dh, da in
                                   let now = model.recipe[keyPath: key]   // read at the action: two quick nudges must add up
                                   set(now.hue + dh, min(1, max(0, now.amount + da)))
-                              })
+                              }, side: side)
     }
 
     private var curve: some View {
