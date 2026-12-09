@@ -219,10 +219,9 @@ final class EditorRendererTests: XCTestCase {
         let first = try await grey(), second = try await grey(), r = try renderer()
         await r.open(first, source: .processed, longEdge: 256)
         let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
-        let pending = Task { await r.thumbnails(recipes, longEdge: 96) }
-        for _ in 0..<3 { await Task.yield() }              // the thumbnails are on the GPU
-        await r.open(second, source: .processed, longEdge: 256)
-        let thumbs = await pending.value
+        // The second frame opens after the thumbnails are rendered and before they are handed back: the race, made certain.
+        r.thumbnailsRendered = { await r.open(second, source: .processed, longEdge: 256) }
+        let thumbs = await r.thumbnails(recipes, longEdge: 96)
         XCTAssertEqual(thumbs.count, 21)
         XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
     }
