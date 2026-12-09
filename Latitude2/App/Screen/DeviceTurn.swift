@@ -16,7 +16,8 @@ enum OrientationPolicy {
             scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             let mask = supported(screen: scene.screen.bounds.size)
             if mask == .portrait, scene.effectiveGeometry.interfaceOrientation.isLandscape {
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+                // UIKit calls the handler off the main thread: @Sendable keeps it from being taken as main-actor isolated (a runtime trap).
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { @Sendable _ in }
             }
         }
     }

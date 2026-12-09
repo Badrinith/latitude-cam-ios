@@ -683,7 +683,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                                                maxGain: Double(device.maxWhiteBalanceGain)) else { return k.resume(returning: nil) }
                 let gains = AVCaptureDevice.WhiteBalanceGains(redGain: Float(new.x), greenGain: Float(new.y), blueGain: Float(new.z))
                 device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
-                let v = device.temperatureAndTintValues(for: gains)
+                let v = device.temperatureAndTintValues(for: gains.clamped(max: device.maxWhiteBalanceGain))
                 k.resume(returning: (Double(v.temperature), Double(v.tint)))
             }
         }
@@ -694,17 +694,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         if let kelvin {
             guard kelvin.isFinite, kelvin > 0 else { return log.notice("A white balance that is not a number was dropped") }
             guard device.isWhiteBalanceModeSupported(.locked) else { return }
-            let gains = Self.clamped(device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: tint.isFinite ? Float(tint) : 0)), max: device.maxWhiteBalanceGain)
+            let gains = device.deviceWhiteBalanceGains(for: .init(temperature: Float(kelvin), tint: tint.isFinite ? Float(tint) : 0)).clamped(max: device.maxWhiteBalanceGain)
             device.setWhiteBalanceModeLocked(with: gains) { [self] _ in landed() }
         } else if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
             device.whiteBalanceMode = .continuousAutoWhiteBalance
         }
     }
 
-    private static func clamped(_ g: AVCaptureDevice.WhiteBalanceGains, max: Float) -> AVCaptureDevice.WhiteBalanceGains {
-        func clamp(_ v: Float) -> Float { Swift.min(Swift.max(v, 1), Swift.max(1, max)) }
-        return .init(redGain: clamp(g.redGain), greenGain: clamp(g.greenGain), blueGain: clamp(g.blueGain))
-    }
 
     private func readLimits() {
         guard let device else { return }
@@ -776,6 +772,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private func publish() {
         pacing.withLock { $0 = (false, .now()) }
         guard let device else { return }
+        // Right after a switch (the front camera most of all) the gains can lie outside 1...max, and the conversion then throws.
+        let white = device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains.clamped(max: device.maxWhiteBalanceGain))
         // What the camera holds, not what was asked: exposure locked, and focus too where it can be.
         let locked = device.exposureMode == .locked && (!device.isFocusModeSupported(.locked) || device.focusMode == .locked)
         report.yield(.readback(CameraReadback(
@@ -783,9 +781,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             iso: Double(device.iso),
             aperture: Double(device.lensAperture),
             lensPosition: Double(device.lensPosition),
-            kelvin: Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).temperature),
-            tint: device.whiteBalanceMode == .continuousAutoWhiteBalance ? 0
-                : Double(device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains).tint),
+            kelvin: Double(white.temperature),
+            tint: device.whiteBalanceMode == .continuousAutoWhiteBalance ? 0 : Double(white.tint),
             meterOffset: Double(device.exposureTargetOffset),
             isLocked: locked)))
     }
@@ -940,4 +937,12 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
         uname(&system)
         return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }()
+}
+
+extension AVCaptureDevice.WhiteBalanceGains {
+    /// Into the device's 1...max: gains outside it (or not a number) make AVFoundation throw, which ends the app.
+    func clamped(max: Float) -> Self {
+        func clamp(_ v: Float) -> Float { v.isFinite ? Swift.min(Swift.max(v, 1), Swift.max(1, max)) : 1 }   // NaN would pass min/max
+        return .init(redGain: clamp(redGain), greenGain: clamp(greenGain), blueGain: clamp(blueGain))
+    }
 }
