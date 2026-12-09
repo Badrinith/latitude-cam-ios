@@ -91,7 +91,7 @@ struct RowStack<Content: View>: View {
 
 /// Every back, close and bar key: a 21 pt glyph on a 48 pt glass circle, the same everywhere, easy to see and to hit.
 struct BarGlyph: View {
-    static let size: CGFloat = 48
+    static let size = CameraLayout.toolSide     // every round key in the app is the camera's tool size
     let symbol: String, label: String
     var hint = ""
     let action: () -> Void
@@ -119,7 +119,7 @@ struct BarGlyph: View {
 
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
     static func face(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 21, weight: .medium)).frame(width: size, height: size).contentShape(.circle)
+        Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).frame(width: size, height: size).contentShape(.circle)
     }
 }
 
