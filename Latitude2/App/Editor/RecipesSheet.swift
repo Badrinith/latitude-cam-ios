@@ -2,12 +2,15 @@ import LatitudeKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The named recipes, as the one-look board: a smoked sheet with Copy this edit and Paste as capsule keys, the recipes as rows on
-/// one plate (a tap puts one on the frame and closes; More or a long press offers Delete; the look on the frame has the amber edge
+/// The named recipes, as the one-look board: a smoked sheet with Copy this edit and Paste as capsule keys, Mine / Shared / Built in
+/// chips, the chosen kind's recipes as rows on one plate, each with a small picture of this frame in its look (a tap puts one on the frame and closes; More or a long press offers Delete; the look on the frame has the amber edge
 /// and check), Import as a plus key and Save this look, the lit capsule, beside it.
 struct RecipesSheet: View {
     let shelf: RecipeShelf
     let model: EditorModel
+    /// Renders this frame in each look, for the rows' pictures; nil (previews, tests) shows the film's swatch instead.
+    var ready = false                    // the frame is open, so `preview` can draw it
+    var preview: (@MainActor ([Recipe]) async -> [CGImage?])? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
@@ -20,6 +23,36 @@ struct RecipesSheet: View {
     /// A name that exists, held until the Name alert has gone, then asked about.
     @State private var pendingReplace: String?
     @State private var failure: String?
+    @State private var kind: Kind?
+    @State private var previews: [String: CGImage] = [:]   // by recipe id, for the kind shown
+
+    enum Kind: CaseIterable {
+        case mine, shared, builtIn
+        var title: String { switch self { case .mine: "Mine"; case .shared: "Shared"; case .builtIn: "Built in" } }
+        var empty: String {
+            switch self {
+            case .mine: "No recipes yet. Save one to use it on other frames."
+            case .shared: "Recipes sent to you show here. Open a .latrecipe file, or add one with the plus key."
+            case .builtIn: ""
+            }
+        }
+    }
+
+    /// The kind first shown: your own when you have any, then ones shared with you, else the built-in looks.
+    static func firstKind(_ recipes: [NamedRecipe]) -> Kind {
+        recipes.contains { !$0.isShared } ? .mine : recipes.contains(where: \.isShared) ? .shared : .builtIn
+    }
+
+    static func recipes(_ kind: Kind, from shelf: [NamedRecipe]) -> [NamedRecipe] {
+        switch kind {
+        case .mine: shelf.filter { !$0.isShared }
+        case .shared: shelf.filter(\.isShared)
+        case .builtIn: NamedRecipe.builtIn
+        }
+    }
+
+    private var shown: Kind { kind ?? Self.firstKind(shelf.recipes) }
+    private var listed: [NamedRecipe] { Self.recipes(shown, from: shelf.recipes) }
 
     static func replaceTitle(_ name: String) -> String { "Replace \u{201C}\(name)\u{201D}?" }
 
@@ -37,28 +70,41 @@ struct RecipesSheet: View {
         return r == recipe
     }
 
-    static func caption(count n: Int) -> String { "\(n) \(n == 1 ? "look" : "looks") · film and edits" }
+    static func caption(count n: Int, shared: Int = 0) -> String {
+        "\(n) \(n == 1 ? "look" : "looks") · " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
+    }
 
     var body: some View { page }
 
     @ViewBuilder private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetRail(title: "Recipes", caption: Self.caption(count: shelf.recipes.count), close: close)
+            SheetRail(title: "Recipes", caption: Self.caption(count: shelf.recipes.count, shared: shelf.recipes.filter(\.isShared).count), close: close)
             HStack(spacing: 8) {
                 CapsuleKey(title: "Copy this edit") { model.copy() }
                 CapsuleKey(title: "Paste") { model.paste(); close() }.opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
             }
             .padding(.horizontal, 16).padding(.top, 14)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Kind.allCases, id: \.self) { k in
+                        CapsuleKey(title: k.title, lit: k == shown) { kind = k }
+                            .accessibilityAddTraits(k == shown ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.top, 10)
             ScrollView {
                 Group {
-                    if shelf.recipes.isEmpty {
-                        Text("No recipes yet. Save one to use it on other frames.").font(.system(size: 15))
+                    if listed.isEmpty {
+                        Text(shown.empty).font(.system(size: 15))
                             .foregroundStyle(ControlStyle.muted).frame(maxWidth: .infinity, alignment: .leading).padding(16)
                             .plate(.rect(cornerRadius: 22))
                     } else {
                         VStack(spacing: 0) {
-                            ForEach(shelf.recipes) { r in
-                                if r.id != shelf.recipes.first?.id { Rectangle().fill(ControlStyle.hairline).frame(height: 1).padding(.horizontal, 2) }
+                            ForEach(listed) { r in
+                                if r.id != listed.first?.id { Rectangle().fill(ControlStyle.hairline).frame(height: 1).padding(.horizontal, 2) }
                                 row(r)
                             }
                         }
@@ -100,6 +146,7 @@ struct RecipesSheet: View {
         } message: {
             Text("A recipe with this name is already saved.")
         }
+        .task(id: listed.map(\.id) + [ready ? "ready" : ""]) { await render() }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
         .tint(.amber)
     }
@@ -111,7 +158,11 @@ struct RecipesSheet: View {
         return HStack(spacing: 0) {
             Button { model.apply(r); close() } label: {
                 HStack(spacing: 12) {
-                    FilmSwatch(stock: FilmStock.stock(id: r.recipe.film.stockID)).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 10))
+                    ZStack {
+                        if let image = previews[r.id] { Image(decorative: image, scale: 1).resizable().scaledToFill() }
+                        else { FilmSwatch(stock: FilmStock.stock(id: r.recipe.film.stockID)) }
+                    }
+                    .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(r.name).font(.body.weight(on ? .semibold : .regular)).lineLimit(1)
                         Text(Self.summary(r.recipe).uppercased()).font(.system(size: 10, weight: .semibold, design: .monospaced)).tracking(0.5)
@@ -129,8 +180,8 @@ struct RecipesSheet: View {
             .accessibilityValue(Self.summary(r.recipe))
             .accessibilityHint("Puts this recipe on the frame.")
             .accessibilityAddTraits(on ? .isSelected : [])
-            .accessibilityAction(named: "Delete") { delete(r.name) }
-            if on {
+            .accessibilityActions { if shown != .builtIn { Button("Delete") { delete(r.name) } } }
+            if on || shown == .builtIn {
                 Color.clear.frame(width: 48, height: 1)     // the plate's check sits here
             } else {
                 Menu {
@@ -142,9 +193,18 @@ struct RecipesSheet: View {
                 .accessibilityLabel("More for \(r.name)")
             }
         }
-        .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) } }
+        .contextMenu { if shown != .builtIn { Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) } } }
         .selectedPlate(on, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
+    /// This frame in each listed look, with the frame's own crop as putting the look on keeps it.
+    private func render() async {
+        guard ready, let preview else { return }
+        let list = listed
+        let images = await preview(list.map { var r = $0.recipe; r.crop = model.recipe.crop; return r })
+        guard !Task.isCancelled else { return }
+        previews = Dictionary(zip(list.map(\.id), images).compactMap { id, i in i.map { (id, $0) } }) { a, _ in a }
+    }
+
     private func delete(_ n: String) {
         do { try shelf.remove(n) } catch { failure = "The recipe could not be deleted." }
     }

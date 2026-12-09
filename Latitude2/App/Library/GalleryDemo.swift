@@ -62,9 +62,11 @@ struct GalleryDemo: View {
         }
         guard let first else { throw CocoaError(.fileNoSuchFile) }
         // A few recipes for the recipes sheet; the first is the frame's own look, so it shows as applied.
-        for (name, stock, ev) in [("Night market", "neutral-200", 0.0), ("Coastal warm", "harvest-200", 0.3), ("Blue hour", "glacier-100", -0.3)] {
+        // The last two as if sent by someone, for the Shared chip.
+        for (name, stock, ev, shared) in [("Late shift", "neutral-200", 0.0, false), ("Harbour morning", "harvest-200", 0.3, false),
+                                          ("Lisbon trams", "glacier-100", -0.3, true), ("Grandma's kitchen", "canyon-50", 0.2, true)] {
             var r = first.recipe; r.film.stockID = stock; r.exposure = ev
-            try? darkroom.shelf.save(name, r)
+            try? darkroom.shelf.save(name, r, shared: shared)
         }
         return (GalleryModel(darkroom: darkroom, images: images), images, darkroom, first)
     }

@@ -45,8 +45,33 @@ import LatitudeKit
         let said = RecipeImport.add(url, to: shelf)
         XCTAssertEqual(said.title, "Recipe added"); XCTAssertEqual(said.message, "Warm 2 is in your recipes.")
         XCTAssertTrue(shelf.has("Warm 2"))
+        XCTAssertEqual(shelf.recipes.map(\.isShared), [false, true])     // a recipe someone sent goes under Shared
         let junk = dir.appendingPathComponent("Junk.latrecipe")
         try Data("no".utf8).write(to: junk)
         XCTAssertEqual(RecipeImport.add(junk, to: shelf).title, "Can't open this recipe")
+    }
+
+    func testTheChipsSortRecipesIntoMineSharedAndBuiltIn() {
+        let mine = NamedRecipe(name: "Mine", recipe: .neutral), sent = NamedRecipe(name: "Sent", recipe: .neutral, shared: true)
+        XCTAssertEqual(RecipesSheet.recipes(.mine, from: [mine, sent]), [mine])
+        XCTAssertEqual(RecipesSheet.recipes(.shared, from: [mine, sent]), [sent])
+        XCTAssertEqual(RecipesSheet.recipes(.builtIn, from: [mine, sent]), NamedRecipe.builtIn)
+        XCTAssertEqual(RecipesSheet.firstKind([mine, sent]), .mine)
+        XCTAssertEqual(RecipesSheet.firstKind([sent]), .shared)
+        XCTAssertEqual(RecipesSheet.firstKind([]), .builtIn)
+        XCTAssertEqual(RecipesSheet.caption(count: 6, shared: 2), "6 looks · 2 shared with you")
+    }
+
+    func testBuiltInLooksHaveTheirOwnFilmsAndNames() {
+        XCTAssertEqual(Set(NamedRecipe.builtIn.map(\.id)).count, NamedRecipe.builtIn.count)
+        XCTAssertTrue(NamedRecipe.builtIn.allSatisfy { r in FilmStock.all.contains { $0.id == r.recipe.film.stockID } })
+        XCTAssertEqual(Set(NamedRecipe.builtIn.map(\.recipe.film.stockID)).count, NamedRecipe.builtIn.count)   // none fell back to the default stock
+    }
+
+    func testRecipesSavedBeforeSharingExistedReadAsYourOwn() throws {
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode([NamedRecipe(name: "Old", recipe: .neutral)])) as! [[String: Any]]
+        json[0].removeValue(forKey: "shared")
+        let read = try JSONDecoder().decode([NamedRecipe].self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertFalse(read[0].isShared)
     }
 }
