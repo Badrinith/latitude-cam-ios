@@ -177,7 +177,8 @@ struct CameraScreen: View {
             Group {
                 if let gallery, let images, let capture {
                     switch c {
-                    case .gallery(let start): GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom, start: start) { cover = nil }
+                    case .gallery(let start): GalleryScreen(model: gallery, images: images, darkroom: capture.darkroom, start: start,
+                                                              onSettings: { cover = .settings }) { cover = nil }
                     case .settings: SettingsScreen(gallery: gallery, capture: capture, abilities: abilities, hand: $hand) { cover = nil }
                     }
                 }
