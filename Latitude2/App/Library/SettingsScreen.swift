@@ -211,20 +211,27 @@ struct SettingsScreen: View {
 
     private func list(two: Bool) -> some View {
         page {
+            // The top rail: title over caption; Close is a 52 pt key here on a phone and goes to the Duo's side strip by itself.
             HStack(alignment: .top) {
-                largeTitle("Settings")
+                VStack(alignment: .leading, spacing: 4) {
+                    largeTitle("Settings")
+                    Text("\(AppInfo.name) \(AppInfo.version)".uppercased()).galleryLabel()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 BarGlyph(symbol: "xmark", label: "Close", action: onClose)
             }
-            .padding(.leading, 4).padding(.bottom, 16)
-            VStack(alignment: .leading, spacing: 22) {
+            .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
+            VStack(alignment: .leading, spacing: 20) {
                 ForEach(SettingsCategory.shown(hinged: hinged), id: \.items) { group in
                     VStack(alignment: .leading, spacing: 0) {
                         if let header = group.header { sectionLabel(header) }
                         VStack(spacing: 0) {
                             ForEach(group.items, id: \.self) { c in
                                 if c != group.items.first { divider }
-                                categoryRow(c, value: value(c), selected: two && chosen == c, chevron: !two) {
+                                categoryRow(c, value: value(c), selected: two && chosen == c, chevron: !two,
+                                            first: c == group.items.first, last: c == group.items.last) {
                                     if two { chosen = c } else { path.append(c) }
                                 }
                             }
@@ -246,7 +253,7 @@ struct SettingsScreen: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .padding(.leading, 4).padding(.top, 6).padding(.bottom, 20)
+            .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
             content(c)
         }
         .id(c)     // a new category starts at its top
@@ -270,7 +277,7 @@ struct SettingsScreen: View {
 
     /// A group's small capitals, over its plate.
     private func sectionLabel(_ text: String) -> some View {
-        Text(text).galleryLabel().padding(.horizontal, 6).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+        Text(text).galleryLabel().padding(.horizontal, 16).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
     }
 
     /// A sentence under a plate.
@@ -278,34 +285,37 @@ struct SettingsScreen: View {
         Text(text).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
     }
 
-    /// A category: its glyph, its name, what it is set to and a chevron; in two panes the one shown beside it is marked
-    /// with a raised plate and an amber edge. At AX3 and above the value moves under the name.
-    private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, chevron: Bool = true, action: @escaping () -> Void) -> some View {
+    /// A category: its glyph, its name, what it is set to (Mono) and a chevron. In two panes the one shown beside it is the app's
+    /// selected plate (raised, amber edge) with an amber glyph. At AX3 and above the value moves under the name.
+    private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, chevron: Bool = true, first: Bool = true, last: Bool = true,
+                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: c.symbol).font(.system(size: 17)).frame(width: 26).foregroundStyle(selected ? Color.amberText : ControlStyle.text)
+            HStack(spacing: 14) {
+                Image(systemName: c.symbol).font(.system(size: 18)).frame(width: 22).foregroundStyle(selected ? Color.amber : ControlStyle.muted)
                 RowStack {
                     Text(c.title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    if let value, !value.isEmpty { Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted) }
+                    if let value, !value.isEmpty { Text(value).font(Self.mono).foregroundStyle(ControlStyle.muted) }
                 }
                 if chevron {
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted)
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 56)
-            .background {
-                if selected {
-                    ControlStyle.plateRaised.overlay(alignment: .leading) { Color.amberText.frame(width: 3) }
-                }
-            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            // The plate's 22 pt corners where the row meets the plate's edge, 8 pt inside it.
+            .selectedPlate(selected, in: UnevenRoundedRectangle(topLeadingRadius: first ? 22 : 8, bottomLeadingRadius: last ? 22 : 8,
+                                                                bottomTrailingRadius: last ? 22 : 8, topTrailingRadius: first ? 22 : 8),
+                           check: false)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+
+    /// A row's value: 13 pt Mono, scaling with Dynamic Type.
+    private static let mono = Font.system(.footnote, design: .monospaced)
 
     /// A row that does something or opens somewhere: amber text and a glyph at the end.
     private func actionRow(_ title: String, symbol: String, hint: String = "", action: @escaping () -> Void) -> some View {
@@ -399,10 +409,11 @@ struct SettingsScreen: View {
 
     private static func detail(_ f: StillFormat) -> String {
         switch f {
-        case .heif: "Processed by Apple, small files"
-        case .jpeg: "Processed by Apple, opens anywhere"
-        case .raw: "Untouched sensor data (DNG)"
-        case .rawJPEG: "Both files for each shot"
+        // Short tags, as the board's Mono values are; the plate's footnote says what falls back.
+        case .heif: "Small files"
+        case .jpeg: "Opens anywhere"
+        case .raw: "DNG"
+        case .rawJPEG: "DNG + JPEG"
         }
     }
 
@@ -416,9 +427,9 @@ struct SettingsScreen: View {
                 RowStack {
                     Text(title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    if let detail { Text(detail).font(.subheadline).foregroundStyle(ControlStyle.muted) }
+                    if let detail { Text(detail).font(Self.mono).foregroundStyle(ControlStyle.muted) }
                 }
-                Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.amberText).opacity(on ? 1 : 0)
+                Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).frame(width: 22).foregroundStyle(Color.amber).opacity(on ? 1 : 0)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 52)
@@ -439,7 +450,7 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Used by Film-Prograph")
                     Spacer(minLength: 8)
-                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(.subheadline).foregroundStyle(ControlStyle.muted)
+                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(Self.mono).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
@@ -588,7 +599,7 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Film-Prograph")
                     Spacer(minLength: 8)
-                    Text(AppInfo.version).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                    Text(AppInfo.version).font(Self.mono).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
