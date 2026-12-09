@@ -26,6 +26,7 @@ struct FilmSheet: View {
     /// At the camera: the live meter reading, so each stock's latitude shows against the scene; nil elsewhere.
     var scene: (() -> MeterReading)?
     @State private var span: ClosedRange<Double>?
+    @State private var lost = 0.0
     @Environment(\.colorScheme) private var scheme
 
     /// At the camera: a pick loads the film for the next frames.
@@ -60,7 +61,7 @@ struct FilmSheet: View {
                 let stocks = FilmStock.all.filter { $0.family == shownFamily }
                 while !Task.isCancelled {
                     for stock in stocks {
-                        span = scene?().span()
+                        let reading = scene?(); span = reading?.span(); lost = reading?.lost ?? 0
                         if let image = await live(stock) { looks[stock.id] = image }
                         if Task.isCancelled { return }
                     }
@@ -185,7 +186,7 @@ struct FilmSheet: View {
                 if let iso = Self.speed(stock) { Text(iso).galleryLabel().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }   // wraps, not cut short
                 if let span {
                     let band = stock.latitude()
-                    if Fit(scene: span, film: band).fits { Text("FITS").galleryLabel() }
+                    if Fit(scene: span, film: band, lost: lost).fits { Text("FITS").galleryLabel() }
                     RangeBar(film: band, scene: span).padding(.horizontal, 6).padding(.top, 2)
                 }
             }
@@ -200,7 +201,7 @@ struct FilmSheet: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stock.name), \(stock.character)")
         .accessibilityValue([stock.id == chosen ? "on this roll" : nil,
-                             span.flatMap { Fit(scene: $0, film: stock.latitude()).fits ? "holds the whole scene" : nil }]
+                             span.flatMap { Fit(scene: $0, film: stock.latitude(), lost: lost).fits ? "holds the whole scene" : nil }]
                                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

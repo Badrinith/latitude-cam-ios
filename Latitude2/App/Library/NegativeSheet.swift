@@ -20,11 +20,11 @@ struct NegativeSheet: View {
     static let neverChanged = "The negative is never changed. Developing again makes a new photo with any film."
 
     /// The films whose latitude, at this frame's exposure, push and whites, holds the frame's whole range: developing again in one of
-    /// them brings back what this print shows past its film.
-    static func holds(_ span: ClosedRange<Double>, recipe: Recipe) -> String {
+    /// them brings back what this print shows past its film. A frame clipped at the sensor has lost that light for every film.
+    static func holds(_ span: ClosedRange<Double>, recipe: Recipe, lost: Double = 0) -> String {
         let names = FilmStock.all.filter { stock in
             var r = recipe; r.film.stockID = stock.id; r.film.strength = 1
-            return Fit(scene: span, film: r.latitude).fits
+            return Fit(scene: span, film: r.latitude, lost: lost).fits
         }.map(\.name)
         return names.isEmpty ? "No film holds this frame's whole range." : "Holds this frame: " + names.joined(separator: ", ")
     }
@@ -138,7 +138,7 @@ struct NegativeSheet: View {
                         .accessibilityElement()
                         .accessibilityLabel("This frame's light")
                         .accessibilityValue(MeterView.words(reading, band: n.recipe.latitude, film: film.name))
-                    Text(Self.holds(span, recipe: n.recipe)).font(.subheadline).foregroundStyle(ControlStyle.text)
+                    Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.subheadline).foregroundStyle(ControlStyle.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(14)

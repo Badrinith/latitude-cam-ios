@@ -11,10 +11,13 @@ enum LiveMeter {
 /// The scene against the film: how far the scene's range runs past the film's latitude at each end, in stops (0 when inside).
 struct Fit: Equatable {
     let scene: ClosedRange<Double>, film: ClosedRange<Double>
+    /// The share of the frame clipped at the sensor: no film brings that back, so any loss the meter shows breaks the fit.
+    var lost = 0.0
     var over: Double { max(0, scene.upperBound - film.upperBound) }
     var under: Double { max(0, film.lowerBound - scene.lowerBound) }
     /// Within a quarter stop at both ends: the meter's bins are a quarter stop wide.
-    var fits: Bool { over < 0.25 && under < 0.25 }
+    var inRange: Bool { over < 0.25 && under < 0.25 }
+    var fits: Bool { inRange && ScreenText.lostPercent(lost) == nil }
 }
 
 /// The light meter, as the Liquid Glass mockup and the latitude band spec draw it: a dark bar on the picture's edge holding one bar
@@ -36,7 +39,7 @@ struct MeterView: View {
     private static let pad = 6.0, inset = 5.0     // the bars start clear of the bracket
 
     var body: some View {
-        let span = reading.span(), fit = span.map { Fit(scene: $0, film: band) }
+        let span = reading.span(), fit = span.map { Fit(scene: $0, film: band, lost: reading.lost) }
         VStack(spacing: 0) {
             ZStack {
                 bars
@@ -114,13 +117,13 @@ struct MeterView: View {
     /// "Scene spans 11 stops. Gold 200 holds 9. 2 stops of highlights are outside the film and kept in the negative. 3 percent is lost."
     static func words(_ reading: MeterReading, band: ClosedRange<Double>, film: String) -> String {
         guard let span = reading.span() else { return "No reading yet" }
-        let fit = Fit(scene: span, film: band)
+        let fit = Fit(scene: span, film: band, lost: reading.lost)
         func n(_ v: Double) -> Int { max(1, Int(v.rounded())) }
         func stops(_ v: Double) -> String { n(v) == 1 ? "1 stop" : "\(n(v)) stops" }
         func be(_ v: Double) -> String { n(v) == 1 ? "is" : "are" }
         var s = "Scene spans \(Int((span.upperBound - span.lowerBound).rounded())) stops. \(film) holds \(Int((band.upperBound - band.lowerBound).rounded()))."
-        if fit.fits {
-            s += " \(film) holds the whole scene."
+        if fit.inRange {
+            if fit.fits { s += " \(film) holds the whole scene." }
         } else if fit.over >= 0.25 {
             s += " \(stops(fit.over)) of highlights \(be(fit.over)) outside the film and kept in the negative."
             if fit.under >= 0.25 { s += " So \(be(fit.under)) \(stops(fit.under)) of shadows." }

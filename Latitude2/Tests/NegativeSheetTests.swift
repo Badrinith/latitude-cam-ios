@@ -50,6 +50,7 @@ import LatitudeKit
         XCTAssertTrue(wide.contains("Snap 640"), wide)            // the softest film holds it
         XCTAssertFalse(wide.contains("Canyon 50"), wide)          // the frame's own slide does not
         XCTAssertEqual(NegativeSheet.holds(-9...6, recipe: recipe), "No film holds this frame's whole range.")
+        XCTAssertEqual(NegativeSheet.holds(-3.5...2.5, recipe: recipe, lost: 0.05), "No film holds this frame's whole range.")
     }
 
     func testDeleteQuestionCopy() throws {

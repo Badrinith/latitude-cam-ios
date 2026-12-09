@@ -414,7 +414,7 @@ struct CameraScreen: View {
                     if layout.meter.height > 0 {
                         // The band is the live recipe's: its film, strength and push, so it follows a film change or a push at once.
                         let recipe = renderer.recipe, band = recipe.latitude
-                        let fits = reading.span().map { Fit(scene: $0, film: band).fits } ?? false
+                        let fits = reading.span().map { Fit(scene: $0, film: band, lost: reading.lost).fits } ?? false
                         MeterView(reading: reading, band: band, film: FilmStock.stock(id: recipe.film.stockID).name)
                             .onLongPressGesture(minimumDuration: 0.15, perform: {}, onPressingChanged: { meterHeld = $0 })
                             // One soft tap when the scene first fits the film while you adjust; not again until it leaves.
