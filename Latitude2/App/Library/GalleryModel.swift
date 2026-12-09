@@ -136,6 +136,17 @@ struct GalleryRoll: Identifiable, Equatable {
     /// The size of each layer's file, 0 for a missing one; empty when the frame is gone.
     func layerBytes(of id: UUID) async -> [Layer: Int64] { (try? await darkroom.store.bytes(of: id)) ?? [:] }
 
+    /// The frame's own meter reading, from its negative opened small, off the main actor; nil when it cannot be opened.
+    func reading(of id: UUID) async -> MeterReading? {
+        guard let n = try? await darkroom.store.negative(id) else { return nil }
+        let developer = darkroom.developer, source = Source.chosen(for: n), lens = n.recipe.optics.lensCorrection, limit = LiveMeter.limit
+        return await Task.detached {
+            guard let open = try? await developer.open(id, source: source, longEdge: 512, lensCorrection: lens), let gpu = try? GPU.shared()
+            else { return nil }
+            return Meter(gpu: gpu).read(open.image.texture, limit: limit)
+        }.value
+    }
+
     /// Sets the layer the frame develops from, forgets its pictures, and re-develops it in Photos when it is there.
     func developFrom(_ source: Source, for id: UUID) async throws {
         try await darkroom.store.setSource(source, for: id)

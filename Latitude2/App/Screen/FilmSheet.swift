@@ -23,11 +23,15 @@ struct FilmSheet: View {
     /// At the camera: the viewfinder's scene developed in a film, for the swatches; nil elsewhere (the drawn sample).
     var live: ((FilmStock) async -> CGImage?)?
     @State private var looks: [String: CGImage] = [:]
+    /// At the camera: the live meter reading, so each stock's latitude shows against the scene; nil elsewhere.
+    var scene: (() -> MeterReading)?
+    @State private var span: ClosedRange<Double>?
     @Environment(\.colorScheme) private var scheme
 
     /// At the camera: a pick loads the film for the next frames.
-    init(capture: CaptureModel, abilities: StillAbilities, live: ((FilmStock) async -> CGImage?)? = nil, onClose: @escaping () -> Void) {
-        self.capture = capture; self.abilities = abilities; self.onClose = onClose; self.live = live
+    init(capture: CaptureModel, abilities: StillAbilities, live: ((FilmStock) async -> CGImage?)? = nil, scene: (() -> MeterReading)? = nil,
+         onClose: @escaping () -> Void) {
+        self.capture = capture; self.abilities = abilities; self.onClose = onClose; self.live = live; self.scene = scene
         chosen = capture.roll?.stockID ?? CaptureModel.firstStock
         confirmation = { Self.cameraQuestion($0, frame: capture.frame) }
         pick = { try await capture.load($0) }
@@ -56,6 +60,7 @@ struct FilmSheet: View {
                 let stocks = FilmStock.all.filter { $0.family == shownFamily }
                 while !Task.isCancelled {
                     for stock in stocks {
+                        span = scene?().span()
                         if let image = await live(stock) { looks[stock.id] = image }
                         if Task.isCancelled { return }
                     }
@@ -178,6 +183,11 @@ struct FilmSheet: View {
                     .clipShape(.rect(cornerRadius: 9))
                 Text(stock.name).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 if let iso = Self.speed(stock) { Text(iso).galleryLabel().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }   // wraps, not cut short
+                if let span {
+                    let band = stock.latitude()
+                    if Fit(scene: span, film: band).fits { Text("FITS").galleryLabel() }
+                    RangeBar(film: band, scene: span).padding(.horizontal, 6).padding(.top, 2)
+                }
             }
             .padding(.horizontal, 5).padding(.top, 6).padding(.bottom, 8)
             .frame(minHeight: 44)
@@ -189,7 +199,9 @@ struct FilmSheet: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stock.name), \(stock.character)")
-        .accessibilityValue(stock.id == chosen ? "on this roll" : "")
+        .accessibilityValue([stock.id == chosen ? "on this roll" : nil,
+                             span.flatMap { Fit(scene: $0, film: stock.latitude()).fits ? "holds the whole scene" : nil }]
+                                .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -227,3 +239,24 @@ struct FilmSheet: View {
     }
 }
 
+
+/// A film's latitude against the scene's range, on a scale from −9 to +7 stops: the film as an amber band, the scene as a white bar in it.
+struct RangeBar: View {
+    let film: ClosedRange<Double>, scene: ClosedRange<Double>
+    private static let low = -9.0, high = 7.0
+
+    var body: some View {
+        Canvas { context, size in
+            func x(_ stop: Double) -> Double { size.width * (min(max(stop, Self.low), Self.high) - Self.low) / (Self.high - Self.low) }
+            context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2), with: .color(ControlStyle.hairline))
+            let band = Path(roundedRect: CGRect(x: x(film.lowerBound), y: 0, width: x(film.upperBound) - x(film.lowerBound), height: size.height),
+                            cornerRadius: size.height / 2)
+            context.fill(band, with: .color(Color.amber.opacity(0.35)))
+            context.stroke(band, with: .color(.amber), lineWidth: 1)
+            let bar = CGRect(x: x(scene.lowerBound), y: 2, width: max(2, x(scene.upperBound) - x(scene.lowerBound)), height: size.height - 4)
+            context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(ControlStyle.text.opacity(0.8)))
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+}

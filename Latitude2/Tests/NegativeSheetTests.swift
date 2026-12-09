@@ -43,6 +43,14 @@ import LatitudeKit
         XCTAssertEqual(NegativeSheet.caption(frame: 12, roll: "Roll 04", bytes: 96_000_000), "FRAME 12 · ROLL 04 · 96 MB")
         XCTAssertEqual(NegativeSheet.caption(frame: 3, roll: "Roll 04", bytes: nil), "FRAME 03 · ROLL 04")    // sizes not read yet
     }
+    func testTheRowUnderDevelopAgainListsTheFilmsThatHoldTheFrame() {
+        var recipe = Recipe.neutral; recipe.film = .picking(.stock(id: "canyon-50"))
+        let wide = NegativeSheet.holds(-3.5...2.5, recipe: recipe)
+        XCTAssertTrue(wide.hasPrefix("Holds this frame: "), wide)
+        XCTAssertTrue(wide.contains("Snap 640"), wide)            // the softest film holds it
+        XCTAssertFalse(wide.contains("Canyon 50"), wide)          // the frame's own slide does not
+        XCTAssertEqual(NegativeSheet.holds(-9...6, recipe: recipe), "No film holds this frame's whole range.")
+    }
 
     func testDeleteQuestionCopy() throws {
         let p = try plate("Sensor RAW", NegativeSheet.plates(for: negative([.sensorRAW, .proRAW]), bytes: [:]))

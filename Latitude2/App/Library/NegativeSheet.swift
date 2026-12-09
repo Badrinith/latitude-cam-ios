@@ -19,6 +19,16 @@ struct NegativeSheet: View {
     static let processedLine = "Processed negative: the camera's own photo, with less room to change."
     static let neverChanged = "The negative is never changed. Developing again makes a new photo with any film."
 
+    /// The films whose latitude, at this frame's exposure, push and whites, holds the frame's whole range: developing again in one of
+    /// them brings back what this print shows past its film.
+    static func holds(_ span: ClosedRange<Double>, recipe: Recipe) -> String {
+        let names = FilmStock.all.filter { stock in
+            var r = recipe; r.film.stockID = stock.id; r.film.strength = 1
+            return Fit(scene: span, film: r.latitude).fits
+        }.map(\.name)
+        return names.isEmpty ? "No film holds this frame's whole range." : "Holds this frame: " + names.joined(separator: ", ")
+    }
+
     static func name(_ s: Source) -> String {
         switch s { case .sensorRAW: "Sensor RAW"; case .proRAW: "ProRAW 48 MP"; case .processed: "Camera photo" }
     }
@@ -57,6 +67,7 @@ struct NegativeSheet: View {
 
     let model: GalleryModel, id: UUID
     @State private var loaded: [Layer: Int64]?     // nil until the sizes are read
+    @State private var reading: MeterReading?      // the frame's own, from its negative; nil until read
     @State private var doomed: Plate?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -85,6 +96,7 @@ struct NegativeSheet: View {
                                backLabel: "Frame", back: close) { EmptyView() }
                 }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
+                .task(id: Source.chosen(for: n)) { reading = await model.reading(of: id) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,6 +131,20 @@ struct NegativeSheet: View {
             Segmented(options: sources, selected: chosen, title: Self.name) { develop($0) }
             Text(Self.neverChanged).font(.subheadline).foregroundStyle(ControlStyle.muted)
                 .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 14)
+            if let reading, let span = reading.span() {
+                let film = FilmStock.stock(id: n.recipe.film.stockID)
+                VStack(alignment: .leading, spacing: 10) {
+                    Histogram(reading: reading, band: n.recipe.latitude)
+                        .accessibilityElement()
+                        .accessibilityLabel("This frame's light")
+                        .accessibilityValue(MeterView.words(reading, band: n.recipe.latitude, film: film.name))
+                    Text(Self.holds(span, recipe: n.recipe)).font(.subheadline).foregroundStyle(ControlStyle.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+                .plate(.rect(cornerRadius: 22))
+                .padding(.bottom, 16)
+            }
             RowStack {
                 Text("In Photos")
                 Spacer(minLength: 8)
@@ -212,5 +238,35 @@ struct Segmented<Option: Hashable>: View {
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plateRaised))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ControlStyle.hairline, lineWidth: 1))
+    }
+}
+
+/// A frame's histogram as the meter draws it, on its side: one bar a stop from −8 to +6, each as tall as its share, coloured by the
+/// film's band and the sensor's limit; the band as an amber bracket under the bars, and a dashed red line at the limit.
+private struct Histogram: View {
+    let reading: MeterReading, band: ClosedRange<Double>
+
+    var body: some View {
+        let top = MeterView.top, bottom = MeterView.bottom, stops = Int(top - bottom), per = MeterReading.binsPerStop
+        let shares = (0..<stops).map { s in reading.bins.dropFirst(s * per).prefix(per).reduce(0, +) }
+        Canvas { context, size in
+            let base = size.height - 6, pitch = size.width / Double(stops), largest = Double(shares.max() ?? 0), limit = LiveMeter.limit
+            func x(_ stop: Double) -> Double { size.width * (min(max(stop, bottom), top) - bottom) / (top - bottom) }
+            if largest > 0 {
+                for (i, share) in shares.enumerated() where share > 0 {
+                    let stop = bottom + Double(i) + 0.5, h = max(3, Double(share) / largest * (base - 2))
+                    MeterView.bar(CGRect(x: x(stop) - pitch * 0.35, y: base - h, width: pitch * 0.7, height: h), stop: stop, band: band, limit: limit, in: context)
+                }
+            }
+            var bracket = Path()
+            bracket.move(to: CGPoint(x: x(band.lowerBound), y: base - 2)); bracket.addLine(to: CGPoint(x: x(band.lowerBound), y: size.height - 1))
+            bracket.addLine(to: CGPoint(x: x(band.upperBound), y: size.height - 1)); bracket.addLine(to: CGPoint(x: x(band.upperBound), y: base - 2))
+            context.stroke(bracket, with: .color(.amber), lineWidth: 1.5)
+            var line = Path()
+            line.move(to: CGPoint(x: x(limit), y: 0)); line.addLine(to: CGPoint(x: x(limit), y: size.height))
+            context.stroke(line, with: .color(.red), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+        }
+        .frame(height: 72)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.5)))
     }
 }

@@ -86,6 +86,8 @@ struct CameraScreen: View {
     @State private var preview = QuickPreviewModel()
     @State private var hinge = Hinge.none            // the Duo's: open, the picture fills the screen; half open like a laptop, it splits at the fold
     @State private var frontScreen = Preferences.frontScreen
+    @State private var meterHeld = false             // a finger pressing on the meter: the zebra shows
+    @State private var zebraOff: Task<Void, Never>?  // hides the zebra a moment after the last adjustment
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
@@ -198,7 +200,9 @@ struct CameraScreen: View {
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
         .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
-        .onChange(of: controls?.isPro ?? false, initial: true) { _, pro in renderer.zebra = pro }   // the clip zebra with the manual controls
+        // The zebra shows only while you adjust: a finger on the dial (isTurning already lingers 0.8 s) or on the meter, and 1 s after.
+        .onChange(of: dialTurning) { (_: Bool, on: Bool) in zebra(on, after: 0.2) }
+        .onChange(of: meterHeld) { (_: Bool, on: Bool) in zebra(on, after: 1) }
         .onChange(of: captureFailed) { wire() }
         .onChange(of: controls?.exposingLabel) { _, label in
             if let label { controls?.show("EXPOSING", saying: ScreenText.exposing(label: label)) }
@@ -325,7 +329,7 @@ struct CameraScreen: View {
     /// The film pill opens the film sheet; it refuses as the gallery does before capture is open or while a still is being taken.
     /// The film sheet: its glass grows out of the pill; with Reduce Motion it comes up plainly.
     @ViewBuilder private var filmSheet: some View {
-        let sheet = Group { if let capture { FilmSheet(capture: capture, abilities: abilities, live: filmLook) { choosingFilm = false } } }.recipeNotice()
+        let sheet = Group { if let capture { FilmSheet(capture: capture, abilities: abilities, live: filmLook, scene: { [renderer] in renderer.reading }) { choosingFilm = false } } }.recipeNotice()
         if reduceMotion { sheet } else { sheet.navigationTransition(.zoom(sourceID: "pill", in: sheetSource)) }
     }
 
@@ -337,6 +341,19 @@ struct CameraScreen: View {
     private func openFilm() { if filmCanChange() { choosingFilm = true } }
 
     private var loadedStock: FilmStock { FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock) }
+
+    private var dialTurning: Bool { controls?.isTurning ?? false }
+
+    /// Shows the zebra at once, or hides it `after` seconds unless an adjustment started again.
+    private func zebra(_ on: Bool, after seconds: Double) {
+        zebraOff?.cancel()
+        if on { renderer.zebra = true; return }
+        zebraOff = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            renderer.zebra = dialTurning || meterHeld
+        }
+    }
 
     private func showSwipe(_ stock: FilmStock?) {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { swipeFilm = stock }
@@ -394,7 +411,18 @@ struct CameraScreen: View {
                 let live = status == .running
                 let reading = live ? renderer.reading : .empty   // never waits: the last finished reading; none without a live picture
                 ZStack(alignment: .topLeading) {
-                    if layout.meter.height > 0 { MeterView(reading: reading).place(layout.meter) }
+                    if layout.meter.height > 0 {
+                        // The band is the live recipe's: its film, strength and push, so it follows a film change or a push at once.
+                        let recipe = renderer.recipe, band = recipe.latitude
+                        let fits = reading.span().map { Fit(scene: $0, film: band).fits } ?? false
+                        MeterView(reading: reading, band: band, film: FilmStock.stock(id: recipe.film.stockID).name)
+                            .onLongPressGesture(minimumDuration: 0.15, perform: {}, onPressingChanged: { meterHeld = $0 })
+                            // One soft tap when the scene first fits the film while you adjust; not again until it leaves.
+                            .sensoryFeedback(.impact(flexibility: .soft), trigger: fits) { was, now in
+                                !was && now && Preferences.clicks && (controls?.isTurning == true || meterHeld)
+                            }
+                            .place(layout.meter)
+                    }
                     if live, layout.reading.height > 0, let controls {
                         Readout(model: controls, lost: reading.lost, match: capture?.lastMatch, type: ReadingType(type)).place(layout.reading)
                     }
@@ -440,7 +468,7 @@ struct CameraScreen: View {
                     .contentShape(.rect)
                     .onTapGesture { choosingFilm = false }
                     .accessibilityHidden(true)
-                FilmSheet(capture: capture, abilities: abilities, live: filmLook) { choosingFilm = false }
+                FilmSheet(capture: capture, abilities: abilities, live: filmLook, scene: { [renderer] in renderer.reading }) { choosingFilm = false }
                     .recipeNotice()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(ControlStyle.plate, in: .rect(cornerRadius: 32))
