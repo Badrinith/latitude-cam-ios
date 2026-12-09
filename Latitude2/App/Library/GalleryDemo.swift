@@ -15,11 +15,22 @@ struct GalleryDemo: View {
     var editor = false
     @State private var parts: (GalleryModel, FrameImages, Darkroom, Negative)?
     @State private var hand = Preferences.hand
+    private static let sheet = ProcessInfo.processInfo.environment["LAT2_SHEET"]     // negative or export: that sheet on the first frame
 
     var body: some View {
         ZStack {
             GalleryStyle.background.ignoresSafeArea()
-            if let (_, images, darkroom, first) = parts, editor {
+            if let (model, _, darkroom, first) = parts, let sheet = Self.sheet {
+                // LAT2_SHEET=negative | export (with LAT2_SCREEN=gallery): that sheet on the darkroom's first frame.
+                if sheet == "negative" {
+                    NavigationStack { NegativeSheet(model: model, id: first.id) }
+                } else {
+                    Color.clear.sheet(isPresented: .constant(true)) {
+                        ExportSheet(model: ExportModel(darkroom: darkroom, rollTitle: "Roll 04", frames: [.init(negative: first, number: 12)]))
+                            .presentationDetents([.large])
+                    }
+                }
+            } else if let (_, images, darkroom, first) = parts, editor {
                 EditorScreen(negative: first, darkroom: darkroom, images: images, onClose: {})
             } else if let (model, _, _, _) = parts, settings {
                 SettingsScreen(gallery: model, capture: nil, abilities: StillAbilities(sensorRAW: true, proRAW: false), hand: $hand, onClose: {})
