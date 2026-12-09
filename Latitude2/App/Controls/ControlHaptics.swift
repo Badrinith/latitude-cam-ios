@@ -28,14 +28,15 @@ private final class Player: @unchecked Sendable {
     func play(_ feel: ControlFeel) {
         guard let engine = ready() else { return }
         do {
-            let pattern = try patterns[feel] ?? Self.pattern(for: feel)
+            let pattern = try patterns[feel] ?? ControlHaptics.pattern(for: feel)
             patterns[feel] = pattern
             let player = try engine.makePlayer(with: pattern)
-            // Detents coming fast (a coast, a quick turn) play softer, by 6 ÷ stops a second, so a run is felt as a run, not a buzz.
+            // Detents coming fast (a coast, a quick turn) play softer, by 6 ÷ stops a second, so a run is felt as a run, not a buzz;
+            // never below 0.6, so each stop of a fast run is still a click under the finger.
             if feel == .tick || feel == .fullStop || feel == .autoStop {
                 let now = ProcessInfo.processInfo.systemUptime, gap = now - lastDetent
                 lastDetent = now
-                let scale = Float(min(1, 6 * max(gap, 0)))
+                let scale = Float(max(0.6, min(1, 6 * max(gap, 0))))
                 if scale < 1 {
                     try player.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: scale, relativeTime: 0)],
                                               atTime: CHHapticTimeImmediate)
@@ -68,27 +69,33 @@ private final class Player: @unchecked Sendable {
     }
 
     private func stopped() { queue.async { [self] in running = false } }
+}
 
-    /// Intensity and sharpness from the current app's tuned values.
-    private static func pattern(for feel: ControlFeel) throws -> CHHapticPattern {
-        func tap(_ i: Float, _ s: Float, at t: TimeInterval = 0) -> CHHapticEvent {
+extension ControlHaptics {
+    /// Each feel as a mechanism would make it: a sharp transient for the click of metal on metal, and under it a short, dull
+    /// continuous "body" for the mass that moves, so a detent lands as a thing being stopped, not a buzz.
+    nonisolated static func pattern(for feel: ControlFeel) throws -> CHHapticPattern {
+        func click(_ i: Float, _ s: Float, at t: TimeInterval = 0) -> CHHapticEvent {
             CHHapticEvent(eventType: .hapticTransient, parameters: [
                 CHHapticEventParameter(parameterID: .hapticIntensity, value: i),
                 CHHapticEventParameter(parameterID: .hapticSharpness, value: s),
             ], relativeTime: t)
         }
+        func body(_ i: Float, _ s: Float, _ d: TimeInterval, at t: TimeInterval = 0) -> CHHapticEvent {
+            CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: i),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: s),
+            ], relativeTime: t, duration: d)
+        }
         let events: [CHHapticEvent] = switch feel {
-        case .tick: [tap(0.45, 0.7)]
-        case .fullStop: [tap(0.8, 1.0)]
-        case .autoStop: [tap(0.5, 0.7), tap(0.5, 0.7, at: 0.040)]
-        case .wall: [tap(0.8, 0.1)]
-        case .keyClick: [tap(0.6, 0.9)]
-        case .lockBump: [tap(0.4, 0.3)]
-        case .shutterSnap: [tap(0.9, 1.0), tap(0.6, 0.8, at: 0.055)]
-        case .refused: [tap(1.0, 0.0), CHHapticEvent(eventType: .hapticContinuous, parameters: [
-            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.4),
-            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.1),
-        ], relativeTime: 0, duration: 0.060)]
+        case .tick: [click(0.8, 0.85), body(0.45, 0.25, 0.012)]                                     // a detent
+        case .fullStop: [click(1.0, 1.0), body(0.75, 0.2, 0.022)]                                   // a whole stop: the deeper notch
+        case .autoStop: [click(0.85, 0.8), click(0.85, 0.8, at: 0.045), body(0.5, 0.2, 0.015, at: 0.045)]
+        case .wall: [click(1.0, 0.1), body(0.8, 0.0, 0.040)]                                        // the end stop: a dull thud
+        case .keyClick: [click(0.95, 0.75), body(0.55, 0.3, 0.018)]                                 // a key going down onto its seat
+        case .lockBump: [click(0.75, 0.35), body(0.5, 0.15, 0.025)]
+        case .shutterSnap: [click(1.0, 1.0), body(0.9, 0.2, 0.030), click(0.8, 0.7, at: 0.065), body(0.5, 0.1, 0.020, at: 0.065)]
+        case .refused: [click(1.0, 0.0), body(0.75, 0.1, 0.080)]
         }
         return try CHHapticPattern(events: events, parameters: [])
     }
