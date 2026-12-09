@@ -39,6 +39,7 @@ struct GradeWheelView: View {
     let nudge: (Double, Double) -> Void
 
     @State private var dragging = false
+    @Environment(\.feel) private var feel
 
     private static let ring: CGFloat = 12
 
@@ -65,10 +66,11 @@ struct GradeWheelView: View {
                         if !dragging { dragging = true; begin() }
                         let v = GradeWheelMath.value(at: CGPoint(x: g.location.x - centre.x, y: g.location.y - centre.y),
                                                      radius: radius, previousHue: hue)
+                        if let f = EditorFeel.wheel(from: (hue, amount), to: v) { feel(f) }
                         move(v.hue, v.amount)
                     }
                     .onEnded { _ in dragging = false; end() })
-                .onTapGesture(count: 2, perform: reset)
+                .onTapGesture(count: 2) { feel(.autoStop); reset() }
                 .onDisappear { if dragging { dragging = false; end() } }
             }
             .aspectRatio(1, contentMode: .fit)

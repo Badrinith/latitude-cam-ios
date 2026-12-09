@@ -8,6 +8,7 @@ struct StockStrip: View {
     /// One per stock in `FilmStock.all` order; empty or nil until rendered.
     let thumbnails: [CGImage?]
     let pick: (FilmStock) -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -26,7 +27,7 @@ struct StockStrip: View {
         let on = stock.id == chosen
         let i = FilmStock.all.firstIndex(of: stock) ?? 0
         let image = i < thumbnails.count ? thumbnails[i] : nil
-        return Button { pick(stock) } label: {
+        return Button { feel(.fullStop); pick(stock) } label: {
             VStack(spacing: 4) {
                 ZStack {
                     if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } else { FilmSwatch(stock: stock) }

@@ -26,6 +26,7 @@ struct EditorScreen: View {
     @State private var failure: String?
     @State private var thumbnails: [CGImage?] = []   // one per stock, for the Film group's strip
     @State private var thumbnailsFor: Recipe?        // the recipe, film aside, they were rendered for
+    @State private var haptics = ControlHaptics()    // made as the editor opens, so the first touch is not late
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -75,7 +76,7 @@ struct EditorScreen: View {
     /// Turn swaps a ratio against the picture; Original and Square have nothing to swap.
     static func canTurn(_ crop: Crop) -> Bool { crop.aspect != .original && crop.aspect != .square }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View { page.sideStripHost().environment(\.feel) { [haptics] in haptics.play($0) } }
 
     @ViewBuilder private var page: some View {
         // The insets come from a reader inside the safe area: one that ignores it reports zeros.
@@ -163,7 +164,8 @@ struct EditorScreen: View {
             defer { saving = false }
             let update: Task<EditSaved, Never>
             do { update = try await darkroom.saveEdit(model.id, recipe: model.saving) }
-            catch { failure = "The edit could not be saved."; return }
+            catch { haptics.play(.refused); failure = "The edit could not be saved."; return }
+            haptics.play(.shutterSnap)
             savedInLatitude = true
             await images.forget(model.id)
             // Photos gets 3 s to answer (an iCloud original can take minutes); after that the update finishes on its own and is logged.
@@ -194,10 +196,10 @@ struct EditorScreen: View {
                 }
                 .disabled(saving && !savedInLatitude)
                 .place(layout.back)
-            BarGlyph(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
+            BarGlyph(symbol: "arrow.uturn.backward", label: "Undo") { haptics.play(.keyClick); model.undo() }
                 .opacity(model.canUndo ? 1 : 0.38).disabled(!model.canUndo || !ready)
                 .place(layout.undo)
-            BarGlyph(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo)
+            BarGlyph(symbol: "arrow.uturn.forward", label: "Redo") { haptics.play(.keyClick); model.redo() }
                 .opacity(model.canRedo ? 1 : 0.38).disabled(!model.canRedo || !ready)
                 .place(layout.redo)
             compareKey.disabled(!ready).place(layout.compare)
@@ -270,7 +272,7 @@ struct EditorScreen: View {
             .foregroundStyle(held ? Color.amberText : ControlStyle.text)
             .instrumentGlass(in: .circle, interactive: true)
             .gesture(DragGesture(minimumDistance: 0).updating($holdingCompare) { _, h, _ in h = true })
-            .onChange(of: holdingCompare) { _, h in model.comparing = h }
+            .onChange(of: holdingCompare) { _, h in model.comparing = h; if h { haptics.play(.lockBump) } }
             .accessibilityElement()
             .accessibilityLabel("Compare")
             .accessibilityHint("Hold to see the picture before your edits.")
