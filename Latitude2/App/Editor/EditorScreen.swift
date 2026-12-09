@@ -226,11 +226,13 @@ struct EditorScreen: View {
             .place(layout.groups)
             panel(layout.panel.height).disabled(!ready).padding(.horizontal, 4).place(layout.panel)
             HStack(spacing: 8) {     // the camera's 60 pt pitch
-                RoundKey(symbol: "square.stack.3d.up", label: "Recipes") { recipes = true }
-                RoundKey(symbol: "doc.on.doc", label: "Copy Edits", action: model.copy)
-                RoundKey(symbol: "doc.on.clipboard", label: "Paste Edits", action: model.paste)
-                    .opacity(model.canPaste ? 1 : 0.38).disabled(!model.canPaste)
-                RoundKey(symbol: "arrow.counterclockwise", label: "Reset", hint: group == .crop ? "Resets the crop only." : "") {
+                // On the Duo these go to the side strip under Close, Undo and Redo, as every page's keys do.
+                BarGlyph(symbol: "square.stack.3d.up", label: "Recipes") { haptics.play(.keyClick); recipes = true }
+                BarGlyph(symbol: "doc.on.doc", label: "Copy Edits") { haptics.play(.keyClick); model.copy() }
+                BarGlyph(symbol: "doc.on.clipboard", label: "Paste Edits") { haptics.play(.keyClick); model.paste() }
+                    .disabled(!model.canPaste)
+                BarGlyph(symbol: "arrow.counterclockwise", label: "Reset", hint: group == .crop ? "Resets the crop only." : "") {
+                    haptics.play(.keyClick)
                     if group == .crop { model.resetCrop() } else { model.reset() }
                 }
             }

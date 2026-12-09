@@ -124,6 +124,7 @@ struct BarGlyph: View {
         .buttonStyle(.plain)
         .foregroundStyle(ControlStyle.text)
         .instrumentGlass(in: .circle, interactive: true)
+        .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }

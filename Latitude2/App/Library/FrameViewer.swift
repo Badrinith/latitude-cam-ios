@@ -16,6 +16,7 @@ struct FrameViewer: View {
     @State private var right: CGFloat?          // where the open Duo's right pane starts
     @State private var showingNegative = false  // the open Duo: the negative in the right pane, the frame still beside it
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.sideStrip) private var inStrip   // the Duo: the bottom rail's round keys go to the side strip
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -243,7 +244,7 @@ struct FrameViewer: View {
     /// The bottom rail acts: delete and the negative on the left, Edit lit on the right.
     private var bottomBar: some View {
         HStack(spacing: 8) {
-            RoundKey(symbol: "trash", label: "Delete") { doomed = current }
+            BarGlyph(symbol: "trash", label: "Delete") { doomed = current }
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {
@@ -252,14 +253,15 @@ struct FrameViewer: View {
                     Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false))
                 }
             if let current {
-                Group {
-                    if right == nil { NavigationLink(value: GalleryRoute.negative(current)) { BarGlyph.face("film") } }
-                    else { Button { showingNegative = true } label: { BarGlyph.face("film") } }
+                if inStrip || right != nil {
+                    BarGlyph(symbol: "film", label: "The negative") { showingNegative = true }
+                } else {
+                    NavigationLink(value: GalleryRoute.negative(current)) { BarGlyph.face("film") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(ControlStyle.text)
+                        .instrumentGlass(in: .circle, interactive: true)
+                        .accessibilityLabel("The negative")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(ControlStyle.text)
-                .instrumentGlass(in: .circle, interactive: true)
-                .accessibilityLabel("The negative")
             }
             Spacer(minLength: 8)
             CapsuleKey(title: "Edit", symbol: "slider.horizontal.3", lit: true) { editing = negative }

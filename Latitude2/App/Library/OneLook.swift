@@ -32,7 +32,7 @@ struct CapsuleKey: View {
 }
 
 /// A sheet's own rail: a title (28 bold) over its Mono caps caption on the left, and the sheet's Close key at the right,
-/// a 52 pt glass circle that stays in the sheet (never the Duo's side strip). A grabber sits above.
+/// a 52 pt glass circle; on the Duo it goes to the side strip with every other key. A grabber sits above.
 struct SheetRail: View {
     let title: String, caption: String
     var closeLabel = "Close"
@@ -50,7 +50,7 @@ struct SheetRail: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                RoundKey(symbol: "xmark", label: closeLabel, action: close)
+                BarGlyph(symbol: "xmark", label: closeLabel, action: close)
             }
         }
         .padding(.horizontal, 20).padding(.top, 8)
