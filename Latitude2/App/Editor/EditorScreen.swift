@@ -77,12 +77,7 @@ struct EditorScreen: View {
     /// Turn swaps a ratio against the picture; Original and Square have nothing to swap.
     static func canTurn(_ crop: Crop) -> Bool { crop.aspect != .original && crop.aspect != .square }
 
-    var body: some View {
-        page.sideStripHost().environment(\.feel) { [haptics] in haptics.play($0) }
-            // The darkroom: dark whatever the system appearance, as the viewfinder; its sheets, dialogs and status bar too.
-            .environment(\.colorScheme, .dark)
-            .preferredColorScheme(.dark)
-    }
+    var body: some View { page.sideStripHost().environment(\.feel) { [haptics] in haptics.play($0) } }
 
     @ViewBuilder private var page: some View {
         // The insets come from a reader inside the safe area: one that ignores it reports zeros.
