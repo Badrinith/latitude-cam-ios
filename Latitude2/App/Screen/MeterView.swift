@@ -50,7 +50,9 @@ struct MeterView: View {
             VStack(spacing: 1) {
                 if let lost = ScreenText.lostPercent(reading.lost) { Text(lost).foregroundStyle(.red) }
                 Text(span.map { "\(Int(($0.upperBound - $0.lowerBound).rounded())) st" } ?? " ").foregroundStyle(ControlStyle.muted)
-                Text("\(Int((band.upperBound - band.lowerBound).rounded()))·\(Self.short(film))")
+                // "9·Gold" where the film's word fits the 22 pt; otherwise "[9]", the bracket's own figure (VoiceOver names the film).
+                let holds = Int((band.upperBound - band.lowerBound).rounded())
+                ViewThatFits(in: .horizontal) { Text("\(holds)·\(Self.short(film))"); Text("[\(holds)]") }
                     .foregroundStyle(fit?.fits == false ? Color.amber : .white)
             }
             .font(.system(size: 9, weight: .bold, design: .monospaced))

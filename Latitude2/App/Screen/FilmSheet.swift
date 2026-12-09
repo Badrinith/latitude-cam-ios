@@ -240,7 +240,7 @@ struct FilmSheet: View {
 }
 
 
-/// A film's latitude against the scene's range, on a scale from −9 to +7 stops: the film as an amber band, the scene as a white bar in it.
+/// A film's latitude against the scene's range, on a scale from −9 to +7 stops: the film as an amber band, the scene as a thin line through it.
 struct RangeBar: View {
     let film: ClosedRange<Double>, scene: ClosedRange<Double>
     private static let low = -9.0, high = 7.0
@@ -253,7 +253,7 @@ struct RangeBar: View {
                             cornerRadius: size.height / 2)
             context.fill(band, with: .color(Color.amber.opacity(0.35)))
             context.stroke(band, with: .color(.amber), lineWidth: 1)
-            let bar = CGRect(x: x(scene.lowerBound), y: 2, width: max(2, x(scene.upperBound) - x(scene.lowerBound)), height: size.height - 4)
+            let bar = CGRect(x: x(scene.lowerBound), y: size.height / 2 - 1, width: max(2, x(scene.upperBound) - x(scene.lowerBound)), height: 2)
             context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(ControlStyle.text.opacity(0.8)))
         }
         .frame(height: 8)
