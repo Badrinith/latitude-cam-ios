@@ -7,6 +7,7 @@ struct StripKey: Identifiable {
     let id: String
     let symbol: String, label: String, hint: String, enabled: Bool
     let action: () -> Void
+    var inSheet = false        // from a sheet in the right pane: while one is up, only its keys show
 }
 
 struct StripKeys: PreferenceKey {
@@ -35,6 +36,7 @@ private struct SideStripHost: ViewModifier {
         content
             .environment(\.sideStrip, strip != nil)
             .overlayPreferenceValue(StripKeys.self, alignment: .topLeading) { keys in
+                let keys = keys.contains(where: \.inSheet) ? keys.filter(\.inSheet) : keys
                 if let strip, !keys.isEmpty {
                     VStack(spacing: 8) {          // the camera's tool pitch: 52 + 8
                         ForEach(keys) { k in

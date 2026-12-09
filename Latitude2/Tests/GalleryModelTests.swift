@@ -50,6 +50,11 @@ import LatitudeKit
         XCTAssertEqual(m.rolls[1].title, "Roll 01")
         XCTAssertEqual(m.rolls[1].subtitle, "NEUTRAL 200 · 2 FRAMES · 14 NOV")
         XCTAssertEqual(m.rolls[0].subtitle, "NEUTRAL 200 · 1 FRAME · 17 NOV")
+        XCTAssertEqual(m.rolls[0].countLine, "1 FRAME · 17 NOV")
+        let r = FilmStock.stock(id: "neutral-200").latitude()
+        XCTAssertEqual(m.rolls[0].bracket, Int((r.upperBound - r.lowerBound).rounded()))
+        XCTAssertEqual(m.rolls[0].filmLine, "NEUTRAL 200 · [\(m.rolls[0].bracket)]")
+        XCTAssertEqual(m.inCamera, second.id)       // the book's newest roll is the one in the camera
     }
 
     func testFramesOfAnUnknownRollAreKeptAndNumberedAfterKnownRolls() async throws {

@@ -76,6 +76,7 @@ private struct PaneSheet<Sheet: View>: ViewModifier {
             .overlay {
                 if isPresented, let right {
                     RightPane(right: right, close: { isPresented = false }) { sheet() }
+                        .transformPreference(StripKeys.self) { for i in $0.indices { $0[i].inSheet = true } }
                 }
             }
             .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.3), value: isPresented && right != nil)

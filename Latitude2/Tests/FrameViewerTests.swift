@@ -22,6 +22,24 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertEqual(FrameViewer.dateLine(date, locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!), "3 DEC 2026 · 18:42")
     }
 
+    func testTheBandBadgeSaysHowTheSceneSatInTheFilm() {
+        let recipe = Recipe.neutral, l = recipe.latitude, bracket = Int((l.upperBound - l.lowerBound).rounded())
+        XCTAssertNil(FrameViewer.band(reading: nil, film: recipe).verdict)       // not read yet: the film and its strength
+        XCTAssertEqual(FrameViewer.band(reading: nil, film: recipe).text, FrameViewer.filmBadge(recipe.film))
+        func reading(_ bins: [Int: Float], lost: Double = 0) -> MeterReading {
+            var b = [Float](repeating: 0, count: 56)
+            for (i, v) in bins { b[i] = v }
+            return MeterReading(bins: b, lost: lost, centre: nil)
+        }
+        let grey = FrameViewer.band(reading: reading([32: 1]), film: recipe)       // all at mid grey
+        XCTAssertEqual(grey.text, "SCENE 0 ST IN NEUTRAL 200 [\(bracket)]")
+        XCTAssertEqual(grey.verdict, "FITS")
+        let wide = reading([28: 0.5, 55: 0.5])                                        // −1 to +5.75 stops
+        let fit = Fit(scene: try! XCTUnwrap(wide.span()), film: l)
+        XCTAssertEqual(FrameViewer.band(reading: wide, film: recipe).verdict, "\(max(1, Int(fit.over.rounded()))) ST OVER")
+        XCTAssertEqual(FrameViewer.band(reading: reading([32: 1], lost: 0.02), film: recipe).verdict, "LOST 2.0%")
+    }
+
     func testDeleteQuestionNamesTheFrameAndSaysWhenItIsGoneForGood() {
         XCTAssertEqual(FrameViewer.deleteTitle(frame: 7), "Delete Frame 07?")
         XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true), "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays.")

@@ -12,6 +12,14 @@ enum RecipeImport {
         return name
     }
 
+    /// Reads the file and saves it on the shelf under a free name; returns the notice to show either way.
+    @MainActor static func add(_ url: URL, to shelf: RecipeShelf) -> (title: String, message: String) {
+        guard let recipe = read(url) else { return ("Can't open this recipe", "This file isn't a Film-Prograph recipe.") }
+        let name = name(for: url, taken: shelf.has)
+        do { try shelf.save(name, recipe); return ("Recipe added", "\(name) is in your recipes.") }
+        catch { return ("Can't open this recipe", "It couldn't be saved to your recipes.") }
+    }
+
     /// Nil when the file cannot be read or is not a recipe.
     static func read(_ url: URL) -> Recipe? {
         let scoped = url.startAccessingSecurityScopedResource()

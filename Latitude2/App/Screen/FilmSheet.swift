@@ -1,8 +1,8 @@
 import LatitudeKit
 import SwiftUI
 
-/// The film, as the mockup: a glass sheet with the families as chips, the chosen family's stocks in a grid of swatches, the
-/// 12 / 48 MP switch at the camera, and Use for this roll. A tap ticks a stock; Use loads it (see `CaptureModel.load`) and closes
+/// The film, as the one-look board: a smoked sheet with the families as capsule keys, the stocks as rows on one plate (each
+/// with its fit to the scene metered now, at the camera), the 12 / 48 MP switch at the camera, and Use for this roll. A tap ticks a stock; Use loads it (see `CaptureModel.load`) and closes
 /// the sheet, asking first where it must; using the roll's own film just closes it.
 struct FilmSheet: View {
     /// The roll's film, ticked.
@@ -16,7 +16,7 @@ struct FilmSheet: View {
     let onClose: () -> Void
     @State private var failure: String?
     @State private var pending: FilmStock?
-    /// The family whose stocks are shown; the chosen film's to begin with.
+    /// The family whose stocks are shown; nil for all of them.
     @State private var family: FilmFamily?
     /// The stock tapped, not yet used; the roll's film until one is.
     @State private var picked: String?
@@ -43,7 +43,7 @@ struct FilmSheet: View {
         capture = nil; abilities = nil; chosen = rollFilm; self.confirmation = confirmation; self.pick = pick; self.onClose = onClose
     }
 
-    private var shownFamily: FilmFamily { family ?? FilmStock.stock(id: chosen).family }
+    private var shownStocks: [FilmStock] { family.map { f in FilmStock.all.filter { $0.family == f } } ?? FilmStock.all }
     private var selection: String { picked ?? chosen }
 
     /// "ISO 200" from a stock named "Harvest 200"; nil for a name without a speed.
@@ -52,12 +52,32 @@ struct FilmSheet: View {
         return "ISO \(last)"
     }
 
+    /// A row's second line: "COLOUR NEGATIVE · [11]", the bracket the film's latitude in whole stops.
+    static func caption(_ stock: FilmStock) -> String {
+        let band = stock.latitude()
+        return "\(stock.family.rawValue) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased()
+    }
+
+    /// Stops to the nearest third: "1", "⅓", "2⅔".
+    static func thirds(_ stops: Double) -> String {
+        let n = Int((stops * 3).rounded()), whole = n / 3, part = ["", "⅓", "⅔"][n % 3]
+        return whole > 0 || part.isEmpty ? "\(whole)\(part)" : part
+    }
+
+    /// The fit, in Mono beside the glyph: FITS, the stops the scene runs past the film ("+1 OVER", "−⅔ UNDER"), or LOST when
+    /// the sensor itself clipped, which no film brings back.
+    static func fitText(_ fit: Fit) -> String {
+        if fit.fits { return "FITS" }
+        if fit.inRange { return "LOST" }
+        return fit.over >= fit.under ? "+\(thirds(fit.over)) OVER" : "\u{2212}\(thirds(fit.under)) UNDER"
+    }
+
     var body: some View {
-        page.sideStripHost()
-            .task(id: shownFamily) {
-                // The shown family's swatches, each the live scene in its film, refreshed one after another (a frame each) while up.
+        page
+            .task(id: family) {
+                // The shown stocks' swatches, each the live scene in its film, refreshed one after another (a frame each) while up.
                 guard let live else { return }
-                let stocks = FilmStock.all.filter { $0.family == shownFamily }
+                let stocks = shownStocks
                 while !Task.isCancelled {
                     for stock in stocks {
                         let reading = scene?(); span = reading?.span(); lost = reading?.lost ?? 0
@@ -69,46 +89,39 @@ struct FilmSheet: View {
             }
     }
 
+    private var caption: String {
+        if let span { return "Scene \(Int((span.upperBound - span.lowerBound).rounded())) st · metered now" }
+        return "\(FilmStock.all.count) stocks · in the style of, not a match"
+    }
+
     @ViewBuilder private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Film").font(GalleryStyle.title).accessibilityAddTraits(.isHeader)
-                    Text("\(FilmStock.all.count) STOCKS · IN THE STYLE OF, NOT A MATCH").galleryLabel().fixedSize(horizontal: false, vertical: true)   // wraps at large text, not cut short
-                }
-                Spacer(minLength: 8)
-                BarGlyph(symbol: "xmark", label: "Close", action: onClose)
-            }
-            .padding(.horizontal, 20).padding(.top, 20)
-            familyChips.padding(.top, 16).padding(.bottom, 14)
+            SheetRail(title: "Film", caption: caption, close: onClose)
+            familyChips.padding(.top, 14).padding(.bottom, 12)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-                        ForEach(FilmStock.all.filter { $0.family == shownFamily }) { cell($0, on: $0.id == selection).id($0.id) }
+                    VStack(spacing: 0) {
+                        ForEach(Array(shownStocks.enumerated()), id: \.element.id) { i, stock in
+                            if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1).padding(.horizontal, 2) }
+                            row(stock, on: stock.id == selection).id(stock.id)
+                        }
                     }
-                    .padding(.horizontal, 20).padding(.vertical, 4)
+                    .plate(.rect(cornerRadius: 22))
+                    .padding(.horizontal, 16).padding(.vertical, 2)
                 }
                 .scrollIndicators(.hidden)
-                .onAppear { proxy.scrollTo(selection, anchor: .center) }     // the ticked film is in view, even far down the grid
+                .onAppear { proxy.scrollTo(selection, anchor: .center) }     // the ticked film is in view, even far down the list
             }
             VStack(spacing: 12) {
                 if let capture, let abilities { sizeSwitch(capture, abilities) }
-                Button(action: use) {
-                    Text("Use for this roll").font(.system(size: 17, weight: .semibold)).foregroundStyle(SettingsStyle.onAmber)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background { SettingsStyle.lit(.rect(cornerRadius: 22)) }
-                        // In light mode amber on the background is only 1.55:1: a text-coloured edge as well.
-                        .contentShape(.rect(cornerRadius: 22))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Loads \(FilmStock.stock(id: selection).name).")
+                CapsuleKey(title: "Use for this roll", lit: true, fill: true, action: use)
+                    .accessibilityHint("Loads \(FilmStock.stock(id: selection).name).")
             }
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
         }
         .foregroundStyle(ControlStyle.text)
         .presentationDetents([.fraction(0.72), .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(32)
+        .smokedSheet()
         .confirmationDialog(pending.flatMap(confirmation) ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             titleVisibility: .visible) {
             Button(capture == nil ? "Change film" : "Start new roll") { if let stock = pending { choose(stock) } }
@@ -138,72 +151,65 @@ struct FilmSheet: View {
         if stock.id == chosen { onClose() } else if confirmation(stock) != nil { pending = stock } else { choose(stock) }
     }
 
-    /// The families as glass chips with their counts; the shown one lit amber.
+    /// All, then the families, as capsule keys; the shown one lit.
     private var familyChips: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(FilmFamily.allCases, id: \.self) { f in
-                        let on = f == shownFamily, n = FilmStock.all.filter { $0.family == f }.count
-                        Button { family = f } label: {
-                            HStack(spacing: 6) {
-                                Text(f.rawValue).font(.system(size: 15, weight: .semibold))
-                                Text("\(n)").font(.system(size: 12, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.muted)
-                            }
-                            .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
-                            .padding(.horizontal, 16).frame(minHeight: 44).contentShape(.capsule)
-                        }
-                        .buttonStyle(.plain)
-                        .instrumentGlass(in: .capsule, interactive: true, lit: on)
-                        .id(f)
-                        .accessibilityLabel("\(f.rawValue), \(n) stocks")
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                chip("All", count: FilmStock.all.count, on: family == nil) { family = nil }
+                ForEach(FilmFamily.allCases, id: \.self) { f in
+                    chip(f.rawValue, count: FilmStock.all.filter { $0.family == f }.count, on: f == family) { family = f }
                 }
-                .padding(.horizontal, 20)
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .onAppear { proxy.scrollTo(shownFamily, anchor: .center) }
+            .padding(.horizontal, 16)
         }
+        .scrollIndicators(.hidden)
     }
 
-    /// A stock: its swatch on a plate, the name and the speed. The ticked one has a raised plate, a 2 pt amber edge and a check,
-    /// so it is not told by colour alone.
-    private func cell(_ stock: FilmStock, on: Bool) -> some View {
-        Button { picked = stock.id } label: {
-            VStack(spacing: 3) {
-                Color.clear.aspectRatio(4 / 3, contentMode: .fit)
+    private func chip(_ title: String, count: Int, on: Bool, action: @escaping () -> Void) -> some View {
+        CapsuleKey(title: title, lit: on, action: action)
+            .accessibilityLabel("\(title), \(count) stocks")
+    }
+
+    /// A stock as a 64 pt row: its swatch, the name over its caption, and with a metered scene its fit: the white bar the scene,
+    /// the amber bracket the film, red what runs past, and FITS or the stops over in Mono. The ticked one is the selected plate.
+    private func row(_ stock: FilmStock, on: Bool) -> some View {
+        let fit = span.map { Fit(scene: $0, film: stock.latitude(), lost: lost) }
+        return Button { picked = stock.id } label: {
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 40, height: 40)
                     .overlay {
                         if let look = looks[stock.id] { Image(decorative: look, scale: 1).resizable().aspectRatio(contentMode: .fill) }
                         else { FilmSwatch(stock: stock) }
                     }
-                    .clipShape(.rect(cornerRadius: 9))
-                Text(stock.name).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                if let iso = Self.speed(stock) { Text(iso).galleryLabel().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }   // wraps, not cut short
-                if let span {
-                    let band = stock.latitude()
-                    if Fit(scene: span, film: band, lost: lost).fits { Text("FITS").galleryLabel() }
-                    RangeBar(film: band, scene: span).padding(.horizontal, 6).padding(.top, 2)
+                    .clipShape(.rect(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(stock.name).font(.body.weight(on ? .semibold : .regular)).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(Self.caption(stock)).font(.system(size: 10, weight: .semibold, design: .monospaced)).tracking(0.5)
+                        .foregroundStyle(ControlStyle.muted).lineLimit(2).minimumScaleFactor(0.8)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let fit {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        FitGlyph(fit: fit).frame(width: 64, height: 16)
+                        Text(Self.fitText(fit)).font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(fit.fits ? Color.amberText : .red)
+                    }
+                }
+                Color.clear.frame(width: 20, height: 1)     // the check's place, so the fit does not move when ticked
             }
-            .padding(.horizontal, 5).padding(.top, 6).padding(.bottom, 8)
-            .frame(minHeight: 44)
-            .background { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).fill(ControlStyle.plateRaised.opacity(0.6)) } }
-            .overlay { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.amber, lineWidth: 2) } }
-            .overlay(alignment: .topTrailing) { if on { CheckBadge().offset(x: -2, y: 2) } }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(minHeight: 64)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .selectedPlate(on, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stock.name), \(stock.character)")
         .accessibilityValue([stock.id == chosen ? "on this roll" : nil,
-                             span.flatMap { Fit(scene: $0, film: stock.latitude(), lost: lost).fits ? "holds the whole scene" : nil }]
+                             fit.map { $0.fits ? "holds the whole scene" : Self.fitText($0).lowercased() }]
                                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
-
     private func sizeSwitch(_ capture: CaptureModel, _ abilities: StillAbilities) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
@@ -239,23 +245,27 @@ struct FilmSheet: View {
 }
 
 
-/// A film's latitude against the scene's range, on a scale from −9 to +7 stops: the film as an amber band, the scene as a thin line through it.
-struct RangeBar: View {
-    let film: ClosedRange<Double>, scene: ClosedRange<Double>
-    private static let low = -9.0, high = 7.0
+/// A stock's fit to the metered scene, as the board draws it: the scene a white bar, the film an amber bracket under it, and in
+/// red the part of the scene that runs past the film. The scale spans both, so a small miss still shows.
+struct FitGlyph: View {
+    let fit: Fit
 
     var body: some View {
         Canvas { context, size in
-            func x(_ stop: Double) -> Double { size.width * (min(max(stop, Self.low), Self.high) - Self.low) / (Self.high - Self.low) }
-            context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2), with: .color(ControlStyle.hairline))
-            let band = Path(roundedRect: CGRect(x: x(film.lowerBound), y: 0, width: x(film.upperBound) - x(film.lowerBound), height: size.height),
-                            cornerRadius: size.height / 2)
-            context.fill(band, with: .color(Color.amber.opacity(0.35)))
-            context.stroke(band, with: .color(.amber), lineWidth: 1)
-            let bar = CGRect(x: x(scene.lowerBound), y: size.height / 2 - 1, width: max(2, x(scene.upperBound) - x(scene.lowerBound)), height: 2)
-            context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(ControlStyle.text.opacity(0.8)))
+            let lo = min(fit.scene.lowerBound, fit.film.lowerBound), hi = max(fit.scene.upperBound, fit.film.upperBound)
+            func x(_ s: Double) -> Double { 3 + (s - lo) / max(hi - lo, 0.01) * (size.width - 6) }
+            func bar(_ a: Double, _ b: Double, _ c: Color) {
+                guard b > a else { return }
+                context.fill(Path(roundedRect: CGRect(x: x(a), y: 4, width: max(2, x(b) - x(a)), height: 3), cornerRadius: 1), with: .color(c))
+            }
+            bar(fit.scene.lowerBound, fit.scene.upperBound, ControlStyle.text)
+            if fit.over > 0 { bar(fit.film.upperBound, fit.scene.upperBound, .red) }
+            if fit.under > 0 { bar(fit.scene.lowerBound, fit.film.lowerBound, .red) }
+            var bracket = Path()
+            bracket.move(to: CGPoint(x: x(fit.film.lowerBound), y: 9)); bracket.addLine(to: CGPoint(x: x(fit.film.lowerBound), y: size.height - 1))
+            bracket.addLine(to: CGPoint(x: x(fit.film.upperBound), y: size.height - 1)); bracket.addLine(to: CGPoint(x: x(fit.film.upperBound), y: 9))
+            context.stroke(bracket, with: .color(.amber), lineWidth: 2)
         }
-        .frame(height: 8)
         .accessibilityHidden(true)
     }
 }

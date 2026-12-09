@@ -12,10 +12,13 @@ enum GalleryRoute: Hashable {
 /// The gallery: every roll as a card, a roll as a contact sheet, one frame full size, and that frame's negative.
 struct GalleryScreen: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: () -> Void
+    private let onSettings: (() -> Void)?
     @State private var path: [GalleryRoute] = []
 
+    /// `onSettings`: shows the Settings key on the rolls; it is left out without one.
     /// `start`: a place to open on top of the rolls, such as the frame just taken.
-    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, start: GalleryRoute? = nil, onClose: @escaping () -> Void) {
+    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, start: GalleryRoute? = nil, onSettings: (() -> Void)? = nil, onClose: @escaping () -> Void) {
+        self.onSettings = onSettings
         _path = State(initialValue: Self.path(to: start))
         self.model = model; self.images = images; self.darkroom = darkroom; self.onClose = onClose
     }
@@ -29,7 +32,7 @@ struct GalleryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            RollsList(model: model, images: images, onCamera: onClose)
+            RollsList(model: model, images: images, darkroom: darkroom, onCamera: onClose, onSettings: onSettings)
                 .navigationDestination(for: GalleryRoute.self) { route in
                     switch route {
                     case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back)
@@ -41,12 +44,20 @@ struct GalleryScreen: View {
                 .background(SwipeBack())
         }
         .task { await model.follow() }
+        #if DEBUG
+        // LAT2_GALLERY=roll or frame (debug builds): opens the newest roll, or its fifth frame, once the rolls are loaded, for screenshots.
+        .task(id: model.rolls.first?.id) {
+            guard path.isEmpty, let roll = model.rolls.first, let to = ProcessInfo.processInfo.environment["LAT2_GALLERY"] else { return }
+            if to == "roll" { path = [.roll(roll.id)] }
+            if to == "frame" { path = Self.path(to: .frame(roll: roll.id, frame: roll.frames[min(4, roll.frames.count - 1)].id)) }
+        }
+        #endif
     }
 
     private func back() { if !path.isEmpty { path.removeLast() } }
 
-    /// Frames across a contact sheet: three on a phone, six on the open Duo or wider.
-    static func columns(width: CGFloat) -> Int { width < 600 ? 3 : 6 }
+    /// Frames across a contact sheet: three on a phone, five on the open Duo or wider.
+    static func columns(width: CGFloat) -> Int { width < 600 ? 3 : 5 }
     /// Roll cards across: two on a phone, four on the open Duo or wider.
     /// Accessibility text sizes get half the columns, so a card's caption has room and nothing is cut off.
     static func rollColumns(width: CGFloat, large: Bool = false) -> Int { (width < 600 ? 2 : 4) / (large ? 2 : 1) }
@@ -113,6 +124,7 @@ struct BarGlyph: View {
         .buttonStyle(.plain)
         .foregroundStyle(ControlStyle.text)
         .instrumentGlass(in: .circle, interactive: true)
+        .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }
