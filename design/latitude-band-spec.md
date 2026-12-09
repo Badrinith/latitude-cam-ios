@@ -1,6 +1,6 @@
 # Latitude band — feature spec
 
-Status: proposal, 2026-12-09. Nothing is built. Code references are to `main` at `b047a3a`. Interactive mockup: [latitude-band.html](latitude-band.html).
+Status: designed and decided, 2026-12-09. Nothing is built. Code references are to `main` at `b047a3a`. Interactive mockup: [latitude-band.html](latitude-band.html).
 
 ## The idea
 
@@ -130,11 +130,11 @@ Test it with synthetic bins: one stop, a wide range, and an empty reading.
 4. The haptic when the scene fits, and push and pull following live.
 5. Step 5: Film sheet tiles and the negative screen.
 
-## Decisions for the owner
+## Decisions (owner, 2026-12-09)
 
 1. **Amber for film-lost — decided 2026-12-09: amber.** This is the one exception to the Liquid Glass rule that amber tints only the control in use. It is the icon's horizon and the app's name. The amber bars keep their hatch, so the meaning never rests on colour alone.
 2. **Zebra only while you adjust — decided 2026-12-09: yes.** The stripes show while a finger is on the dial or the meter is held, and for 1 s after. Today they are on whenever the manual controls show (`CameraScreen.swift:201`); that line changes.
-3. **The `FITS` label** in the Film sheet: keep it, or show only the bars?
+3. **The `FITS` label — decided 2026-12-09: keep it.** A tile whose film holds the whole scene shows `FITS` in muted caps under the ISO, beside its range bar.
 
 ## Not in this spec
 
