@@ -106,7 +106,9 @@ struct EditorScreen: View {
             Button("OK", action: close)
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
-        .paneSheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model).recipeNotice() }
+        .paneSheet(isPresented: $recipes) { RecipesSheet(shelf: darkroom.shelf, model: model, ready: asShot != nil, preview: { [renderer, scale] in
+                await renderer?.thumbnails($0, longEdge: Int((88 * scale).rounded())) ?? []
+            }).recipeNotice() }
         .paneSheet(isPresented: $filmSheet) {
             FilmSheet(rollFilm: model.recipe.film.stockID, confirmation: { _ in nil }, pick: { _ in }) { filmSheet = false }
         }
