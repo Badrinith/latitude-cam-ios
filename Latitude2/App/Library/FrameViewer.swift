@@ -140,7 +140,8 @@ struct FrameViewer: View {
                     .confirmationDialog(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current),
                                         isPresented: $details, titleVisibility: .visible) {
                         if inPhotos {
-                            Button("Open in Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
+                            // iOS lets an app open Photos but not one photo in it, so the button does not promise the frame.
+                            Button("Open Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
                         }
                     } message: {
                         Text(Self.filmBadge(negative.recipe.film) + " · " + (inPhotos ? "In Photos" : "Not in Photos"))
