@@ -1,0 +1,61 @@
+import Foundation
+import simd
+
+extension FilmStock {
+    /// The film's latitude: the range of grey it prints with detail, in stops from mid grey, black limit to white limit.
+    /// A Swift copy of Develop.metal's stages 4 (exposure by push, colour balance, contrast round the pushed pivot, mono)
+    /// and 6 (the display S-curve), run over a wedge from −10 to +6 stops in 1/16 steps. The black limit is the first stop
+    /// whose encoded print is at least 0.02, the white limit the last at most 0.98. Both are measured against the print's own
+    /// black and white: the fade (and print tints) only lift black and lower white, the negative still holding the detail,
+    /// and on a faded stock such as Snap 640 an absolute 0.02 or 0.98 is never reached.
+    /// shortcut: not cached; 257 evaluations take microseconds. Cache per stock if it ever shows in a profile.
+    public func latitude(strength: Double = 1, push: Double = 0, whites: Double = 0) -> ClosedRange<Double> {
+        let s = min(max(strength, 0), 1), push = min(max(push, -2), 2), whites = min(max(whites, -1), 1)
+        let gains = (1 - s) + self.gains * s
+        let contrast = (1 + (self.contrast - 1) * s) * (1 + push * 0.08), pivot = 0.18 * pow(2, push)
+        let shoulderWhite = max(shoulder * 0.18 * pow(2, -whites), 0.6)
+        let c = 1.5, a = pow(0.18, c), b = pow(shoulderWhite, c), k = 0.82 * a * b / (0.18 * b - a)
+        let luma = SIMD3(0.2290, 0.6917, 0.0793)
+        func curve(_ x: Double) -> Double { let xc = pow(x, c); return min(max(xc / (xc + k) * ((b + k) / b), 0), 1) }
+        func printed(_ stop: Double) -> Double {
+            var rgb = 0.18 * pow(2, stop + push) * gains
+            rgb = SIMD3(pivot * pow(rgb.x / pivot, contrast), pivot * pow(rgb.y / pivot, contrast), pivot * pow(rgb.z / pivot, contrast))
+            rgb = simd_clamp(rgb, .zero, SIMD3(repeating: 65504))
+            if let m = mono { rgb += ((rgb * luma).sum() * m - rgb) * s }
+            let y = (SIMD3(curve(rgb.x), curve(rgb.y), curve(rgb.z)) * luma).sum()
+            return y <= 0.0031308 ? 12.92 * y : 1.055 * pow(y, 1 / 2.4) - 0.055
+        }
+        let wedge = (-160...96).map { Double($0) / 16 }
+        let black = wedge.first { printed($0) >= 0.02 } ?? wedge.last!
+        let white = wedge.last { printed($0) <= 0.98 } ?? wedge.first!
+        return min(black, white)...max(black, white)
+    }
+}
+
+extension Recipe {
+    /// The recipe's film latitude in stops of the negative from mid grey: exposure moves it the other way.
+    public var latitude: ClosedRange<Double> {
+        let e = min(max(exposure, -8), 8)
+        let r = FilmStock.stock(id: film.stockID).latitude(strength: film.strength, push: film.push, whites: whites)
+        return (r.lowerBound - e)...(r.upperBound - e)
+    }
+}
+
+extension MeterReading {
+    /// The scene's range in stops from mid grey: the stops of the bins at the low and high percentiles holding `coverage`
+    /// of the frame between them (1st to 99th at 0.98). Nil for an empty reading.
+    public func span(coverage: Double = 0.98) -> ClosedRange<Double>? {
+        let total = Double(bins.reduce(0, +))
+        guard total > 0, total.isFinite else { return nil }
+        let tail = total * (1 - min(max(coverage, 0), 1)) / 2
+        var sum = 0.0, low: Int?, high = bins.count - 1
+        for (i, b) in bins.enumerated() {
+            sum += Double(b)
+            if low == nil, sum > tail { low = i }
+            if sum >= total - tail { high = i; break }
+        }
+        func stop(_ i: Int) -> Double { Self.lowestStop + Double(i) / Double(Self.binsPerStop) }
+        let lo = low ?? high
+        return stop(lo)...stop(max(high, lo))
+    }
+}

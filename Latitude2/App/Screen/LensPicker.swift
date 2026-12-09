@@ -18,10 +18,7 @@ struct LensPicker: View {
             Button { choose(Lens.nextBack(after: lens, in: all), on: camera) } label: {
                 face(lens).foregroundStyle(lit ? Color.onAmber : .white).upright()
             }
-            .buttonStyle(Keycap(lit: lit, onPress: onPress))
-            .frame(width: 48, height: 48)
-            // The ring outside the 44 pt key takes the tap too.
-            .background { Color.clear.contentShape(.rect).onTapGesture { onPress(); choose(Lens.nextBack(after: lens, in: all), on: camera) } }
+            .buttonStyle(Keycap(lit: lit, size: CameraLayout.toolSide, onPress: onPress))
             .contextMenu {
                 ForEach(all, id: \.id) { l in
                     Button { choose(l, on: camera) } label: {

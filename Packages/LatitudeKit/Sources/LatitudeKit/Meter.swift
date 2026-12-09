@@ -9,6 +9,7 @@ public struct MeterReading: Sendable, Equatable {
     /// Mean linear RGB of the central square (1/6 of the short edge); nil when there was no frame.
     public let centre: SIMD3<Double>?
     public static let empty = MeterReading(bins: [Float](repeating: 0, count: 56), lost: 0, centre: nil)
+    public init(bins: [Float], lost: Double, centre: SIMD3<Double>?) { self.bins = bins; self.lost = lost; self.centre = centre }
 }
 
 public enum MeterZone: Sendable, Equatable { case crushed, deepShadow, shadow, midGrey, light, oneOver, nearLimit, lost }

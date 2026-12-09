@@ -49,6 +49,22 @@ final class ViewfinderRendererTests: XCTestCase {
         let off = try draw(255, zebra: false)
         XCTAssertEqual(Int(off[0]), Int(off[2]), accuracy: 3, "off, nothing is striped")
     }
+    func testTheZebraMarksPastTheFilmInAmberStripesAndUnderItInAmberDots() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu)
+        var recipe = Recipe.neutral; recipe.film = .picking(.stock(id: "canyon-50")); recipe.film.grain = 0; r.recipe = recipe; r.zebra = true   // a slide: white limit under the sensor's
+        func draw(_ v: UInt8) throws -> [UInt8] {
+            let t = try target(gpu, 64, 48), done = expectation(description: "presented")
+            XCTAssertTrue(r.draw(try greyFrame(v), into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+            var out = [UInt8](repeating: 0, count: 64 * 48 * 4)
+            t.getBytes(&out, bytesPerRow: 64 * 4, from: MTLRegionMake2D(0, 0, 64, 48), mipmapLevel: 0)
+            return out
+        }
+        let bright = try draw(242)                                  // +2.3 stops: past Canyon 50's white, under the sensor's 2.4
+        XCTAssertGreaterThan(Int(bright[2]) - Int(bright[0]), 40, "an amber stripe at (0, 0)")
+        XCTAssertEqual(Int(bright[12 * 4]), Int(bright[12 * 4 + 2]), accuracy: 3, "between stripes stays grey")
+        let dark = try draw(10)                                     // about −6 stops: under the black limit
+        XCTAssertGreaterThan(Int(dark[2]), Int(dark[6 * 4 + 2]) + 40, "an amber dot at (0, 0), none at (6, 0)")
+    }
     func testAMidGreyFrameComesOutMidGreyAndTheMeterSaysStopZero() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)
         var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe

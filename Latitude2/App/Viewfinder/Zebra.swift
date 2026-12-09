@@ -1,24 +1,39 @@
 import LatitudeKit
 import Metal
 
-/// The clipping zebra: copies the developed viewfinder picture to the screen, laying the clip colour (system red) at 40 % in diagonal
-/// stripes over every pixel with a channel at the top of its range. On screen only; the photo is never touched.
+/// The clipping zebra: copies the developed viewfinder picture to the screen and marks, at 40 %, the two kinds of loss the meter shows.
+/// Red diagonal stripes: the sensor clipped (the linear frame at or above `LiveMeter.limit`), lost for good. Amber stripes running the
+/// other way: past the film's white limit, lost only in this print. A sparse amber dot grid: under the film's black limit (stripes would
+/// hide the shadow detail). The film's limits are measured on the linear frame, in the stops the meter and its band use, so the two
+/// always agree. On screen only; the photo is never touched.
 struct ZebraPass {
     private let pipeline: MTLComputePipelineState
 
-    /// Source compiled once with the renderer: a dozen lines are not worth a Metal file and its build step.
+    /// Source compiled once with the renderer: a few lines are not worth a Metal file and its build step.
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
+    struct Limits { float sensor; float white; float black; };   // stops from mid grey
     kernel void zebra(texture2d<float, access::read> picture [[texture(0)]],
-                      texture2d<float, access::write> screen [[texture(1)]],
+                      texture2d<float, access::sample> linear [[texture(1)]],
+                      texture2d<float, access::write> screen [[texture(2)]],
+                      constant Limits& limits [[buffer(0)]],
                       uint2 gid [[thread_position_in_grid]]) {
         if (gid.x >= screen.get_width() || gid.y >= screen.get_height()) return;
-        float4 c = picture.read(gid);
-        bool clipped = max(c.r, max(c.g, c.b)) >= 0.99;
-        bool stripe = ((gid.x + gid.y) / 12) % 2 == 0;      // 12 px stripes, about 4 pt on a 3x screen
-        float3 red = float3(1.0, 0.271, 0.227);              // the system red, dark appearance
-        screen.write(float4(clipped && stripe ? mix(saturate(c.rgb), red, 0.4) : saturate(c.rgb), 1.0), gid);
+        constexpr sampler smooth(coord::normalized, filter::linear, address::clamp_to_edge);
+        float3 c = saturate(picture.read(gid).rgb);
+        float3 light = linear.sample(smooth, (float2(gid) + 0.5) / float2(screen.get_width(), screen.get_height())).rgb;
+        float stop = log2(max(dot(light, float3(0.2126, 0.7152, 0.0722)), 1e-9) / 0.18);   // the meter's weights
+        const float3 red = float3(1.0, 0.271, 0.227), amber = float3(1.0, 0.690, 0.341);   // system red (dark), the app's amber
+        bool down = ((gid.x + gid.y) / 12) % 2 == 0;                  // 12 px stripes, about 4 pt on a 3x screen
+        bool up = ((gid.x - gid.y + 12000u) / 12) % 2 == 0;           // the other way
+        bool dot = gid.x % 12 < 3 && gid.y % 12 < 3;
+        if (!isnan(stop)) {
+            if (stop >= limits.sensor) { if (down) c = mix(c, red, 0.4); }
+            else if (stop >= limits.white) { if (up) c = mix(c, amber, 0.4); }
+            else if (stop <= limits.black && dot) c = mix(c, amber, 0.4);
+        }
+        screen.write(float4(c, 1.0), gid);
     }
     """
 
@@ -28,12 +43,17 @@ struct ZebraPass {
         pipeline = try gpu.device.makeComputePipelineState(function: function)
     }
 
-    /// `picture`: the developed frame, the screen's size. `screen`: the drawable. Encodes and returns; the caller commits.
-    func encode(_ picture: MTLTexture, into screen: MTLTexture, on commandBuffer: MTLCommandBuffer) throws {
+    /// `picture`: the developed frame, the screen's size. `linear`: the frame it was developed from, any size. `band`: the film's latitude
+    /// and `sensor` the sensor's limit, in stops from mid grey. `screen`: the drawable. Encodes and returns; the caller commits.
+    func encode(_ picture: MTLTexture, linear: MTLTexture, band: ClosedRange<Double>, sensor: Double, into screen: MTLTexture,
+                on commandBuffer: MTLCommandBuffer) throws {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(picture, index: 0)
-        encoder.setTexture(screen, index: 1)
+        encoder.setTexture(linear, index: 1)
+        encoder.setTexture(screen, index: 2)
+        var limits = SIMD3<Float>(Float(sensor), Float(band.upperBound), Float(band.lowerBound))
+        encoder.setBytes(&limits, length: MemoryLayout<Float>.stride * 3, index: 0)
         encoder.dispatchThreads(MTLSize(width: screen.width, height: screen.height, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         encoder.endEncoding()
