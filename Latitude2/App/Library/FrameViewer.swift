@@ -224,10 +224,11 @@ struct FrameViewer: View {
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 16)
                 .frame(height: 34)
             }
             .scrollIndicators(.hidden)
+            // Outside the scroll view, so the strip stops at the same edges as the title and Edit, clear of the Duo's side strip.
+            .padding(.horizontal, 16)
             .onChange(of: current, initial: true) { _, id in
                 guard let id else { return }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
