@@ -10,6 +10,33 @@ final class CameraScreenTests: XCTestCase {
         XCTAssertEqual(ScreenText.lostPercent(2), "100.0%")
         XCTAssertNil(ScreenText.lostPercent(0)); XCTAssertNil(ScreenText.lostPercent(0.0004)); XCTAssertNil(ScreenText.lostPercent(.nan))
     }
+    /// A reading with an even share in each quarter-stop bin from `low` to `high` stops.
+    private func scene(_ low: Double, _ high: Double, lost: Double = 0) -> MeterReading {
+        var bins = [Float](repeating: 0, count: 56)
+        let from = Int((low + 8) * 4), to = Int((high + 8) * 4)
+        for i in from...to { bins[i] = 1 / Float(to - from + 1) }
+        return MeterReading(bins: bins, lost: lost, centre: nil)
+    }
+    func testTheMeterSaysWhatTheFilmLosesAndKeeps() {
+        XCTAssertEqual(MeterView.words(scene(-6, 5), band: -5...4, film: "Gold 200"),
+                       "Scene spans 11 stops. Gold 200 holds 9. 1 stop of highlights is outside the film and kept in the negative. So is 1 stop of shadows.")
+    }
+    func testTheMeterSaysWhenTheFilmHoldsTheScene() {
+        XCTAssertEqual(MeterView.words(scene(-2, 2), band: -5...4, film: "Gold 200"),
+                       "Scene spans 4 stops. Gold 200 holds 9. Gold 200 holds the whole scene.")
+    }
+    func testTheMeterSaysWhatIsLostAtTheSensor() {
+        XCTAssertEqual(MeterView.words(scene(-2, 5.75, lost: 0.03), band: -5...4, film: "Gold 200"),
+                       "Scene spans 8 stops. Gold 200 holds 9. 2 stops of highlights are outside the film and kept in the negative. 3 percent is lost.")
+        XCTAssertEqual(MeterView.words(.empty, band: -5...4, film: "Gold 200"), "No reading yet")
+    }
+    func testClippingAtTheSensorBreaksTheFit() {
+        XCTAssertTrue(Fit(scene: -2...2, film: -5...4).fits)
+        XCTAssertTrue(Fit(scene: -2...2, film: -5...4, lost: 0.0005).fits)        // under the tenth of a percent the foot shows
+        XCTAssertFalse(Fit(scene: -2...2, film: -5...4, lost: 0.158).fits)
+        XCTAssertEqual(MeterView.words(scene(-2, 2, lost: 0.158), band: -5...4, film: "Gold 200"),
+                       "Scene spans 4 stops. Gold 200 holds 9. 16 percent is lost.")
+    }
     func testTheTurningChipWritesTheValueAsTheReadoutDoes() {
         XCTAssertEqual(ScreenText.chip(KeyFace(name: "ISO", value: "800", mark: .none, isLit: true)), "ISO 800")
         XCTAssertEqual(ScreenText.chip(KeyFace(name: "SHUTTER", value: "1/125", mark: .none, isLit: true)), "1/125")

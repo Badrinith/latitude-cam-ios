@@ -14,7 +14,7 @@ import Synchronization
 final class ViewfinderRenderer: @unchecked Sendable {
     private struct State {
         var recipe = Recipe.neutral
-        var zebra = false                // stripe the clipped highlights on screen
+        var zebra = false                // mark the sensor's and the film's limits on screen
         var busy = false
         var loupeBusy = false
         var centre: (fullSize: CGSize, crop: CGRect)?   // where the last finished frame's centre copy sits in it; nil before one
@@ -159,7 +159,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 let developed = try developed ?? gpu.texture(width: target.width, height: target.height)
                 self.developed = developed
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: developed, on: cb, spatial: false)
-                try zebraPass.encode(developed, into: target, on: cb)
+                try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: LiveMeter.limit, into: target, on: cb)
             } else {
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
             }
