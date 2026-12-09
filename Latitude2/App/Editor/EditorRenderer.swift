@@ -33,6 +33,8 @@ import QuartzCore
     @ObservationIgnored private var source: (id: UUID, source: Source, longEdge: Int, lens: Bool)?   // the last open, for a reopen
     /// Test hooks: the lens-correction flag of each open started, and the reopen a change of that flag started.
     @ObservationIgnored private(set) var opens: [Bool] = []
+    /// Test hook: run once the thumbnails are on the GPU and done, before they are checked against a newer open.
+    @ObservationIgnored var thumbnailsRendered: (() async -> Void)?
     /// The upright full size after a lens-correction reopen (it can change with the flag), so the screen can follow it.
     private(set) var reopenedSize: CGSize?
     /// The open negative's upright full size, in pixels (kept through a reopen until the new one is open). The crop's geometry
@@ -131,6 +133,7 @@ import QuartzCore
             cb.addCompletedHandler { @Sendable cb in c.resume(returning: cb.status == .completed) }
             cb.commit()
         }
+        await thumbnailsRendered?()
         guard ok, mine == generation else { return none }
         return targets.map { $0.flatMap(Self.cgImage) }
     }

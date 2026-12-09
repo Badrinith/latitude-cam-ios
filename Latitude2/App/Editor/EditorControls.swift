@@ -149,19 +149,21 @@ struct GlassKey: View {
     }
 }
 
-/// One word of the editor's bottom row (Recipes, Copy, Paste, Reset): plain text, the row's width shared out.
-struct ActionWord: View {
-    let title: String
+/// One round key of the editor's bottom row (Recipes, Copy, Paste, Reset): the camera's 52 pt glass key with a glyph. Not a
+/// `BarGlyph`, which on the Duo would leave the row for the side strip.
+struct RoundKey: View {
+    let symbol: String, label: String
+    var hint = ""
     let action: () -> Void
     @Environment(\.feel) private var feel
 
     var body: some View {
-        Button { feel(.keyClick); action() } label: {
-            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(ControlStyle.text)
-                .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        Button { feel(.keyClick); action() } label: { BarGlyph.face(symbol) }
+            .buttonStyle(.plain)
+            .foregroundStyle(ControlStyle.text)
+            .instrumentGlass(in: .circle, interactive: true)
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
     }
 }
 

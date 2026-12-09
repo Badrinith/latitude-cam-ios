@@ -37,6 +37,8 @@ struct GradeWheelView: View {
     let reset: () -> Void
     /// VoiceOver: change in hue (degrees) and amount.
     let nudge: (Double, Double) -> Void
+    /// The wheel's widest.
+    var side: CGFloat = 168
 
     @State private var dragging = false
     @Environment(\.feel) private var feel
@@ -52,6 +54,12 @@ struct GradeWheelView: View {
                 ZStack {
                     Color.clear.instrumentGlass(in: .circle)             // a glass disc
                     Circle().strokeBorder(AngularGradient(colors: Self.rim, center: .center), lineWidth: Self.ring)
+                    // A mark each 30° of hue across the ring, and the centre ring the puck clicks into.
+                    ForEach(0..<12, id: \.self) { i in
+                        Capsule().fill(ControlStyle.text.opacity(0.85)).frame(width: 2, height: Self.ring)
+                            .offset(y: -(radius + Self.ring / 2)).rotationEffect(.degrees(Double(i) * 30))
+                    }
+                    Circle().strokeBorder(ControlStyle.muted, lineWidth: 1.5).frame(width: 12, height: 12)
                     // The puck in the colour it gives, as the mockup draws it; at no amount, the plain text colour.
                     Circle().fill(amount > 0 ? Self.colour(hue) : ControlStyle.plateRaised).frame(width: 18, height: 18)
                         .overlay(Circle().strokeBorder(ControlStyle.text, lineWidth: dragging ? 3 : 2.5))
@@ -74,7 +82,7 @@ struct GradeWheelView: View {
                 .onDisappear { if dragging { dragging = false; end() } }
             }
             .aspectRatio(1, contentMode: .fit)
-            .frame(minWidth: 44, maxWidth: 104, minHeight: 44)
+            .frame(minWidth: 44, maxWidth: side, minHeight: 44)
             Text(title.uppercased()).galleryLabel(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.75)
             Text(Self.shortValue(hue: hue, amount: amount)).font(.system(size: 11, weight: .medium, design: .monospaced)).monospacedDigit()
                 .foregroundStyle(ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.7)
