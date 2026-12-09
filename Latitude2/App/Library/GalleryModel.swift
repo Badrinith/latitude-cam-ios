@@ -20,12 +20,23 @@ struct GalleryRoll: Identifiable, Equatable {
         let n = frames.count
         return "\(film) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
     }
+    /// The film with its latitude bracket, as the meter marks it: "HARVEST 200 · [11]".
+    var filmLine: String { "\(film) · [\(bracket)]" }
+    /// The frame count and start date: "12 FRAMES · 14 NOV".
+    var countLine: String { "\(frames.count) \(frames.count == 1 ? "FRAME" : "FRAMES") · \(dateText)" }
+    /// The film's latitude in whole stops, the meter's bracket figure: 11 for "[11]".
+    var bracket: Int {
+        let r = FilmStock.stock(id: roll.stockID).latitude()
+        return Int((r.upperBound - r.lowerBound).rounded())
+    }
 }
 
 /// The rolls and frames of the store, kept in step with it while `follow()` runs.
 @MainActor @Observable final class GalleryModel {
     private(set) var rolls: [GalleryRoll] = []
     private(set) var loaded = false
+    /// The roll the camera is shooting: the book's newest.
+    private(set) var inCamera: UUID?
     private let darkroom: Darkroom, images: FrameImages
     private let dates = DateFormatter()
     private var inPhotosIDs: Set<String> = []
@@ -61,6 +72,7 @@ struct GalleryRoll: Identifiable, Equatable {
         let present = await darkroom.library.existing(linked)
         guard mine == generation else { return }     // a newer load is under way and wins
         rolls = built.reversed()
+        inCamera = known.last?.id
         inPhotosIDs = present
         loaded = true
     }

@@ -12,6 +12,7 @@ struct FrameViewer: View {
     @State private var editing: Negative?
     @State private var failure: String?
     @State private var exposure: CaptureMetadata?
+    @State private var reading: MeterReading?   // the frame's own meter reading, for the band badge
     @State private var right: CGFloat?          // where the open Duo's right pane starts
     @State private var showingNegative = false  // the open Duo: the negative in the right pane, the frame still beside it
     @Environment(\.dismiss) private var dismiss
@@ -79,15 +80,20 @@ struct FrameViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
+            .overlay(alignment: .bottomLeading) { if chrome { bandBadge.padding(12).transition(.opacity) } }
             if chrome {
-                Group {
+                VStack(spacing: 0) {
                     meta
+                    strip
                     bottomBar
                 }
+                .frame(maxWidth: right == nil ? .infinity : 560)
+                .frame(maxWidth: .infinity)
+                .inRightPane(right)       // on the open Duo, right of the fold
                 .transition(.opacity)
             }
         }
-        .background(GalleryStyle.background.ignoresSafeArea())
+        .background(Color.black.ignoresSafeArea())
         .background { RightPaneReader(right: $right) }
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
@@ -103,6 +109,13 @@ struct FrameViewer: View {
             let read = await Task.detached { CaptureModel.metadata(of: url, shotAt: n.shotAt) }.value
             if !Task.isCancelled { exposure = read }
         }
+        // The scene's range, from the frame's own meter reading, for the band badge.
+        .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
+            reading = nil
+            guard let id = negative?.id else { return }
+            let read = await model.reading(of: id)
+            if !Task.isCancelled { reading = read }
+        }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
@@ -113,17 +126,17 @@ struct FrameViewer: View {
         }
     }
 
+    /// The top rail navigates: back on the left, details and share on the right. On the Duo back and share go to the side strip.
     private var topBar: some View {
-        GalleryBar(backLabel: "Roll", back: { dismiss() }) {
-            if let index {
-                Text(Self.position(index + 1, of: frames.count)).galleryLabel()
-                    .accessibilityLabel("Frame \(index + 1) of \(frames.count)")
-                    .accessibilityAddTraits(.isHeader)
-            }
-        } trailing: {
+        HStack(spacing: 8) {
+            BarGlyph(symbol: "chevron.left", label: "Roll", action: { dismiss() })
+            Spacer(minLength: 0)
             if let negative {
                 let inPhotos = model.inPhotos(negative)
                 Menu {
+                    Section(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)) {
+                        Text(Self.filmBadge(negative.recipe.film))
+                    }
                     Section(inPhotos ? "In Photos" : "Not in Photos") {
                         Button("Open in Photos", systemImage: "photo.on.rectangle") {
                             if let url = URL(string: "photos-redirect://") { openURL(url) }
@@ -138,38 +151,99 @@ struct FrameViewer: View {
                 .accessibilityLabel("Details")
                 .accessibilityValue(inPhotos ? "In Photos" : "Not in Photos")
             }
+            BarGlyph(symbol: "square.and.arrow.up", label: "Share", action: share)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
     }
 
-    @ViewBuilder private var meta: some View {
+    /// How the scene sat in the film: "SCENE 9 ST IN HARVEST 200 [11] FITS", or how far it ran past; the film and its strength
+    /// until the frame has been read.
+    @ViewBuilder private var bandBadge: some View {
         if let negative {
-            VStack(alignment: .leading, spacing: 8) {
-                Badge(text: Self.filmBadge(negative.recipe.film), kind: .lit)
-                let line = Self.exposureLine(seconds: exposure?.exposureSeconds, fNumber: exposure?.fNumber, iso: exposure?.iso,
-                                             kelvin: negative.white?.kelvin)
-                if !line.isEmpty { Text(line).galleryLabel() }
-                Text(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)).galleryLabel()
+            let band = Self.band(reading: reading, film: negative.recipe)
+            HStack(spacing: 6) {
+                FilmLine(text: band.text)
+                if let verdict = band.verdict {
+                    Text(verdict).font(GalleryStyle.label).tracking(0.66).foregroundStyle(Color.amber)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 24)
-            .fixedSize(horizontal: false, vertical: true)     // the picture gives way, so the film and date are never cut short
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .instrumentGlass(in: .capsule)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityElement(children: .combine)
         }
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 0) {
-            labelled("square.and.arrow.up", "Share", action: share)
-            if let current {
-                Group {
-                    if right == nil { NavigationLink(value: GalleryRoute.negative(current)) { labelledFace("flask", "Negative") } }
-                    else { Button { showingNegative = true } label: { labelledFace("flask", "Negative") } }
+    /// The badge's words: "SCENE 9 ST IN HARVEST 200 [11]" and "FITS", "2 ST OVER", "1 ST UNDER" or "LOST 2.0%".
+    static func band(reading: MeterReading?, film recipe: Recipe) -> (text: String, verdict: String?) {
+        let latitude = recipe.latitude, bracket = Int((latitude.upperBound - latitude.lowerBound).rounded())
+        let name = FilmStock.stock(id: recipe.film.stockID).name.uppercased()
+        guard let reading, let span = reading.span() else { return (filmBadge(recipe.film), nil) }
+        let fit = Fit(scene: span, film: latitude, lost: reading.lost)
+        let text = "SCENE \(Int((span.upperBound - span.lowerBound).rounded())) ST IN \(name) [\(bracket)]"
+        if fit.fits { return (text, "FITS") }
+        if let lost = ScreenText.lostPercent(reading.lost) { return (text, "LOST \(lost)") }
+        if fit.over >= fit.under { return (text, "\(max(1, Int(fit.over.rounded()))) ST OVER") }
+        return (text, "\(max(1, Int(fit.under.rounded()))) ST UNDER")
+    }
+
+    /// "Frame 12" and "12 / 24", then the shot's settings as one Mono line.
+    @ViewBuilder private var meta: some View {
+        if let negative, let index {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Frame \(String(format: "%02d", index + 1))").font(.title2.bold()).foregroundStyle(ControlStyle.text)
+                    Spacer(minLength: 8)
+                    Text("\(index + 1) / \(frames.count)").font(.system(.footnote, design: .monospaced)).foregroundStyle(ControlStyle.muted)
+                        .accessibilityLabel("Frame \(index + 1) of \(frames.count)")
                 }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("The negative")
+                let line = Self.exposureLine(seconds: exposure?.exposureSeconds, fNumber: exposure?.fNumber, iso: exposure?.iso,
+                                             kelvin: negative.white?.kelvin)
+                Text([line, model.inPhotos(negative) ? "IN PHOTOS" : "NOT IN PHOTOS"].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .galleryLabel().fixedSize(horizontal: false, vertical: true)
             }
-            WideKey(title: "Edit") { editing = negative }.padding(.horizontal, 8)
-            labelled("xmark", "Delete") { doomed = current }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+            .fixedSize(horizontal: false, vertical: true)     // the picture gives way, so the settings are never cut short
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// The filmstrip scrubber: every frame of the roll small, the one shown with the amber edge; a tap goes to it.
+    private var strip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 4) {
+                    ForEach(Array(frames.enumerated()), id: \.element.id) { i, n in
+                        let on = n.id == current
+                        Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { current = n.id } } label: {
+                            FrameThumb(negative: n, images: images, corner: 5)
+                                .frame(width: on ? 40 : 32)
+                                .overlay { if on { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.amber, lineWidth: 2) } }
+                        }
+                        .buttonStyle(.plain)
+                        .id(n.id)
+                        .accessibilityLabel("Frame \(i + 1)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 34)
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: current, initial: true) { _, id in
+                guard let id else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+            }
+        }
+        .padding(.bottom, 12)
+    }
+
+    /// The bottom rail acts: delete and the negative on the left, Edit lit on the right.
+    private var bottomBar: some View {
+        HStack(spacing: 8) {
+            RoundKey(symbol: "trash", label: "Delete") { doomed = current }
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {
@@ -177,28 +251,21 @@ struct FrameViewer: View {
                 } message: {
                     Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false))
                 }
+            if let current {
+                Group {
+                    if right == nil { NavigationLink(value: GalleryRoute.negative(current)) { BarGlyph.face("film") } }
+                    else { Button { showingNegative = true } label: { BarGlyph.face("film") } }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(ControlStyle.text)
+                .instrumentGlass(in: .circle, interactive: true)
+                .accessibilityLabel("The negative")
+            }
+            Spacer(minLength: 8)
+            CapsuleKey(title: "Edit", symbol: "slider.horizontal.3", lit: true) { editing = negative }
         }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: 480)     // the keys stay together on the open Duo
-        .frame(maxWidth: .infinity)
-        .inRightPane(right)       // and right of the fold
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)     // four keys in a row: past this their names would break mid-word
-    }
-
-    private func labelled(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { labelledFace(symbol, title) }.buttonStyle(.plain)
-    }
-
-    /// A glyph with its name under it, as the mockup's frame bar has.
-    private func labelledFace(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 22)).frame(height: 28)
-            Text(title).font(.system(.caption2, design: .monospaced).weight(.semibold))
-        }
-        .foregroundStyle(ControlStyle.text)
-        .frame(minWidth: 64, minHeight: 58)
-        .contentShape(.rect)
     }
 
     private func share() {

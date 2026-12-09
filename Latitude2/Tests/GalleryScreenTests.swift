@@ -4,14 +4,14 @@ import SwiftUI
 @testable import Latitude2
 
 final class GalleryScreenTests: XCTestCase {
-    func testThreeFramesAcrossOnAPhoneSixOnTheOpenDuo() {
+    func testThreeFramesAcrossOnAPhoneFiveOnTheOpenDuo() {
         XCTAssertEqual(GalleryScreen.columns(width: 390), 3)
         XCTAssertEqual(GalleryScreen.columns(width: 599), 3)
         XCTAssertEqual(GalleryScreen.rollColumns(width: 390), 2)
         XCTAssertEqual(GalleryScreen.rollColumns(width: 951), 4)
         XCTAssertEqual(GalleryScreen.rollColumns(width: 390, large: true), 1)
-        XCTAssertEqual(GalleryScreen.columns(width: 600), 6)
-        XCTAssertEqual(GalleryScreen.columns(width: 951), 6)
+        XCTAssertEqual(GalleryScreen.columns(width: 600), 5)
+        XCTAssertEqual(GalleryScreen.columns(width: 951), 5)
     }
 
     func testLongEdgeIsPixelsRoundedUpTo64() {
@@ -59,6 +59,27 @@ final class GalleryScreenTests: XCTestCase {
         }
         let empty = UIHostingController(rootView: EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture.", action: "Open camera") {})
         XCTAssertGreaterThan(empty.sizeThatFits(in: CGSize(width: 390, height: 800)).height, 100)
+    }
+
+    func testRollsBadgeExportAndLostTag() {
+        func neg(_ roll: UUID) -> Negative {
+            Negative(id: UUID(), rollID: roll, shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        }
+        let r1 = Roll(stockID: "neutral-200", startedAt: .now, length: 36), r2 = Roll(stockID: "neutral-200", startedAt: .now)
+        let one = GalleryRoll(roll: r1, number: 1, frames: [neg(r1.id), neg(r1.id)], bytes: 0, dateText: "1 DEC")
+        let two = GalleryRoll(roll: r2, number: 2, frames: [neg(r2.id)], bytes: 0, dateText: "2 DEC")
+        XCTAssertEqual(RollsList.inCameraBadge(one), "IN CAMERA · 2/36")
+        XCTAssertEqual(RollsList.inCameraBadge(two), "IN CAMERA · 1")
+        let both = RollsList.export([two, one], selected: [one.id, two.id])
+        XCTAssertEqual(both.title, "Rolls")
+        XCTAssertEqual(both.frames.map(\.number), [1, 2, 3])                       // numbered on through the rolls, oldest first
+        XCTAssertEqual(both.frames.map(\.negative.id), (one.frames + two.frames).map(\.id))
+        XCTAssertEqual(RollsList.export([two, one], selected: [two.id]).title, "Roll 02")
+        var n = neg(r1.id)
+        n.lost = 0.021
+        XCTAssertEqual(RollView.lostTag(n), "LOST 2%")
+        n.lost = 0.005
+        XCTAssertEqual(RollView.lostTag(n), "LOST 1%")
     }
 
     func testSelectionCountsOnlyFramesStillInTheRoll() {
