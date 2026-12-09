@@ -160,9 +160,10 @@ struct FilmSheet: View {
                     chip(f.rawValue, count: FilmStock.all.filter { $0.family == f }.count, on: f == family) { family = f }
                 }
             }
-            .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
+        // Outside the scroll view, so the chips stop at the list's edges; inside, they ran on under the Duo's side strip.
+        .padding(.horizontal, 16)
     }
 
     private func chip(_ title: String, count: Int, on: Bool, action: @escaping () -> Void) -> some View {
