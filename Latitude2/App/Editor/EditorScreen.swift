@@ -217,11 +217,10 @@ struct EditorScreen: View {
                     .padding(.horizontal, 12)
                 }
                 .scrollIndicators(.hidden)
-                .scrollClipDisabled(!layout.twoPanes)     // in the open Duo's right pane they stop at its edge, clear of the status strip
                 .onAppear { proxy.scrollTo(group, anchor: .center) }
                 .onChange(of: group) { _, g in withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo(g, anchor: .center) } }
             }
-            .padding(.horizontal, layout.twoPanes ? 0 : -12)     // upright the chips run to the screen's edges, as the picture does
+            .modifier(ToScreenEdges(on: !layout.twoPanes))
             // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
             .onChange(of: group) { model.endGesture() }
             .onChange(of: band) { model.endGesture() }
@@ -571,5 +570,16 @@ struct EditorScreen: View {
                        })
         }
         .padding(.bottom, 4)
+    }
+}
+
+/// Upright on a phone the group chips run to the screen's edges, as the picture does. With a side strip (the Duo, folded or open)
+/// or in the open Duo's right pane they stop at their column, clear of the strip's keys.
+private struct ToScreenEdges: ViewModifier {
+    let on: Bool
+    @Environment(\.sideStrip) private var strip
+    func body(content: Content) -> some View {
+        let edges = on && !strip
+        content.scrollClipDisabled(edges).padding(.horizontal, edges ? -12 : 0)
     }
 }
