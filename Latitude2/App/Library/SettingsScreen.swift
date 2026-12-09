@@ -5,10 +5,10 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, saved, frontScreen, haptics, storage, support, privacy, moreApps, about
+    case controls, frontScreen, haptics, storage, support, privacy, moreApps, about
 
     /// The list's plates, each under its header (`headers`, by index).
-    static let groups: [[SettingsCategory]] = [[.controls, .saved, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
+    static let groups: [[SettingsCategory]] = [[.controls, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
     static let headers: [String?] = ["CAMERA", "THIS PHONE", "HELP", nil]
 
     /// The plates as shown: the front screen only on a foldable; More apps, Privacy and Support once AppInfo has something for them.
@@ -33,7 +33,6 @@ enum SettingsCategory: CaseIterable, Hashable {
     var title: String {
         switch self {
         case .controls: "Controls"
-        case .saved: "Saved layers"
         case .frontScreen: "Front screen"
         case .haptics: "Haptics and sound"
         case .storage: "Storage"
@@ -46,7 +45,6 @@ enum SettingsCategory: CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .controls: "camera.aperture"
-        case .saved: "square.3.layers.3d"
         case .frontScreen: "rectangle.portrait.on.rectangle.portrait"
         case .haptics: "iphone.radiowaves.left.and.right"
         case .storage: "externaldrive"
@@ -101,10 +99,9 @@ struct SettingsScreen: View {
     }
 
     /// What a category is set to, shown muted at the end of its row.
-    static func value(_ c: SettingsCategory, hand: Hand, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false) -> String {
+    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false) -> String {
         switch c {
-        case .controls: hand == .left ? "Dial left" : "Dial right"
-        case .saved: kept
+        case .controls: kept      // what each shot keeps; the dial side is on the page
         case .frontScreen: frontScreen ? "On" : "Off"
         case .haptics: clicks ? "Clicks on" : "Clicks off"
         case .storage: bytes.map(Self.bytes) ?? ""
@@ -123,7 +120,7 @@ struct SettingsScreen: View {
     private var kept: String { Self.kept(chosenFormat, chosenSize, abilities: abilities) }
 
     private func value(_ c: SettingsCategory) -> String {
-        Self.value(c, hand: hand, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
+        Self.value(c, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
                    version: AppInfo.version, frontScreen: frontScreen)
     }
 
@@ -341,7 +338,6 @@ struct SettingsScreen: View {
     @ViewBuilder private func content(_ c: SettingsCategory) -> some View {
         switch c {
         case .controls: controls
-        case .saved: saved
         case .frontScreen: front
         case .haptics: haptics
         case .storage: storage
@@ -365,6 +361,8 @@ struct SettingsScreen: View {
                     .frame(minHeight: 52)
                     .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
             }
+            .padding(.bottom, 22)
+            saved
         }
     }
 
