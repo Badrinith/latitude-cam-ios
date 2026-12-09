@@ -133,9 +133,10 @@ struct GlassKey: View {
     var fill = false
     var quiet = false
     let action: () -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
-        Button(action: action) {
+        Button { feel(.keyClick); action() } label: {
             Text(title).font(.system(size: size, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundStyle(on ? SettingsStyle.onAmber : quiet ? ControlStyle.muted : ControlStyle.text)
                 .padding(.horizontal, fill ? 6 : 14)
@@ -152,9 +153,10 @@ struct GlassKey: View {
 struct ActionWord: View {
     let title: String
     let action: () -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
-        Button(action: action) {
+        Button { feel(.keyClick); action() } label: {
             Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundStyle(ControlStyle.text)
                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
@@ -168,9 +170,10 @@ struct LabelledGlyph: View {
     let symbol: String, title: String
     var on = false
     let action: () -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
-        Button(action: action) {
+        Button { feel(.keyClick); action() } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 18))
                     .foregroundStyle(on ? Color.amberText : ControlStyle.text)
@@ -216,6 +219,7 @@ struct ToolSlider: View {
 
     @State private var dragging = false
     @State private var width: CGFloat = 0
+    @Environment(\.feel) private var feel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.isEnabled) private var enabled
@@ -242,7 +246,7 @@ struct ToolSlider: View {
                              moved: { x in move(at: x) },
                              ended: { dragging = false; end() }))
         .onDisappear { if dragging { dragging = false; end() } }   // removed mid-drag: UIKit may never send .cancelled
-        .onTapGesture(count: 2, perform: reset)
+        .onTapGesture(count: 2) { feel(.autoStop); reset() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(readout)
@@ -260,7 +264,9 @@ struct ToolSlider: View {
     private func move(at x: CGFloat) {
         let span = width - 2 * Self.inset
         guard span > 0 else { return }
-        move(min(1, max(0, Double((x - Self.inset) / span))))
+        let p = min(1, max(0, Double((x - Self.inset) / span)))
+        if let f = EditorFeel.slider(from: position, to: p, origin: origin) { feel(f) }
+        move(p)
     }
 
     private var track: some View {
@@ -376,6 +382,7 @@ struct CurvePlate: View {
     @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.feel) private var feel
 
     static let pointNames = ["Blacks", "Shadows", "Midtones", "Highlights", "Whites"]
     private static let pad: CGFloat = 14
@@ -440,15 +447,18 @@ struct CurvePlate: View {
                     if held == nil {
                         held = (0..<5).min { abs(Self.x($0, w) - g.startLocation.x) < abs(Self.x($1, w) - g.startLocation.x) }
                         focus = held ?? focus
+                        feel(.lockBump)
                         begin()
                     }
                     guard let i = held, h > 2 * Self.pad else { return }
-                    move(i, min(1, max(0, Double((h - Self.pad - g.location.y) / (h - 2 * Self.pad)))))
+                    let v = min(1, max(0, Double((h - Self.pad - g.location.y) / (h - 2 * Self.pad))))
+                    if let f = EditorFeel.curve(i, from: points[i], to: v) { feel(f) }
+                    move(i, v)
                 }
             )
             .onChange(of: touching) { _, t in if !t, held != nil { held = nil; end() } }
             .onDisappear { if held != nil { held = nil; end() } }
-            .onTapGesture(count: 2, perform: reset)
+            .onTapGesture(count: 2) { feel(.autoStop); reset() }
         }
         .plate(.rect(cornerRadius: 22))          // a solid plate, not glass, so the curve reads clearly
         .clipShape(.rect(cornerRadius: 22))
