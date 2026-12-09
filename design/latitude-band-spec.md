@@ -132,7 +132,7 @@ Test it with synthetic bins: one stop, a wide range, and an empty reading.
 
 ## Decisions for the owner
 
-1. **Amber for film-lost.** The Liquid Glass rule is that amber tints only the control in use. This would be a second use of amber, justified because it is the icon's horizon and the app's name. The alternative is a neutral white hatch with no colour.
+1. **Amber for film-lost — decided 2026-12-09: amber.** This is the one exception to the Liquid Glass rule that amber tints only the control in use. It is the icon's horizon and the app's name. The amber bars keep their hatch, so the meaning never rests on colour alone.
 2. **Should the zebra show only while you adjust?** The proposal is yes. Today it is on whenever the manual controls show (`CameraScreen.swift:201`).
 3. **The `FITS` label** in the Film sheet: keep it, or show only the bars?
 

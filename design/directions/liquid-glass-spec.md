@@ -6,7 +6,7 @@ This file says what to change and where. It changes no code. Per the owner, the 
 
 ## The idea
 
-Use the native iOS 26 glass and nothing custom on top of it. Amber tints only the control in use. Everything else stays neutral, so the photo is the brightest thing on screen.
+Use the native iOS 26 glass and nothing custom on top of it. Amber tints only the control in use. Everything else stays neutral, so the photo is the brightest thing on screen. The one exception, decided 2026-12-09, is the latitude band: amber also marks light that only this film loses, which the negative keeps (see [../latitude-band-spec.md](../latitude-band-spec.md)).
 
 The app is close to this already. `glassEffect(.instrument)` is used on most controls, and `Color.amber` is the accent. Most of the work is consistency, light mode and states, not a new look.
 
