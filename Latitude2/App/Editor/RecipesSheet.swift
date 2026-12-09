@@ -10,7 +10,6 @@ struct RecipesSheet: View {
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
     private func close() { if let closePane { closePane() } else { dismiss() } }
-    @Environment(\.colorScheme) private var scheme
     @State private var naming = false
     @State private var name = ""
     @State private var replacing: String?
@@ -68,7 +67,6 @@ struct RecipesSheet: View {
                 Text("Save this edit as a recipe").font(.system(size: 17, weight: .semibold)).foregroundStyle(SettingsStyle.onAmber)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background { SettingsStyle.lit(.rect(cornerRadius: 22)) }
-                    .overlay { if scheme == .light { RoundedRectangle(cornerRadius: 22).strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge) } }
                     .contentShape(.rect(cornerRadius: 22))
             }
             .buttonStyle(.plain)

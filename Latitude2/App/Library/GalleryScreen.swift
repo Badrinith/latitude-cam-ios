@@ -54,7 +54,7 @@ struct GalleryScreen: View {
 
 /// The gallery's look, from the mockup.
 enum GalleryStyle {
-    static let background = Color(light: 0xE9EEF4, dark: 0x05070A)
+    static let background = Color(hex: 0x05070A)
     static let plate = ControlStyle.plate
     static let text = ControlStyle.text
     static let labelColour = ControlStyle.muted
@@ -241,17 +241,14 @@ struct WideKey: View {
     }
 }
 
-/// A lit control's text-coloured edge in light mode, where amber on the light background is only 1.55:1, and under Increase Contrast.
+/// A lit control's text-coloured edge under Increase Contrast.
 struct LitEdge<S: InsettableShape>: View {
     let shape: S
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         if contrast == .increased {
             shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false)
-        } else if scheme == .light {
-            shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge).allowsHitTesting(false)
         }
     }
 }

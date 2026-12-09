@@ -87,7 +87,6 @@ private struct KeyPlate: View {
     let isLit: Bool
 
     @Environment(\.keyIsPressed) private var pressed
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -119,8 +118,6 @@ private struct KeyPlate: View {
             }
             if strong {
                 shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge)
-            } else if isLit && scheme == .light {
-                shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge)     // amber glass on a light page is only 1.55:1
             } else {
                 shape.strokeBorder(isLit ? Color(hex: 0xFFE6C4).opacity(0.8) : .white.opacity(0.18), lineWidth: 1)
             }

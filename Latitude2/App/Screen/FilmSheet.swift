@@ -27,7 +27,6 @@ struct FilmSheet: View {
     var scene: (() -> MeterReading)?
     @State private var span: ClosedRange<Double>?
     @State private var lost = 0.0
-    @Environment(\.colorScheme) private var scheme
 
     /// At the camera: a pick loads the film for the next frames.
     init(capture: CaptureModel, abilities: StillAbilities, live: ((FilmStock) async -> CGImage?)? = nil, scene: (() -> MeterReading)? = nil,
@@ -99,7 +98,6 @@ struct FilmSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .background { SettingsStyle.lit(.rect(cornerRadius: 22)) }
                         // In light mode amber on the background is only 1.55:1: a text-coloured edge as well.
-                        .overlay { if scheme == .light { RoundedRectangle(cornerRadius: 22).strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge) } }
                         .contentShape(.rect(cornerRadius: 22))
                 }
                 .buttonStyle(.plain)
