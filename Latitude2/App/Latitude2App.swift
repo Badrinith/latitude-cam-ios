@@ -38,16 +38,7 @@ struct Latitude2App: App {
         guard let shelf = capture?.darkroom.shelf else { pendingRecipe = url; return }
         pendingRecipe = nil
         defer { RecipeImport.discardCopy(url) }     // iOS copied it into Documents/Inbox
-        guard let recipe = RecipeImport.read(url) else {
-            notice.alert = ("Can't open this recipe", "This file isn't a Film-Prograph recipe."); return
-        }
-        let name = RecipeImport.name(for: url, taken: shelf.has)
-        do {
-            try shelf.save(name, recipe)
-            notice.alert = ("Recipe added", "\(name) is in your recipes.")
-        } catch {
-            notice.alert = ("Can't open this recipe", "It couldn't be saved to your recipes.")
-        }
+        notice.alert = RecipeImport.add(url, to: shelf)
     }
 
     @ViewBuilder private var camera: some View {

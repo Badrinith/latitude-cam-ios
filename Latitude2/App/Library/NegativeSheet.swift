@@ -80,28 +80,41 @@ struct NegativeSheet: View {
         return nil
     }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View {
+        // Pushed in the gallery's stack (FrameViewer's link), it is drawn as the sheet the board shows: a smoked glass panel
+        // with 34 pt top corners rising from the page, its own grabber and Close in its rail.
+        page
+            .padding(.top, 10)
+            .background {
+                UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous)
+                    .fill(SheetChrome.glass).ignoresSafeArea(edges: .bottom)
+            }
+            .padding(.top, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+    }
 
     @ViewBuilder private var page: some View {
         Group {
             if case let (roll, number, n)? = place {
                 let bytes = loaded ?? [:]
-                ScrollView {
-                    content(n, bytes: bytes).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 40)
-                        .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.hidden)
-                .safeAreaBar(edge: .top) {
-                    PageHeader(title: "The negative", caption: Self.caption(frame: number, roll: roll.title, bytes: loaded.map { $0.values.reduce(0, +) }),
-                               backLabel: "Frame", back: close) { EmptyView() }
+                VStack(spacing: 0) {
+                    SheetRail(title: "The negative", caption: Self.caption(frame: number, roll: roll.title, bytes: loaded.map { $0.values.reduce(0, +) }),
+                              close: close)
+                        .padding(.horizontal, -4)
+                    ScrollView {
+                        content(n, bytes: bytes).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .scrollIndicators(.hidden)
+                    footer(n).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
                 }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
                 .task(id: Source.chosen(for: n)) { reading = await model.reading(of: id) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(GalleryStyle.background.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
         .onChange(of: model.loaded && place == nil) { _, gone in if gone { close() } }
         .confirmationDialog(doomed.map(Self.deleteTitle) ?? "", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                             titleVisibility: .visible) {
@@ -112,72 +125,97 @@ struct NegativeSheet: View {
         }
     }
 
+    /// "HARVEST 200 HOLDS 11 ST": the bracket's name, the film's latitude to the nearest stop.
+    static func bracket(_ film: FilmStock, band: ClosedRange<Double>) -> String {
+        "\(film.name.uppercased()) HOLDS \(Int((band.upperBound - band.lowerBound).rounded())) ST"
+    }
+
     private func content(_ n: Negative, bytes: [Layer: Int64]) -> some View {
-        let sources = [Source.sensorRAW, .proRAW, .processed].filter { n.layers.contains($0.layer) }
-        let chosen = Source.chosen(for: n)
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 0) {
-                ForEach(Array(Self.plates(for: n, bytes: bytes).enumerated()), id: \.element.id) { i, p in
-                    if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
-                    plateRow(p)
-                }
-            }
-            .plate(.rect(cornerRadius: 22))
-            .padding(.bottom, 16)
-            if n.processed {
-                Text(Self.processedLine).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 6).padding(.bottom, 16)
-            }
-            Text("DEVELOP FROM").galleryLabel().padding(.horizontal, 6).padding(.bottom, 8)
-            Segmented(options: sources, selected: chosen, title: Self.name) { develop($0) }
-            Text(Self.neverChanged).font(.subheadline).foregroundStyle(ControlStyle.muted)
-                .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 14)
+        VStack(alignment: .leading, spacing: 0) {
             if let reading, let span = reading.span() {
                 let film = FilmStock.stock(id: n.recipe.film.stockID)
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("WHAT THE SENSOR KEPT").galleryLabel()
+                        Spacer(minLength: 8)
+                        if let lost = ScreenText.lostPercent(reading.lost) {
+                            Text("LOST \(lost)").font(.system(.caption2, design: .monospaced).weight(.bold)).foregroundStyle(.red)
+                        }
+                    }
                     Histogram(reading: reading, band: n.recipe.latitude)
                         .accessibilityElement()
                         .accessibilityLabel("This frame's light")
                         .accessibilityValue(MeterView.words(reading, band: n.recipe.latitude, film: film.name))
-                    Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.subheadline).foregroundStyle(ControlStyle.text)
+                    Text(Self.bracket(film, band: n.recipe.latitude)).font(.system(.caption2, design: .monospaced).weight(.bold))
+                        .foregroundStyle(Color.amberText).frame(maxWidth: .infinity)
+                    Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.caption).foregroundStyle(ControlStyle.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(14)
                 .plate(.rect(cornerRadius: 22))
-                .padding(.bottom, 16)
+                .padding(.bottom, 18)
             }
-            RowStack {
-                Text("In Photos")
-                Spacer(minLength: 8)
-                Text(model.inPhotos(n) ? "Yes" : "No").font(.subheadline).foregroundStyle(ControlStyle.muted)
+            Text("LAYERS").galleryLabel().padding(.horizontal, 12).padding(.bottom, 8)
+            VStack(spacing: 0) {
+                ForEach(Array(Self.plates(for: n, bytes: bytes).enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
+                    layerRow(p)
+                }
             }
-            .foregroundStyle(ControlStyle.text)
-            .padding(.horizontal, 16).frame(minHeight: 52)
             .plate(.rect(cornerRadius: 22))
-            .accessibilityElement(children: .combine)
+            if n.processed {
+                Text(Self.processedLine).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 12).padding(.top, 12)
+            }
+            Text(Self.neverChanged).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12).padding(.top, 12)
         }
     }
 
-    private func plateRow(_ p: Plate) -> some View {
-        HStack(spacing: 14) {
-            LayerGlyph().opacity(p.present ? 1 : 0.5)
+    /// In Photos, said; Develop again, the sheet's one lit capsule, offers the layers the frame can develop from.
+    private func footer(_ n: Negative) -> some View {
+        let sources = [Source.sensorRAW, .proRAW, .processed].filter { n.layers.contains($0.layer) }
+        let chosen = Source.chosen(for: n)
+        return HStack(spacing: 12) {
+            Text("In Photos · \(model.inPhotos(n) ? "Yes" : "No")").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(ControlStyle.text)
+                .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: CameraLayout.toolSide)
+                .instrumentGlass(in: .capsule)
+            Menu {
+                Picker("Develop from", selection: Binding(get: { chosen }, set: { if $0 != chosen { develop($0) } })) {
+                    ForEach(sources, id: \.self) { Text(Self.name($0)).tag($0) }
+                }
+            } label: {
+                Text("Develop again").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .foregroundStyle(Color.onAmber)
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: CameraLayout.toolSide)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .instrumentGlass(in: .capsule, interactive: true, lit: true)
+            .accessibilityValue("From \(Self.name(chosen))")
+            .accessibilityHint("Chooses the layer the frame develops from.")
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private func layerRow(_ p: Plate) -> some View {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(p.title).font(.callout.weight(.semibold)).foregroundStyle(p.present ? ControlStyle.text : ControlStyle.muted)
-                Text(Self.detail(p)).font(.system(.caption, design: .monospaced).weight(.semibold)).foregroundStyle(ControlStyle.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(p.title).font(.body).foregroundStyle(p.present ? ControlStyle.text : ControlStyle.muted)
+                Text(Self.detail(p).uppercased()).galleryLabel().fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if p.present {
-                // A kept layer is on; switching it off asks first. A layer that can't go stays lit, as the mockup draws it,
+            if p.present && p.layer != nil {
+                // A kept layer is on; switching it off asks first. A layer that can't go stays lit, as the board draws it,
                 // but takes no touch (a disabled toggle would grey the amber); its line says why.
                 Toggle(p.title, isOn: Binding(get: { doomed?.id != p.id }, set: { if !$0, p.canSwitchOff { doomed = p } }))
                     .labelsHidden().tint(.amber)
                     .allowsHitTesting(p.canSwitchOff)
                     .accessibilityHint(p.canSwitchOff ? "" : "This layer can't be removed.")
-            } else {
-                Text("NOT RECORDED").galleryLabel()
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
+        .padding(.horizontal, 16).padding(.vertical, 9)
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
     }
@@ -191,19 +229,17 @@ struct NegativeSheet: View {
     }
 }
 
-/// The mockup's layer glyph: two plates, one behind the other.
-private struct LayerGlyph: View {
-    var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 4).fill(ControlStyle.plateRaised)
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ControlStyle.text, lineWidth: 1.5))
-                .frame(width: 24, height: 14).offset(y: 4).opacity(0.55)
-            RoundedRectangle(cornerRadius: 4).fill(ControlStyle.plateRaised)
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ControlStyle.text, lineWidth: 1.5))
-                .frame(width: 24, height: 14).offset(y: 12)
-        }
-        .frame(width: 30, height: 30, alignment: .top)
-        .accessibilityHidden(true)
+/// The one-look sheets' chrome: smoked glass under 34 pt top corners; `SheetRail` draws the grabber.
+enum SheetChrome {
+    static let glass = Color(hex: 0x0E1218)
+}
+
+extension View {
+    /// A system sheet in the one-look chrome. In the open Duo's right pane these settings do nothing; the pane is dark already.
+    func smokedSheet() -> some View {
+        presentationBackground { Rectangle().fill(.ultraThinMaterial).overlay(SheetChrome.glass.opacity(0.8)) }
+            .presentationCornerRadius(34)
+            .presentationDragIndicator(.hidden)
     }
 }
 

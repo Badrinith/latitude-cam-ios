@@ -46,51 +46,67 @@ struct ExportSheet: View {
 
     private var busy: Bool { if case .exporting = model.state { true } else { false } }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View { page }
+
+    /// A destination's key: "Wide" for wide colour, so four keys fit across a phone; the full name is read out.
+    static func keyTitle(_ d: Destination) -> String { d == .wideColour ? "Wide" : d.title }
 
     @ViewBuilder private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Export").font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
-                        Text(Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number))).galleryLabel()
+        VStack(spacing: 0) {
+            SheetRail(title: "Export", caption: Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number)), close: close)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    destinations
+                    options.padding(.top, 14)
+                    outOfRange.padding(.top, 14)
+                    if !model.skipped.isEmpty {
+                        Text(Self.skippedText(model.skipped)).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 12).padding(.top, 12)
                     }
-                    Spacer(minLength: 8)
-                    BarGlyph(symbol: "xmark", label: "Close", action: close)
+                    if case .failed(let why) = model.state {
+                        Text(why).font(.subheadline).foregroundStyle(.red).padding(.horizontal, 12).padding(.top, 12)
+                    }
                 }
-                Segmented(options: Destination.allCases, selected: model.destination, title: \.title,
-                          enabled: { $0.options != nil && !busy }, hint: { $0.options == nil ? "HDR export comes with HDR develop." : "" }) { model.choose($0) }
-                    .padding(.top, 18)
-                options.padding(.top, 14)
-                outOfRange.padding(.top, 14)
-                Text("The negative is always kept. Export makes a copy.").font(.subheadline).foregroundStyle(ControlStyle.muted)
-                    .padding(.horizontal, 2).padding(.vertical, 12)
-                if !model.skipped.isEmpty {
-                    Text(Self.skippedText(model.skipped)).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.bottom, 12)
-                }
-                if case .failed(let why) = model.state {
-                    Text(why).font(.subheadline).foregroundStyle(.red).padding(.bottom, 12)
-                }
-                WideKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state)) { start() }
-                    .opacity(busy ? 0.5 : 1)
-                    .disabled(busy)
-                if busy {
-                    WideKey(title: "Cancel", primary: false) { task?.cancel(); model.cancel() }.padding(.top, 10)
-                }
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 16)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 560, alignment: .leading)
-            .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 32)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.hidden)
+            footer.frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
         }
-        .scrollIndicators(.hidden)
-        .presentationDragIndicator(.visible)
+        .smokedSheet()
         .task { await model.loadSize() }
         .onDisappear { model.cancel() }
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
             if let shared { ShareSheet(urls: shared).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
         .onChange(of: shared == nil) { _, closed in if closed { model.cleanUp() } }     // the share sheet closed: the files go, the result stays
+    }
+
+    /// The four destinations as 52 pt capsule keys, the chosen one lit. HDR waits for HDR develop.
+    private var destinations: some View {
+        HStack(spacing: 6) {
+            ForEach(Destination.allCases, id: \.self) { d in
+                let enabled = d.options != nil && !busy
+                CapsuleKey(title: Self.keyTitle(d), lit: d == model.destination, fill: true) { if d != model.destination { model.choose(d) } }
+                    .disabled(!enabled)
+                    .opacity(enabled || d == model.destination ? 1 : 0.4)
+                    .accessibilityLabel(d.title)
+                    .accessibilityHint(d.options == nil ? "HDR export comes with HDR develop." : "")
+            }
+        }
+    }
+
+    /// Export, the sheet's lit capsule; it hands the files to the share sheet. While it runs, Cancel sits beside it.
+    private var footer: some View {
+        HStack(spacing: 12) {
+            if busy {
+                CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
+            }
+            CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), symbol: busy ? nil : "square.and.arrow.up",
+                       lit: true, fill: true) { start() }
+                .opacity(busy ? 0.5 : 1)
+                .disabled(busy)
+        }
     }
 
     private var options: some View {
@@ -123,21 +139,25 @@ struct ExportSheet: View {
 
     private var hairline: some View { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
 
+    /// The gamut warning on its own plate: the share fitted, a bar in the system red, and what export does to the negative.
     private var outOfRange: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("OUT OF RANGE AFTER RENDER").galleryLabel()
                 Spacer(minLength: 8)
                 Text(Self.outOfRangeText(model.state)).font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(ControlStyle.text)
             }
-            Capsule().fill(ControlStyle.plateRaised).frame(height: 8)
+            Capsule().fill(ControlStyle.plateRaised).frame(height: 4)
                 .overlay(alignment: .leading) {
                     GeometryReader { g in Capsule().fill(Color.red).frame(width: g.size.width * Self.outOfRangeFill(model.state)) }
                 }
                 .clipShape(.capsule)
                 .accessibilityHidden(true)
+            Text("The negative is always kept. Export makes a copy.").font(.subheadline).foregroundStyle(ControlStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 2)
+        .padding(14)
+        .plate(.rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }
 
@@ -146,16 +166,15 @@ struct ExportSheet: View {
             Text(title).foregroundStyle(ControlStyle.text)
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                Text(value).font(.system(.subheadline, design: .monospaced)).foregroundStyle(ControlStyle.muted)
                 if menu { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted) }
             }
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 62)
+        .frame(minHeight: 52)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
-
     private func start() {
         if case .finished = model.state { model.cancel() }       // exporting again starts from scratch
         task = Task {
