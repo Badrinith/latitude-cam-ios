@@ -19,7 +19,7 @@ public struct Insets: Sendable, Equatable {
 /// Values come from the Liquid Glass mockup (05-glass.html, sections 3 and 4); where one would break a layout rule, the rule wins.
 public struct CameraLayout: Sendable, Equatable {
     /// The viewfinder: the picture's shape (3:4 upright, 4:3 on a wide screen, unless the picture's own shape differs), as large as fits.
-    /// Upright it spans the width under the status pill, ending above the dial's ring (on a short phone it starts at the top and the
+    /// Upright it spans the width under the film key, ending above the dial's ring (on a short phone it starts at the top and the
     /// ring covers its foot); on a wide screen it spans the height on the side away from the dial.
     public let frame: CGRect
     public let dial: DialShape
@@ -41,10 +41,10 @@ public struct CameraLayout: Sendable, Equatable {
     /// a readout along the top.
     public let film: CGRect
     /// The tool buttons, `toolSide` square, in `Slot` order. Never in the safe insets, so never under a side strip's status icons.
-    /// Upright, a column at the top right under the status pill (the swap is not shown: zero). Wide, a block of two columns in the
+    /// Upright, a column at the picture's right edge, at a 60 pt pitch, reset beside Pro (the swap is not shown: zero). Wide, a block of two columns in the
     /// corner just above the ring, on the dial's side of the fold, in the thumb's reach; the nearest slots go to Pro and its reset.
     public let tools: [CGRect]
-    public enum Slot: Int, CaseIterable, Sendable { case settings, pro, gallery, swap, lens, reset }
+    public enum Slot: Int, CaseIterable, Sendable { case settings, pro, gallery, swap, lens, reset, flip }
     public static let toolSide: CGFloat = 52
     /// The film rail's height: a 44 pt touch for one line of the film's name, with its neighbours (the glass is drawn 36).
     public static let filmHeight: CGFloat = 44
@@ -76,18 +76,19 @@ public struct CameraLayout: Sendable, Equatable {
         let bottom = h - (safe.bottom > 0 ? max(34, safe.bottom) : 0)
         let safeRect = CGRect(x: safe.left, y: safe.top, width: max(0, w - safe.left - safe.right), height: max(0, bottom - safe.top))
         let obstacles = cutouts + (fold.map { [$0] } ?? [])
-        // Upright the status pill heads the screen, centred: the picture and the tool column start under it.
-        let statusTop = wide ? safe.top + 8 : safe.top + 1
+        // Upright the film key (a 52 pt capsule) heads the screen, centred: the picture starts 4 pt under it.
+        let statusTop = wide ? safe.top + 8 : safe.top + 1, under = statusTop + Self.toolSide + 4
 
-        // Upright, the tools: a column 8 pt in from the safe edge, under the pill and 8 pt below any cut-out in its way, in the order
-        // settings, Pro, gallery, the lens picker, reset. Wide, they are placed once the ring is known (below).
+        // Upright, the tools: a column 8 pt in from the safe edge, 8 pt under the picture's top (under the key on a short phone) and
+        // 8 pt below any cut-out in its way, in the order settings, Pro, gallery, the lens picker, the camera switch; reset, shown with
+        // Pro, sits beside Pro on the picture's side, so the column never reaches the film rail. Wide, they are placed once the ring is known (below).
         let side = Self.toolSide, pitch = side + 8
         let columnX = safeRect.maxX - 8 - side
-        let columnTop = max(statusTop + 52, (cutouts.filter { $0.intersects(CGRect(x: columnX, y: 0, width: side, height: h)) }.map(\.maxY).max() ?? -.infinity) + 8)
-        let columnRow: [Slot: CGFloat] = [.settings: 0, .pro: 1, .gallery: 2, .lens: 3, .reset: 4]
+        let columnTop = max(small ? statusTop + side : under + 8, (cutouts.filter { $0.intersects(CGRect(x: columnX, y: 0, width: side, height: h)) }.map(\.maxY).max() ?? -.infinity) + 8)
+        let columnRow: [Slot: CGFloat] = [.settings: 0, .pro: 1, .gallery: 2, .lens: 3, .flip: 4, .reset: 5]
         // A side strip (the Duo's: a right inset wider than a tool, its status icons at the top) carries the tools, folded and open,
         // in a column under the icons, off the picture, as the owner asked. Upright there is no swap (no quarter dial).
-        let stripOrder: [Slot] = wide ? [.settings, .pro, .gallery, .lens, .reset, .swap] : [.settings, .pro, .gallery, .lens, .reset]
+        let stripOrder: [Slot] = wide ? [.settings, .pro, .gallery, .lens, .flip, .reset, .swap] : [.settings, .pro, .gallery, .lens, .flip, .reset]
         let stripTop = (cutouts.filter { $0.maxX > w - safe.right }.map(\.maxY).max() ?? safe.top) + 8
         let strip: [CGRect]? = safe.right >= side + 8 && stripTop + CGFloat(stripOrder.count) * pitch - 8 <= bottom ? {
             var t = Array(repeating: CGRect.zero, count: Slot.allCases.count)
@@ -97,7 +98,8 @@ public struct CameraLayout: Sendable, Equatable {
             return t
         }() : nil
         var tools: [CGRect] = strip ?? (wide ? [] : Slot.allCases.map { slot in
-            columnRow[slot].map { CGRect(x: columnX, y: columnTop + $0 * pitch, width: side, height: side) } ?? .zero
+            if slot == .reset { return CGRect(x: columnX - pitch, y: columnTop + pitch, width: side, height: side) }
+            return columnRow[slot].map { CGRect(x: columnX, y: columnTop + $0 * pitch, width: side, height: side) } ?? .zero
         })
         // Split, with no strip: a row just under the fold, from the right, on the bottom screen.
         if let split, strip == nil {
@@ -206,7 +208,6 @@ public struct CameraLayout: Sendable, Equatable {
         } else if wide {
             frame = CGRect(x: dialLeft ? safeRect.maxX - fw : safeRect.minX, y: (h - fh) / 2, width: fw, height: fh)
         } else {
-            let under = statusTop + 52
             frame = CGRect(x: (w - fw) / 2, y: min(under + fh <= ringTop + 20 ? under : safe.top, h - fh), width: fw, height: fh)
         }
         let overlap = frame.intersection(safeRect), picture = overlap.isNull ? safeRect : overlap
@@ -236,8 +237,9 @@ public struct CameraLayout: Sendable, Equatable {
                 let c = CGFloat(cells.count)
                 cells.append(CGRect(x: dialLeft ? safeRect.minX + 8 + c * pitch : safeRect.maxX - 8 - side - c * pitch, y: safeRect.minY + 8, width: side, height: side))
             }
-            // The cell nearest the thumb (just above the ring, at the edge) takes Pro, then reset, the gallery, the lens picker, settings, the swap.
-            let order: [Slot] = [.pro, .reset, .gallery, .lens, .settings, .swap]
+            // The cell nearest the thumb (just above the ring, at the edge) takes Pro, then reset, the gallery, the lens picker, the camera
+            // switch, settings, the swap.
+            let order: [Slot] = [.pro, .reset, .gallery, .lens, .flip, .settings, .swap]
             tools = Array(repeating: .zero, count: Slot.allCases.count)
             for (slot, cell) in zip(order, cells) { tools[slot.rawValue] = cell }
         }
@@ -271,9 +273,9 @@ public struct CameraLayout: Sendable, Equatable {
             placed.append(r)
             return r
         }
-        // The pill: 44 tall for the touch (the glass is drawn 32), up to 300 wide, clear of the meter's column on either side.
+        // The film key: a 52 pt capsule, up to 300 wide, clear of the meter's column on either side.
         let statusWidth = max(120, min(300, (wide ? hi - lo : safeRect.width) - 2 * 56))
-        let status = clear(CGRect(x: (wide ? (lo + hi) / 2 : safeRect.midX) - statusWidth / 2, y: statusTop, width: statusWidth, height: 44))
+        let status = clear(CGRect(x: (wide ? (lo + hi) / 2 : safeRect.midX) - statusWidth / 2, y: statusTop, width: statusWidth, height: Self.toolSide))
 
         // The meter's column: 10 pt in from the picture's edge away from the dial, 40 pt down from its top.
         let meterX = wide && dialLeft ? hi - 10 - 34 : (wide ? lo : picture.minX) + 10

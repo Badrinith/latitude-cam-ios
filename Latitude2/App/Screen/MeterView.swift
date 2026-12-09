@@ -24,7 +24,7 @@ struct Fit: Equatable {
 /// a stop, brightest at the top, each as long as that stop's share of the frame (the largest fills the width). The film's latitude is
 /// an amber bracket along the bars' base. Bars inside it are white; outside it, under the sensor's limit, amber with a hatch (lost only
 /// in this print: the negative keeps them); above the limit, red, with a dashed red line at the limit. The foot gives the share lost,
-/// in red, then the scene's span and the film's range.
+/// in red, then the scene's span and the film's range, or FITS in amber when the film holds the whole scene.
 struct MeterView: View {
     let reading: MeterReading
     /// The film's latitude in stops from mid grey, already for its strength and push. The view does no film maths.
@@ -53,10 +53,15 @@ struct MeterView: View {
             VStack(spacing: 1) {
                 if let lost = ScreenText.lostPercent(reading.lost) { Text(lost).foregroundStyle(.red) }
                 Text(span.map { "\(Int(($0.upperBound - $0.lowerBound).rounded())) st" } ?? " ").foregroundStyle(ControlStyle.muted)
-                // "9·Gold" where the film's word fits the 22 pt; otherwise "[9]", the bracket's own figure (VoiceOver names the film).
+                // FITS in amber when the film holds the whole scene. Otherwise "9·Gold" where the film's word fits the 22 pt, else "[9]",
+                // the bracket's own figure (VoiceOver names the film), amber while the scene runs past it.
                 let holds = Int((band.upperBound - band.lowerBound).rounded())
-                ViewThatFits(in: .horizontal) { Text("\(holds)·\(Self.short(film))"); Text("[\(holds)]") }
-                    .foregroundStyle(fit?.fits == false ? Color.amber : .white)
+                if fit?.fits == true {
+                    Text("FITS").foregroundStyle(Color.amber)
+                } else {
+                    ViewThatFits(in: .horizontal) { Text("\(holds)·\(Self.short(film))"); Text("[\(holds)]") }
+                        .foregroundStyle(fit == nil ? .white : Color.amber)
+                }
             }
             .font(.system(size: 9, weight: .bold, design: .monospaced))
             .lineLimit(1).minimumScaleFactor(0.5)

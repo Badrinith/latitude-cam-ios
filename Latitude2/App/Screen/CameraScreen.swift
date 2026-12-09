@@ -84,6 +84,7 @@ struct CameraScreen: View {
     @State private var tilt = TiltSource()
     @State private var turn = DeviceTurnSource()     // how the phone is held, for the text while the interface is locked
     @State private var preview = QuickPreviewModel()
+    @State private var lensTurns = 0                 // bumped by the camera switch, so the lens key shows the lens it chose
     @State private var hinge = Hinge.none            // the Duo's: open, the picture fills the screen; half open like a laptop, it splits at the fold
     @State private var frontScreen = Preferences.frontScreen
     @State private var meterHeld = false             // a finger pressing on the meter: the zebra shows
@@ -538,7 +539,17 @@ struct CameraScreen: View {
             .place(layout[.reset])
             .transition(.opacity)
         }
-        LensPicker(camera: source as? LensCamera) { controls?.press() }.place(layout[.lens])
+        LensPicker(camera: source as? LensCamera) { controls?.press() }.id(lensTurns).place(layout[.lens])
+        if let camera = source as? LensCamera, let front = camera.lenses.first(where: \.front),
+           let back = Lens.nextBack(after: nil, in: Lens.sorted(camera.lenses)) {
+            // The camera switch: the front camera, or back to the wide. The lens key reads the camera afresh after it.
+            toolButton("arrow.triangle.2.circlepath.camera", label: "Switch camera") {
+                camera.choose(camera.lens?.front == true ? back : front)
+                lensTurns += 1
+            }
+            .accessibilityValue(camera.lens?.front == true ? "front" : "back")
+            .place(layout[.flip])
+        }
         if hinge != .none, let last = layout.tools.filter({ $0.width > 0 }).max(by: { $0.maxY < $1.maxY }) {
             // Open or half open, the front-screen viewfinder's key, one slot under the tools: lit while the outside screen shows it.
             Button {
@@ -606,16 +617,20 @@ struct CameraScreen: View {
             ?? ScreenText.pill(roll: capture?.roll, frame: capture?.frame ?? 0, format: takenFormat, developing: capture?.developing ?? 0, live: live)
         let short = notice.map { ScreenText.pill(roll: capture?.roll, notice: $0) } ?? ScreenText.pillShort(roll: capture?.roll, frame: capture?.frame ?? 0, live: live)
         let spoken = controls?.noticeSentence ?? text
+        let (band, _) = FilmCartridge.colours(loadedStock.family)
         return Button { openFilm() } label: {
-            // The 32 pt glass pill, sized to its text, in a 44 pt touch.
-            PillLabel(text: text, short: short, locked: controls?.isLocked ?? false)
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .instrumentGlass(in: .capsule)
-                .matchedTransitionSource(id: "pill", in: sheetSource)
-                .dynamicTypeSize(...DynamicTypeSize.large)   // the pill holds one line; the large content viewer has the text
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(.rect)
+            // The film key: a 52 pt glass capsule (the one every bar taps, CapsuleKey), sized to its text, with the film's band dot.
+            HStack(spacing: 8) {
+                Circle().fill(band).frame(width: 7, height: 7)
+                PillLabel(text: text, short: short, locked: controls?.isLocked ?? false)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: CameraLayout.toolSide)
+            .instrumentGlass(in: .capsule, interactive: true)
+            .matchedTransitionSource(id: "pill", in: sheetSource)
+            .dynamicTypeSize(...DynamicTypeSize.large)   // the key holds one line; the large content viewer has the text
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -714,7 +729,7 @@ private struct KeysLayer: View {
     }
 }
 
-/// The status pill's text: the whole line where it fits, else the film and the frame. Sideways (the interface held upright while the phone
+/// The film key's text, in Mono caps: the whole line where it fits, else the film and the frame. Sideways (the interface held upright while the phone
 /// turns) the pill keeps the short form, shrunk to fit; VoiceOver has the whole sentence either way.
 private struct PillLabel: View {
     let text: String
@@ -733,12 +748,12 @@ private struct PillLabel: View {
                 line(short).minimumScaleFactor(0.5)
             }
         }
-        .upright(fit: sideways ? min(0.9, 26 / (7.7 * CGFloat(max(1, short.count)))) : 1)
+        .upright(fit: sideways ? min(0.9, 34 / (8.3 * CGFloat(max(1, short.count)))) : 1)
     }
 
     private func line(_ s: String) -> some View {
-        Text(s).font(.system(size: 12, weight: .semibold, design: .monospaced)).tracking(0.5).lineLimit(1)
-            .foregroundStyle(ControlStyle.muted)
+        Text(s.uppercased()).font(.system(size: 13, weight: .semibold, design: .monospaced)).tracking(0.4).lineLimit(1)
+            .foregroundStyle(ControlStyle.text)
     }
 }
 
