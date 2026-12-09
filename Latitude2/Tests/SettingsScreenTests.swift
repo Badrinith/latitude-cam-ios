@@ -21,9 +21,9 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testCategoriesInOrderAndGroupedAsTheMockup() {
-        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Saved layers", "Front screen", "Haptics and sound", "Storage",
+        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Front screen", "Haptics and sound", "Storage",
                                                                 "Support", "Privacy", "More apps", "About"])
-        XCTAssertEqual(SettingsCategory.groups, [[.controls, .saved, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
+        XCTAssertEqual(SettingsCategory.groups, [[.controls, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
         XCTAssertEqual(SettingsCategory.groups.flatMap { $0 }, SettingsCategory.allCases)    // every category is in a plate, once
         XCTAssertEqual(SettingsCategory.headers.count, SettingsCategory.groups.count)
     }
@@ -31,7 +31,7 @@ final class SettingsScreenTests: XCTestCase {
     /// The front screen only on a foldable; More apps, Privacy and Support only once AppInfo has something for them.
     func testCategoriesShownOnlyWhenTheyHaveSomethingToShow() {
         let bare = SettingsCategory.shown(hinged: false, apps: false, privacy: false, support: false)
-        XCTAssertEqual(bare.map(\.items), [[.controls, .saved], [.haptics, .storage], [.about]])
+        XCTAssertEqual(bare.map(\.items), [[.controls], [.haptics, .storage], [.about]])
         XCTAssertEqual(bare.map(\.header), ["CAMERA", "THIS PHONE", nil])
         let all = SettingsCategory.shown(hinged: true, apps: true, privacy: true, support: true)
         XCTAssertEqual(all.map(\.items), SettingsCategory.groups)
@@ -46,20 +46,18 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testEachRowSaysWhatItIsSetTo() {
-        func value(_ c: SettingsCategory, hand: Hand = .right, kept: String = "RAW · 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
-            SettingsScreen.value(c, hand: hand, kept: kept, clicks: clicks, bytes: bytes, version: "2.0 (114)")
+        func value(_ c: SettingsCategory, kept: String = "RAW · 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
+            SettingsScreen.value(c, kept: kept, clicks: clicks, bytes: bytes, version: "2.0 (114)")
         }
-        XCTAssertEqual(value(.controls), "Dial right")
-        XCTAssertEqual(value(.controls, hand: .left), "Dial left")
-        XCTAssertEqual(value(.saved), "RAW · 12 MP")
-        XCTAssertEqual(value(.saved, kept: "RAW + JPEG · 48 MP"), "RAW + JPEG · 48 MP")
+        XCTAssertEqual(value(.controls), "RAW · 12 MP")      // Controls holds the size and format too
+        XCTAssertEqual(value(.controls, kept: "RAW + JPEG · 48 MP"), "RAW + JPEG · 48 MP")
         XCTAssertEqual(value(.haptics), "Clicks on")
         XCTAssertEqual(value(.haptics, clicks: false), "Clicks off")
         XCTAssertEqual(value(.storage), "")                         // not loaded yet
         XCTAssertEqual(value(.storage, bytes: 1_200_000_000), "1.2 GB")
         XCTAssertEqual(value(.about), "2.0 (114)")
-        XCTAssertEqual(SettingsScreen.value(.frontScreen, hand: .right, kept: "", clicks: true, bytes: nil, version: "", frontScreen: true), "On")
-        XCTAssertEqual(SettingsScreen.value(.frontScreen, hand: .right, kept: "", clicks: true, bytes: nil, version: ""), "Off")
+        XCTAssertEqual(SettingsScreen.value(.frontScreen, kept: "", clicks: true, bytes: nil, version: "", frontScreen: true), "On")
+        XCTAssertEqual(SettingsScreen.value(.frontScreen, kept: "", clicks: true, bytes: nil, version: ""), "Off")
     }
 
     func testSavedSummarySaysWhatIsReallyKept() {
