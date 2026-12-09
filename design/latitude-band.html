@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latitude 2 · Latitude band mockup</title>
+<style>
+:root{--bg:#05070A;--surf:#1C2430;--fg:#F4F7FB;--mut:#AAB4C2;--amb:#FFB057;--red:#FF453A;--line:#3A4656}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,system-ui,sans-serif;padding:28px 20px 60px}
+h1{font-size:34px;margin:0 0 4px;letter-spacing:-.4px}p.lede{color:var(--mut);max-width:720px;margin:0 0 24px}
+.lab{font:600 11px ui-monospace,SFMono-Regular,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.wrap{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.phone{width:330px;height:690px;border-radius:52px;background:#000;border:10px solid #1a1d22;position:relative;overflow:hidden;flex:none}
+#pic{position:absolute;left:0;top:60px;width:310px;height:413px}
+.status{position:absolute;top:14px;left:0;right:0;text-align:center;font:600 12px ui-monospace,monospace;color:var(--mut)}
+.meter{position:absolute;right:10px;top:92px;width:46px;height:318px;border-radius:8px;background:rgba(0,0,0,.55);padding:6px 6px 0}
+#mc{width:34px;height:248px;display:block}
+.foot{font:700 10px ui-monospace,monospace;text-align:center;line-height:1.25;margin-top:3px}
+.toast{position:absolute;left:50%;top:420px;transform:translateX(-50%);padding:6px 12px;border-radius:14px;background:rgba(28,36,48,.8);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.25);font:600 12px ui-monospace,monospace;color:var(--amb);opacity:0;transition:opacity .2s;white-space:nowrap}
+.dial{position:absolute;left:0;right:0;bottom:0;height:216px;background:linear-gradient(#0c1118,#05070a)}
+.keys{display:flex;justify-content:space-around;padding:14px 12px 0}
+.key{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 13px ui-monospace,monospace}
+.key small{font-size:9px;color:var(--mut)}.key.on{background:var(--amb);color:#1C1305;border-color:var(--amb)}.key.on small{color:#1C1305}
+.ring{margin:18px 16px 0;height:66px;border-radius:33px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.2);position:relative;overflow:hidden;touch-action:none;cursor:ew-resize}
+.ring .ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.35) 0 1px,transparent 1px 14px)}
+.ring .needle{position:absolute;left:50%;top:6px;bottom:6px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--amb);box-shadow:0 0 8px var(--amb)}
+.ring .val{position:absolute;left:0;right:0;bottom:6px;text-align:center;font:700 13px ui-monospace,monospace}
+.hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:11px;color:var(--mut)}
+.side{flex:1;min-width:300px;max-width:560px}
+.card{background:var(--surf);border-radius:22px;padding:18px;margin-bottom:18px}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+button{font:inherit;color:var(--fg);background:#2A3442;border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-height:44px}
+button.on{background:var(--amb);color:#1C1305;border-color:var(--amb)}
+.stocks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.stk{background:#2A3442;border-radius:14px;padding:10px;cursor:pointer;border:2px solid transparent;min-height:44px}
+.stk.sel{border-color:var(--amb)}.stk b{display:block;font-size:13px}.stk .fit{font:600 10px ui-monospace,monospace;color:var(--mut);letter-spacing:.08em}
+.fb{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:6px}
+.fb i{position:absolute;top:0;bottom:0;border-radius:4px}
+.legend{display:grid;grid-template-columns:22px 1fr;gap:6px 10px;align-items:center;margin-top:10px;font-size:13px}
+.sw{width:22px;height:14px;border-radius:3px}
+#vo{font-size:13px;color:var(--mut);margin-top:10px;font-style:italic}
+</style></head><body>
+<div class="lab">Latitude 2 · feature mockup</div>
+<h1>Latitude band</h1>
+<p class="lede">The amber bracket on the meter is what the chosen film can hold. The bars are the scene. Drag the dial to slide the scene through the film; pick another film to resize the bracket. Red is lost at the sensor, for good. Amber is lost only in this print: the negative keeps it. Placeholder scene, generated: sky, sun, hills, shade.</p>
+<div class="wrap">
+ <div class="phone">
+  <div class="status">Film · Frame 12 · RAW + HEIF</div>
+  <canvas id="pic" width="310" height="413"></canvas>
+  <div class="meter" role="img" id="meter"><canvas id="mc" width="68" height="496"></canvas><div class="foot" id="foot"></div></div>
+  <div class="toast" id="toast">FITS · soft tap</div>
+  <div class="dial">
+   <div class="keys"><div class="key on"><small>EV</small><span id="kev">0</span></div><div class="key"><small>ISO</small>400</div><div class="key"><small>Ƒ</small>1.8</div><div class="key"><small>PUSH</small><span id="kpush">0</span></div></div>
+   <div class="ring" id="ring" aria-label="Exposure dial"><div class="ticks" id="ticks"></div><div class="needle"></div><div class="val" id="rv">EV 0</div></div>
+   <div class="hint">Drag the ring · stripes show while you turn</div>
+  </div>
+ </div>
+ <div class="side">
+  <div class="card"><div class="lab">Try it</div>
+   <div class="row"><button id="em">EV −⅓</button><button id="ep">EV +⅓</button><button id="pm">Pull</button><button id="pp">Push</button><button id="zb">Stripes: while turning</button></div>
+   <div class="legend">
+    <span class="sw" style="background:#fff;opacity:.75"></span><span>Inside the film's range</span>
+    <span class="sw" style="background:repeating-linear-gradient(135deg,var(--amb) 0 3px,#3a2a12 3px 5px)"></span><span>Outside the film, kept in the negative</span>
+    <span class="sw" style="background:var(--red)"></span><span>Past the sensor limit (+2.4 stops): lost</span>
+   </div>
+   <div id="vo"></div>
+  </div>
+  <div class="card"><div class="lab">Film sheet · every film against this scene</div><div class="stocks" id="stocks"></div></div>
+ </div>
+</div>
+<script>
+const STOCKS=[["Neutral 200",1],["Petal 160",.9],["Blush 400",.94],["Harvest 200",1.05],["Ember 400",1.1],["Fern 400",1.04],["Seaglass 400",.9],["Prism 100",1.2],["Marquee 250",.92],["Neon 500",.95],["Canyon 50",1.3],["Atlas 100",1.16],["Glacier 100",1.18],["Crimson 64",1.26],["Grit 400",1.22],["Slate 400",1.02],["Silk 100",1.1],["Onyx 100",1.16],["Umber 100",1],["Snap 640",.86],["Snap Cream",.88]];
+const SENSOR=2.4, TOP=6, BOT=-8;
+let ev=0, push=0, stock=STOCKS[0], zebraAlways=false, turning=false, fitted=null, hideT, turnT;
+// Develop.metal stages 4 and 6: contrast around mid grey, then the log-logistic display curve (c 1.5, white 8 x mid grey).
+function dev(s,con){const x=.18*Math.pow(2,s*con),c=1.5,a=Math.pow(.18,c),b=Math.pow(1.44,c),k=.82*a*b/(.18*b-a),xc=Math.pow(x,c);return Math.min(1,xc/(xc+k)*((b+k)/b))}
+const enc=d=>Math.pow(d,1/2.2);
+const conOf=st=>st[1]*(1+push*.08);
+function range(st){const con=conOf(st);let lo=null,hi=null;for(let i=-160;i<=96;i++){const s=i/16,e=enc(dev(s,con));if(lo===null&&e>=.06)lo=s;if(e<=.98)hi=s}return[lo,hi]}
+// The placeholder scene, in stops from mid grey at EV 0, with a colour per region.
+const W=310,H=413,scene=new Float32Array(W*H),tint=new Float32Array(W*H*3);
+(function(){for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let s,c;
+ const hill=200+28*Math.sin(x/38)+12*Math.sin(x/11), dsun=Math.hypot(x-215,y-95);
+ if(y<hill){s=2.1-y/hill*1.3;c=[.75,.88,1.15];if(dsun<16){s=7;c=[1.1,1,.85]}else if(dsun<40){s=Math.max(s,4.2-dsun/14);c=[1.15,1,.8]}}
+ else if(y<hill+70){s=.6-(y-hill)/70*2;c=[1,1.02,.82]}
+ else{s=-1.6-(y-hill-70)/(H-hill-70)*2.4;c=[.82,.95,1.05];if(x<70+((y*7)%19))s-=0.9}
+ scene[i]=s;tint.set(c,i*3)}})();
+const pic=document.getElementById('pic').getContext('2d'),img=pic.createImageData(W,H);
+const mc=document.getElementById('mc').getContext('2d');
+const hatch=(()=>{const p=document.createElement('canvas');p.width=p.height=8;const c=p.getContext('2d');c.fillStyle='#FFB057';c.fillRect(0,0,8,8);c.strokeStyle='rgba(60,35,5,.7)';c.lineWidth=2;c.beginPath();c.moveTo(0,8);c.lineTo(8,0);c.stroke();return mc.createPattern(p,'repeat')})();
+function draw(){
+ const [lo,hi]=range(stock),con=conOf(stock),show=zebraAlways||turning;
+ const bins=new Float32Array((TOP-BOT)*4),d=img.data,all=[];
+ for(let i=0;i<W*H;i++){const s=scene[i]+ev,x=i%W,y=(i/W)|0,v=enc(dev(s,con));
+  let r=v*tint[i*3],g=v*tint[i*3+1],b=v*tint[i*3+2];
+  if(show){if(s>=SENSOR&&((x+y)>>2)%2==0){r=r*.6+.4;g=g*.6+.11;b=b*.6+.09}
+   else if(s>hi&&s<SENSOR&&((x-y+999)>>2)%2==0){r=r*.6+.4;g=g*.6+.28;b=b*.6+.14}
+   else if(s<lo&&x%6==0&&y%6==0){r=1;g=.69;b=.34}}
+  d[i*4]=Math.min(255,r*255);d[i*4+1]=Math.min(255,g*255);d[i*4+2]=Math.min(255,b*255);d[i*4+3]=255;
+  bins[Math.min(bins.length-1,Math.max(0,Math.round((s-BOT)*4)))]++;if(i%7==0)all.push(s)}
+ pic.putImageData(img,0,0);
+ all.sort((a,b)=>a-b);const p1=all[Math.floor(all.length*.01)],p99=all[Math.floor(all.length*.99)];
+ // The meter: one bar per stop, the film's bracket, the sensor line.
+ const Wm=68,Hm=496,stops=TOP-BOT,pitch=Hm/stops,Y=s=>Hm*(TOP-s)/stops;mc.clearRect(0,0,Wm,Hm);
+ const shares=[];for(let s=0;s<stops;s++){let t=0;for(let q=0;q<4;q++)t+=bins[s*4+q];shares.push(t)}
+ const big=Math.max(...shares);
+ shares.forEach((sh,i)=>{if(!sh)return;const st=BOT+i+.5,y=Y(st)-pitch*.35,w=Math.max(6,sh/big*(Wm-16)),h=pitch*.7;
+  mc.fillStyle=st>SENSOR?'#FF453A':(st>hi||st<lo)?hatch:'rgba(255,255,255,.75)';
+  mc.beginPath();mc.roundRect(14,y,w,h,3);mc.fill()});
+ mc.strokeStyle='#FFB057';mc.lineWidth=4;mc.shadowColor='#FFB057';mc.shadowBlur=6;mc.beginPath();
+ mc.moveTo(12,Y(hi));mc.lineTo(4,Y(hi));mc.lineTo(4,Y(lo));mc.lineTo(12,Y(lo));mc.stroke();mc.shadowBlur=0;
+ mc.strokeStyle='#FF453A';mc.lineWidth=3;mc.setLineDash([6,4]);mc.beginPath();mc.moveTo(0,Y(SENSOR));mc.lineTo(Wm,Y(SENSOR));mc.stroke();mc.setLineDash([]);
+ const span=Math.round(p99-p1),holds=Math.round(hi-lo),over=Math.max(0,p99-hi),under=Math.max(0,lo-p1),fits=over<.25&&under<.25;
+ const lost=all.filter(s=>s>=SENSOR).length/all.length*100;
+ const short=stock[0].split(' ')[0];
+ document.getElementById('foot').innerHTML=(lost>=.5?`<span style="color:var(--red)">${lost.toFixed(1)}%</span><br>`:'')+`<span style="color:var(--mut)">${span} st</span><br><span style="color:${fits?'var(--fg)':'var(--amb)'}">${holds}·${short}</span>`;
+ const n=v=>Math.max(1,Math.round(v)),st=v=>n(v)+(n(v)==1?' stop':' stops'),is=v=>n(v)==1?'is':'are';
+ const vo=`Scene spans ${span} stops. ${stock[0]} holds ${holds}.`+(fits?` ${stock[0]} holds the whole scene.`:(over>=.25?` ${st(over)} of highlights ${is(over)} outside the film and kept in the negative.`:'')+(under>=.25?(over>=.25?` So ${is(under)} ${st(under)} of shadows.`:` ${st(under)} of shadows ${is(under)} outside the film and kept in the negative.`):''))+(lost>=.5?` ${Math.round(lost)} percent is lost.`:'');
+ document.getElementById('meter').setAttribute('aria-label','Light meter. '+vo);document.getElementById('vo').textContent='VoiceOver: “'+vo+'”';
+ if(fitted===false&&fits){const t=document.getElementById('toast');t.style.opacity=1;clearTimeout(hideT);hideT=setTimeout(()=>t.style.opacity=0,1200)}fitted=fits;
+ document.getElementById('rv').textContent='EV '+fmt(ev);document.getElementById('kev').textContent=fmt(ev);
+ document.getElementById('kpush').textContent=push>0?'+'+push:push<0?'−'+(-push):'0';
+ document.getElementById('ticks').style.backgroundPosition=(ev*3*14)+'px 0';
+ stocksGrid(p1,p99);
+}
+function fmt(e){const t=Math.round(e*3),w=Math.trunc(t/3),f=Math.abs(t%3);if(!t)return'0';return(t<0?'−':'+')+(w?Math.abs(w):'')+(f==1?'⅓':f==2?'⅔':'')}
+function stocksGrid(p1,p99){const g=document.getElementById('stocks');g.textContent='';
+ const sMin=-9,sMax=7,pct=s=>(s-sMin)/(sMax-sMin)*100;
+ STOCKS.forEach(st=>{const[lo,hi]=range(st),fits=p1>=lo&&p99<=hi;
+  const el=document.createElement('div');el.className='stk'+(st===stock?' sel':'');el.setAttribute('role','button');el.tabIndex=0;
+  const b=document.createElement('b');b.textContent=st[0];el.append(b);
+  const f=document.createElement('span');f.className='fit';f.textContent=fits?'FITS':(Math.round(hi-lo)+' STOPS');if(fits)f.style.color='var(--fg)';el.append(f);
+  const bar=document.createElement('div');bar.className='fb';const film=document.createElement('i'),sc=document.createElement('i');
+  film.style.cssText=`left:${pct(lo)}%;width:${pct(hi)-pct(lo)}%;background:rgba(255,176,87,.35);border:1px solid #FFB057`;
+  sc.style.cssText=`left:${pct(p1)}%;width:${pct(p99)-pct(p1)}%;top:2px;bottom:2px;background:rgba(255,255,255,.8)`;
+  bar.append(film,sc);el.append(bar);el.onclick=()=>{stock=st;fitted=null;draw()};g.append(el)})}
+function nudge(d){ev=Math.max(-4,Math.min(4,Math.round((ev+d)*3)/3));turning=true;clearTimeout(turnT);draw();turnT=setTimeout(()=>{turning=false;draw()},1000)}
+const ring=document.getElementById('ring');let x0=null,e0=0;
+ring.onpointerdown=e=>{x0=e.clientX;e0=ev;turning=true;clearTimeout(turnT);ring.setPointerCapture(e.pointerId);draw()};
+ring.onpointermove=e=>{if(x0===null)return;const ne=Math.max(-4,Math.min(4,Math.round((e0-(e.clientX-x0)/42)*3)/3));if(ne!==ev){ev=ne;draw()}};
+ring.onpointerup=ring.onpointercancel=()=>{x0=null;turnT=setTimeout(()=>{turning=false;draw()},1000)};
+document.getElementById('em').onclick=()=>nudge(-1/3);
+document.getElementById('ep').onclick=()=>nudge(1/3);
+document.getElementById('pm').onclick=()=>{push=Math.max(-2,push-1);draw()};
+document.getElementById('pp').onclick=()=>{push=Math.min(2,push+1);draw()};
+document.getElementById('zb').onclick=e=>{zebraAlways=!zebraAlways;e.target.textContent='Stripes: '+(zebraAlways?'always':'while turning');e.target.classList.toggle('on',zebraAlways);draw()};
+draw();
+</script></body></html>

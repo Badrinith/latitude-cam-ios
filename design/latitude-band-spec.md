@@ -1,6 +1,6 @@
 # Latitude band — feature spec
 
-Status: proposal, 2026-12-09. Nothing is built. Code references are to `main` at `b047a3a`.
+Status: proposal, 2026-12-09. Nothing is built. Code references are to `main` at `b047a3a`. Interactive mockup: [latitude-band.html](latitude-band.html).
 
 ## The idea
 
