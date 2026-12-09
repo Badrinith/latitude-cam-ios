@@ -2,7 +2,7 @@ import LatitudeKit
 import SwiftUI
 import UIKit
 
-/// Where a photo is going, and what that does to it; then the export itself, handed to the share sheet.
+/// Where a photo is going, and what that does to it; then the export itself, handed to the share sheet (Share) or saved to Files (Export).
 struct ExportSheet: View {
     static func buttonTitle(photos n: Int, state: ExportState) -> String {
         if case .exporting(let done, let of) = state { return "Exporting \(done) of \(of)…" }
@@ -39,6 +39,9 @@ struct ExportSheet: View {
     let model: ExportModel
     @State private var task: Task<Void, Never>?
     @State private var shared: [URL]?
+    @State private var saved: [URL]?
+    /// Where the finished files go: Share hands them to the share sheet, Export saves them to a folder in Files.
+    enum Goal { case share, save }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
@@ -79,7 +82,11 @@ struct ExportSheet: View {
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
             if let shared { ShareSheet(urls: shared).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
-        .onChange(of: shared == nil) { _, closed in if closed { model.cleanUp() } }     // the share sheet closed: the files go, the result stays
+        .sheet(isPresented: Binding(get: { saved != nil }, set: { if !$0 { saved = nil } })) {
+            if let saved { SaveToFiles(urls: saved).ignoresSafeArea() }
+        }
+        // The share sheet or the Files picker closed: the files go, the result stays.
+        .onChange(of: shared == nil && saved == nil) { _, closed in if closed { model.cleanUp() } }
     }
 
     /// The four destinations as 52 pt capsule keys, the chosen one lit. HDR waits for HDR develop.
@@ -96,16 +103,20 @@ struct ExportSheet: View {
         }
     }
 
-    /// Export, the sheet's lit capsule; it hands the files to the share sheet. While it runs, Cancel sits beside it.
+    /// Share and Export, a pair of capsules with Export lit, as the board's negative footer. While a run goes, Cancel and its count take their place.
     private var footer: some View {
         HStack(spacing: 12) {
             if busy {
                 CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
+                CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), lit: true, fill: true) {}
+                    .opacity(0.5).disabled(true)
+            } else {
+                CapsuleKey(title: "Share", symbol: "square.and.arrow.up", fill: true) { start(.share) }
+                    .accessibilityHint("Opens the share sheet.")
+                CapsuleKey(title: "Export", lit: true, fill: true) { start(.save) }
+                    .accessibilityLabel(Self.buttonTitle(photos: model.frames.count, state: model.state))
+                    .accessibilityHint("Saves to a folder in Files.")
             }
-            CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), symbol: busy ? nil : "square.and.arrow.up",
-                       lit: true, fill: true) { start() }
-                .opacity(busy ? 0.5 : 1)
-                .disabled(busy)
         }
     }
 
@@ -175,11 +186,13 @@ struct ExportSheet: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
-    private func start() {
+    private func start(_ goal: Goal) {
         if case .finished = model.state { model.cancel() }       // exporting again starts from scratch
         task = Task {
             await model.run()
-            if case .finished = model.state, !Task.isCancelled, !model.files.isEmpty { shared = model.files }   // a stale run's late return must not open an empty share
+            // A stale run's late return must not open an empty share or picker.
+            guard case .finished = model.state, !Task.isCancelled, !model.files.isEmpty else { return }
+            switch goal { case .share: shared = model.files; case .save: saved = model.files }
         }
     }
 
@@ -191,4 +204,13 @@ struct ShareSheet: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: urls, applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// The Files picker, saving copies of the exported files to a folder the person picks.
+struct SaveToFiles: UIViewControllerRepresentable {
+    let urls: [URL]
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: urls, asCopy: true)
+    }
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }
