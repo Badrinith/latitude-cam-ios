@@ -15,7 +15,7 @@ import LatitudeKit
     func testAFilmRowsCaptionNamesItsFamilyCharacterAndLatitude() {
         let stock = FilmStock.stock(id: "harvest-200"), band = stock.latitude()
         XCTAssertEqual(FilmSheet.caption(stock),
-                       "\(stock.family.rawValue) · \(stock.character) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased())
+                       "\(stock.family.rawValue) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased())
     }
 
     func testTheNegativesBracketNamesWhatTheFilmHolds() {
@@ -32,7 +32,7 @@ import LatitudeKit
         XCTAssertTrue(RecipesSheet.applied(look, on: frame))
         frame.exposure = 0.2
         XCTAssertFalse(RecipesSheet.applied(look, on: frame))
-        XCTAssertEqual(RecipesSheet.caption(count: 1), "1 look · every edit and the film, as one value")
+        XCTAssertEqual(RecipesSheet.caption(count: 1), "1 look · film and edits")
     }
 
     func testImportingARecipeSavesItUnderAFreeNameAndSaysSo() throws {

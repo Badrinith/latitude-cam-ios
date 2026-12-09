@@ -23,7 +23,7 @@ struct GalleryDemo: View {
             if let (model, _, darkroom, first) = parts, let sheet = Self.sheet {
                 // LAT2_SHEET=negative | export (with LAT2_SCREEN=gallery): that sheet on the darkroom's first frame.
                 if sheet == "negative" {
-                    NavigationStack { NegativeSheet(model: model, id: first.id) }
+                    NavigationStack { NegativeSheet(model: model, id: first.id) }.task { await model.follow() }
                 } else {
                     Color.clear.sheet(isPresented: .constant(true)) {
                         ExportSheet(model: ExportModel(darkroom: darkroom, rollTitle: "Roll 04", frames: [.init(negative: first, number: 12)]))
@@ -61,6 +61,11 @@ struct GalleryDemo: View {
             first = first ?? n
         }
         guard let first else { throw CocoaError(.fileNoSuchFile) }
+        // A few recipes for the recipes sheet; the first is the frame's own look, so it shows as applied.
+        for (name, stock, ev) in [("Night market", "neutral-200", 0.0), ("Coastal warm", "harvest-200", 0.3), ("Blue hour", "glacier-100", -0.3)] {
+            var r = first.recipe; r.film.stockID = stock; r.exposure = ev
+            try? darkroom.shelf.save(name, r)
+        }
         return (GalleryModel(darkroom: darkroom, images: images), images, darkroom, first)
     }
 

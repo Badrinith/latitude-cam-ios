@@ -52,10 +52,10 @@ struct FilmSheet: View {
         return "ISO \(last)"
     }
 
-    /// A row's second line: "COLOUR NEGATIVE · WARM · [11]", the bracket the film's latitude in whole stops.
+    /// A row's second line: "COLOUR NEGATIVE · [11]", the bracket the film's latitude in whole stops.
     static func caption(_ stock: FilmStock) -> String {
         let band = stock.latitude()
-        return "\(stock.family.rawValue) · \(stock.character) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased()
+        return "\(stock.family.rawValue) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased()
     }
 
     /// Stops to the nearest third: "1", "⅓", "2⅔".
@@ -163,7 +163,6 @@ struct FilmSheet: View {
             .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
-        .scrollClipDisabled()
     }
 
     private func chip(_ title: String, count: Int, on: Bool, action: @escaping () -> Void) -> some View {

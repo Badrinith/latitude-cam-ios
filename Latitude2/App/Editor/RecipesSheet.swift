@@ -37,7 +37,7 @@ struct RecipesSheet: View {
         return r == recipe
     }
 
-    static func caption(count n: Int) -> String { "\(n) \(n == 1 ? "look" : "looks") · every edit and the film, as one value" }
+    static func caption(count n: Int) -> String { "\(n) \(n == 1 ? "look" : "looks") · film and edits" }
 
     var body: some View { page }
 

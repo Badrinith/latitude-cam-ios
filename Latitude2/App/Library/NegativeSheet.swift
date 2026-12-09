@@ -89,6 +89,7 @@ struct NegativeSheet: View {
                 UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous)
                     .fill(SheetChrome.glass).ignoresSafeArea(edges: .bottom)
             }
+            .padding(.top, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
@@ -98,17 +99,17 @@ struct NegativeSheet: View {
         Group {
             if case let (roll, number, n)? = place {
                 let bytes = loaded ?? [:]
-                ScrollView {
-                    content(n, bytes: bytes).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
-                        .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.hidden)
-                .safeAreaBar(edge: .top) {
+                VStack(spacing: 0) {
                     SheetRail(title: "The negative", caption: Self.caption(frame: number, roll: roll.title, bytes: loaded.map { $0.values.reduce(0, +) }),
                               close: close)
-                        .padding(.horizontal, -4).padding(.bottom, 4)
+                        .padding(.horizontal, -4)
+                    ScrollView {
+                        content(n, bytes: bytes).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .scrollIndicators(.hidden)
+                    footer(n).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
                 }
-                .safeAreaBar(edge: .bottom) { footer(n).padding(.horizontal, 16).padding(.vertical, 12) }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
                 .task(id: Source.chosen(for: n)) { reading = await model.reading(of: id) }
             }
@@ -147,7 +148,7 @@ struct NegativeSheet: View {
                         .accessibilityValue(MeterView.words(reading, band: n.recipe.latitude, film: film.name))
                     Text(Self.bracket(film, band: n.recipe.latitude)).font(.system(.caption2, design: .monospaced).weight(.bold))
                         .foregroundStyle(Color.amberText).frame(maxWidth: .infinity)
-                    Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.footnote).foregroundStyle(ControlStyle.muted)
+                    Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.caption).foregroundStyle(ControlStyle.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(14)
