@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Film-Prograph — one look, 10 screens</title>
+<style>
+body{margin:0}
+.fp{font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#F4F7FB;-webkit-font-smoothing:antialiased}
+.m{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.lbl{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:#AAB4C2}
+.k{width:52px;height:52px;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:rgba(10,14,20,.42);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(0,0,0,.35);color:#F4F7FB;box-sizing:border-box;padding:0;font:inherit;flex:none}
+.k.lit,.cap.lit{background:radial-gradient(circle at 40% 25%,#FFC98A,#FFB057 45%,#FF8F2B);color:#1C1305;border-color:rgba(255,220,170,.7)}
+.cap{height:52px;border-radius:26px;padding:0 22px;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(10,14,20,.42);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);color:#F4F7FB;font:600 15px -apple-system,system-ui,sans-serif;box-sizing:border-box;white-space:nowrap}
+.glass{background:rgba(10,14,20,.48);backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.dev{position:relative;overflow:hidden;background:#05070A;box-shadow:0 0 0 10px #15181d,0 0 0 11px #2c3038,0 30px 60px rgba(0,0,0,.5);flex:none}
+.ring{position:absolute;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(244,247,251,.55) 0 .35deg,transparent .35deg 2.5deg);-webkit-mask:radial-gradient(circle closest-side,transparent 0 calc(100% - 12px),#000 calc(100% - 12px) 100%,transparent 100%);mask:radial-gradient(circle closest-side,transparent 0 calc(100% - 12px),#000 calc(100% - 12px) 100%,transparent 100%)}
+.ring2{position:absolute;border-radius:50%;background:repeating-conic-gradient(from -.4deg,rgba(244,247,251,.9) 0 .8deg,transparent .8deg 15deg);-webkit-mask:radial-gradient(circle closest-side,transparent 0 calc(100% - 26px),#000 calc(100% - 26px) calc(100% - 12px),transparent calc(100% - 12px));mask:radial-gradient(circle closest-side,transparent 0 calc(100% - 26px),#000 calc(100% - 26px) calc(100% - 12px),transparent calc(100% - 12px))}
+.notes{font-size:14px;line-height:1.55;color:#D5DDE7}
+.notes ul{margin:6px 0 0;padding-left:18px}.notes li{margin:3px 0}
+p{margin:0}
+
+html,body{background:#05070A} body{padding:48px 0}</style></head>
+<body>
+<section id="Main" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:1280px;min-height:2380px;box-sizing:border-box;padding:64px;background:#05070A;display:flex;flex-direction:column;gap:48px">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+<span class="lbl" style="color:#FFB057">Film-Prograph · Latitude 2 · design pass · 9 Dec 2026</span>
+<h1 style="margin:0;font-size:56px;line-height:1.05;letter-spacing:-1.2px;font-weight:700">One room, one hand, one light.</h1>
+<p style="font-size:19px;line-height:1.5;color:#AAB4C2;max-width:880px">Today the camera is a dark instrument with 52 pt glass keys, and the gallery and Settings are light pages with their own keys and text buttons. Moving between them feels like switching apps. This board compares three ways to make it one app, recommends one, and sets out the system the ten mockups follow.</p>
+</header>
+
+<section style="display:flex;flex-direction:column;gap:20px">
+<h2 style="margin:0;font-size:28px;font-weight:700">Three directions</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
+
+<article style="background:#1C2430;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:16px;box-shadow:0 0 0 2px #FFB057">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl">A</span><span class="m" style="font-size:11px;font-weight:700;letter-spacing:.6px;background:#FFB057;color:#1C1305;padding:4px 10px;border-radius:12px">RECOMMENDED</span></div>
+<h3 style="margin:0;font-size:24px">Darkroom</h3>
+<div style="height:120px;border-radius:14px;background:#05070A;display:flex;gap:8px;padding:12px;box-sizing:border-box">
+<div style="flex:1;border-radius:8px;background:linear-gradient(160deg,#6b5236,#1d1a17)"></div>
+<div style="flex:1;border-radius:8px;background:#0B0F15;display:flex;flex-direction:column;gap:5px;padding:7px"><div style="height:30px;border-radius:5px;background:#2A3442"></div><div style="height:30px;border-radius:5px;background:#2A3442"></div><div style="height:12px;width:60%;border-radius:6px;background:#FFB057"></div></div>
+<div style="flex:1;border-radius:8px;background:#1C2430"></div>
+</div>
+<p style="font-size:15px;line-height:1.5;color:#D5DDE7">Every screen is the camera's room: near-black, neutral plates, glass only where it floats over a photo, amber only on the thing in use. Photos are always judged on the same dark ground they were shot on.</p>
+<p style="font-size:14px;line-height:1.5;color:#AAB4C2"><b style="color:#F4F7FB">Costs:</b> reverses the 4 Dec rule that the gallery, Settings, editor and sheets follow the system's light mode. Light mode goes away for the app as a whole.</p>
+</article>
+
+<article style="background:#1C2430;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:16px">
+<span class="lbl">B</span>
+<h3 style="margin:0;font-size:24px">Two rooms, one hand</h3>
+<div style="height:120px;border-radius:14px;background:#05070A;display:flex;gap:8px;padding:12px;box-sizing:border-box">
+<div style="flex:1;border-radius:8px;background:linear-gradient(160deg,#6b5236,#1d1a17)"></div>
+<div style="flex:1;border-radius:8px;background:#E9EEF4;display:flex;flex-direction:column;gap:5px;padding:7px"><div style="height:30px;border-radius:5px;background:#FFFFFF"></div><div style="height:30px;border-radius:5px;background:#FFFFFF"></div><div style="height:12px;width:60%;border-radius:6px;background:#FFB057"></div></div>
+<div style="flex:1;border-radius:8px;background:#FFFFFF"></div>
+</div>
+<p style="font-size:15px;line-height:1.5;color:#D5DDE7">Keep the 4 Dec rule: the camera stays dark, everything else follows the system. Unify the parts instead: the same 52 pt keys and rail, type scale and plates in both rooms.</p>
+<p style="font-size:14px;line-height:1.5;color:#AAB4C2"><b style="color:#F4F7FB">Costs:</b> the jump you dislike is still there every time you open the gallery in light mode. Amber glass on light is 1.55:1 and needs an outline. Two of every token to keep in step.</p>
+</article>
+
+<article style="background:#1C2430;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:16px">
+<span class="lbl">C</span>
+<h3 style="margin:0;font-size:24px">Lightbox</h3>
+<div style="height:120px;border-radius:14px;background:#05070A;display:flex;gap:8px;padding:12px;box-sizing:border-box">
+<div style="flex:1;border-radius:8px;background:linear-gradient(160deg,#6b5236,#1d1a17)"></div>
+<div style="flex:1;border-radius:8px;background:#F3EFE6;display:flex;flex-direction:column;gap:5px;padding:7px"><div style="height:30px;border-radius:2px;background:#2b2b2b"></div><div style="height:30px;border-radius:2px;background:#2b2b2b"></div><div style="height:12px;width:60%;border-radius:2px;background:#D2361F"></div></div>
+<div style="flex:1;border-radius:8px;background:#F3EFE6"></div>
+</div>
+<p style="font-size:15px;line-height:1.5;color:#D5DDE7">The library becomes a lit light table: warm paper, contact-sheet strips, grease-pencil marks. Only the viewfinder is dark. It has the most character.</p>
+<p style="font-size:14px;line-height:1.5;color:#AAB4C2"><b style="color:#F4F7FB">Costs:</b> photos on white look flatter and darker than they are. It needs a second accent beside amber, and it drifts away from the Liquid Glass choice. Nothing in it reuses the camera's keys.</p>
+</article>
+</div>
+<p style="font-size:17px;line-height:1.55;color:#D5DDE7;max-width:1060px"><b style="color:#FFB057">Why A.</b> Your complaint is the jump between dark and light, so the fix has to remove the jump, not just restyle both sides. A does that, keeps the Liquid Glass spec's tokens (they are its dark column), and makes the 52 pt key from PR #10 the one control in every bar. B is the fallback if light mode must stay: every mockup here can be repainted with the spec's light column, because each one uses only the system's roles below.</p>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:20px">
+<h2 style="margin:0;font-size:28px;font-weight:700">The shared system</h2>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+
+<div style="background:#0E131A;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:16px">
+<span class="lbl">Keys · 52 pt, 60 pt pitch, the only control in a bar</span>
+<div style="display:flex;gap:8px;align-items:center;background:linear-gradient(120deg,#5d4a33,#2a2722);padding:16px;border-radius:16px">
+<button class="k" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button class="k"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">ISO</span><span class="m" style="font-size:15px;font-weight:600">100</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">AUTO</span></button>
+<button class="k lit"><span class="m" style="font-size:8px;font-weight:700">SPEED</span><span class="m" style="font-size:14px;font-weight:700">1/60</span><span class="m" style="font-size:7px;font-weight:700">HELD</span></button>
+<button class="cap lit">Save</button>
+<button class="cap">Film</button>
+</div>
+<p style="font-size:14px;line-height:1.55;color:#AAB4C2">Three kinds, one size. <b style="color:#F4F7FB">Glyph key</b>: a 22 pt symbol. <b style="color:#F4F7FB">Value key</b>: label, value, mark (AUTO, HELD, FIXED, CARD). <b style="color:#F4F7FB">Capsule key</b>: a word, 52 pt high, for the one primary action and for chips. Lit means amber glass with dark ink. Text buttons in bars (Save, Recipes, Copy) are gone.</p>
+</div>
+
+<div style="background:#0E131A;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:16px">
+<span class="lbl">Colour · one room</span>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#05070A;box-shadow:inset 0 0 0 1px #3A4656"></div><span class="m" style="font-size:11px;color:#AAB4C2">Room #05070A</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#1C2430"></div><span class="m" style="font-size:11px;color:#AAB4C2">Plate #1C2430</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#2A3442"></div><span class="m" style="font-size:11px;color:#AAB4C2">Plate 2 #2A3442</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#3A4656"></div><span class="m" style="font-size:11px;color:#AAB4C2">Hairline #3A4656</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#F4F7FB"></div><span class="m" style="font-size:11px;color:#AAB4C2">Text #F4F7FB</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#AAB4C2"></div><span class="m" style="font-size:11px;color:#AAB4C2">Muted #AAB4C2</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:linear-gradient(135deg,#FFB057,#FF8F2B)"></div><span class="m" style="font-size:11px;color:#AAB4C2">Amber #FFB057</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;border-radius:12px;background:#FF453A"></div><span class="m" style="font-size:11px;color:#AAB4C2">System red</span></div>
+</div>
+<p style="font-size:14px;line-height:1.55;color:#AAB4C2">Amber is for five things only: a lit key, the dial's needle, the latitude band, the primary action and a selected item's edge. Red is for clipping and refusal. Everything else is neutral, so the photo is the brightest thing on screen.</p>
+</div>
+
+<div style="background:#0E131A;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:14px">
+<span class="lbl">Type · SF Pro for words, SF Mono for anything you read off</span>
+<div style="display:flex;align-items:baseline;gap:16px"><span style="font-size:34px;font-weight:700;letter-spacing:-.4px">Rolls</span><span class="m" style="font-size:12px;color:#AAB4C2">Title · 34 bold · large title</span></div>
+<div style="display:flex;align-items:baseline;gap:16px"><span style="font-size:28px;font-weight:700">Export</span><span class="m" style="font-size:12px;color:#AAB4C2">Sheet title · 28 bold</span></div>
+<div style="display:flex;align-items:baseline;gap:16px"><span style="font-size:17px">Haptics and sound</span><span class="m" style="font-size:12px;color:#AAB4C2">Row and body · 17</span></div>
+<div style="display:flex;align-items:baseline;gap:16px"><span class="m" style="font-size:28px;font-weight:600">1/125</span><span class="m" style="font-size:12px;color:#AAB4C2">Reading · Mono 17 to 28</span></div>
+<div style="display:flex;align-items:baseline;gap:16px"><span class="lbl">Gold 200 · 24 frames</span><span class="m" style="font-size:12px;color:#AAB4C2">Label · Mono 11 caps · +0.6</span></div>
+</div>
+
+<div style="background:#0E131A;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:14px">
+<span class="lbl">Space, surfaces and the rail</span>
+<p style="font-size:14px;line-height:1.6;color:#D5DDE7">4 pt base; 8, 16, 24, 32 steps. Screen margin 16. Rows are 52 high, the same as a key, so a list and a bar line up. Plates and sheets have 22 pt corners; a sheet's top corners follow the screen's.</p>
+<p style="font-size:14px;line-height:1.6;color:#D5DDE7"><b>Glass</b> floats over a photo only: bars, the readout, sheets. <b>Plates</b> hold lists. Nothing is glass over the plain room.</p>
+<p style="font-size:14px;line-height:1.6;color:#D5DDE7"><b>The rail</b> is where a screen's keys live. iPhone and Duo folded: across the top, back or close on the left, actions on the right, 16 from the edge. Duo open: down the side strip on the right, under the status icons, the same keys in the same order top to bottom. On the camera the rail is the tool column. The top rail moves you around; a bottom row acts, with the one lit capsule at its right, in thumb reach.</p>
+</div>
+
+<div style="background:#0E131A;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:14px;grid-column:span 2">
+<span class="lbl">The latitude band · the app's one recurring mark</span>
+<div style="display:flex;gap:32px;align-items:center">
+<div style="width:34px;height:150px;border-radius:8px;background:#11151B;position:relative;flex:none">
+<div style="position:absolute;left:5px;top:36px;width:4px;height:86px;border:1.5px solid #FFB057;border-right:none;border-radius:2px 0 0 2px"></div>
+<div style="position:absolute;left:12px;top:22px;width:10px;height:5px;border-radius:1px;background:#FF453A"></div>
+<div style="position:absolute;left:12px;top:40px;width:16px;height:5px;border-radius:1px;background:#d9dde3"></div>
+<div style="position:absolute;left:12px;top:58px;width:18px;height:5px;border-radius:1px;background:#d9dde3"></div>
+<div style="position:absolute;left:12px;top:76px;width:12px;height:5px;border-radius:1px;background:#d9dde3"></div>
+<div style="position:absolute;left:12px;top:94px;width:8px;height:5px;border-radius:1px;background:#d9dde3"></div>
+<div style="position:absolute;left:12px;top:126px;width:6px;height:5px;border-radius:1px;background:#FFB057;opacity:.7"></div>
+</div>
+<p style="font-size:15px;line-height:1.6;color:#D5DDE7;max-width:900px">PR #9's amber bracket marks what the film holds. Wherever a film meets light, the same bracket appears: the meter in the viewfinder, the fit bars in the Film sheet, the histogram on the negative, the badge in the frame viewer and the film line on each roll. One mark in five places, so the idea of exposure latitude is learned once and recognised everywhere. The zebra stays red and only on the live picture.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:28px;font-weight:700">Decisions this needs from you</h2>
+<p style="font-size:16px;line-height:1.6;color:#D5DDE7">1. Darkroom everywhere, so light mode goes away (A), or keep light outside the camera (B)?<br>2. Every bar action becomes a key. Is a capsule key with a word right for the one primary action (Save, Export), or should it be a glyph key too? On the Duo's strip it has to be a lit glyph key (see 07).<br>3. The frame viewer and the negative stay photo-on-black, and Settings joins them in the room. Is there any screen you want kept apart?</p>
+<p class="lbl" style="margin-top:8px">Device frames: iPhone 402 × 874 pt · Duo open 951 × 669 pt (from the store screenshot) · Duo folded front screen 360 × 780 pt (assumed)</p>
+</section>
+</div></section><section id="01-viewfinder" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:1900px;height:1270px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;flex-direction:column;gap:36px">
+<header style="display:flex;gap:48px;align-items:flex-end">
+<div style="display:flex;flex-direction:column;gap:6px;flex:none"><span class="lbl" style="color:#FFB057">01 · the camera</span><h1 style="margin:0;font-size:40px;letter-spacing:-.6px">Viewfinder</h1></div>
+<p class="notes" style="max-width:1200px"><b>Replaces</b> CameraScreen.swift in all three layouts (upright, open Duo with SideStrip, folded front screen). <b>Keeps</b> the meter with PR #9's latitude band, the readout, the dial and the lens. <b>Changes</b> the screen's furniture so it matches every other page: the film pill becomes a capsule key in the top rail, every tool is a 52 pt circle at a 60 pt pitch, the grey box behind the dial goes and the dial sits straight on the room colour.</p>
+</header>
+
+<div style="display:flex;gap:48px;align-items:flex-start">
+
+<div class="dev" style="width:402px;height:874px;border-radius:56px">
+<img src="img/harbour.jpg" alt="Harbour at golden hour in the viewfinder" style="position:absolute;left:0;top:108px;width:402px;height:536px;object-fit:cover">
+<div style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000"></div>
+<button class="cap" style="position:absolute;left:66px;top:52px;width:270px;font:600 13px ui-monospace,Menlo,monospace;letter-spacing:.4px"><span style="flex:none;width:7px;height:7px;border-radius:4px;background:#FFB057"></span>HARVEST 200 · 12/36 · HEIF</button>
+<div style="position:absolute;left:10px;top:160px;width:34px;height:300px;border-radius:9px;background:rgba(5,7,10,.6)">
+<div style="position:absolute;left:5px;top:70px;width:4px;height:170px;border:1.5px solid #FFB057;border-right:none;border-radius:2px 0 0 2px"></div>
+<div style="position:absolute;left:5px;top:34px;width:24px;border-top:1.5px dashed #FF453A"></div>
+<div style="position:absolute;left:12px;top:44px;width:9px;height:9px;border-radius:1.5px;background:#FF453A"></div>
+<div style="position:absolute;left:12px;top:66px;width:15px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:88px;width:19px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:110px;width:17px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:132px;width:12px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:154px;width:9px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:176px;width:6px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:198px;width:4px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div class="m" style="position:absolute;left:0;top:252px;width:34px;text-align:center;font-size:9px;font-weight:700;line-height:13px"><span style="color:#FF453A">2%</span><br><span style="color:#AAB4C2">9 st</span><br><span style="color:#FFB057">[11]</span></div>
+</div>
+<button class="k" aria-label="Settings" style="position:absolute;left:340px;top:150px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/><path d="M12 2.5v2.7M12 18.8v2.7M2.5 12h2.7M18.8 12h2.7M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9"/></svg></button>
+<button class="k lit" style="position:absolute;left:340px;top:210px;font:800 14px ui-monospace,Menlo,monospace">PRO</button>
+<button class="k" aria-label="Gallery" style="position:absolute;left:340px;top:270px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="13" rx="2.5"/><path d="M7 3.5h11.5a2.5 2.5 0 0 1 2.5 2.5v11"/><path d="M3 16.5l4-4 4 4 2.5-2.5 3.5 3.5"/></svg></button>
+<button class="k m" style="position:absolute;left:340px;top:330px;font-size:15px;font-weight:700">1×</button>
+<button class="k" aria-label="Switch camera" style="position:absolute;left:340px;top:390px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h15l-3.5-3.5M20 15.5H5l3.5 3.5"/></svg></button>
+<div class="glass m" style="position:absolute;left:10px;top:598px;width:382px;height:36px;border-radius:18px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600"><span>1/60</span><span>ƒ1.8</span><span>ISO 100<sup style="color:#FFB057;font-size:9px">A</sup></span><span>5500K</span><span>EV 0</span></div>
+<div style="position:absolute;left:-49px;top:650px;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.035),rgba(255,255,255,.015) 70%)"></div>
+<div class="ring" style="left:-49px;top:650px;width:500px;height:500px"></div>
+<div class="ring2" style="left:-49px;top:650px;width:500px;height:500px"></div>
+<div style="position:absolute;left:194px;top:646px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:11px solid #FFB057"></div>
+<span class="m" style="position:absolute;left:171px;top:676px;width:60px;text-align:center;font-size:12px;font-weight:700;color:#FFB057">1/60</span>
+<span class="m" style="position:absolute;left:124px;top:680px;width:40px;text-align:center;font-size:11px;color:#AAB4C2;transform:rotate(-15deg)">1/30</span>
+<span class="m" style="position:absolute;left:238px;top:680px;width:40px;text-align:center;font-size:11px;color:#AAB4C2;transform:rotate(15deg)">1/125</span>
+<span class="m" style="position:absolute;left:70px;top:701px;width:40px;text-align:center;font-size:11px;color:#AAB4C2;transform:rotate(-30deg)">1/15</span>
+<span class="m" style="position:absolute;left:292px;top:701px;width:40px;text-align:center;font-size:11px;color:#AAB4C2;transform:rotate(30deg)">1/250</span>
+<button class="k lit" style="position:absolute;left:32px;top:791px"><span class="m" style="font-size:8px;font-weight:700">SPEED</span><span class="m" style="font-size:13px;font-weight:700">1/60</span><span class="m" style="font-size:7px;font-weight:700">AUTO</span></button>
+<button class="k" style="position:absolute;left:92px;top:731px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">ISO</span><span class="m" style="font-size:14px;font-weight:600">100</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">AUTO</span></button>
+<button class="k" style="position:absolute;left:175px;top:709px"><span class="m" style="font-size:14px;font-weight:600;color:#AAB4C2">ƒ1.8</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">FIXED</span></button>
+<button class="k" style="position:absolute;left:258px;top:731px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">FOCUS</span><span class="m" style="font-size:14px;font-weight:600">AF</span></button>
+<button class="k" style="position:absolute;left:318px;top:791px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">WB</span><span class="m" style="font-size:12px;font-weight:600">5500K</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">AUTO</span></button>
+<button aria-label="Release" style="position:absolute;left:163px;top:784px;width:76px;height:76px;border-radius:50%;padding:0;border:4px solid #0B0E12;box-shadow:0 0 0 2px rgba(244,247,251,.6),0 8px 20px rgba(0,0,0,.5);overflow:hidden;background:#222"><img src="img/harbour.jpg" alt="" style="width:100%;height:100%;object-fit:cover;filter:blur(2px) brightness(.85)"></button>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:36px">
+<div class="dev" style="width:951px;height:669px;border-radius:34px">
+<img src="img/harbour.jpg" alt="Harbour on the open Duo" style="position:absolute;left:0;top:-140px;width:879px;height:960px;object-fit:cover">
+<div style="position:absolute;left:0;top:0;width:560px;height:210px;background:repeating-linear-gradient(135deg,rgba(255,69,58,.42) 0 3px,transparent 3px 10px);-webkit-mask:radial-gradient(ellipse 70% 100% at 30% 0,#000 40%,transparent 75%);mask:radial-gradient(ellipse 70% 100% at 30% 0,#000 40%,transparent 75%)"></div>
+<div style="position:absolute;left:549px;top:339px;width:660px;height:660px;border-radius:50%;background:rgba(5,7,10,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)"></div>
+<div class="ring" style="left:549px;top:339px;width:660px;height:660px"></div>
+<div class="ring2" style="left:549px;top:339px;width:660px;height:660px"></div>
+<div style="position:absolute;left:640px;top:428px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:11px solid #FFB057;transform:rotate(-45deg)"></div>
+<span class="m" style="position:absolute;left:640px;top:450px;width:54px;text-align:center;font-size:12px;font-weight:700;color:#FFB057;transform:rotate(-45deg)">1/60</span>
+<span class="m" style="position:absolute;left:592px;top:510px;width:46px;text-align:center;font-size:11px;color:#AAB4C2;transform:rotate(-60deg)">1/30</span>
+<span class="m" style="position:absolute;left:702px;top:398px;width:50px;text-align:center;font-size:11px;color:#AAB4C2;transform:rotate(-30deg)">1/125</span>
+<div style="position:absolute;left:14px;top:76px;width:34px;height:300px;border-radius:9px;background:rgba(5,7,10,.6)">
+<div style="position:absolute;left:5px;top:70px;width:4px;height:170px;border:1.5px solid #FFB057;border-right:none;border-radius:2px 0 0 2px"></div>
+<div style="position:absolute;left:5px;top:34px;width:24px;border-top:1.5px dashed #FF453A"></div>
+<div style="position:absolute;left:12px;top:22px;width:7px;height:9px;border-radius:1.5px;background:#FF453A"></div>
+<div style="position:absolute;left:12px;top:44px;width:14px;height:9px;border-radius:1.5px;background:#FF453A"></div>
+<div style="position:absolute;left:12px;top:66px;width:19px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:88px;width:17px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:110px;width:15px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:132px;width:10px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:154px;width:8px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:12px;top:176px;width:5px;height:9px;border-radius:1.5px;background:#E8ECF1"></div>
+<div class="m" style="position:absolute;left:0;top:252px;width:34px;text-align:center;font-size:9px;font-weight:700;line-height:13px"><span style="color:#FF453A">3%</span><br><span style="color:#AAB4C2">10 st</span><br><span style="color:#FFB057">[11]</span></div>
+</div>
+<button class="cap" style="position:absolute;left:64px;top:14px;font:600 13px ui-monospace,Menlo,monospace;letter-spacing:.4px"><span style="flex:none;width:7px;height:7px;border-radius:4px;background:#FFB057"></span>HARVEST 200 · 12/36 · HEIF</button>
+<div class="glass m" style="position:absolute;left:14px;top:619px;width:500px;height:36px;border-radius:18px;box-sizing:border-box;padding:0 18px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600"><span>1/60</span><span>ƒ1.8</span><span>ISO 100<sup style="color:#FFB057;font-size:9px">A</sup></span><span>5500K</span><span>EV 0</span></div>
+<button class="k lit" style="position:absolute;left:625px;top:611px"><span class="m" style="font-size:8px;font-weight:700">SPEED</span><span class="m" style="font-size:13px;font-weight:700">1/60</span><span class="m" style="font-size:7px;font-weight:700">AUTO</span></button>
+<button class="k" style="position:absolute;left:646px;top:542px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">ISO</span><span class="m" style="font-size:14px;font-weight:600">100</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">AUTO</span></button>
+<button class="k" style="position:absolute;left:688px;top:483px"><span class="m" style="font-size:14px;font-weight:600;color:#AAB4C2">ƒ1.8</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">FIXED</span></button>
+<button class="k" style="position:absolute;left:745px;top:440px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">FOCUS</span><span class="m" style="font-size:14px;font-weight:600">AF</span></button>
+<button class="k" style="position:absolute;left:813px;top:416px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">WB</span><span class="m" style="font-size:12px;font-weight:600">5500K</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">AUTO</span></button>
+<button aria-label="Release" style="position:absolute;left:762px;top:552px;width:76px;height:76px;border-radius:50%;padding:0;border:4px solid #0B0E12;box-shadow:0 0 0 2px rgba(244,247,251,.6),0 8px 20px rgba(0,0,0,.5);overflow:hidden;background:#222"><img src="img/harbour.jpg" alt="" style="width:100%;height:100%;object-fit:cover;filter:blur(2px) brightness(.85)"></button>
+<div style="position:absolute;left:879px;top:0;width:72px;height:669px;background:#000"></div>
+<button class="k" aria-label="Settings" style="position:absolute;left:889px;top:92px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/><path d="M12 2.5v2.7M12 18.8v2.7M2.5 12h2.7M18.8 12h2.7M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9"/></svg></button>
+<button class="k lit" style="position:absolute;left:889px;top:152px;font:800 14px ui-monospace,Menlo,monospace">PRO</button>
+<button class="k" aria-label="Gallery" style="position:absolute;left:889px;top:212px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="13" rx="2.5"/><path d="M7 3.5h11.5a2.5 2.5 0 0 1 2.5 2.5v11"/><path d="M3 16.5l4-4 4 4 2.5-2.5 3.5 3.5"/></svg></button>
+<button class="k m" style="position:absolute;left:889px;top:272px;font-size:15px;font-weight:700">1×</button>
+<button class="k" aria-label="Switch camera" style="position:absolute;left:889px;top:332px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h15l-3.5-3.5M20 15.5H5l3.5 3.5"/></svg></button>
+<button class="k" aria-label="Front screen" style="position:absolute;left:889px;top:392px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="10" height="16" rx="2"/><rect x="10.5" y="6" width="10" height="15" rx="2"/></svg></button>
+</div>
+<div class="notes" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px">
+<div><span class="lbl">iPhone · upright</span><ul><li>Film pill becomes a 52 pt capsule key: the same thing you tap in every other bar.</li><li>Tool column at the picture's edge (gear, Pro, gallery, lens, switch) at the 60 pt pitch.</li><li>The dial's grey plate goes. Ring, ticks and keys sit on the room colour, like the gallery under it.</li></ul></div>
+<div><span class="lbl">Duo open · strip right</span><ul><li>The side strip is the rail. Same keys, same order as the upright column, plus Front screen.</li><li>The quarter dial gets a smoked glass backing so its ticks hold over a bright sky.</li><li>Meter, band, zebra (shown while adjusting) and readout unchanged from PR #9.</li></ul></div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:36px">
+<div class="dev" style="width:360px;height:780px;border-radius:46px">
+<img src="img/lake.jpg" alt="Lake in the viewfinder" style="position:absolute;left:0;top:104px;width:360px;height:480px;object-fit:cover">
+<div style="position:absolute;left:135px;top:10px;width:90px;height:30px;border-radius:15px;background:#000"></div>
+<button class="cap" style="position:absolute;left:45px;top:46px;width:270px;font:600 12px ui-monospace,Menlo,monospace;letter-spacing:.3px"><span style="flex:none;width:7px;height:7px;border-radius:4px;background:#FFB057"></span>GLACIER 100 · 04/36 · RAW</button>
+<div style="position:absolute;left:8px;top:150px;width:30px;height:260px;border-radius:8px;background:rgba(5,7,10,.6)">
+<div style="position:absolute;left:4px;top:50px;width:4px;height:160px;border:1.5px solid #FFB057;border-right:none;border-radius:2px 0 0 2px"></div>
+<div style="position:absolute;left:10px;top:60px;width:12px;height:8px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:10px;top:80px;width:16px;height:8px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:10px;top:100px;width:14px;height:8px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:10px;top:120px;width:10px;height:8px;border-radius:1.5px;background:#E8ECF1"></div>
+<div style="position:absolute;left:10px;top:140px;width:7px;height:8px;border-radius:1.5px;background:#E8ECF1"></div>
+<div class="m" style="position:absolute;left:0;top:222px;width:30px;text-align:center;font-size:8px;font-weight:700;line-height:12px;color:#AAB4C2">7 st<br><span style="color:#FFB057">FITS</span></div>
+</div>
+<button class="k" aria-label="Settings" style="position:absolute;left:300px;top:124px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/><path d="M12 2.5v2.7M12 18.8v2.7M2.5 12h2.7M18.8 12h2.7M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9"/></svg></button>
+<button class="k" style="position:absolute;left:300px;top:184px;font:800 14px ui-monospace,Menlo,monospace">PRO</button>
+<button class="k" aria-label="Gallery" style="position:absolute;left:300px;top:244px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="13" rx="2.5"/><path d="M7 3.5h11.5a2.5 2.5 0 0 1 2.5 2.5v11"/><path d="M3 16.5l4-4 4 4 2.5-2.5 3.5 3.5"/></svg></button>
+<button class="k m" style="position:absolute;left:300px;top:304px;font-size:15px;font-weight:700">1×</button>
+<button class="k" aria-label="Switch camera" style="position:absolute;left:300px;top:364px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h15l-3.5-3.5M20 15.5H5l3.5 3.5"/></svg></button>
+<div class="glass m" style="position:absolute;left:8px;top:542px;width:344px;height:34px;border-radius:17px;box-sizing:border-box;padding:0 14px;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600"><span>1/250</span><span>ƒ1.8</span><span>ISO 50</span><span>6100K</span><span>EV 0</span></div>
+<div class="ring" style="left:-10px;top:610px;width:380px;height:380px"></div>
+<div class="ring2" style="left:-10px;top:610px;width:380px;height:380px"></div>
+<div style="position:absolute;left:173px;top:606px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:11px solid #FFB057"></div>
+<span class="m" style="position:absolute;left:150px;top:640px;width:60px;text-align:center;font-size:11px;font-weight:700;color:#FFB057">1/250</span>
+<button class="k lit" style="position:absolute;left:46px;top:711px"><span class="m" style="font-size:8px;font-weight:700">SPEED</span><span class="m" style="font-size:12px;font-weight:700">1/250</span><span class="m" style="font-size:7px;font-weight:700">HELD</span></button>
+<button class="k" style="position:absolute;left:95px;top:664px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">ISO</span><span class="m" style="font-size:14px;font-weight:600">50</span></button>
+<button class="k" style="position:absolute;left:154px;top:649px"><span class="m" style="font-size:14px;font-weight:600;color:#AAB4C2">ƒ1.8</span><span class="m" style="font-size:7px;font-weight:700;color:#AAB4C2">FIXED</span></button>
+<button class="k" style="position:absolute;left:213px;top:664px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">FOCUS</span><span class="m" style="font-size:14px;font-weight:600">AF</span></button>
+<button class="k" style="position:absolute;left:262px;top:711px"><span class="m" style="font-size:8px;font-weight:700;color:#AAB4C2">WB</span><span class="m" style="font-size:12px;font-weight:600">6100K</span></button>
+<button aria-label="Release" style="position:absolute;left:150px;top:712px;width:60px;height:60px;border-radius:50%;padding:0;border:3px solid #0B0E12;box-shadow:0 0 0 2px rgba(244,247,251,.6);overflow:hidden;background:#222"><img src="img/lake.jpg" alt="" style="width:100%;height:100%;object-fit:cover;filter:blur(2px) brightness(.85)"></button>
+</div>
+<div class="notes" style="width:360px"><span class="lbl">Duo folded · front screen (360 × 780 assumed)</span><ul><li>The upright layout at the folded width: same rail, same keys, same 60 pt pitch.</li><li>Only the dial shrinks (380 pt ring, 60 pt lens), so the keys never do.</li><li>The meter's foot says FITS in amber when the scene sits inside the band.</li></ul></div>
+</div>
+</div>
+</div>
+</section><section id="02-settings" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:1400px;height:800px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:951px;height:669px;border-radius:34px">
+<div style="position:absolute;left:0;top:0;width:380px;height:669px;box-sizing:border-box;padding:28px 16px 0 24px;display:flex;flex-direction:column;gap:20px;-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)">
+<div style="display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:34px;font-weight:700;letter-spacing:-.4px">Settings</h2><span class="lbl">Film-Prograph 2.0 · build 3</span></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl" style="padding-left:16px">Camera</span>
+<div style="background:#1C2430;border-radius:22px;overflow:hidden">
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;background:#2A3442;box-shadow:inset 0 0 0 2px #FFB057;border-radius:22px 22px 8px 8px;color:#FFB057"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7l2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Controls</span></div>
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid #3A4656;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 13h4M16 8h4M16 13h4"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Saved layers</span><span class="m" style="font-size:13px">2 layers</span></div>
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid #3A4656;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="10" height="16" rx="2"/><rect x="10.5" y="6" width="10" height="15" rx="2"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Front screen</span><span class="m" style="font-size:13px">On</span></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl" style="padding-left:16px">This phone</span>
+<div style="background:#1C2430;border-radius:22px;overflow:hidden">
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Haptics and sound</span></div>
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid #3A4656;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="13" rx="2.5"/><path d="M7 3.5h11.5a2.5 2.5 0 0 1 2.5 2.5v11"/><path d="M3 16.5l4-4 4 4 2.5-2.5 3.5 3.5"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Storage</span><span class="m" style="font-size:13px">1.2 GB</span></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl" style="padding-left:16px">Help</span>
+<div style="background:#1C2430;border-radius:22px;overflow:hidden">
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Support</span></div>
+<div style="height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid #3A4656;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span style="font-size:17px;color:#F4F7FB;flex:1">Privacy</span></div>
+</div></div>
+</div>
+<div style="position:absolute;left:380px;top:24px;width:1px;height:621px;background:#1C2430"></div>
+<div style="position:absolute;left:405px;top:0;width:450px;height:669px;box-sizing:border-box;padding-top:28px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:28px;font-weight:700">Controls</h2><span class="lbl">What the camera does with each shot</span></div>
+<div style="background:#1C2430;border-radius:22px;padding:0 16px">
+<div style="height:52px;display:flex;align-items:center;gap:12px"><span style="font-size:17px;flex:1">Show each photo after taking it</span><span style="width:51px;height:31px;border-radius:16px;background:#FFB057;position:relative;flex:none"><span style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3)"></span></span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl" style="padding-left:16px">Size</span>
+<div style="background:#1C2430;border-radius:22px;padding:0 16px">
+<div style="height:52px;display:flex;align-items:center;gap:12px"><span style="font-size:17px;flex:1">12 MP</span><span style="color:#FFB057"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:12px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">Full resolution</span><span class="m" style="font-size:13px;color:#AAB4C2;width:22px;margin-right:22px;text-align:right">48&nbsp;MP</span></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="lbl" style="padding-left:16px">Format</span>
+<div style="background:#1C2430;border-radius:22px;padding:0 16px">
+<div style="height:52px;display:flex;align-items:center;gap:12px"><span style="font-size:17px;flex:1">HEIF</span><span class="m" style="font-size:13px;color:#AAB4C2">10-bit</span><span style="width:22px"></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:12px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">JPEG</span><span style="width:22px"></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:12px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">RAW</span><span class="m" style="font-size:13px;color:#AAB4C2">DNG</span><span style="width:22px"></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:12px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">RAW + HEIF</span><span style="color:#FFB057"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+</div></div>
+</div>
+<div style="position:absolute;left:879px;top:0;width:72px;height:669px;background:#000"></div>
+<button class="k" aria-label="Close" style="position:absolute;left:889px;top:92px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<aside style="width:325px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">02 · Settings</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Settings</h1>
+<p class="notes"><b>Replaces</b> SettingsScreen.swift (SettingsStyle), shown here in its two-pane form on the open Duo.</p>
+<div class="notes"><b>What changes</b><ul><li>Joins the room: dark, the same plates as the camera's sheets, no light page.</li><li>Close moves from a 48 pt glyph in the page to the side strip, at the camera's first key position, so it sits where Settings was opened from.</li><li>The chosen category is Plate 2 with an amber edge and amber symbol, the app's one way of saying selected.</li><li>Choices are rows with an amber check; the only toggle uses the system switch tinted amber.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Title 34 and caption label · rows 52 pt · plate 22 pt corners · group labels in Mono caps · side strip keys.</div>
+</aside>
+</div>
+</section><section id="03-rolls" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:840px;height:980px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:402px;height:874px;border-radius:56px">
+<div style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000"></div>
+<button class="k" aria-label="Camera" style="position:absolute;left:16px;top:52px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7l2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
+<button class="k" aria-label="Select" style="position:absolute;left:274px;top:52px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.2l3 3 5-6"/></svg></button>
+<button class="k" aria-label="Settings" style="position:absolute;left:334px;top:52px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/><path d="M12 2.5v2.7M12 18.8v2.7M2.5 12h2.7M18.8 12h2.7M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9"/></svg></button>
+<div style="position:absolute;left:16px;top:120px;display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:34px;font-weight:700;letter-spacing:-.4px">Rolls</h2><span class="lbl">5 rolls · 1.4 GB</span></div>
+<div style="position:absolute;left:16px;top:196px;width:370px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:22px">
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="position:relative;height:134px;border-radius:16px;overflow:hidden;box-shadow:0 0 0 2px #FFB057"><img src="img/harbour.jpg" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 60%"><span class="glass m" style="position:absolute;left:8px;top:8px;padding:4px 9px;border-radius:12px;font-size:10px;font-weight:700;letter-spacing:.5px">IN CAMERA · 12/36</span></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">Roll 05</span>
+<span class="lbl" style="display:flex;align-items:center;gap:6px"><span style="width:3px;height:10px;border:1.5px solid #FFB057;border-right:none"></span>Harvest 200 · [11]</span>
+<span class="lbl">12 frames · today</span></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="height:134px;border-radius:16px;overflow:hidden"><img src="img/lake.jpg" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 30%"></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">Roll 04</span>
+<span class="lbl" style="display:flex;align-items:center;gap:6px"><span style="width:3px;height:10px;border:1.5px solid #FFB057;border-right:none"></span>Glacier 100 · [10]</span>
+<span class="lbl">24 frames · 3 Dec</span></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="height:134px;border-radius:16px;overflow:hidden"><img src="img/street.jpg" alt="" style="width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.15)"></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">Roll 03</span>
+<span class="lbl" style="display:flex;align-items:center;gap:6px"><span style="width:3px;height:10px;border:1.5px solid #FFB057;border-right:none"></span>Onyx 100 · [12]</span>
+<span class="lbl">36 frames · 28 Nov</span></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="height:134px;border-radius:16px;overflow:hidden"><img src="img/harbour.jpg" alt="" style="width:100%;height:100%;object-fit:cover;object-position:80% 20%;filter:saturate(1.4) hue-rotate(-12deg)"></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">Roll 02</span>
+<span class="lbl" style="display:flex;align-items:center;gap:6px"><span style="width:3px;height:10px;border:1.5px solid #FFB057;border-right:none"></span>Ember 400 · [13]</span>
+<span class="lbl">12 frames · 21 Nov</span></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="height:134px;border-radius:16px;overflow:hidden"><img src="img/street.jpg" alt="" style="width:100%;height:100%;object-fit:cover;object-position:20% 70%;filter:sepia(.35) saturate(1.2)"></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">Roll 01</span>
+<span class="lbl" style="display:flex;align-items:center;gap:6px"><span style="width:3px;height:10px;border:1.5px solid #FFB057;border-right:none"></span>Marquee 250 · [10]</span>
+<span class="lbl">18 frames · 14 Nov</span></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="height:134px;border-radius:16px;background:#1C2430;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#AAB4C2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span style="font-size:15px;color:#D5DDE7">Load a new roll</span></div>
+</div>
+</div>
+</div>
+<aside style="width:310px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">03 · Gallery</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Rolls</h1>
+<p class="notes"><b>Replaces</b> GalleryScreen.swift with RollsList.swift (GalleryStyle).</p>
+<div class="notes"><b>What changes</b><ul><li>One rail: Camera on the left, Select and Settings on the right, all 52 pt keys. Today's 48 pt BarGlyphs go.</li><li>The roll in the camera is first, with an amber edge and an IN CAMERA badge, so it reads as the same roll the film pill names.</li><li>Each roll's film line carries the latitude bracket and its range, [11]: the meter's mark, at the size of a label.</li><li>Loading a new roll is a plate in the grid, not a menu.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Rail · title 34 + caption · 16 pt photo corners · Mono caps labels.</div>
+</aside>
+</div>
+</section><section id="04-roll" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:1400px;height:800px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:951px;height:669px;border-radius:34px">
+<div style="position:absolute;left:24px;top:24px;right:96px;display:flex;align-items:flex-end;justify-content:space-between">
+<div style="display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:34px;font-weight:700;letter-spacing:-.4px">Roll 04</h2><span class="lbl" style="display:flex;align-items:center;gap:6px"><span style="width:3px;height:10px;border:1.5px solid #FFB057;border-right:none"></span>Glacier 100 · [10] · 20 frames · 3 Dec</span></div>
+<span class="m" style="font-size:13px;font-weight:600;color:#FFB057">3 SELECTED</span>
+</div>
+<div style="position:absolute;left:24px;top:112px;width:831px;height:557px;overflow:hidden;-webkit-mask:linear-gradient(#000 80%,transparent);mask:linear-gradient(#000 80%,transparent)">
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px">
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 01" style="width:100%;height:100%;object-fit:cover;object-position:50% 60%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">01</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 02" style="width:100%;height:100%;object-fit:cover;object-position:20% 80%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">02</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px #FFB057;"><img src="img/lake.jpg" alt="Frame 03" style="width:100%;height:100%;object-fit:cover;object-position:50% 30%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">03</span><span style="position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#FFB057;color:#1C1305;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px #FFB057;"><img src="img/street.jpg" alt="Frame 04" style="width:100%;height:100%;object-fit:cover;object-position:50% 50%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">04</span><span style="position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#FFB057;color:#1C1305;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 05" style="width:100%;height:100%;object-fit:cover;object-position:90% 30%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">05</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span><span class="m" style="position:absolute;right:6px;bottom:6px;font-size:9px;font-weight:700;color:#fff;background:#FF453A;padding:2px 5px;border-radius:6px">LOST 2%</span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/lake.jpg" alt="Frame 06" style="width:100%;height:100%;object-fit:cover;object-position:10% 80%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">06</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/street.jpg" alt="Frame 07" style="width:100%;height:100%;object-fit:cover;object-position:80% 20%;filter:brightness(1.1);"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">07</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px #FFB057;"><img src="img/harbour.jpg" alt="Frame 08" style="width:100%;height:100%;object-fit:cover;object-position:40% 10%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">08</span><span style="position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#FFB057;color:#1C1305;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/lake.jpg" alt="Frame 09" style="width:100%;height:100%;object-fit:cover;object-position:90% 50%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">09</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/street.jpg" alt="Frame 10" style="width:100%;height:100%;object-fit:cover;object-position:30% 90%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">10</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 11" style="width:100%;height:100%;object-fit:cover;object-position:70% 70%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">11</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span><span class="m" style="position:absolute;right:6px;bottom:6px;font-size:9px;font-weight:700;color:#fff;background:#FF453A;padding:2px 5px;border-radius:6px">LOST 2%</span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/lake.jpg" alt="Frame 12" style="width:100%;height:100%;object-fit:cover;object-position:40% 95%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">12</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/street.jpg" alt="Frame 13" style="width:100%;height:100%;object-fit:cover;object-position:60% 40%;filter:sepia(.2);"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">13</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 14" style="width:100%;height:100%;object-fit:cover;object-position:10% 40%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">14</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/lake.jpg" alt="Frame 15" style="width:100%;height:100%;object-fit:cover;object-position:70% 10%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">15</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/street.jpg" alt="Frame 16" style="width:100%;height:100%;object-fit:cover;object-position:10% 10%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">16</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 17" style="width:100%;height:100%;object-fit:cover;object-position:60% 90%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">17</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/lake.jpg" alt="Frame 18" style="width:100%;height:100%;object-fit:cover;object-position:30% 60%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">18</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/street.jpg" alt="Frame 19" style="width:100%;height:100%;object-fit:cover;object-position:90% 70%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">19</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div>
+<div style="position:relative;height:118px;border-radius:12px;overflow:hidden;"><img src="img/harbour.jpg" alt="Frame 20" style="width:100%;height:100%;object-fit:cover;object-position:30% 30%;"><span class="m" style="position:absolute;left:7px;bottom:6px;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000">20</span><span style="position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:11px;border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box"></span></div></div></div>
+<div class="glass" style="position:absolute;left:24px;top:593px;width:831px;height:60px;box-sizing:border-box;border-radius:30px;padding:4px;display:flex;gap:8px;align-items:center">
+<button class="cap" style="background:transparent;border:none;box-shadow:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M8 7.5l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> Share recipe</button>
+<span style="flex:1"></span>
+<button class="cap">Develop roll</button>
+<button class="cap lit">Export 3 photos</button>
+</div>
+<div style="position:absolute;left:879px;top:0;width:72px;height:669px;background:#000"></div>
+<button class="k" aria-label="Rolls" style="position:absolute;left:889px;top:92px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button class="k lit" aria-label="Cancel selection" style="position:absolute;left:889px;top:152px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<aside style="width:325px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">04 · Gallery</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Roll</h1>
+<p class="notes"><b>Replaces</b> RollView.swift (PageHeader, WideKey bar) on the open Duo, shown selecting frames.</p>
+<div class="notes"><b>What changes</b><ul><li>Back and Select live in the side strip; while selecting, Select turns into a lit Cancel key in the same spot.</li><li>WideKeys become one glass action bar: capsule keys, 52 pt high, the primary one lit, at the bottom, where the thumb is.</li><li>Selected frames get the amber edge and an amber check; lost highlights is a red tag, the meter's red.</li><li>Five columns on the open Duo, three on a phone; 12 pt corners for frames.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Side strip keys · film line with the bracket · capsule keys · glass only over photos.</div>
+</aside>
+</div>
+</section><section id="05-frame" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:840px;height:980px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:402px;height:874px;border-radius:56px;background:#000">
+<div style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000"></div>
+<img src="img/harbour.jpg" alt="Frame 12, the harbour" style="position:absolute;left:0;top:120px;width:402px;height:536px;object-fit:cover">
+<button class="k" aria-label="Roll" style="position:absolute;left:16px;top:52px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button class="k" aria-label="Details" style="position:absolute;left:274px;top:52px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.4"/></svg></button>
+<button class="k" aria-label="Share" style="position:absolute;left:334px;top:52px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M8 7.5l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+<div class="glass m" style="position:absolute;left:12px;top:612px;height:32px;border-radius:16px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.4px"><span style="width:3px;height:12px;border:1.5px solid #FFB057;border-right:none"></span><span>SCENE 9 ST</span><span style="color:#AAB4C2">IN</span><span>HARVEST 200 [11]</span><span style="color:#FFB057">FITS</span></div>
+<div style="position:absolute;left:16px;top:672px;right:16px;display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:22px;font-weight:700">Frame 12</span><span class="m" style="font-size:13px;color:#AAB4C2">12 / 24</span></div><span class="lbl">1/60 · ƒ1.8 · ISO 100 · RAW + HEIF · In Photos</span></div>
+<div style="position:absolute;left:16px;top:734px;width:370px;height:44px;display:flex;gap:4px;align-items:center;overflow:hidden">
+<img src="img/lake.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;opacity:.6"><img src="img/street.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;opacity:.6"><img src="img/harbour.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:20% 50%;opacity:.6"><img src="img/lake.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:80% 50%;opacity:.6"><img src="img/street.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:80% 50%;opacity:.6">
+<img src="img/harbour.jpg" alt="" style="width:40px;height:44px;border-radius:6px;object-fit:cover;box-shadow:0 0 0 2px #FFB057;margin:0 4px">
+<img src="img/lake.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:10% 50%;opacity:.6"><img src="img/street.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:30% 50%;opacity:.6"><img src="img/harbour.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:90% 50%;opacity:.6"><img src="img/lake.jpg" alt="" style="width:30px;height:40px;border-radius:5px;object-fit:cover;object-position:60% 50%;opacity:.6">
+</div>
+<button class="k" aria-label="Delete" style="position:absolute;left:16px;top:798px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg></button>
+<button class="k" aria-label="The negative" style="position:absolute;left:76px;top:798px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 13h4M16 8h4M16 13h4"/></svg></button>
+<button class="cap lit" style="position:absolute;right:16px;top:798px;width:150px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></svg> Edit</button>
+</div>
+<aside style="width:310px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">05 · Gallery</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Frame viewer</h1>
+<p class="notes"><b>Replaces</b> FrameViewer.swift (GalleryBar and its In Photos section).</p>
+<div class="notes"><b>What changes</b><ul><li>Top rail navigates (back, details, share); bottom rail acts (delete, the negative, Edit). Every screen splits its keys this way.</li><li>A glass band badge on the photo says how the scene sat in the film: the frame-viewer place for the latitude bracket.</li><li>The shot's settings are one Mono label line, the readout's own format.</li><li>A filmstrip scrubber replaces the page counter; the current frame has the amber edge.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Photo on black · top and bottom rails · capsule primary bottom right.</div>
+</aside>
+</div>
+</section><section id="06-negative" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:840px;height:980px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:402px;height:874px;border-radius:56px;background:#000">
+<img src="img/harbour.jpg" alt="" style="position:absolute;left:0;top:120px;width:402px;height:536px;object-fit:cover;filter:brightness(.45)">
+<div style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000"></div>
+<div class="glass" style="position:absolute;left:0;top:96px;width:402px;height:778px;border-radius:34px 34px 0 0;background:rgba(14,18,24,.78)">
+<div style="position:absolute;left:181px;top:8px;width:40px;height:5px;border-radius:3px;background:#3A4656"></div>
+<div style="position:absolute;left:16px;top:28px;display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:28px;font-weight:700">The negative</h2><span class="lbl">Frame 12 · Roll 05 · 74 MB</span></div>
+<button class="k" aria-label="Close" style="position:absolute;left:334px;top:24px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div style="position:absolute;left:16px;top:104px;width:370px;height:150px;border-radius:22px;background:#1C2430">
+<span class="lbl" style="position:absolute;left:16px;top:14px">What the sensor kept</span>
+<span class="m" style="position:absolute;right:16px;top:13px;font-size:12px;font-weight:700;color:#FF453A">LOST 2%</span>
+<div style="position:absolute;left:16px;top:36px;width:338px;height:108px">
+<div style="position:absolute;left:8px;bottom:24px;width:6px;height:3px;border-radius:1px;background:rgba(255,176,87,.7)"></div><div style="position:absolute;left:16px;bottom:24px;width:6px;height:5px;border-radius:1px;background:rgba(255,176,87,.7)"></div><div style="position:absolute;left:24px;bottom:24px;width:6px;height:8px;border-radius:1px;background:rgba(255,176,87,.7)"></div><div style="position:absolute;left:32px;bottom:24px;width:6px;height:13px;border-radius:1px;background:rgba(255,176,87,.7)"></div><div style="position:absolute;left:40px;bottom:24px;width:6px;height:19px;border-radius:1px;background:rgba(255,176,87,.7)"></div><div style="position:absolute;left:48px;bottom:24px;width:6px;height:29px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:56px;bottom:24px;width:6px;height:42px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:64px;bottom:24px;width:6px;height:54px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:72px;bottom:24px;width:6px;height:64px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:80px;bottom:24px;width:6px;height:70px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:88px;bottom:24px;width:6px;height:75px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:96px;bottom:24px;width:6px;height:74px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:104px;bottom:24px;width:6px;height:67px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:112px;bottom:24px;width:6px;height:61px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:120px;bottom:24px;width:6px;height:56px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:128px;bottom:24px;width:6px;height:53px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:136px;bottom:24px;width:6px;height:48px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:144px;bottom:24px;width:6px;height:45px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:152px;bottom:24px;width:6px;height:43px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:160px;bottom:24px;width:6px;height:42px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:168px;bottom:24px;width:6px;height:38px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:176px;bottom:24px;width:6px;height:35px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:184px;bottom:24px;width:6px;height:32px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:192px;bottom:24px;width:6px;height:29px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:200px;bottom:24px;width:6px;height:26px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:208px;bottom:24px;width:6px;height:24px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:216px;bottom:24px;width:6px;height:22px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:224px;bottom:24px;width:6px;height:21px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:232px;bottom:24px;width:6px;height:19px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:240px;bottom:24px;width:6px;height:19px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:248px;bottom:24px;width:6px;height:21px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:256px;bottom:24px;width:6px;height:24px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:264px;bottom:24px;width:6px;height:29px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:272px;bottom:24px;width:6px;height:35px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:280px;bottom:24px;width:6px;height:42px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:288px;bottom:24px;width:6px;height:48px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:296px;bottom:24px;width:6px;height:54px;border-radius:1px;background:#D5DDE7"></div><div style="position:absolute;left:304px;bottom:24px;width:6px;height:61px;border-radius:1px;background:#FF453A"></div><div style="position:absolute;left:312px;bottom:24px;width:6px;height:48px;border-radius:1px;background:#FF453A"></div><div style="position:absolute;left:320px;bottom:24px;width:6px;height:32px;border-radius:1px;background:#FF453A"></div><div style="position:absolute;left:46px;bottom:12px;width:244px;height:5px;border:1.5px solid #FFB057;border-top:none;border-radius:0 0 2px 2px"></div>
+<span class="m" style="position:absolute;left:46px;bottom:-4px;width:244px;text-align:center;font-size:10px;font-weight:700;color:#FFB057">HARVEST 200 HOLDS 11 ST</span>
+</div></div>
+<span class="lbl" style="position:absolute;left:32px;top:272px">Layers</span>
+<div style="position:absolute;left:16px;top:294px;width:370px;border-radius:22px;background:#1C2430">
+<div style="height:60px;display:flex;align-items:center;gap:12px;padding:0 16px"><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:17px">Sensor RAW</span><span class="lbl" style="font-size:10px">Bayer DNG · 12 MP · 24 MB</span></div><span style="width:51px;height:31px;border-radius:16px;background:#FFB057;position:relative;flex:none"><span style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></span></span></div>
+<div style="height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;border-top:1px solid #3A4656"><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:17px">ProRAW 48 MP</span><span class="lbl" style="font-size:10px">Linear DNG · merged by Apple · 46 MB</span></div><span style="width:51px;height:31px;border-radius:16px;background:#FFB057;position:relative;flex:none"><span style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></span></span></div>
+<div style="height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;border-top:1px solid #3A4656"><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:17px">Camera photo</span><span class="lbl" style="font-size:10px">Processed by Apple · 4 MB</span></div><span style="width:51px;height:31px;border-radius:16px;background:#3A4656;position:relative;flex:none"><span style="position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></span></span></div>
+<div style="height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;border-top:1px solid #3A4656;opacity:.55"><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:17px">Depth</span><span class="lbl" style="font-size:10px">Not recorded for this frame</span></div></div>
+<div style="height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;border-top:1px solid #3A4656"><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:17px">Recipe</span><span class="lbl" style="font-size:10px">The look, as text</span></div><span style="color:#AAB4C2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></div>
+</div>
+<p style="position:absolute;left:32px;top:612px;width:338px;font-size:14px;line-height:1.45;color:#AAB4C2">The negative is never changed. Developing again makes a new photo with any film.</p>
+<button class="cap" style="position:absolute;left:16px;top:690px;width:177px">In Photos · Yes</button>
+<button class="cap lit" style="position:absolute;left:209px;top:690px;width:177px">Develop again</button>
+</div>
+</div>
+<aside style="width:310px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">06 · Gallery</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Negative sheet</h1>
+<p class="notes"><b>Replaces</b> NegativeSheet.swift (PageHeader with its back key, layer plates).</p>
+<div class="notes"><b>What changes</b><ul><li>A sheet, not a pushed page: it rises over the frame it belongs to, with a grabber and a 52 pt Close key in the sheet's own rail.</li><li>The histogram leads, with PR #9's bracket under it naming what the film holds; the red bars are what the sensor lost.</li><li>Layers are rows on one plate, 60 pt where they carry a second line; the system switch, tinted amber.</li><li>Develop again is the sheet's one lit capsule.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Sheet: smoked glass, 34 pt top corners, title 28 + caption, Close at the rail's right key.</div>
+</aside>
+</div>
+</section><section id="07-editor" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:1400px;height:800px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:951px;height:669px;border-radius:34px">
+<img src="img/street.jpg" alt="The frame being edited" style="position:absolute;left:24px;top:24px;width:502px;height:621px;object-fit:cover;border-radius:16px;filter:contrast(1.06) saturate(1.08)">
+<div class="glass m" style="position:absolute;left:36px;top:601px;height:32px;border-radius:16px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.4px"><span style="width:3px;height:12px;border:1.5px solid #FFB057;border-right:none"></span>MARQUEE 250 · [10] · HOLD TO COMPARE</div>
+<div style="position:absolute;left:550px;top:24px;width:305px;display:flex;flex-direction:column;gap:16px">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<button class="cap" style="padding:0">Film</button><button class="cap lit" style="padding:0">Light</button><button class="cap" style="padding:0">Curve</button>
+<button class="cap" style="padding:0">Colour</button><button class="cap" style="padding:0">Mixer</button><button class="cap" style="padding:0">Grade</button>
+<button class="cap" style="padding:0">Detail</button><button class="cap" style="padding:0">Optics</button><button class="cap" style="padding:0">Crop</button>
+</div>
+<div style="background:#1C2430;border-radius:22px;padding:6px 18px 10px">
+<div style="height:52px;display:flex;flex-direction:column;justify-content:center;gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">Exposure</span><span class="m" style="font-size:13px;font-weight:700">+0.30</span></div><div style="position:relative;height:4px;border-radius:2px;background:#2A3442"><div style="position:absolute;left:134px;width:16px;height:4px;border-radius:2px;background:#FFB057"></div><div style="position:absolute;left:133px;top:-3px;width:2px;height:10px;background:#3A4656"></div><div class="glass" style="position:absolute;left:138px;top:-10px;width:24px;height:24px;border-radius:12px;background:rgba(244,247,251,.85)"></div></div></div>
+<div style="height:52px;display:flex;flex-direction:column;justify-content:center;gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">Contrast</span><span class="m" style="font-size:13px;font-weight:700">+12</span></div><div style="position:relative;height:4px;border-radius:2px;background:#2A3442"><div style="position:absolute;left:134px;width:16px;height:4px;border-radius:2px;background:#FFB057"></div><div style="position:absolute;left:133px;top:-3px;width:2px;height:10px;background:#3A4656"></div><div class="glass" style="position:absolute;left:138px;top:-10px;width:24px;height:24px;border-radius:12px;background:rgba(244,247,251,.85)"></div></div></div>
+<div style="height:52px;display:flex;flex-direction:column;justify-content:center;gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">Highlights</span><span class="m" style="font-size:13px;font-weight:700">−40</span></div><div style="position:relative;height:4px;border-radius:2px;background:#2A3442"><div style="position:absolute;left:80px;width:54px;height:4px;border-radius:2px;background:#FFB057"></div><div style="position:absolute;left:133px;top:-3px;width:2px;height:10px;background:#3A4656"></div><div class="glass" style="position:absolute;left:68px;top:-10px;width:24px;height:24px;border-radius:12px;background:rgba(244,247,251,.85)"></div></div></div>
+<div style="height:52px;display:flex;flex-direction:column;justify-content:center;gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">Shadows</span><span class="m" style="font-size:13px;font-weight:700">+25</span></div><div style="position:relative;height:4px;border-radius:2px;background:#2A3442"><div style="position:absolute;left:134px;width:34px;height:4px;border-radius:2px;background:#FFB057"></div><div style="position:absolute;left:133px;top:-3px;width:2px;height:10px;background:#3A4656"></div><div class="glass" style="position:absolute;left:156px;top:-10px;width:24px;height:24px;border-radius:12px;background:rgba(244,247,251,.85)"></div></div></div>
+<div style="height:52px;display:flex;flex-direction:column;justify-content:center;gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">Whites</span><span class="m" style="font-size:13px;font-weight:700">0</span></div><div style="position:relative;height:4px;border-radius:2px;background:#2A3442"><div style="position:absolute;left:134px;width:0px;height:4px;border-radius:2px;background:#FFB057"></div><div style="position:absolute;left:133px;top:-3px;width:2px;height:10px;background:#3A4656"></div><div class="glass" style="position:absolute;left:122px;top:-10px;width:24px;height:24px;border-radius:12px;background:rgba(244,247,251,.85)"></div></div></div>
+<div style="height:52px;display:flex;flex-direction:column;justify-content:center;gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">Blacks</span><span class="m" style="font-size:13px;font-weight:700">−8</span></div><div style="position:relative;height:4px;border-radius:2px;background:#2A3442"><div style="position:absolute;left:123px;width:11px;height:4px;border-radius:2px;background:#FFB057"></div><div style="position:absolute;left:133px;top:-3px;width:2px;height:10px;background:#3A4656"></div><div class="glass" style="position:absolute;left:111px;top:-10px;width:24px;height:24px;border-radius:12px;background:rgba(244,247,251,.85)"></div></div></div></div>
+<div style="display:flex;gap:8px">
+<button class="cap" style="flex:1;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg> Recipes</button>
+<button class="k" aria-label="Copy edits"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="10" height="16" rx="2"/><rect x="10.5" y="6" width="10" height="15" rx="2"/></svg></button>
+<button class="k" aria-label="Reset"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 3.5v4h4"/></svg></button>
+</div>
+</div>
+<div style="position:absolute;left:879px;top:0;width:72px;height:669px;background:#000"></div>
+<button class="k" aria-label="Close" style="position:absolute;left:889px;top:92px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<button class="k" aria-label="Undo" style="position:absolute;left:889px;top:152px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+<button class="k" aria-label="Redo" style="position:absolute;left:889px;top:212px;opacity:.45"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+<button class="k" aria-label="Compare" style="position:absolute;left:889px;top:272px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 2.5v19"/></svg></button>
+<button class="k lit" aria-label="Save" style="position:absolute;left:889px;top:593px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+</div>
+<aside style="width:325px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">07 · Darkroom</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Editor</h1>
+<p class="notes"><b>Replaces</b> EditorScreen.swift with EditorControls (GlassKey, ToolSlider) and Panes on the open Duo.</p>
+<div class="notes"><b>What changes</b><ul><li>The top bar's X, undo, redo, compare and amber "Save" text move to the side strip. Save is a lit key at the strip's foot, under the thumb, apart from Close.</li><li>Groups are a 3 × 3 grid of 52 pt capsule keys, all visible at once on the Duo; on a phone they scroll in one row.</li><li>Sliders sit on one plate: Mono label and value, hairline track, amber from zero, glass thumb.</li><li>Recipes, Copy and Reset become keys, not text buttons.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Side strip · capsule chips · plate · band badge on the photo.</div>
+</aside>
+</div>
+</section><section id="08-film" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:840px;height:980px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:402px;height:874px;border-radius:56px">
+<img src="img/harbour.jpg" alt="" style="position:absolute;left:0;top:108px;width:402px;height:536px;object-fit:cover;filter:brightness(.55)">
+<div style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000"></div>
+<button class="cap lit" style="position:absolute;left:66px;top:52px;width:270px;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:.4px">HARVEST 200 · 12/36 · HEIF</button>
+<div class="glass" style="position:absolute;left:0;top:240px;width:402px;height:634px;border-radius:34px 34px 0 0;background:rgba(14,18,24,.8)">
+<div style="position:absolute;left:181px;top:8px;width:40px;height:5px;border-radius:3px;background:#3A4656"></div>
+<div style="position:absolute;left:16px;top:28px;display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:28px;font-weight:700">Film</h2><span class="lbl">Scene 9 st · metered now</span></div>
+<button class="k" aria-label="Close" style="position:absolute;left:334px;top:24px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div style="position:absolute;left:16px;top:100px;display:flex;gap:8px"><button class="cap lit" style="padding:0 18px">All</button><button class="cap" style="padding:0 16px">Colour</button><button class="cap" style="padding:0 16px">B&amp;W</button><button class="cap" style="padding:0 16px">Slide</button></div>
+<div style="position:absolute;left:16px;top:168px;width:370px;border-radius:22px;background:#1C2430">
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#2A3442;box-shadow:inset 0 0 0 2px #FFB057;border-radius:22px 22px 8px 8px;">
+<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#f4c27a,#c96a3a 55%,#3b2a22);flex:none"></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:600">Harvest 200</span><span class="lbl" style="font-size:10px">Colour · warm · [11]</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="position:relative;width:64px;height:16px"><div style="position:absolute;left:12px;top:5px;width:40px;height:3px;border-radius:1px;background:#E8ECF1"></div><div style="position:absolute;left:6px;top:9px;width:55px;height:6px;border:2px solid #FFB057;border-top:none;box-sizing:border-box"></div></div><span class="m" style="font-size:10px;font-weight:700;color:#FFB057">FITS</span></div>
+<span style='color:#FFB057'><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
+</div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 14px;border-top:1px solid #3A4656;">
+<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#ffd36b,#d98a2b 55%,#40301c);flex:none"></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:400">Gold 200</span><span class="lbl" style="font-size:10px">Colour · warm · [11]</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="position:relative;width:64px;height:16px"><div style="position:absolute;left:12px;top:5px;width:40px;height:3px;border-radius:1px;background:#E8ECF1"></div><div style="position:absolute;left:6px;top:9px;width:55px;height:6px;border:2px solid #FFB057;border-top:none;box-sizing:border-box"></div></div><span class="m" style="font-size:10px;font-weight:700;color:#FFB057">FITS</span></div>
+<span style='width:20px'></span>
+</div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 14px;border-top:1px solid #3A4656;">
+<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#f6c3c0,#c98a99 55%,#3a2a33);flex:none"></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:400">Blush 400</span><span class="lbl" style="font-size:10px">Colour · soft · [12]</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="position:relative;width:64px;height:16px"><div style="position:absolute;left:12px;top:5px;width:40px;height:3px;border-radius:1px;background:#E8ECF1"></div><div style="position:absolute;left:6px;top:9px;width:56px;height:6px;border:2px solid #FFB057;border-top:none;box-sizing:border-box"></div></div><span class="m" style="font-size:10px;font-weight:700;color:#FFB057">FITS</span></div>
+<span style='width:20px'></span>
+</div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 14px;border-top:1px solid #3A4656;">
+<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#bfe6f2,#4b97b8 55%,#16303d);flex:none"></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:400">Glacier 100</span><span class="lbl" style="font-size:10px">Colour · cool · [8]</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="position:relative;width:64px;height:16px"><div style="position:absolute;left:12px;top:5px;width:40px;height:3px;border-radius:1px;background:#E8ECF1"></div><div style="position:absolute;left:54px;top:5px;width:8px;height:3px;border-radius:1px;background:#FF453A"></div><div style="position:absolute;left:14px;top:9px;width:40px;height:6px;border:2px solid #FFB057;border-top:none;box-sizing:border-box"></div></div><span class="m" style="font-size:10px;font-weight:700;color:#FF453A">+1 OVER</span></div>
+<span style='width:20px'></span>
+</div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 14px;border-top:1px solid #3A4656;">
+<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#eeeeee,#888 55%,#1a1a1a);flex:none"></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:400">Onyx 100</span><span class="lbl" style="font-size:10px">Black and white · [12]</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="position:relative;width:64px;height:16px"><div style="position:absolute;left:12px;top:5px;width:40px;height:3px;border-radius:1px;background:#E8ECF1"></div><div style="position:absolute;left:6px;top:9px;width:56px;height:6px;border:2px solid #FFB057;border-top:none;box-sizing:border-box"></div></div><span class="m" style="font-size:10px;font-weight:700;color:#FFB057">FITS</span></div>
+<span style='width:20px'></span>
+</div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 14px;border-top:1px solid #3A4656;">
+<div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#ffcf8a,#d04f2a 55%,#2b1410);flex:none"></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:400">Canyon 50</span><span class="lbl" style="font-size:10px">Slide · [6]</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="position:relative;width:64px;height:16px"><div style="position:absolute;left:12px;top:5px;width:40px;height:3px;border-radius:1px;background:#E8ECF1"></div><div style="position:absolute;left:49px;top:5px;width:13px;height:3px;border-radius:1px;background:#FF453A"></div><div style="position:absolute;left:19px;top:9px;width:30px;height:6px;border:2px solid #FFB057;border-top:none;box-sizing:border-box"></div></div><span class="m" style="font-size:10px;font-weight:700;color:#FF453A">+2½ OVER</span></div>
+<span style='width:20px'></span>
+</div></div>
+</div>
+</div>
+<aside style="width:310px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">08 · Sheets</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Film sheet</h1>
+<p class="notes"><b>Replaces</b> FilmSheet.swift (stock swatches, StockStrip) opened from the film pill.</p>
+<div class="notes"><b>What changes</b><ul><li>The sheet grows out of the pill, which stays lit above it so you can see what you touched.</li><li>Families are capsule keys, one lit, the editor's chip style.</li><li>Every stock shows its fit to the scene metered right now: the white bar is the scene, the amber bracket is the film, red is what runs past it. FITS or the stops over, in Mono.</li><li>The chosen stock: Plate 2, amber edge, amber check, as in Settings.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Sheet chrome from the negative sheet · latitude bracket · selection style.</div>
+</aside>
+</div>
+</section><section id="09-export" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:840px;height:980px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:402px;height:874px;border-radius:56px;background:#000">
+<img src="img/lake.jpg" alt="" style="position:absolute;left:0;top:120px;width:402px;height:536px;object-fit:cover;filter:brightness(.5)">
+<div style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000"></div>
+<div class="glass" style="position:absolute;left:0;top:206px;width:402px;height:668px;border-radius:34px 34px 0 0;background:rgba(14,18,24,.8)">
+<div style="position:absolute;left:181px;top:8px;width:40px;height:5px;border-radius:3px;background:#3A4656"></div>
+<div style="position:absolute;left:16px;top:28px;display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:28px;font-weight:700">Export</h2><span class="lbl">1 frame · Roll 04 / 12</span></div>
+<button class="k" aria-label="Close" style="position:absolute;left:334px;top:24px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div style="position:absolute;left:16px;top:100px;width:370px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px"><button class="cap lit" style="padding:0">Web</button><button class="cap" style="padding:0;font-size:14px">Wide</button><button class="cap" style="padding:0">HDR</button><button class="cap" style="padding:0">Print</button></div>
+<div style="position:absolute;left:16px;top:168px;width:370px;border-radius:22px;background:#1C2430">
+<div style="height:52px;display:flex;align-items:center;gap:10px;padding:0 16px"><span style="font-size:17px;flex:1">Format</span><span class="m" style="font-size:14px;color:#AAB4C2">HEIF 10-bit</span><span style="color:#AAB4C2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:10px;padding:0 16px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">Size</span><span class="m" style="font-size:14px;color:#AAB4C2">12 MP</span><span style="color:#AAB4C2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:10px;padding:0 16px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">Fit colours</span><span class="m" style="font-size:14px;color:#AAB4C2">Perceptual</span><span style="color:#AAB4C2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></div>
+<div style="height:52px;display:flex;align-items:center;gap:10px;padding:0 16px;border-top:1px solid #3A4656"><span style="font-size:17px;flex:1">Keep the recipe</span><span style="width:51px;height:31px;border-radius:16px;background:#FFB057;position:relative;flex:none"><span style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></span></span></div>
+</div>
+<div style="position:absolute;left:16px;top:396px;width:370px;border-radius:22px;background:#1C2430;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between"><span class="lbl">Out of range after render</span><span class="m" style="font-size:13px;font-weight:700">0.8%</span></div>
+<div style="position:relative;height:6px;border-radius:3px;background:#2A3442"><div style="width:9%;height:6px;border-radius:3px;background:#FF453A"></div></div>
+<span style="font-size:14px;color:#AAB4C2;line-height:1.4">The negative is always kept. Export makes a copy.</span>
+</div>
+<button class="cap" style="position:absolute;left:16px;top:540px;width:177px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11.5M8 7.5l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> Share</button>
+<button class="cap lit" style="position:absolute;left:209px;top:540px;width:177px">Export</button>
+</div>
+</div>
+<aside style="width:310px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">09 · Sheets</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Export sheet</h1>
+<p class="notes"><b>Replaces</b> ExportSheet.swift with ExportModel, opened from the frame viewer or a roll selection.</p>
+<div class="notes"><b>What changes</b><ul><li>Same sheet chrome as Film and the negative: title 28, caption, Close in the sheet's rail.</li><li>The destination segment becomes four capsule keys at 52 pt, one lit, not a small segmented control.</li><li>Settings are 52 pt rows with Mono values; the gamut warning sits on its own plate with the system red.</li><li>Share and Export are a pair of capsules at the bottom; Export is lit. Same pair as the negative's footer.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Sheet chrome · capsule chips · 52 pt rows · paired footer capsules.</div>
+</aside>
+</div>
+</section><section id="10-recipes" style="margin:0 auto 64px;width:max-content"><div class="fp" style="width:800px;height:920px;box-sizing:border-box;padding:40px;background:#0B0E12;display:flex;gap:44px;align-items:flex-start">
+<div class="dev" style="width:360px;height:780px;border-radius:46px">
+<img src="img/street.jpg" alt="" style="position:absolute;left:0;top:60px;width:360px;height:400px;object-fit:cover;filter:brightness(.45)">
+<div style="position:absolute;left:135px;top:10px;width:90px;height:30px;border-radius:15px;background:#000"></div>
+<div class="glass" style="position:absolute;left:0;top:84px;width:360px;height:696px;border-radius:30px 30px 0 0;background:rgba(14,18,24,.82)">
+<div style="position:absolute;left:160px;top:8px;width:40px;height:5px;border-radius:3px;background:#3A4656"></div>
+<div style="position:absolute;left:16px;top:28px;display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:28px;font-weight:700">Recipes</h2><span class="lbl">6 looks · 2 shared with you</span></div>
+<button class="k" aria-label="Close" style="position:absolute;left:292px;top:24px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div style="position:absolute;left:16px;top:100px;display:flex;gap:8px"><button class="cap lit" style="padding:0 18px">Mine</button><button class="cap" style="padding:0 16px">Shared</button><button class="cap" style="padding:0 16px">Built in</button></div>
+<div style="position:absolute;left:16px;top:168px;width:328px;border-radius:22px;background:#1C2430">
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#2A3442;box-shadow:inset 0 0 0 2px #FFB057;border-radius:22px 22px 8px 8px;"><img src="img/street.jpg" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;filter:contrast(1.15) saturate(1.3) hue-rotate(-8deg);flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:600">Night market</span><span class="lbl" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Marquee 250 · +0.3 EV · grade</span></div><span style=color:#FFB057><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 12px;border-top:1px solid #3A4656;"><img src="img/street.jpg" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;filter:sepia(.35) saturate(1.3);flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:400">Coastal warm</span><span class="lbl" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Harvest 200 · warm WB · curve</span></div><span style=color:#AAB4C2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg></span></div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 12px;border-top:1px solid #3A4656;"><img src="img/street.jpg" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;filter:grayscale(1) contrast(.9);flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:400">Quiet grey</span><span class="lbl" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Onyx 100 · soft · grain</span></div><span style=color:#AAB4C2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg></span></div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 12px;border-top:1px solid #3A4656;"><img src="img/street.jpg" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;filter:saturate(.8) hue-rotate(18deg) brightness(.9);flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:400">Blue hour</span><span class="lbl" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Glacier 100 · −0.3 EV · mixer</span></div><span style=color:#AAB4C2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg></span></div>
+<div style="height:64px;display:flex;align-items:center;gap:12px;padding:0 12px;border-top:1px solid #3A4656;"><img src="img/street.jpg" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;filter:contrast(1.35) saturate(1.5);flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:400">Slide punch</span><span class="lbl" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Canyon 50 · +12 contrast</span></div><span style=color:#AAB4C2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg></span></div></div>
+<div class="glass" style="position:absolute;left:16px;top:510px;width:328px;box-sizing:border-box;border-radius:22px;padding:14px 14px 14px 16px;display:flex;gap:12px;align-items:center;background:rgba(42,52,66,.7)">
+<span style="color:#FFB057;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span>
+<span style="font-size:14px;line-height:1.4;flex:1">Night market came from Messages. It's on this frame now.</span>
+<button class="cap" style="height:44px;padding:0 16px;flex:none">OK</button>
+</div>
+<button class="k" aria-label="Import a recipe" style="position:absolute;left:16px;top:616px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="cap lit" style="position:absolute;left:80px;top:616px;width:264px">Save this look</button>
+</div>
+</div>
+<aside style="width:310px;display:flex;flex-direction:column;gap:18px">
+<span class="lbl" style="color:#FFB057">10 · Sheets</span>
+<h1 style="margin:0;font-size:34px;letter-spacing:-.4px">Recipes sheet</h1>
+<p class="notes"><b>Replaces</b> RecipesSheet with RecipeNotice and RecipeImport, opened from the editor; shown on the folded Duo's front screen (360 × 780 assumed).</p>
+<div class="notes"><b>What changes</b><ul><li>Same sheet as Film: chips, then one plate of 64 pt rows, the applied look with the amber edge and check.</li><li>Each row previews the look on the frame you are editing, not a stock swatch.</li><li>The import notice is a glass plate with an amber symbol and an OK key, not a card with a coloured bar.</li><li>Import is a plus key; Save this look is the lit capsule beside it, same row as every other sheet's footer.</li></ul></div>
+<div class="notes"><b>Shared parts</b><br>Sheet chrome · chips · selection style · footer row of key plus lit capsule.</div>
+</aside>
+</div>
+</section>
+</body></html>
