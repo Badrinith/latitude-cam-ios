@@ -359,7 +359,8 @@ public struct CameraLayout: Sendable, Equatable {
             }
             if row < under { callout.origin.y = row - 8 - 44 }     // the row over the film rail: the callout above it
             let top = max(meter.minY, status.maxY + 8)
-            meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
+            meter = CGRect(x: left, y: top,     // in line with settings and the gallery
+                           width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
             if meter.height < 120 { meter.size.height = 0 }
         }
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,

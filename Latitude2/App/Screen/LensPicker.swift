@@ -66,24 +66,30 @@ struct LensPicker: View {
             ForEach(Array(back.enumerated()), id: \.element.id) { i, l in
                 let d = i - at
                 Group {
-                    if l.front { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: d == 0 ? 18 : 14, weight: .semibold)) }
-                    else { Text(d == 0 ? l.label : l.number).font(.system(size: d == 0 ? 16 : 13, weight: .bold, design: .monospaced)).monospacedDigit() }
+                    if l.front { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: d == 0 ? (dragging ? 22 : 18) : 15, weight: .semibold)) }
+                    else { Text(d == 0 ? l.label : l.number).font(.system(size: d == 0 ? (dragging ? 20 : 16) : 15, weight: .bold, design: .monospaced)).monospacedDigit() }
                 }
                     .foregroundStyle(d == 0 ? Color.amber : .white)
                     .opacity(d == 0 ? 1 : abs(d) == 1 && dragging ? 0.5 : 0)
-                    .offset(x: CGFloat(d) * 44 + drag)
+                    .offset(x: CGFloat(d) * (dragging ? 52 : 44) + drag)
                     .upright()
                     .accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Under a finger (a turn or a tap) it opens out leftward to 176 × 60, its neighbours in view, and closes again after.
+        .frame(minWidth: dragging ? 176 : 0, maxWidth: dragging ? 176 : .infinity, minHeight: dragging ? 60 : 0, maxHeight: dragging ? 60 : .infinity)
         .background { knurl(phase: CGFloat(at) * -44 + drag).padding(.horizontal, 6).padding(.vertical, 3) }
         .clipShape(.capsule)
         .contentShape(.capsule)
         .instrumentGlass(in: .capsule, interactive: false, lit: false)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: at)
         .animation(reduceMotion ? nil : .easeInOut(duration: dragging ? 0.25 : 0.8), value: dragging)
-        .onTapGesture { onPress(); choose(back[(at + 1) % back.count], on: camera) }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .trailing)   // keeps the slot's size; the opened wheel overflows leftward
+        .onTapGesture {
+            onPress(); choose(back[(at + 1) % back.count], on: camera)
+            dragging = true
+            Task { try? await Task.sleep(for: .seconds(1.2)); if stepped == 0, drag == 0 { dragging = false } }
+        }
         .gesture(DragGesture(minimumDistance: 6)
             .onChanged { g in
                 dragging = true
