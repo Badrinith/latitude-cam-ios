@@ -22,7 +22,7 @@ enum CameraDesign: String, CaseIterable {
         switch self {
         case .classic: line
         case .pop: line + " Tap LIGHT to open the wheels, then roll them."
-        case .loaded: line + " Stroke the lever to wind on before each shot."
+        case .loaded: line + " Stroke the lever to wind on, or let it wind for you in Settings."
         case .bare: line + " Two fingers: tap for Pro, swipe down for settings. Tap the frame count for every control."
         }
     }
