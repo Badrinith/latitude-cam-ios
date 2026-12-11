@@ -30,7 +30,7 @@ None of this is sent to us or to anyone else. Like the data of any app, it is in
 
 ## What leaves your iPhone, and only when you choose
 
-- Export and Share recipe open the iOS share sheet, and the files go wherever you send them. Exported photographs carry the capture details listed above and "Latitude" as the software. They carry no location. A recipe file holds only film and edit settings: no picture and nothing about you.
+- Export and Share recipe open the iOS share sheet, and the files go wherever you send them. Exported photographs carry the capture details listed above and "Film-Prograph" as the software. They carry no location. A recipe file holds only film and edit settings: no picture and nothing about you.
 - Email support opens your mail app with a message you write. We get only what you send.
 - Rate Film-Prograph opens Film-Prograph's page in the App Store.
 

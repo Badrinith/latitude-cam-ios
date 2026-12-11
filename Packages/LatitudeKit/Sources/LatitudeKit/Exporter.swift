@@ -63,7 +63,7 @@ public struct CaptureMetadata: Sendable, Equatable {
         exif[kCGImagePropertyExifFocalLength] = focalLengthMM
         exif[kCGImagePropertyExifLensModel] = lensModel
         let tiff: [CFString: Any] = [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: model,
-                                     kCGImagePropertyTIFFSoftware: "Latitude", kCGImagePropertyTIFFDateTime: date]
+                                     kCGImagePropertyTIFFSoftware: "Film-Prograph", kCGImagePropertyTIFFDateTime: date]
         return [kCGImagePropertyExifDictionary: exif, kCGImagePropertyTIFFDictionary: tiff]
     }
 }
