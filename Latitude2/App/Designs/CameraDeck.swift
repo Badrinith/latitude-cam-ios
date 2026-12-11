@@ -18,8 +18,14 @@ import LatitudeKit
     let onStepLens: (Int) -> Void
     let onSetPro: (Bool) -> Void
 
-    /// The screen's own film step (Classic's rail), shared, so the ends behave as Classic's: the list wraps round.
-    func stepFilm(_ by: Int) { onStepFilm(by) }
+    /// A film `by` places along `FilmStock.all`. Past the first or last stock nothing changes and the end stop is felt; otherwise the
+    /// screen's own step (Classic's rail) loads it, with its refusals and detent. Classic's rail itself still wraps round.
+    func stepFilm(_ by: Int) {
+        guard by != 0 else { return }
+        let at = FilmStock.all.firstIndex { $0.id == film.id } ?? 0
+        guard FilmStock.all.indices.contains(at + by) else { return controls.wall() }
+        onStepFilm(by)
+    }
     func stepLens(_ by: Int) { onStepLens(by) }
     func setPro(_ on: Bool) { onSetPro(on) }
 

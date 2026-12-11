@@ -147,7 +147,10 @@ struct CameraScreen: View {
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
                         .animation(reduceMotion ? nil : .smooth, value: layout)
                         .onChange(of: layout.dial == .quarter, initial: true) { _, wide in panelled = wide }
-                        .onChange(of: shown, initial: true) { _, now in shownDesign = now }
+                        .onChange(of: shown, initial: true) { _, now in
+                            shownDesign = now
+                            if now == .classic { startWalkthrough() } else { leaveWalkthrough() }   // it is drawn only over Classic
+                        }
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
@@ -256,10 +259,11 @@ struct CameraScreen: View {
     /// Settings may have asked for the tour again: it and the walkthrough are read afresh.
     private func reopen() {
         frontScreen = Preferences.frontScreen
+        let was = design
         design = Preferences.design
         firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
         guard !firstRun else { return }                   // the tour opens again; the camera starts when it closes
-        startWalkthrough()
+        if CameraDesign.shownStays(was: was, now: design, shown: shownDesign) { startWalkthrough() }
         guard scenePhase == .active else { return }       // coming back to the app starts it instead
         if let tap { begin(tap) }
         if !reduceMotion { tilt.start() }
@@ -290,6 +294,13 @@ struct CameraScreen: View {
     private func endWalkthrough() {
         Walkthrough.done = true
         withAnimation(reduceMotion ? nil : .smooth) { walk = nil; controls?.isPro = walkWasPro }
+    }
+
+    /// Classic gave way to another design mid-walkthrough: it stops, not done, and Pro goes back as it was.
+    private func leaveWalkthrough() {
+        guard walk != nil else { return }
+        walk = nil
+        controls?.isPro = walkWasPro
     }
 
     /// Callbacks first, then start, then read the status, so a status the source reports inside start() is not missed.
