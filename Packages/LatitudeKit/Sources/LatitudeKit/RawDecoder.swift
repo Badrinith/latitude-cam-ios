@@ -149,7 +149,7 @@ public struct RawDecoder: Sendable {
         return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
-    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off and its exposure and local tone map kept. Its `upright` image renders any number of regions.
+    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets a fixed +0.7. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
         Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
@@ -160,10 +160,15 @@ public struct RawDecoder: Sendable {
         f.boostAmount = 0
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
-        // baselineExposure stays the file's own: it carries the gain the camera applied past the sensor (several stops in
-        // dim light), which the viewfinder showed. So does the local tone map (a ProRAW's gain map; files without one have none):
-        // the viewfinder's frames carry it, and without it mid tones came out about 0.8 stop dark. It is per pixel, so tiles agree.
         // Boost stays off: it is the camera's global tone curve, and the develop pass draws its own.
+        // A ProRAW (it has a local tone map) carries the camera's rendering intent: its baselineExposure is the gain applied past
+        // the sensor (several stops in dim light) and its tone map lifts the mid tones. The viewfinder showed both, so both stay;
+        // the map is per pixel, so tiles agree. A Bayer RAW carries no such intent (its baselineExposure is near zero), so it
+        // gets the +0.7 stop measured on iPhone Bayer RAWs instead.
+        if !f.isLocalToneMapSupported {
+            f.baselineExposure = 0
+            f.exposure = 0.7
+        }
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived

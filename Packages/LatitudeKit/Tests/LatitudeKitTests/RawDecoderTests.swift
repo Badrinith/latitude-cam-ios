@@ -128,13 +128,14 @@ final class RawDecoderTests: XCTestCase {
         let frame = dot.composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8)))
         XCTAssertNoThrow(try RawDecoder(gpu: .shared()).render(frame, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: true))
     }
-    /// Stills came out about three stops dark in dim light: the decoder threw away the DNG's own BaselineExposure,
+    /// ProRAW stills came out about three stops dark in dim light: the decoder threw away the DNG's own BaselineExposure,
     /// the gain the camera means every viewer to apply, and the viewfinder shows the frame with that gain.
+    /// A file with a local tone map (gain 1 changes nothing) stands for a ProRAW.
     func testTheFilesBaselineExposureBrightensTheDevelop() throws {
         let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
         func mean(_ stops: Double) throws -> Float {
             let u = dir.appendingPathComponent("grey\(stops).dng")
-            try linearDNG(grey: 2000, baselineExposure: stops).write(to: u)
+            try linearDNG(grey: 2000, baselineExposure: stops, gain: 1).write(to: u)
             XCTAssertEqual(try d.open(u).baselineExposure, try XCTUnwrap(CIRAWFilter(imageURL: u)).baselineExposure, accuracy: 0.001)
             let px = gpu.read(try d.decode(u).texture)
             return stride(from: 1, to: px.count, by: 4).reduce(0) { $0 + px[$1] } / Float(px.count / 4)   // green
@@ -143,27 +144,45 @@ final class RawDecoderTests: XCTestCase {
         XCTAssertGreaterThan(flat, 0.005)
         XCTAssertEqual(log2(lifted / flat), 2, accuracy: 0.1)
     }
-    /// The develop adds no exposure of its own on top of the file's.
+    /// A ProRAW's develop adds no exposure of its own on top of the file's.
     func testTheDecoderAddsNoFixedExposure() throws {
         let u = try temporaryDirectory().appendingPathComponent("grey.dng")
-        try linearDNG(grey: 2000, baselineExposure: 1.5).write(to: u)
+        try linearDNG(grey: 2000, baselineExposure: 1.5, gain: 1).write(to: u)
         XCTAssertEqual(try RawDecoder(gpu: .shared()).open(u).exposure, 0)
     }
     /// Stills came out about 0.8 stop darker than the viewfinder in mid tones: the viewfinder shows the camera's frame with
     /// its local tone mapping, and the decoder switched off the local tone map a ProRAW carries for it.
     func testTheFilesLocalToneMapBrightensTheDevelop() throws {
         let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
-        func mean(_ gain: Float?) throws -> Float {
-            let u = dir.appendingPathComponent("grey\(gain ?? 0).dng")
-            try linearDNG(grey: 2000, baselineExposure: 0, gain: gain).write(to: u)
-            let px = gpu.read(try d.decode(u).texture)
-            return stride(from: 1, to: px.count, by: 4).reduce(0) { $0 + px[$1] } / Float(px.count / 4)   // green
-        }
         let u = dir.appendingPathComponent("mapped.dng")
         try linearDNG(grey: 2000, baselineExposure: 0, gain: 2).write(to: u)
-        XCTAssertEqual(try d.open(u).localToneMapAmount, try XCTUnwrap(CIRAWFilter(imageURL: u)).localToneMapAmount)
-        XCTAssertGreaterThan(log2(try mean(2) / mean(nil)), 0.5)
+        let f = try d.open(u)
+        XCTAssertEqual(f.localToneMapAmount, try XCTUnwrap(CIRAWFilter(imageURL: u)).localToneMapAmount)
+        let mapped = try greenMean(d.decode(f, .init()), gpu)
+        f.localToneMapAmount = 0
+        XCTAssertGreaterThan(log2(mapped / (try greenMean(d.decode(f, .init()), gpu))), 0.5)
     }
+    /// A Bayer RAW (no local tone map) carries no rendering intent of the camera's: its BaselineExposure is near zero and not
+    /// what the viewfinder showed. Its develop keeps the +0.7 stop measured on iPhone Bayer RAWs, whatever the tag says.
+    func testABayerRawDevelopsSevenTenthsOfAStopOverItsRawDecode() throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
+        for stops in [0, 1.5] {
+            let u = dir.appendingPathComponent("bayer\(stops).dng")
+            try linearDNG(grey: 2000, baselineExposure: stops).write(to: u)
+            let raw = try d.open(u)                    // the same decode with no exposure at all
+            XCTAssertFalse(raw.isLocalToneMapSupported)
+            raw.baselineExposure = 0; raw.exposure = 0
+            let plain = try greenMean(d.decode(raw, .init()), gpu)
+            XCTAssertGreaterThan(plain, 0.005)
+            XCTAssertEqual(log2(try greenMean(d.decode(u), gpu) / plain), 0.7, accuracy: 0.05, "BaselineExposure \(stops)")
+        }
+    }
+}
+
+/// The mean green of a decoded picture.
+func greenMean(_ image: LinearImage, _ gpu: GPU) -> Float {
+    let px = gpu.read(image.texture)
+    return stride(from: 1, to: px.count, by: 4).reduce(0) { $0 + px[$1] } / Float(px.count / 4)
 }
 
 /// A small uncompressed linear (demosaiced) DNG, 256 x 256 (Core Image rejects much smaller ones), every pixel `grey` of 65535, carrying a BaselineExposure tag,
