@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latitude 2 — Radical directions 1–5</title>
+<meta name="claude:search" content="A design review board of five radical camera-app concepts for an iPhone film camera: zero-chrome gestures, a floating glass bead control, a Camera Control and island read-out, a roll-first contact sheet, and a layered depth viewfinder. Dark phone-frame mockups with notes on gestures, haptics and accessibility.">
+<style>
+:root{--bg:#09090a;--ink:#f3f1ec;--mut:#918e88;--dim:#5d5b57;--line:rgba(255,255,255,.09);--card:#111113}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:0 32px}
+header.top{padding:88px 0 40px}
+.eyebrow{display:inline-block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:5px 12px}
+h1{font:700 64px/1.02 -apple-system,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.035em;margin:22px 0 18px;max-width:900px}
+h1 em{font-style:normal;color:var(--mut)}
+.lede{font-size:19px;line-height:1.5;color:#c9c6bf;max-width:760px;margin:0}
+nav.idx{display:flex;flex-wrap:wrap;gap:8px;margin:36px 0 0}
+nav.idx a{color:var(--ink);text-decoration:none;font-size:14px;padding:9px 16px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+nav.idx a b{color:var(--mut);font-weight:500;margin-right:8px;font-variant-numeric:tabular-nums}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:22px;overflow:hidden;margin:56px 0 0}
+.learn div{background:var(--card);padding:20px 22px}
+.learn h4{margin:0 0 6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.learn p{margin:0;font-size:14px;color:#cfccc5}
+.fine{font-size:12.5px;color:var(--dim);margin:14px 2px 0}
+
+section.ap{padding:120px 0 40px;border-top:1px solid var(--line);margin-top:96px}
+.aph{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:end;margin-bottom:56px}
+.num{font:700 150px/.8 -apple-system,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.06em;color:var(--ac);font-weight:200;opacity:.95}
+.aph h2{font:700 60px/1 -apple-system,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.035em;margin:0 0 12px}
+.aph p{margin:0;font-size:20px;color:#cfccc5;max-width:700px;line-height:1.4}
+.aph .tag{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ac);margin-bottom:14px;display:block}
+.row{display:flex;gap:56px;flex-wrap:wrap;justify-content:flex-start}
+figure{margin:0;width:290px}
+figcaption{margin-top:26px;font-size:13.5px;color:var(--mut);line-height:1.45}
+figcaption b{display:block;color:var(--ink);font-size:15px;font-weight:600;margin-bottom:3px}
+.notes{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:22px;overflow:hidden;margin-top:64px}
+.notes div{background:var(--card);padding:20px 22px}
+.notes h4{margin:0 0 7px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ac);font-weight:600}
+.notes p{margin:0;font-size:14px;color:#cfccc5}
+.notes .risk h4{color:#ff7a6b}
+.notes .risk{grid-column:span 2}
+footer{padding:110px 0 120px;border-top:1px solid var(--line);margin-top:110px;color:var(--mut)}
+footer h3{color:var(--ink);font:700 32px/1.1 -apple-system,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 14px}
+footer p{max-width:760px;font-size:16px;color:#cfccc5}
+
+/* ---------- device ---------- */
+.dev{zoom:.66;width:440px;height:956px;position:relative}
+.ph{position:absolute;inset:0;border-radius:68px;overflow:hidden;background:#000;color:#fff;
+  box-shadow:0 0 0 2px #2b2b2e,0 0 0 11px #0c0c0d,0 0 0 12.5px #3b3b3f,0 50px 90px rgba(0,0,0,.65);
+  font-family:-apple-system,"SF Pro Text",system-ui,sans-serif}
+.cc{position:absolute;right:-16px;top:596px;width:5px;height:104px;border-radius:0 3px 3px 0;background:linear-gradient(#55555a,#2c2c30)}
+.cc.on{background:var(--ac);box-shadow:0 0 22px var(--ac)}
+.ph div,.ph>svg,.ph div>svg,.ph .ab{position:absolute}
+.ph .lab,.ph .tn{white-space:nowrap}
+.ph .fl,.ph .fl *{position:static}
+.sc{inset:0;width:100%;height:100%}
+.di{top:14px;left:157px;width:126px;height:37px;border-radius:20px;background:#000;z-index:20}
+.sb{top:21px;left:0;right:0;height:22px;z-index:19;font:600 17px/22px -apple-system,system-ui;letter-spacing:-.01em}
+.sb i{position:absolute;left:54px;font-style:normal}
+.sb u{position:absolute;right:38px;top:5px;width:27px;height:13px;border:1.5px solid rgba(255,255,255,.5);border-radius:4.5px}
+.sb u:after{content:"";position:absolute;inset:1.5px;right:5px;background:#fff;border-radius:2px}
+.hi{bottom:8px;left:150px;width:140px;height:5px;border-radius:3px;background:rgba(255,255,255,.9);z-index:20}
+.g{background:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(26px) saturate(1.8);backdrop-filter:blur(26px) saturate(1.8);
+  border:1px solid rgba(255,255,255,.26);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.1),inset 0 0 22px rgba(255,255,255,.07),0 14px 36px rgba(0,0,0,.3)}
+.g.dk{background:rgba(16,16,18,.42)}
+.g.cl{background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(3px) saturate(1.6) brightness(1.12);backdrop-filter:blur(3px) saturate(1.6) brightness(1.12)}
+.c{display:flex;align-items:center;justify-content:center}
+.tn{font-variant-numeric:tabular-nums}
+.sh{text-shadow:0 1px 10px rgba(0,0,0,.45)}
+.lab{font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+.tp{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.2);border:1.5px solid rgba(255,255,255,.85);box-shadow:0 0 0 12px rgba(255,255,255,.07),0 8px 20px rgba(0,0,0,.3)}
+/* film looks */
+.fg{filter:sepia(.3) saturate(1.3) contrast(1.03)}
+.fbw{filter:grayscale(1) contrast(1.22) brightness(1.03)}
+.ft{filter:hue-rotate(-16deg) saturate(1.2) contrast(1.06)}
+.fp{filter:saturate(.86) sepia(.13) brightness(1.06)}
+.fe{filter:saturate(1.6) contrast(1.1)}
+.fv{filter:hue-rotate(14deg) saturate(1.15)}
+.th{position:static!important;display:block;width:100%;height:100%}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+.rd{font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui}
+@media (max-width:900px){.notes,.learn{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1080px){.row{gap:36px}.num{font-size:96px}.aph h2{font-size:44px}h1{font-size:46px}}
+</style>
+</head>
+<body>
+
+<!-- ============ shared scenes (drawn, no images) ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <filter id="gr" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="b8"><feGaussianBlur stdDeviation="8"/></filter>
+  <filter id="b18"><feGaussianBlur stdDeviation="18"/></filter>
+  <filter id="b3"><feGaussianBlur stdDeviation="3"/></filter>
+
+  <linearGradient id="s1a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16214d"/><stop offset=".45" stop-color="#5b4479"/><stop offset=".8" stop-color="#e3806a"/><stop offset="1" stop-color="#ffc783"/></linearGradient>
+  <radialGradient id="s1b"><stop offset="0" stop-color="#fff0c8" stop-opacity=".95"/><stop offset=".35" stop-color="#ffb46e" stop-opacity=".55"/><stop offset="1" stop-color="#ff9a6a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="s1c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9916f"/><stop offset=".25" stop-color="#7d5a86"/><stop offset="1" stop-color="#141a3a"/></linearGradient>
+
+  <linearGradient id="s2a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f"/><stop offset=".6" stop-color="#141a3c"/><stop offset="1" stop-color="#2a2148"/></linearGradient>
+  <linearGradient id="s2b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1838"/><stop offset="1" stop-color="#05050c"/></linearGradient>
+
+  <linearGradient id="s3a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb9d6"/><stop offset=".7" stop-color="#ecdccd"/><stop offset="1" stop-color="#f6e7d2"/></linearGradient>
+  <linearGradient id="s3b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dfe3"/><stop offset=".4" stop-color="#7f9bb0"/><stop offset="1" stop-color="#1f3344"/></linearGradient>
+
+  <linearGradient id="s4a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f77b4"/><stop offset=".7" stop-color="#bcd6e4"/><stop offset="1" stop-color="#f2e2c6"/></linearGradient>
+  <linearGradient id="s4b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3c88a"/><stop offset="1" stop-color="#d28f4c"/></linearGradient>
+  <linearGradient id="s4c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8632f"/><stop offset="1" stop-color="#6b3a1d"/></linearGradient>
+
+  <radialGradient id="s5a" cx=".55" cy=".34" r=".75"><stop offset="0" stop-color="#f1f3b4"/><stop offset=".28" stop-color="#8fb86a"/><stop offset=".65" stop-color="#24523a"/><stop offset="1" stop-color="#08160f"/></radialGradient>
+  <linearGradient id="s5b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c98a"/><stop offset="1" stop-color="#3a4a2c"/></linearGradient>
+</defs>
+
+<!-- 1 · coast at dusk -->
+<symbol id="sc1" viewBox="0 0 440 956">
+  <rect width="440" height="956" fill="url(#s1a)"/>
+  <g fill="#fff" opacity=".12" filter="url(#b8)"><ellipse cx="90" cy="250" rx="150" ry="16"/><ellipse cx="330" cy="330" rx="170" ry="12"/><ellipse cx="180" cy="400" rx="210" ry="10"/></g>
+  <circle cx="296" cy="474" r="170" fill="url(#s1b)"/><circle cx="296" cy="474" r="24" fill="#fff3d6"/>
+  <rect y="500" width="440" height="456" fill="url(#s1c)"/>
+  <g fill="#ffdcA8" opacity=".6"><rect x="268" y="510" width="56" height="3" rx="1.5"/><rect x="250" y="526" width="92" height="3" rx="1.5"/><rect x="262" y="546" width="70" height="3.5" rx="1.5"/><rect x="238" y="570" width="118" height="4" rx="2" opacity=".7"/><rect x="258" y="600" width="80" height="4" rx="2" opacity=".5"/><rect x="230" y="640" width="130" height="5" rx="2.5" opacity=".35"/></g>
+  <path d="M0 500V436q46-24 96 12t84 40l26 12Z" fill="#221b33"/>
+  <path d="M440 500v-30q-40-12-70 8l-30 22Z" fill="#2a2038"/>
+  <path d="M0 956V752q110-66 236 6t204 30v168Z" fill="#0d0b14"/>
+  <g fill="#08070c"><circle cx="128" cy="700" r="9"/><path d="M119 712h18l5 50h-9l-2 42h-6l-2-42h-9z"/></g>
+  <rect width="440" height="956" filter="url(#gr)" opacity=".16" style="mix-blend-mode:overlay"/>
+</symbol>
+
+<!-- 2 · wet street, night -->
+<symbol id="sc2" viewBox="0 0 440 956">
+  <rect width="440" height="956" fill="url(#s2a)"/>
+  <path d="M0 0h150v640H0z" fill="#0a0b18"/><path d="M150 120l50 60v460h-50z" fill="#10122a"/>
+  <path d="M440 0H300v640h140z" fill="#0b0c1a"/><path d="M300 180l-54 50v410h54z" fill="#121430"/>
+  <g filter="url(#b18)" opacity=".9"><rect x="20" y="330" width="110" height="60" fill="#ff3d8b"/><rect x="330" y="250" width="90" height="120" fill="#27e0d0"/><rect x="170" y="470" width="30" height="110" fill="#ffb14a"/><rect x="250" y="520" width="40" height="80" fill="#ffd28a"/></g>
+  <rect x="26" y="336" width="98" height="48" rx="8" fill="none" stroke="#ffd0e4" stroke-width="4"/>
+  <rect x="336" y="256" width="78" height="108" rx="6" fill="#bffaf2" opacity=".85"/>
+  <g fill="#ffcf8a"><rect x="26" y="70" width="12" height="18" opacity=".7"/><rect x="62" y="70" width="12" height="18" opacity=".3"/><rect x="98" y="70" width="12" height="18"/><rect x="26" y="120" width="12" height="18" opacity=".4"/><rect x="62" y="120" width="12" height="18" opacity=".9"/><rect x="116" y="120" width="12" height="18" opacity=".5"/><rect x="26" y="170" width="12" height="18"/><rect x="98" y="170" width="12" height="18" opacity=".6"/><rect x="44" y="220" width="12" height="18" opacity=".8"/><rect x="80" y="220" width="12" height="18" opacity=".35"/><rect x="116" y="220" width="12" height="18" opacity=".9"/><rect x="26" y="270" width="12" height="18" opacity=".5"/><rect x="98" y="270" width="12" height="18" opacity=".7"/>
+  <rect x="322" y="60" width="12" height="18" opacity=".8"/><rect x="358" y="60" width="12" height="18" opacity=".4"/><rect x="394" y="60" width="12" height="18"/><rect x="340" y="110" width="12" height="18" opacity=".6"/><rect x="394" y="110" width="12" height="18" opacity=".3"/><rect x="322" y="160" width="12" height="18"/><rect x="376" y="160" width="12" height="18" opacity=".7"/><rect x="412" y="160" width="12" height="18" opacity=".5"/><rect x="340" y="210" width="12" height="18" opacity=".4"/><rect x="164" y="250" width="8" height="12" opacity=".6"/><rect x="180" y="300" width="8" height="12" opacity=".9"/><rect x="262" y="290" width="8" height="12" opacity=".7"/><rect x="276" y="350" width="8" height="12" opacity=".5"/></g>
+  <g filter="url(#b3)"><rect x="336" y="430" width="78" height="150" rx="4" fill="#ffd9a0" opacity=".8"/><rect x="22" y="440" width="100" height="150" rx="4" fill="#ffc887" opacity=".75"/><rect x="60" y="440" width="4" height="150" fill="#3a2410"/><rect x="372" y="430" width="4" height="150" fill="#3a2410"/></g>
+  <rect y="640" width="440" height="316" fill="url(#s2b)"/>
+  <g filter="url(#b8)" opacity=".75"><rect x="40" y="650" width="70" height="250" fill="#ff3d8b" opacity=".55"/><rect x="340" y="650" width="70" height="280" fill="#27e0d0" opacity=".5"/><rect x="176" y="650" width="22" height="200" fill="#ffb14a" opacity=".7"/><rect x="252" y="650" width="36" height="170" fill="#ffd28a" opacity=".6"/><rect x="30" y="650" width="90" height="120" fill="#ffcf8a" opacity=".45"/></g>
+  <g fill="#04040a"><path d="M176 548q44-46 88 0l-42 4v14h-4v-14z"/><circle cx="220" cy="584" r="10"/><path d="M208 598h24l6 70h-10l-3 60h-9l-3-60h-11z"/></g>
+  <g fill="#04040a" opacity=".5" filter="url(#b3)"><path d="M208 730h24l5 120h-34z"/></g>
+  <rect width="440" height="956" filter="url(#gr)" opacity=".2" style="mix-blend-mode:overlay"/>
+</symbol>
+
+<!-- 3 · mountain lake, morning -->
+<symbol id="sc3" viewBox="0 0 440 956">
+  <rect width="440" height="956" fill="url(#s3a)"/>
+  <path d="M0 430l70-90 60 50 80-130 70 100 60-60 100 120v60H0z" fill="#b6c6d6"/>
+  <path d="M250 260l-22 44 18-8 14 22 12-20 16 14z" fill="#f4f6f8" opacity=".9"/>
+  <path d="M0 470l90-60 90 40 100-70 160 90v60H0z" fill="#8ba3b8"/>
+  <path d="M0 510l120-40 110 30 210-50v80H0z" fill="#5d7b92"/>
+  <g fill="#fff" opacity=".55" filter="url(#b18)"><ellipse cx="140" cy="500" rx="200" ry="20"/><ellipse cx="360" cy="470" rx="140" ry="14"/></g>
+  <rect y="530" width="440" height="426" fill="url(#s3b)"/>
+  <g fill="#fff" opacity=".2"><rect x="60" y="590" width="150" height="2"/><rect x="230" y="640" width="160" height="2"/><rect x="100" y="720" width="220" height="2.5"/></g>
+  <g><path d="M286 600h62l-8 12h-46z" fill="#c8432e"/><rect x="286" y="612" width="62" height="6" fill="#c8432e" opacity=".3"/><circle cx="316" cy="590" r="5" fill="#16242f"/><rect x="312" y="594" width="8" height="10" fill="#16242f"/></g>
+  <g fill="#0e1c26"><path d="M0 956V700l20 30 10-70 16 70 12-90 16 96 14-50 14 60 18-30v240z"/><path d="M440 956V760l-16 30-12-80-16 76-14-50-14 70-16-30-12 40v140z"/></g>
+  <rect width="440" height="956" filter="url(#gr)" opacity=".14" style="mix-blend-mode:overlay"/>
+</symbol>
+
+<!-- 4 · dunes, midday -->
+<symbol id="sc4" viewBox="0 0 440 956">
+  <rect width="440" height="956" fill="url(#s4a)"/>
+  <circle cx="340" cy="150" r="120" fill="#fff" opacity=".25" filter="url(#b18)"/>
+  <path d="M0 470q120-70 230-20t210-30v540H0z" fill="#e9b877"/>
+  <path d="M0 560q150-110 300-20 80 40 140 10v410H0z" fill="url(#s4b)"/>
+  <path d="M300 540q80 40 140 10v410H120q160-140 180-420z" fill="url(#s4c)"/>
+  <path d="M0 780q170-90 300 0t140 40v136H0z" fill="#f0c283"/>
+  <path d="M300 780q90 50 140 40v136H250q70-70 50-176z" fill="#8c5229"/>
+  <g stroke="#c98d4e" stroke-width="1.5" fill="none" opacity=".5"><path d="M10 820q110-50 220-10"/><path d="M0 860q120-50 240 0"/><path d="M20 900q100-40 200 0"/></g>
+  <g fill="#2a160c"><circle cx="196" cy="512" r="6"/><path d="M190 520h12l3 34h-6l-1 24h-4l-1-24h-6z"/><path d="M196 578l70 30-66-22z" opacity=".45"/></g>
+  <rect width="440" height="956" filter="url(#gr)" opacity=".15" style="mix-blend-mode:overlay"/>
+</symbol>
+
+<!-- 5 · forest light -->
+<symbol id="sc5" viewBox="0 0 440 956">
+  <rect width="440" height="956" fill="url(#s5a)"/>
+  <g fill="#fbf7c8" opacity=".28" filter="url(#b8)"><path d="M250 0l40 0-150 700-70 0z"/><path d="M330 0l30 0-90 760-60 0z"/><path d="M400 60l40-20v260l-150 420-40 0z"/></g>
+  <g fill="#132a1f" opacity=".75"><rect x="92" y="0" width="16" height="640"/><rect x="170" y="0" width="12" height="600"/><rect x="304" y="0" width="14" height="620"/><rect x="372" y="0" width="10" height="590"/></g>
+  <path d="M120 956q60-250 110-330 40 90 130 330z" fill="url(#s5b)" opacity=".75"/>
+  <g fill="#07130d"><rect x="-10" y="0" width="64" height="956"/><rect x="236" y="0" width="30" height="700" opacity=".9"/><rect x="398" y="0" width="60" height="956"/><path d="M54 0q30 300 0 956h-20V0z"/></g>
+  <g fill="#0a1a11"><ellipse cx="60" cy="900" rx="120" ry="70"/><ellipse cx="400" cy="920" rx="110" ry="80"/><ellipse cx="150" cy="960" rx="90" ry="40"/></g>
+  <g><circle cx="222" cy="690" r="7" fill="#1a120a"/><path d="M213 699h18l5 36h-28z" fill="#f0c020"/><path d="M216 735h5l-1 26h-4zm8 0h5v26h-4z" fill="#1a120a"/></g>
+  <rect width="440" height="956" filter="url(#gr)" opacity=".18" style="mix-blend-mode:overlay"/>
+</symbol>
+
+<symbol id="hist" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M0 40V35C7 32 9 13 17 15s9 16 18 10S46 3 56 7s10 20 19 16 14 8 25 13v4Z"/></symbol>
+</svg>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Latitude 2 · Design review · Directions 1–5 of 10</span>
+  <h1>Apple-native radical. <em>Gesture first, picture first, glass and light.</em></h1>
+  <p class="lede">Five ways to rebuild the camera from nothing. None starts from the current dials. Each covers the whole job — frame, shoot, 21 film stocks, full exposure, six lenses, meter, rolls, gallery, settings — on an iPhone 18 Pro Max with iOS 26 and the Camera Control. Directions 6–10 (physical objects, materials and play) are on the other board.</p>
+  <nav class="idx">
+    <a href="#a1"><b>01</b>Bare</a><a href="#a2"><b>02</b>Drop</a><a href="#a3"><b>03</b>Edge &amp; Island</a><a href="#a4"><b>04</b>Sheet</a><a href="#a5"><b>05</b>Strata</a>
+  </nav>
+  <div class="learn">
+    <div><h4>Halide · Kino</h4><p>A swipe for exposure and focus becomes muscle memory, like a dial. Simple surface, full manual underneath. Tools sit where the thumb already is.</p></div>
+    <div><h4>(Not Boring) Camera</h4><p>Controls you can feel: a tick in the hand for every notch, light that moves when the phone tilts. Two everyday controls and one huge shutter; the rest is tucked away.</p></div>
+    <div><h4>Filmborn</h4><p>Few stocks, done honestly, and every stock explained in plain words — what light and which subjects it suits. Choosing film is a decision, not a filter swipe.</p></div>
+    <div><h4>Camera Control (Apple)</h4><p>Apps may add slider and picker controls to the system overlay; light-press to open, slide to adjust, double light-tap to switch. Short labels, SF Symbols only.</p></div>
+    <div><h4>Rolls as commitment</h4><p>The film-app tradition of choosing before you shoot and counting frames makes each press matter. We keep the counter; we never lock anyone in.</p></div>
+    <div><h4>What we did not take</h4><p>No look, layout, name, icon or skin from any of them. Principles only. Every concept below is original to Latitude.</p></div>
+  </div>
+  <p class="fine">Film names on the mock-ups are placeholders for Latitude's own 21 stocks. Pictures are drawn in SVG; nothing on this page loads from the network.</p>
+</header>
+
+<!-- =====================================================  01  BARE  -->
+<section class="ap" id="a1" style="--ac:#ffffff">
+  <div class="aph">
+    <div class="num">01</div>
+    <div><span class="tag">Zero chrome</span><h2>Bare</h2><p>The picture is the interface. Glass exists only under your finger, and only for as long as it is there.</p></div>
+  </div>
+  <div class="row">
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fg" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- shutter shelf: a single refractive lip -->
+      <div class="g cl" style="left:0;right:0;bottom:0;height:150px;border-width:1px 0 0;border-color:rgba(255,255,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)"></div>
+      <div style="left:194px;bottom:147px;width:52px;height:6px;border-radius:3px;background:rgba(255,255,255,.85);box-shadow:0 0 14px rgba(255,255,255,.6)"></div>
+      <div class="lab sh" style="left:30px;bottom:38px;opacity:.86">Gold 200</div>
+      <div class="lab sh tn" style="right:30px;bottom:38px;opacity:.86">14 <span style="opacity:.5">/ 36</span></div>
+      <div style="left:30px;right:30px;bottom:28px;height:2px;border-radius:1px;background:rgba(255,255,255,.22)"><div style="left:0;top:0;height:2px;width:39%;background:#fff;border-radius:1px"></div></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Resting</b>One hairline lip of glass across the picture. Everything below it is the shutter, for either thumb. Film and frame count sit at the very edge.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fg" style="filter:sepia(.3) saturate(1.3) brightness(1.32)" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- live meter appears under the island -->
+      <div class="g dk c" style="left:120px;top:62px;width:200px;height:46px;border-radius:23px;gap:12px">
+        <svg class="fl" width="92" height="22" style="position:static"><use href="#hist" width="92" height="22" fill="rgba(255,255,255,.85)"/><rect x="88" y="0" width="4" height="22" fill="#ff5a4d"/></svg>
+        <span class="fl lab tn" style="letter-spacing:.06em">1/500 · 100</span>
+      </div>
+      <!-- trail of ticks along the finger path -->
+      <svg style="left:318px;top:300px" width="60" height="420" viewBox="0 0 60 420">
+        <g stroke="#fff" stroke-linecap="round"><path d="M30 0v420" stroke-width="1" opacity=".35"/>
+        <g stroke-width="2" opacity=".9"><path d="M18 30h24M18 120h24M18 300h24M18 390h24"/></g>
+        <g stroke-width="1.2" opacity=".55"><path d="M23 60h14M23 90h14M23 150h14M23 180h14M23 240h14M23 270h14M23 330h14M23 360h14"/></g>
+        <path d="M10 210h40" stroke-width="3"/></g>
+      </svg>
+      <div class="lab sh" style="left:386px;top:502px;opacity:.7">0</div>
+      <!-- the lens that blooms under the thumb -->
+      <div class="g c" style="left:262px;top:354px;width:172px;height:172px;border-radius:50%;flex-direction:column;background:rgba(30,20,40,.28);-webkit-backdrop-filter:blur(12px) saturate(1.8);backdrop-filter:blur(12px) saturate(1.8)">
+        <span class="fl rd tn sh" style="font:600 58px/1 ui-rounded,-apple-system,system-ui;letter-spacing:-.03em">+1.0</span>
+        <span class="fl lab" style="margin-top:6px;opacity:.8">Exposure</span>
+      </div>
+      <div class="tp" style="left:317px;top:548px"></div>
+      <div class="g cl" style="left:0;right:0;bottom:0;height:150px;border-width:1px 0 0;border-color:rgba(255,255,255,.34)"></div>
+      <div style="left:194px;bottom:147px;width:52px;height:6px;border-radius:3px;background:rgba(255,255,255,.85)"></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Adjusting exposure</b>Drag up or down anywhere: the picture itself brightens. A lens of glass rises above the thumb with the value; the meter drops from the island and leaves when you let go.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fg" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg>
+      <svg class="sc fbw" style="clip-path:inset(0 0 0 43%)" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- the seam: an edge of glass -->
+      <div class="g" style="left:182px;top:0;bottom:0;width:14px;border-width:0 1px;border-radius:0;-webkit-backdrop-filter:blur(6px) brightness(1.3);backdrop-filter:blur(6px) brightness(1.3)"></div>
+      <div class="tp" style="left:158px;top:520px"></div>
+      <div class="sh" style="left:24px;top:640px;width:150px;opacity:.5"><div class="fl lab">Leaving</div><div class="fl" style="font:600 22px/1.2 -apple-system,system-ui;margin-top:4px">Gold 200</div></div>
+      <div class="sh" style="left:214px;top:612px;width:214px">
+        <div class="fl lab" style="opacity:.75">Black &amp; white · 400</div>
+        <div class="fl" style="font:700 46px/1 -apple-system,system-ui;letter-spacing:-.035em;margin:8px 0 10px">Tri-X 400</div>
+        <div class="fl" style="font:400 15px/1.35 -apple-system,system-ui;opacity:.86">Deep blacks, honest grain. Hard light, faces, weather.</div>
+      </div>
+      <!-- 21 stocks -->
+      <div class="c" style="left:0;right:0;bottom:44px;gap:6px">
+        <svg class="fl" width="300" height="8" viewBox="0 0 300 8" style="position:static"><g fill="#fff" opacity=".4"><circle cx="4" cy="4" r="2.5"/><circle cx="18" cy="4" r="2.5"/><circle cx="32" cy="4" r="2.5"/><circle cx="46" cy="4" r="2.5"/><circle cx="60" cy="4" r="2.5"/><circle cx="74" cy="4" r="2.5"/><circle cx="88" cy="4" r="2.5"/><circle cx="128" cy="4" r="2.5"/><circle cx="142" cy="4" r="2.5"/><circle cx="156" cy="4" r="2.5"/><circle cx="170" cy="4" r="2.5"/><circle cx="184" cy="4" r="2.5"/><circle cx="198" cy="4" r="2.5"/><circle cx="212" cy="4" r="2.5"/><circle cx="226" cy="4" r="2.5"/><circle cx="240" cy="4" r="2.5"/><circle cx="254" cy="4" r="2.5"/><circle cx="268" cy="4" r="2.5"/><circle cx="282" cy="4" r="2.5"/><circle cx="296" cy="4" r="2.5"/></g><rect x="97" y="1" width="24" height="6" rx="3" fill="#fff"/></svg>
+      </div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Choosing film</b>Drag sideways and the next stock slides across the live picture like a pane. Its name arrives with one plain sentence on when to use it. Let go past halfway and it is loaded.</figcaption></figure>
+  </div>
+  <div class="notes">
+    <div><h4>Interaction model</h4><p>One grammar, no modes. Vertical is light, horizontal is film, pinch is lens, a tap is focus-and-meter at that point. Whatever you move turns manual; a small "A" appears in its glass and a tap on it hands the value back to auto.</p></div>
+    <div><h4>Gestures</h4><p>Drag ↕ exposure. Drag ↔ film. Pinch steps front · 0.5 · 1 · 2 · 4 · 8 with a held pinch for in-between. Two fingers ↕ focus, with peaking. Long-press opens a ring of five: shutter, ISO, white balance, meter, timer. Swipe up from the shelf: the roll and gallery. Swipe down from the island: settings.</p></div>
+    <div><h4>Haptics</h4><p>A soft tick each third of a stop, a firmer one at zero. A two-beat thud when a film seats. Lens steps click like detents. The shutter is a single sharp tap, then a quieter one when the frame is written.</p></div>
+    <div><h4>Camera Control</h4><p>Click to shoot. Light-press opens the system overlay with our controls in the same order as the gestures: Exposure, Film (picker), Lens, Focus. The on-screen glass mirrors what the button is doing, so the two never disagree.</p></div>
+    <div><h4>One-handed reach</h4><p>Nothing has a position, so nothing is out of reach. Every gesture works wherever the thumb lands, left or right hand. The shutter is the whole lower band.</p></div>
+    <div><h4>Accessibility</h4><p>Invisible gestures fail VoiceOver, so each one is also a rotor action on a single "Viewfinder" element, and a "Show controls" setting pins a plain glass bar with the same six items. Dynamic Type scales the lens readout. Reduce Motion swaps the pane for a cross-fade.</p></div>
+    <div class="risk"><h4>What's risky</h4><p>Discovery. Nobody will guess the long-press ring. It needs a ten-second first-run lesson and gentle ghosts for the first week. Vertical drags near the bottom may fight the home gesture; the shelf must swallow them.</p></div>
+  </div>
+</section>
+
+<!-- =====================================================  02  DROP  -->
+<section class="ap" id="a2" style="--ac:#ffb347">
+  <div class="aph">
+    <div class="num">02</div>
+    <div><span class="tag">One object</span><h2>Drop</h2><p>A single bead of Liquid Glass that you park where your thumb lives. It is the shutter, and it stretches into every other control.</p></div>
+  </div>
+  <div class="row">
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc ft" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- tail -->
+      <div class="g c" style="left:144px;top:716px;width:150px;height:52px;border-radius:26px 8px 8px 26px;justify-content:flex-start;padding-left:20px;gap:10px">
+        <span class="fl" style="width:9px;height:9px;border-radius:50%;background:#7fd0ff;box-shadow:0 0 10px #7fd0ff"></span>
+        <span class="fl" style="font:600 15px/1 -apple-system,system-ui">800T</span><span class="fl tn" style="font:500 15px/1 -apple-system,system-ui;opacity:.6">1×</span>
+      </div>
+      <!-- the drop -->
+      <div class="g" style="left:268px;top:692px;width:100px;height:100px;border-radius:50%"></div>
+      <svg style="left:268px;top:692px" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="3"/><circle cx="50" cy="50" r="43" fill="none" stroke="#ffb347" stroke-width="3" stroke-linecap="round" stroke-dasharray="165 270" transform="rotate(-90 50 50)"/><circle cx="50" cy="50" r="33" fill="#fff" opacity=".95"/></svg>
+      <div class="lab sh tn" style="left:268px;top:800px;width:100px;text-align:center;opacity:.8">22 / 36</div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Resting</b>One object on the whole screen. Tap it to shoot. Its ring is the roll, filling as you go. Drag it anywhere; it stays where you leave it.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc ft" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- stretched band, pivot 470,930 -->
+      <div class="g" style="left:120px;top:580px;width:700px;height:700px;border-radius:50%;border:0;box-shadow:none;-webkit-mask:radial-gradient(circle,transparent 283px,#000 284px,#000 349px,transparent 350px);mask:radial-gradient(circle,transparent 283px,#000 284px,#000 349px,transparent 350px)"></div>
+      <svg class="sc" viewBox="0 0 440 956">
+        <circle cx="470" cy="930" r="349.5" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/><circle cx="470" cy="930" r="284" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+        <g transform="translate(470 930)" stroke="#fff" stroke-linecap="round">
+          <g stroke-width="1.3" opacity=".55"><path d="M-340 0h12" transform="rotate(20)"/><path d="M-340 0h12" transform="rotate(25)"/><path d="M-340 0h12" transform="rotate(35)"/><path d="M-340 0h12" transform="rotate(40)"/><path d="M-340 0h12" transform="rotate(50)"/><path d="M-340 0h12" transform="rotate(55)"/><path d="M-340 0h12" transform="rotate(65)"/><path d="M-340 0h12" transform="rotate(70)"/></g>
+          <g stroke-width="2.2"><path d="M-342 0h18" transform="rotate(15)"/><path d="M-342 0h18" transform="rotate(30)"/><path d="M-342 0h18" transform="rotate(60)"/><path d="M-342 0h18" transform="rotate(75)"/></g>
+        </g>
+        <g fill="#fff" font-family="-apple-system,system-ui" font-size="17" font-weight="600" text-anchor="middle" opacity=".85">
+          <text x="170" y="858">1/30</text><text x="203" y="785">1/60</text><text x="318" y="670">1/250</text><text x="390" y="638">1/500</text>
+        </g>
+      </svg>
+      <!-- the drop is now the knob -->
+      <div class="g c" style="left:184px;top:644px;width:122px;height:122px;border-radius:50%;flex-direction:column;border-color:rgba(255,179,71,.9);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),0 0 0 6px rgba(255,179,71,.16),0 16px 40px rgba(0,0,0,.4)">
+        <span class="fl rd tn" style="font:600 34px/1 ui-rounded,-apple-system,system-ui;letter-spacing:-.02em">1/125</span>
+        <span class="fl lab" style="margin-top:6px;color:#ffb347;font-size:10px">Manual</span>
+      </div>
+      <!-- beads: the other parameters, inner arc r=215 -->
+      <div class="g dk c lab" style="left:236px;top:871px;width:44px;height:44px;border-radius:50%;font-size:11px;letter-spacing:.04em">EV</div>
+      <div class="c lab" style="left:251px;top:810px;width:52px;height:52px;border-radius:50%;font-size:12px;letter-spacing:.02em;background:#ffb347;color:#1b1002;box-shadow:0 6px 18px rgba(255,150,40,.45)">S</div>
+      <div class="g dk c lab" style="left:288px;top:764px;width:44px;height:44px;border-radius:50%;font-size:10px;letter-spacing:.02em">ISO</div>
+      <div class="g dk c lab" style="left:334px;top:726px;width:44px;height:44px;border-radius:50%;font-size:10px;letter-spacing:.02em">AF</div>
+      <div class="g dk c lab" style="left:389px;top:701px;width:44px;height:44px;border-radius:50%;font-size:10px;letter-spacing:.02em">WB</div>
+      <!-- result chip -->
+      <div class="g dk c tn" style="left:134px;top:64px;width:172px;height:40px;border-radius:20px;font:600 14px/1 -apple-system,system-ui;gap:8px"><span class="fl" style="opacity:.6">ISO 800</span><span class="fl">·</span><span class="fl" style="color:#ffb347">−0.3 under</span></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Adjusting exposure</b>Hold the drop and it pulls into a band along the thumb's own arc. Beads on the inner arc pick the parameter; the drop rides the outer one as the knob. Release and it springs back round.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc ft" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- the drop has poured into a sheet -->
+      <div class="g dk" style="left:12px;right:12px;bottom:12px;height:438px;border-radius:44px 44px 58px 58px"></div>
+      <div style="left:200px;bottom:434px;width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.4)"></div>
+      <div style="left:36px;bottom:372px;font:700 30px/1 -apple-system,system-ui;letter-spacing:-.02em">Film</div>
+      <div class="lab tn" style="right:36px;bottom:378px;opacity:.6">7 of 21</div>
+      <!-- cards -->
+      <div style="left:-34px;bottom:188px;width:118px;height:160px;border-radius:22px;overflow:hidden;opacity:.6"><svg class="th fp" viewBox="100 420 270 366" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg></div>
+      <div style="left:100px;bottom:176px;width:240px;height:184px;border-radius:28px;overflow:hidden;box-shadow:0 0 0 2px #ffb347,0 18px 40px rgba(0,0,0,.5)"><svg class="th ft" viewBox="60 400 330 253" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg></div>
+      <div style="left:356px;bottom:188px;width:118px;height:160px;border-radius:22px;overflow:hidden;opacity:.6"><svg class="th fbw" viewBox="100 420 270 366" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg></div>
+      <div style="left:36px;bottom:122px;font:700 22px/1 -apple-system,system-ui;letter-spacing:-.01em">800T <span style="font-weight:500;opacity:.55;font-size:15px;margin-left:6px">Tungsten · ISO 800</span></div>
+      <div style="left:36px;bottom:52px;width:250px;font:400 14.5px/1.38 -apple-system,system-ui;opacity:.8">Cool shadows, red glow around lamps. Made for streets after dark.</div>
+      <!-- the drop stays a shutter -->
+      <div class="g" style="right:34px;bottom:44px;width:84px;height:84px;border-radius:50%"></div>
+      <svg style="right:34px;bottom:44px" width="84" height="84" viewBox="0 0 100 100"><circle cx="50" cy="50" r="43" fill="none" stroke="#ffb347" stroke-width="3" stroke-linecap="round" stroke-dasharray="165 270" transform="rotate(-90 50 50)"/><circle cx="50" cy="50" r="33" fill="#fff" opacity=".95"/></svg>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Choosing film</b>Flick the drop upward and it pours out into a sheet. The live picture is the preview; the centre card is your own scene in that stock. The drop never stops being the shutter.</figcaption></figure>
+  </div>
+  <div class="notes">
+    <div><h4>Interaction model</h4><p>One object with three states: bead (shoot), band (adjust), sheet (choose). All three are the same piece of glass morphing — <span class="mono" style="font-size:12.5px">glassEffectID</span> in one <span class="mono" style="font-size:12.5px">GlassEffectContainer</span> — so the eye never loses it.</p></div>
+    <div><h4>Gestures</h4><p>Tap: shoot. Hold: the band opens under the thumb; slide along it to set, slide inward to change parameter. Flick up: film sheet. Flick sideways: next lens, with the multiplier flashing in the bead. Drag slowly: move it. Flick down to the corner: gallery and rolls.</p></div>
+    <div><h4>Haptics</h4><p>The bead has weight. A low thump when it stretches, ticks per stop along the band, a rubbery snap when it closes. Moving it gives a faint continuous drag so it never feels like a mis-touch.</p></div>
+    <div><h4>Camera Control</h4><p>The button is a second drop. Click shoots; light-press and slide moves whichever parameter the band last held, and the on-screen bead swells to show the value. Double light-tap steps through the beads.</p></div>
+    <div><h4>One-handed reach</h4><p>This is the whole point: the control goes to the thumb, not the thumb to the control. The band's curve is drawn from the corner the bead is parked nearest, so it mirrors itself for the left hand.</p></div>
+    <div><h4>Accessibility</h4><p>VoiceOver sees an ordinary adjustable for each parameter plus a Shutter button; the bead is only their visual form. A setting pins it and enlarges it to 120 pt. With Reduce Transparency it becomes a solid dark disc with a white ring.</p></div>
+    <div class="risk"><h4>What's risky</h4><p>Tap, hold, flick and drag on one 100 pt target is a lot to tell apart; a mistaken shot or a mistaken move will infuriate. The timing thresholds need real tuning on a device. And the bead always covers some picture.</p></div>
+  </div>
+</section>
+
+<!-- =====================================================  03  EDGE & ISLAND  -->
+<section class="ap" id="a3" style="--ac:#6dffb0">
+  <div class="aph">
+    <div class="num">03</div>
+    <div><span class="tag">Hardware as interface</span><h2>Edge &amp; Island</h2><p>Hands on the Camera Control, eyes on the island. The screen between them is left entirely to the picture.</p></div>
+  </div>
+  <div class="row">
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fp" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg>
+      <!-- island grows shoulders -->
+      <div style="left:60px;top:10px;width:320px;height:45px;border-radius:23px;background:#000;z-index:20"></div>
+      <div class="c" style="left:78px;top:10px;height:45px;z-index:21;gap:8px"><span class="fl" style="width:8px;height:8px;border-radius:50%;background:#f1c9a0"></span><span class="fl" style="font:600 14px/1 -apple-system,system-ui">Portra 400</span></div>
+      <div class="c tn" style="right:78px;top:10px;height:45px;z-index:21;gap:7px;font:600 14px/1 -apple-system,system-ui"><span class="fl" style="color:#6dffb0">24</span><span class="fl" style="opacity:.5">left</span></div>
+      <!-- edge meter beside the Camera Control -->
+      <div style="right:0;top:596px;width:8px;height:104px;border-radius:4px 0 0 4px;background:#000"></div>
+      <div style="right:2px;top:640px;width:4px;height:16px;border-radius:2px;background:#6dffb0;box-shadow:0 0 10px #6dffb0"></div>
+      <div class="lab sh tn" style="right:16px;top:641px;font-size:10px;opacity:.85">0.0</div>
+      <!-- quiet fallback shutter -->
+      <div class="g cl" style="left:184px;bottom:44px;width:72px;height:72px;border-radius:50%;border-color:rgba(255,255,255,.5)"></div>
+      <div style="left:194px;bottom:54px;width:52px;height:52px;border-radius:50%;border:2px solid rgba(255,255,255,.75)"></div>
+      <div class="g dk c tn" style="left:36px;bottom:58px;width:52px;height:44px;border-radius:22px;font:600 14px/1 -apple-system,system-ui">1×</div>
+      <div style="right:36px;bottom:52px;width:56px;height:56px;border-radius:16px;overflow:hidden;box-shadow:0 0 0 1.5px rgba(255,255,255,.7)"><svg class="th fp" viewBox="150 380 260 260" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Resting</b>The island grows two shoulders: film on the left, frames left on the right. A needle at the screen edge, beside the button, is the meter. The on-screen shutter is a quiet fallback.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fp" style="filter:saturate(.86) sepia(.13) brightness(.9)" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg>
+      <!-- island, expanded -->
+      <div style="left:14px;top:10px;width:412px;height:168px;border-radius:46px;background:#000;z-index:20;box-shadow:0 20px 50px rgba(0,0,0,.45)"></div>
+      <div style="left:44px;top:62px;z-index:21"><div class="fl lab" style="color:#6dffb0;font-size:10px">Shutter · manual</div><div class="fl rd tn" style="font:600 62px/1 ui-rounded,-apple-system,system-ui;letter-spacing:-.03em;margin-top:4px">1/250</div></div>
+      <svg style="right:40px;top:70px;z-index:21" width="132" height="58" viewBox="0 0 132 58"><use href="#hist" width="132" height="50" fill="#6dffb0" opacity=".85"/><path d="M0 54h132" stroke="#fff" stroke-width="1" opacity=".3"/><path d="M66 50v8M0 50v8M132 50v8" stroke="#fff" stroke-width="1.5" opacity=".6"/><circle cx="52" cy="54" r="4" fill="#fff"/></svg>
+      <div class="c" style="left:44px;right:44px;top:142px;z-index:21;justify-content:space-between;font:600 12px/1 -apple-system,system-ui;letter-spacing:.04em">
+        <span class="fl" style="opacity:.45">EV −0.3</span><span class="fl" style="color:#6dffb0">1/250</span><span class="fl" style="opacity:.45">ISO 200</span><span class="fl" style="opacity:.45">ƒ1.8</span><span class="fl" style="opacity:.45">5600K</span><span class="fl" style="opacity:.45">AF</span>
+      </div>
+      <!-- Camera Control overlay at the edge -->
+      <div style="right:0;top:508px;width:62px;height:280px;border-radius:31px 0 0 31px;background:#000;box-shadow:-10px 0 40px rgba(0,0,0,.4)"></div>
+      <svg style="right:0;top:508px" width="62" height="280" viewBox="0 0 62 280"><g stroke="#fff" stroke-linecap="round"><g stroke-width="1.4" opacity=".45"><path d="M40 40h10M40 60h10M40 100h10M40 120h10M40 160h10M40 180h10M40 220h10M40 240h10"/></g><g stroke-width="2" opacity=".85"><path d="M34 80h16M34 200h16"/></g><path d="M22 140h30" stroke="#6dffb0" stroke-width="3"/></g>
+        <g fill="#fff" font-family="-apple-system,system-ui" font-size="10" font-weight="600" opacity=".6" text-anchor="end"><text x="29" y="84">500</text><text x="29" y="204">125</text></g></svg>
+      <div class="hi"></div>
+    </div><div class="cc on"></div></div>
+    <figcaption><b>Adjusting exposure</b>Light-press and slide. The scale lives at the edge under your finger; the reading opens out of the island at eye level with the histogram. Double light-tap walks along the bottom row.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fe" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg>
+      <div style="left:14px;top:10px;width:412px;height:262px;border-radius:46px;background:#000;z-index:20;box-shadow:0 20px 50px rgba(0,0,0,.45)"></div>
+      <div style="left:44px;top:62px;z-index:21;width:350px"><div class="fl lab" style="color:#6dffb0;font-size:10px">Film · 4 of 21</div><div class="fl" style="font:700 42px/1 -apple-system,system-ui;letter-spacing:-.035em;margin-top:6px">Ektar 100</div><div class="fl" style="font:400 14.5px/1.35 -apple-system,system-ui;opacity:.7;margin-top:8px">Saturated, fine-grained. Bright days and landscapes.</div></div>
+      <!-- swatch strip -->
+      <div class="c" style="left:34px;right:34px;top:198px;z-index:21;gap:7px;justify-content:center">
+        <i class="fl" style="width:22px;height:30px;border-radius:7px;background:linear-gradient(#d8b98c,#7b5a3a);opacity:.5"></i>
+        <i class="fl" style="width:22px;height:30px;border-radius:7px;background:linear-gradient(#f1c9a0,#9a8f86);opacity:.6"></i>
+        <i class="fl" style="width:26px;height:36px;border-radius:8px;background:linear-gradient(#e8b25a,#a05a22);opacity:.8"></i>
+        <i class="fl" style="width:40px;height:50px;border-radius:11px;background:linear-gradient(#3f9be0,#e2452e 60%,#f5c236);box-shadow:0 0 0 2px #000,0 0 0 4px #6dffb0"></i>
+        <i class="fl" style="width:26px;height:36px;border-radius:8px;background:linear-gradient(#3fb7c4,#273a7a);opacity:.8"></i>
+        <i class="fl" style="width:22px;height:30px;border-radius:7px;background:linear-gradient(#e7e7e7,#1c1c1c);opacity:.6"></i>
+        <i class="fl" style="width:22px;height:30px;border-radius:7px;background:linear-gradient(#bfbfbf,#3a3a3a);opacity:.5"></i>
+        <i class="fl" style="width:22px;height:30px;border-radius:7px;background:linear-gradient(#b7d48a,#2f5a3a);opacity:.4"></i>
+        <i class="fl" style="width:22px;height:30px;border-radius:7px;background:linear-gradient(#f29a8a,#5a2a4a);opacity:.3"></i>
+      </div>
+      <!-- picker overlay at the edge -->
+      <div style="right:0;top:548px;width:62px;height:200px;border-radius:31px 0 0 31px;background:#000;box-shadow:-10px 0 40px rgba(0,0,0,.4)"></div>
+      <div style="right:13px;top:572px;width:30px;height:30px;border-radius:9px;background:linear-gradient(#e8b25a,#a05a22);opacity:.5"></div>
+      <div style="right:9px;top:626px;width:38px;height:44px;border-radius:11px;background:linear-gradient(#3f9be0,#e2452e 60%,#f5c236);box-shadow:0 0 0 2px #6dffb0"></div>
+      <div style="right:13px;top:694px;width:30px;height:30px;border-radius:9px;background:linear-gradient(#3fb7c4,#273a7a);opacity:.5"></div>
+      <div class="hi"></div>
+    </div><div class="cc on"></div></div>
+    <figcaption><b>Choosing film</b>The film picker is a Camera Control picker: slide and the stock changes under the island, the whole picture re-rendering live. You can also swipe the island itself.</figcaption></figure>
+  </div>
+  <div class="notes">
+    <div><h4>Interaction model</h4><p>Input and display are pulled apart on purpose. The finger works at the edge where the button is; the answer appears at the top where the eye is. The picture between is never touched and never covered by a hand.</p></div>
+    <div><h4>Gestures</h4><p>On the button: click, light-press, slide, double light-tap. On the island: tap to open the last control, swipe ↔ to change parameter, drag ↕ on the open island to set it (so the phone works with no button at all). Pull the island down: the roll, gallery and settings.</p></div>
+    <div><h4>Haptics</h4><p>The button already has its own. We add only meaning: a doubled tick when the meter crosses zero, a long soft pulse when a setting would clip, and a distinct "seated" beat for film.</p></div>
+    <div><h4>Camera Control</h4><p>The primary instrument. Six controls in a fixed order — Exposure, Shutter, ISO, Focus, White balance (sliders) and Film, Lens (pickers) — with short labels and SF Symbols, as the system requires. A half-press holds focus and exposure.</p></div>
+    <div><h4>One-handed reach</h4><p>Right hand, portrait: thumb rests on the button; nothing else is needed. Landscape: index finger, like a real shutter. Left-handed and in a case with no cut-out, the island and the bottom shutter carry everything.</p></div>
+    <div><h4>Accessibility</h4><p>The expanded island is large, high-contrast white on true black — the most legible readout of the five. Every Camera Control setting has an on-screen equal. VoiceOver announces values as the island changes.</p></div>
+    <div class="risk"><h4>What's risky</h4><p>We cannot draw in the real Dynamic Island while in the foreground; this is our own black shape around the cut-out, and it must feel native or it will feel fake. The system overlay's look is Apple's, not ours. Top-of-screen swipes are a stretch on a Pro Max.</p></div>
+  </div>
+</section>
+
+<!-- =====================================================  04  SHEET  -->
+<section class="ap" id="a4" style="--ac:#ff7a45">
+  <div class="aph">
+    <div class="num">04</div>
+    <div><span class="tag">The roll is the app</span><h2>Sheet</h2><p>Shooting and looking are one continuous strip. The viewfinder is simply the next empty frame on the roll, and the shutter lives inside it.</p></div>
+  </div>
+  <div class="row">
+    <figure><div class="dev"><div class="ph" style="background:#0d0b09">
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <div class="mono" style="left:26px;top:70px;font:600 12px/1 ui-monospace,Menlo;letter-spacing:.1em;color:#ff7a45">ROLL 07 · GOLD 200</div>
+      <div class="mono tn" style="right:26px;top:70px;font:600 12px/1 ui-monospace,Menlo;letter-spacing:.1em;color:#ff7a45">15 ▸</div>
+      <!-- live frame -->
+      <div style="left:16px;top:94px;width:408px;height:580px;border-radius:30px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 30px 60px rgba(0,0,0,.6)"><svg class="th fg" viewBox="0 120 440 626" preserveAspectRatio="xMidYMid slice"><use href="#sc4" width="440" height="956"/></svg></div>
+      <!-- focus mark + meter -->
+      <svg style="left:176px;top:300px" width="72" height="72" viewBox="0 0 72 72" fill="none" stroke="#fff" stroke-width="1.5" opacity=".9"><path d="M2 16V8a6 6 0 016-6h8M56 2h8a6 6 0 016 6v8M70 56v8a6 6 0 01-6 6h-8M16 70H8a6 6 0 01-6-6v-8"/></svg>
+      <div class="g dk c tn" style="left:34px;top:616px;width:64px;height:40px;border-radius:20px;font:600 14px/1 -apple-system,system-ui">1×</div>
+      <!-- rebate readout -->
+      <div class="c mono tn" style="left:26px;right:26px;top:694px;justify-content:space-between;font:600 14px/1 ui-monospace,Menlo;letter-spacing:.02em">
+        <span class="fl">1/1000</span><span class="fl" style="opacity:.5">ƒ1.8</span><span class="fl">ISO 100</span><span class="fl">±0</span><span class="fl">5600K</span>
+      </div>
+      <!-- the strip -->
+      <div style="left:-40px;top:742px;width:104px;height:138px;border-radius:16px;overflow:hidden;opacity:.7"><svg class="th fg" viewBox="80 300 270 360" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg></div>
+      <div style="left:76px;top:742px;width:104px;height:138px;border-radius:16px;overflow:hidden;opacity:.85"><svg class="th fg" viewBox="120 380 240 320" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg></div>
+      <div style="left:192px;top:742px;width:104px;height:138px;border-radius:16px;overflow:hidden"><svg class="th fg" viewBox="60 380 300 400" preserveAspectRatio="xMidYMid slice"><use href="#sc4" width="440" height="956"/></svg></div>
+      <div class="mono tn" style="left:76px;top:890px;width:104px;text-align:center;font:600 11px/1 ui-monospace,Menlo;color:#ff7a45;opacity:.8">13</div>
+      <div class="mono tn" style="left:192px;top:890px;width:104px;text-align:center;font:600 11px/1 ui-monospace,Menlo;color:#ff7a45;opacity:.8">14</div>
+      <!-- next empty frame = shutter -->
+      <div style="left:308px;top:742px;width:104px;height:138px;border-radius:16px;border:1.5px dashed rgba(255,122,69,.7)"></div>
+      <div style="left:321px;top:772px;width:78px;height:78px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px #0d0b09,0 0 0 6px #fff,0 0 30px rgba(255,255,255,.25)"></div>
+      <div class="mono tn" style="left:308px;top:890px;width:104px;text-align:center;font:700 11px/1 ui-monospace,Menlo;color:#ff7a45">15</div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Resting</b>The live frame at the head of the roll. Below, the frames you have just made, and at the end the empty one — which is the shutter. Press it and the strip advances by one.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph" style="background:#0d0b09">
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <div class="mono" style="left:26px;top:70px;font:600 12px/1 ui-monospace,Menlo;letter-spacing:.1em;color:#ff7a45">ROLL 07 · GOLD 200</div>
+      <div class="mono tn" style="right:26px;top:70px;font:600 12px/1 ui-monospace,Menlo;letter-spacing:.1em;color:#ff7a45">15 ▸</div>
+      <div style="left:16px;top:94px;width:408px;height:580px;border-radius:30px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.14)"><svg class="th" style="filter:sepia(.3) saturate(1.3) brightness(.82)" viewBox="0 120 440 626" preserveAspectRatio="xMidYMid slice"><use href="#sc4" width="440" height="956"/></svg></div>
+      <!-- histogram laid on the frame's lower edge -->
+      <div class="g dk" style="left:34px;top:566px;width:372px;height:90px;border-radius:22px"></div>
+      <svg style="left:50px;top:580px" width="340" height="62" viewBox="0 0 340 62"><use href="#hist" width="340" height="52" fill="rgba(255,255,255,.8)"/><path d="M0 56h340" stroke="#fff" opacity=".25"/><path d="M118 52v10" stroke="#ff7a45" stroke-width="3" stroke-linecap="round"/><path d="M170 54v6" stroke="#fff" stroke-width="1.5" opacity=".6"/></svg>
+      <!-- rebate turned ruler -->
+      <div class="c mono tn" style="left:26px;right:26px;top:694px;justify-content:space-between;font:600 14px/1 ui-monospace,Menlo">
+        <span class="fl" style="color:#0d0b09;background:#ff7a45;border-radius:8px;padding:6px 8px;margin:-6px -8px">1/2000</span><span class="fl" style="opacity:.3">ƒ1.8</span><span class="fl" style="opacity:.45">ISO 100</span><span class="fl" style="color:#ff7a45">−0.7</span><span class="fl" style="opacity:.45">5600K</span>
+      </div>
+      <div style="left:0;right:0;top:736px;height:150px;background:linear-gradient(90deg,#0d0b09,#1a1512 30%,#1a1512 70%,#0d0b09)"></div>
+      <svg style="left:0;top:736px" width="440" height="150" viewBox="0 0 440 150">
+        <g stroke="#f3f1ec" stroke-linecap="round"><g stroke-width="1.3" opacity=".4"><path d="M36 22v16M66 22v16M124 22v16M154 22v16M286 22v16M316 22v16M374 22v16M404 22v16"/><path d="M190 22v16M250 22v16" /></g><g stroke-width="2" opacity=".8"><path d="M96 18v26M344 18v26"/></g></g>
+        <path d="M220 8v50" stroke="#ff7a45" stroke-width="3.5" stroke-linecap="round"/>
+        <g font-family="ui-monospace,Menlo,monospace" font-weight="600" text-anchor="middle" fill="#f3f1ec"><text x="96" y="76" font-size="15" opacity=".55">1/500</text><text x="344" y="76" font-size="15" opacity=".55">1/4000</text><text x="220" y="112" font-size="44" letter-spacing="-1.5">1/2000</text></g>
+      </svg>
+      <div class="mono" style="left:26px;top:862px;font:600 11px/1 ui-monospace,Menlo;letter-spacing:.1em;color:#ff7a45">M · TAP FOR AUTO</div>
+      <div style="right:26px;top:838px;width:56px;height:56px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #0d0b09,0 0 0 5px #fff"></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Adjusting exposure</b>The settings are written under the frame the way a lab prints them. Touch one and the strip becomes its ruler; the histogram lays itself along the frame's lower edge. The shutter shrinks but never leaves.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph" style="background:#0d0b09">
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <div style="left:26px;top:74px;font:700 34px/1 -apple-system,system-ui;letter-spacing:-.03em">Light table</div>
+      <div class="g dk c" style="right:26px;top:70px;width:44px;height:44px;border-radius:50%"><svg class="fl" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" style="position:static"><path d="M3 6h9M16 6h1M3 14h1M8 14h9"/><circle cx="14" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></svg></div>
+      <!-- roll 06 -->
+      <div class="mono" style="left:26px;top:142px;font:600 11px/1 ui-monospace,Menlo;letter-spacing:.1em;opacity:.55">ROLL 06 · TRI-X 400 · 36 FRAMES · 2 DEC</div>
+      <div class="c" style="left:26px;top:164px;gap:6px">
+        <div class="fl" style="width:74px;height:98px;border-radius:10px;overflow:hidden"><svg class="th fbw" viewBox="100 380 270 360" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:74px;height:98px;border-radius:10px;overflow:hidden"><svg class="th fbw" viewBox="60 300 300 400" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:74px;height:98px;border-radius:10px;overflow:hidden"><svg class="th fbw" viewBox="120 380 240 320" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:74px;height:98px;border-radius:10px;overflow:hidden"><svg class="th fbw" viewBox="140 360 240 320" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:74px;height:98px;border-radius:10px;overflow:hidden"><svg class="th fbw" viewBox="0 500 300 400" preserveAspectRatio="xMidYMid slice"><use href="#sc2" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:74px;height:98px;border-radius:10px;overflow:hidden"><svg class="th fbw" viewBox="60 380 300 400" preserveAspectRatio="xMidYMid slice"><use href="#sc4" width="440" height="956"/></svg></div>
+      </div>
+      <!-- roll 07 current -->
+      <div class="mono" style="left:26px;top:296px;font:600 11px/1 ui-monospace,Menlo;letter-spacing:.1em;color:#ff7a45">ROLL 07 · GOLD 200 · 14 OF 36</div>
+      <div class="c" style="left:26px;top:318px;gap:6px">
+        <div class="fl" style="width:92px;height:122px;border-radius:12px;overflow:hidden"><svg class="th fg" viewBox="60 260 300 400" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:92px;height:122px;border-radius:12px;overflow:hidden"><svg class="th fg" viewBox="80 300 270 360" preserveAspectRatio="xMidYMid slice"><use href="#sc1" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:92px;height:122px;border-radius:12px;overflow:hidden"><svg class="th fg" viewBox="120 380 240 320" preserveAspectRatio="xMidYMid slice"><use href="#sc3" width="440" height="956"/></svg></div>
+        <div class="fl" style="width:92px;height:122px;border-radius:12px;overflow:hidden"><svg class="th fg" viewBox="60 380 300 400" preserveAspectRatio="xMidYMid slice"><use href="#sc4" width="440" height="956"/></svg></div>
+      </div>
+      <!-- live tile -->
+      <div style="left:26px;top:452px;width:190px;height:252px;border-radius:22px;overflow:hidden;box-shadow:0 0 0 2px #ff7a45,0 0 50px rgba(255,122,69,.3)"><svg class="th fg" viewBox="0 190 440 584" preserveAspectRatio="xMidYMid slice"><use href="#sc4" width="440" height="956"/></svg></div>
+      <div class="c mono" style="left:38px;top:464px;height:24px;padding:0 9px;border-radius:12px;background:#ff7a45;color:#0d0b09;font:700 10px/1 ui-monospace,Menlo;letter-spacing:.1em;gap:5px"><span class="fl" style="width:6px;height:6px;border-radius:50%;background:#0d0b09"></span>LIVE · 15</div>
+      <div style="left:232px;top:466px;width:180px;font:400 14.5px/1.4 -apple-system,system-ui;color:#cfccc5">22 frames left on this roll. Tap the live frame to go back to shooting, or pinch it open.</div>
+      <div class="g dk c" style="left:232px;top:650px;height:44px;padding:0 18px;border-radius:22px;font:600 14px/1 -apple-system,system-ui">Finish roll early</div>
+      <!-- next roll tray -->
+      <div class="g dk" style="left:12px;right:12px;bottom:12px;height:214px;border-radius:40px 40px 58px 58px"></div>
+      <div style="left:36px;bottom:186px;font:700 19px/1 -apple-system,system-ui">Next roll</div>
+      <div class="lab" style="right:36px;bottom:188px;opacity:.5;font-size:10px">21 stocks</div>
+      <div style="left:36px;bottom:44px;width:108px;height:126px;border-radius:20px;background:linear-gradient(160deg,#3f9be0,#e2452e 62%,#f5c236);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)"><b class="ab" style="left:12px;bottom:28px;font:700 15px/1 -apple-system,system-ui">Ektar</b><span class="tn ab" style="left:12px;bottom:11px;font:600 11px/1 -apple-system,system-ui;opacity:.8">100 · colour</span></div>
+      <div style="left:156px;bottom:44px;width:108px;height:126px;border-radius:20px;background:linear-gradient(160deg,#f3d2ad,#b98f78 60%,#6b5a58);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 2px #fff"><b class="ab" style="left:12px;bottom:28px;font:700 15px/1 -apple-system,system-ui">Portra</b><span class="tn ab" style="left:12px;bottom:11px;font:600 11px/1 -apple-system,system-ui;opacity:.8">400 · skin</span></div>
+      <div style="left:276px;bottom:44px;width:108px;height:126px;border-radius:20px;background:linear-gradient(160deg,#3fb7c4,#273a7a 60%,#120f2a);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)"><b class="ab" style="left:12px;bottom:28px;font:700 15px/1 -apple-system,system-ui">800T</b><span class="tn ab" style="left:12px;bottom:11px;font:600 11px/1 -apple-system,system-ui;opacity:.8">800 · night</span></div>
+      <div style="left:396px;bottom:44px;width:108px;height:126px;border-radius:20px;background:linear-gradient(160deg,#eee,#777 60%,#111)"></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Choosing film</b>Pull down and the camera shrinks into its place on the light table. Past rolls above, the live frame glowing at the end of the current one, and the next roll waiting in a tray at the thumb.</figcaption></figure>
+  </div>
+  <div class="notes">
+    <div><h4>Interaction model</h4><p>There is no "camera" and "gallery". There is one vertical sheet of rolls, and the newest frame on it happens to be live. Zooming out is reviewing; zooming in is shooting. Film is chosen the way film is chosen: per roll.</p></div>
+    <div><h4>Gestures</h4><p>Tap the empty frame: shoot. Swipe the strip ↔: look back without leaving the camera. Tap a setting under the frame, then drag the ruler. Pull down, or pinch in: the light table. Pinch out on any frame: full view. Pinch on the live frame: lens.</p></div>
+    <div><h4>Haptics</h4><p>The advance is the signature: after each shot the strip slides one frame with a short ratchet of four ticks. The ruler ticks per third-stop. Finishing a roll gives one long, winding buzz.</p></div>
+    <div><h4>Camera Control</h4><p>Click shoots and advances. Light-press slides the last-touched setting, with the ruler following on screen. A long slide on the Film picker is offered only at the start of a roll, or after "Finish roll early".</p></div>
+    <div><h4>One-handed reach</h4><p>Everything interactive is in the bottom 260 pt: strip, shutter, readout, ruler, and the next-roll tray. The picture is pushed up, out of the thumb's way, and kept a clean 2:3.</p></div>
+    <div><h4>Accessibility</h4><p>Real, permanent, labelled controls — the most conventional of the five for VoiceOver and Switch Control. The mono read-out respects Dynamic Type by wrapping to two lines. Orange on near-black passes AA for large text; body text is off-white.</p></div>
+    <div class="risk"><h4>What's risky</h4><p>The picture is smaller than a full-bleed viewfinder, and people may read that as "less camera". Film-per-roll is charming until you walk indoors on frame 9; mid-roll swaps must be allowed in settings without ruining the idea.</p></div>
+  </div>
+</section>
+
+<!-- =====================================================  05  STRATA  -->
+<section class="ap" id="a5" style="--ac:#aab6ff">
+  <div class="aph">
+    <div class="num">05</div>
+    <div><span class="tag">Spatial depth</span><h2>Strata</h2><p>A photograph is light, through glass, onto film. So the viewfinder is three sheets in depth, and you tilt the phone to reach between them.</p></div>
+  </div>
+  <div class="row">
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fp" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- three plate edges, stacked -->
+      <div class="g" style="left:40px;right:40px;bottom:122px;height:44px;border-radius:16px 16px 6px 6px;background:rgba(120,150,255,.16)"></div>
+      <div class="g" style="left:28px;right:28px;bottom:80px;height:48px;border-radius:18px 18px 6px 6px;background:rgba(255,190,120,.2)"></div>
+      <div class="g" style="left:16px;right:16px;bottom:22px;height:66px;border-radius:22px 22px 46px 46px;background:rgba(255,255,255,.14)"></div>
+      <div class="c" style="left:60px;right:60px;bottom:134px;height:26px;justify-content:space-between;font:600 12.5px/1 -apple-system,system-ui"><span class="fl lab" style="font-size:10px;color:#cfd6ff">Glass</span><span class="fl tn">1× · 24 mm · AF</span></div>
+      <div class="c" style="left:48px;right:48px;bottom:94px;height:28px;justify-content:space-between;font:600 12.5px/1 -apple-system,system-ui"><span class="fl lab" style="font-size:10px;color:#ffd9b0">Film</span><span class="fl tn">Portra 400 · 9 / 36</span></div>
+      <div class="c" style="left:40px;right:40px;bottom:36px;height:40px;justify-content:space-between;font:600 14px/1 -apple-system,system-ui"><span class="fl lab" style="font-size:10px">Light</span><span class="fl tn">1/125 · ISO 400 · +0.3</span></div>
+      <!-- shutter floats above -->
+      <div class="g" style="left:172px;bottom:196px;width:96px;height:96px;border-radius:50%;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),0 30px 50px rgba(0,0,0,.5)"></div>
+      <div style="left:186px;bottom:210px;width:68px;height:68px;border-radius:50%;background:#fff"></div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Resting</b>Full picture. At the foot, the edges of three sheets seen end-on: Glass, Film, Light, each with its current state. The shutter floats a level above them and casts a real shadow.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fp" style="filter:blur(26px) brightness(.38) saturate(1.2);transform:scale(1.2)" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <div style="inset:0;perspective:1500px">
+        <!-- scene / glass -->
+        <div style="left:74px;top:318px;width:292px;height:390px;border-radius:30px;overflow:hidden;transform:rotateX(58deg) rotateZ(-34deg);box-shadow:0 0 0 1px rgba(255,255,255,.25),-30px 50px 60px rgba(0,0,0,.6)"><svg class="th fp" viewBox="0 150 440 588" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+        <!-- film -->
+        <div class="g" style="left:74px;top:208px;width:292px;height:390px;border-radius:30px;transform:rotateX(58deg) rotateZ(-34deg);background:rgba(255,176,100,.2);-webkit-backdrop-filter:blur(2px) saturate(1.4);backdrop-filter:blur(2px) saturate(1.4);opacity:.85"></div>
+        <!-- light (active) -->
+        <div class="g" style="left:74px;top:92px;width:292px;height:390px;border-radius:30px;transform:rotateX(58deg) rotateZ(-34deg);background:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(3px) brightness(1.25);backdrop-filter:blur(3px) brightness(1.25);border-color:#aab6ff;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),0 0 0 2px rgba(170,182,255,.5),0 0 50px rgba(170,182,255,.35)">
+          <svg style="left:24px;top:170px" width="244" height="190" viewBox="0 0 244 190"><use href="#hist" width="244" height="170" fill="rgba(255,255,255,.75)"/><path d="M0 178h244" stroke="#fff" opacity=".5"/><path d="M150 164v24" stroke="#aab6ff" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+      <!-- leaders -->
+      <div class="lab sh" style="left:30px;top:84px;color:#aab6ff">3 · Light</div>
+      <div class="lab sh" style="left:30px;top:108px;opacity:.55;font-size:10px">2 · Film · Portra 400</div>
+      <div class="lab sh" style="left:30px;top:130px;opacity:.55;font-size:10px">1 · Glass · 1×</div>
+      <!-- the active sheet's controls, flat and at the thumb -->
+      <div class="g dk" style="left:12px;right:12px;bottom:12px;height:258px;border-radius:40px 40px 58px 58px"></div>
+      <div class="rd tn" style="left:36px;bottom:176px;font:600 60px/1 ui-rounded,-apple-system,system-ui;letter-spacing:-.03em">+0.7</div>
+      <div class="lab" style="left:176px;bottom:186px;color:#aab6ff;font-size:10px">Exposure<br><span style="color:#fff;opacity:.55">1/60 · ISO 400</span></div>
+      <svg style="left:36px;bottom:118px" width="368" height="40" viewBox="0 0 368 40"><g stroke="#fff" stroke-linecap="round"><g stroke-width="1.3" opacity=".4"><path d="M23 12v16M46 12v16M92 12v16M115 12v16M161 12v16M207 12v16M253 12v16M276 12v16M322 12v16M345 12v16"/></g><g stroke-width="2" opacity=".8"><path d="M0 8v24M69 8v24M138 8v24M184 4v32M230 8v24M299 8v24M368 8v24"/></g></g><path d="M232 2v36" stroke="#aab6ff" stroke-width="4" stroke-linecap="round"/></svg>
+      <div class="c" style="left:28px;right:28px;bottom:44px;gap:8px;justify-content:space-between">
+        <span class="fl c" style="height:44px;flex:1;border-radius:22px;background:#aab6ff;color:#0c0f24;font:700 13px/1 -apple-system,system-ui">EV</span>
+        <span class="fl c" style="height:44px;flex:1;border-radius:22px;background:rgba(255,255,255,.1);font:600 13px/1 -apple-system,system-ui">Shutter</span>
+        <span class="fl c" style="height:44px;flex:1;border-radius:22px;background:rgba(255,255,255,.1);font:600 13px/1 -apple-system,system-ui">ISO</span>
+        <span class="fl c" style="height:44px;flex:1;border-radius:22px;background:rgba(255,255,255,.1);font:600 13px/1 -apple-system,system-ui">WB</span>
+      </div>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Adjusting exposure</b>Lift a sheet's edge and the picture falls away into its layers. Light is on top, carrying the histogram as if etched in it. The lifted sheet's controls arrive flat at the thumb — depth is for understanding, not for aiming.</figcaption></figure>
+
+    <figure><div class="dev"><div class="ph">
+      <svg class="sc fp" viewBox="0 0 440 956" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg>
+      <div class="di"></div><div class="sb"><i>9:41</i><u></u></div>
+      <!-- film sheets waiting in depth, left -->
+      <div style="left:-96px;top:170px;width:230px;height:540px;border-radius:26px;overflow:hidden;transform:perspective(900px) rotateY(64deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.5),20px 0 50px rgba(0,0,0,.5);opacity:.8"><svg class="th fbw" viewBox="0 150 300 700" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+      <div style="left:-56px;top:150px;width:230px;height:580px;border-radius:26px;overflow:hidden;transform:perspective(900px) rotateY(60deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.6),20px 0 50px rgba(0,0,0,.5)"><svg class="th fg" viewBox="0 150 300 700" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+      <!-- right -->
+      <div style="right:-96px;top:170px;width:230px;height:540px;border-radius:26px;overflow:hidden;transform:perspective(900px) rotateY(-64deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.5),-20px 0 50px rgba(0,0,0,.5);opacity:.8"><svg class="th ft" viewBox="140 150 300 700" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+      <div style="right:-56px;top:150px;width:230px;height:580px;border-radius:26px;overflow:hidden;transform:perspective(900px) rotateY(-60deg);box-shadow:0 0 0 1.5px rgba(255,255,255,.6),-20px 0 50px rgba(0,0,0,.5)"><svg class="th fe" viewBox="140 150 300 700" preserveAspectRatio="xMidYMid slice"><use href="#sc5" width="440" height="956"/></svg></div>
+      <div class="lab sh" style="left:26px;top:98px;font-size:10px;opacity:.8">Gold 200</div>
+      <div class="lab sh" style="right:26px;top:98px;font-size:10px;opacity:.8">Ektar 100</div>
+      <!-- current -->
+      <div class="g dk" style="left:60px;right:60px;bottom:40px;height:150px;border-radius:38px"></div>
+      <div style="left:84px;bottom:136px;font:700 28px/1 -apple-system,system-ui;letter-spacing:-.02em">Portra 400</div>
+      <div style="left:84px;bottom:86px;width:272px;font:400 14px/1.35 -apple-system,system-ui;opacity:.8">Soft contrast, kind to skin. Shade and overcast.</div>
+      <!-- tilt level -->
+      <svg style="left:84px;bottom:56px" width="272" height="16" viewBox="0 0 272 16"><path d="M0 8h272" stroke="#fff" stroke-width="1.5" opacity=".25" stroke-linecap="round"/><path d="M136 2v12" stroke="#fff" stroke-width="1.5" opacity=".5"/><circle cx="168" cy="8" r="6" fill="#aab6ff"/></svg>
+      <div class="hi"></div>
+    </div><div class="cc"></div></div>
+    <figcaption><b>Choosing film</b>Lift the Film sheet and the other stocks stand waiting at either side like panes in a rack, each already showing your scene. Tilt the phone, or swipe, and the next pane swings across the lens.</figcaption></figure>
+  </div>
+  <div class="notes">
+    <div><h4>Interaction model</h4><p>Three sheets, in the order light travels: Glass (lens, focus), Film (stock, roll), Light (exposure, white balance, meter). One is lifted at a time. This is also the app's whole information architecture, so nothing needs a menu.</p></div>
+    <div><h4>Gestures</h4><p>Tap an edge: lift that sheet. Drag up on the edges: fan all three. Then the flat panel does the work — a ruler, a row of four. Tilt left/right while Film is lifted to change stock (optional; swipe always works). Pull the whole stack down: rolls and gallery behind the last sheet.</p></div>
+    <div><h4>Haptics</h4><p>Sheets have thickness: a glassy "tink" as one lifts, a lower one as it settles. Tilting through film gives a soft detent at each pane so you can count without looking.</p></div>
+    <div><h4>Camera Control</h4><p>Click shoots. Double light-tap lifts the next sheet (Glass → Film → Light); slide adjusts that sheet's lead control — zoom, stock, or exposure. Three stops instead of seven keeps the overlay shallow.</p></div>
+    <div><h4>One-handed reach</h4><p>The edges and the flat panel sit in the bottom third. The 3D view above is display only; nothing up there needs a touch.</p></div>
+    <div><h4>Accessibility</h4><p>Reduce Motion replaces the exploded view with a plain three-tab panel — same structure, no tilt, no perspective. Tilt-to-choose is off by default for anyone with Reduce Motion or tremor settings. The three sheets map to three VoiceOver containers.</p></div>
+    <div class="risk"><h4>What's risky</h4><p>The most expensive to build and the easiest to make gimmicky. If the exploded view does not earn its place within a week of use, people will wish it were just tabs. Tilt input and holding a steady frame pull against each other.</p></div>
+  </div>
+</section>
+
+<footer>
+  <h3>If I had to pick</h3>
+  <p><b style="color:#f3f1ec">Bare's grammar with Edge &amp; Island's read-out.</b> Vertical-is-light and horizontal-is-film is the idea people would keep in their hands for years, and the island is the best place on this phone to show a number without covering the picture. Drop is the best fallback for one-handed shooting. Sheet is the strongest product story — the roll as the app — and could own the gallery whatever is chosen for the camera. Strata is a beautiful explanation that I would prototype before trusting.</p>
+  <p class="fine">Board 1 of 2 · directions 6–10 are in the companion file.</p>
+</footer>
+</div>
+</body>
+</html>

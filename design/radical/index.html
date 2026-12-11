@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latitude 2 — Radical directions</title>
+<meta name="claude:search" content="Ten radical camera-app concepts for an iPhone film camera on two design review boards: gesture-first glass designs (zero chrome, glass bead, island read-out, roll-first sheet, layered depth) and physical-object designs (loaded camera back, rangefinder, waist-level finder, darkroom safelight, toy instant camera). Dark phone mockups with interaction notes.">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0b0b0c;color:#f2f2f2;font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+nav{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid #222;flex-wrap:wrap;align-items:center}
+nav b{margin-right:8px;font-weight:600}
+button{font:inherit;color:#ddd;background:#1c1c1e;border:1px solid #333;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{background:#f2f2f2;color:#000}
+button:focus-visible{outline:2px solid #ffb347;outline-offset:2px}
+iframe{flex:1;border:0;width:100%}
+</style></head><body>
+<nav><b>Latitude 2 — ten radical directions</b>
+<button id="b1" aria-pressed="true">1–5 · Glass, gesture and light</button>
+<button id="b2" aria-pressed="false">6–10 · Objects, materials and play</button></nav>
+<iframe id="f" src="glass.html" title="Design board"></iframe>
+<script>{
+const f=document.getElementById('f'),b1=document.getElementById('b1'),b2=document.getElementById('b2');
+function show(n){f.src=n==2?'objects.html':'glass.html';b1.setAttribute('aria-pressed',n!=2);b2.setAttribute('aria-pressed',n==2);try{history.replaceState(null,'',n==2?'#objects':'#glass')}catch(e){}}
+b1.onclick=()=>show(1);b2.onclick=()=>show(2);
+if(location.hash=='#objects')show(2);
+}</script></body></html>
