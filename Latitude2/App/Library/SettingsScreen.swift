@@ -356,7 +356,7 @@ struct SettingsScreen: View {
                 sectionLabel("CAMERA DESIGN")
                 SettingsGroup {
                     ForEach(CameraDesign.offered, id: \.self) { d in
-                        choiceRow(d.title, detail: d.line, on: design == d) { design = d; Preferences.design = d }
+                        choiceRow(d.title, detail: d.line, on: design == d, design: d) { design = d; Preferences.design = d }
                     }
                 }
                 .padding(.bottom, 22)
@@ -441,9 +441,10 @@ struct SettingsScreen: View {
     private func setFormat(_ f: StillFormat) { format = f; if let capture { capture.format = f } else { Preferences.format = f } }
 
     /// A choice with a check when chosen. At AX3 and above the detail moves under the title.
-    private func choiceRow(_ title: String, detail: String?, on: Bool, action: @escaping () -> Void) -> some View {
+    private func choiceRow(_ title: String, detail: String?, on: Bool, design: CameraDesign? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
+                if let design { DesignThumbnail(design: design) }
                 RowStack {
                     Text(title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
@@ -684,5 +685,91 @@ enum SettingsStyle {
         shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),
                                           .init(color: .amberDeep, location: 1)], startPoint: .top, endPoint: .bottom))
             .shadow(color: Color.amberDeep.opacity(0.35), radius: 9, y: 5)
+    }
+}
+
+/// A design drawn small for its picker row: a phone-shaped sketch of its camera screen, not a screenshot. Decorative; the row says it.
+struct DesignThumbnail: View {
+    static let size = CGSize(width: 36, height: 52)
+    let design: CameraDesign
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        ZStack {
+            switch design {
+            case .classic: classic
+            case .pop: pop
+            case .loaded: loaded
+            case .bare: bare
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(ControlStyle.hairline, lineWidth: 1))
+        .accessibilityHidden(true)
+    }
+
+    /// The same small landscape stands in for the picture in every design.
+    private var picture: some View {
+        // The hill is an overlay so its width never widens the sketch.
+        LinearGradient(colors: [Color(hex: 0x7FB6D9), Color(hex: 0xF2C89B)], startPoint: .top, endPoint: .bottom)
+            .overlay(alignment: .bottom) { Ellipse().fill(Color(hex: 0x3F6B4A)).frame(width: 60, height: 16).offset(x: 10, y: 9) }
+            .clipped()
+    }
+
+    /// The dial's arc over the shutter, with a key either side.
+    private var classic: some View {
+        VStack(spacing: 3) {
+            picture.frame(height: 28).clipShape(.rect(cornerRadius: 2))
+            ZStack {
+                Circle().trim(from: 0.55, to: 0.95).stroke(Color.amber, style: StrokeStyle(lineWidth: 1.5, dash: [1, 1.5]))
+                    .frame(width: 30, height: 30).offset(y: 9)
+                HStack(spacing: 5) {
+                    Circle().fill(ControlStyle.hairline).frame(width: 5)
+                    Circle().fill(.white).frame(width: 9)
+                    Circle().fill(ControlStyle.hairline).frame(width: 5)
+                }
+                .offset(y: 4)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(3)
+        .background(Color.black)
+    }
+
+    /// Cream plastic: the picture in a dark rim, three chunky round keys under it.
+    private var pop: some View {
+        VStack(spacing: 4) {
+            picture.frame(height: 26).clipShape(.rect(cornerRadius: 4)).padding(1.5).background(Pop.recess, in: .rect(cornerRadius: 5))
+            HStack(spacing: 2.5) {
+                Circle().fill(Pop.teal).frame(width: 7)
+                Circle().fill(Pop.accent).overlay(Circle().stroke(Pop.creamEdge, lineWidth: 1.5)).frame(width: 11)
+                Circle().fill(Pop.yellow).frame(width: 7)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(3)
+        .background(Pop.cream)
+    }
+
+    /// A dark camera back: the film-memo window, a chrome shutter and the wind lever under the thumb.
+    private var loaded: some View {
+        VStack(spacing: 3) {
+            picture.frame(height: 26).clipShape(.rect(cornerRadius: 1))
+            HStack(spacing: 0) {
+                Rectangle().fill(Loaded.cream).frame(width: 12, height: 7).overlay(alignment: .leading) { Rectangle().fill(Loaded.amber).frame(width: 3) }
+                Spacer(minLength: 0)
+                Circle().fill(Loaded.chrome).frame(width: 7)
+            }
+            Capsule().fill(Loaded.chrome).frame(width: 14, height: 3).rotationEffect(.degrees(-30)).frame(maxWidth: .infinity, alignment: .trailing)
+            Spacer(minLength: 0)
+        }
+        .padding(3)
+        .background(Loaded.ink)
+    }
+
+    /// The picture, edge to edge; a faint glass read-out is all that sits on it.
+    private var bare: some View {
+        picture.overlay(alignment: .bottom) { Capsule().fill(.white.opacity(0.35)).frame(width: 16, height: 4).padding(.bottom, 5) }
     }
 }

@@ -17,9 +17,14 @@ enum CameraDesign: String, CaseIterable {
         }
     }
 
-    /// The first-use card's words: the settings row's line, and for Bare what no gesture shows.
+    /// The first-use card's words: the settings row's line, then what the design's own controls do not show.
     var hint: String {
-        self == .bare ? line + " Two fingers: tap for Pro, swipe down for settings. Tap the frame count for every control." : line
+        switch self {
+        case .classic: line
+        case .pop: line + " Tap LIGHT to open the wheels, then roll them."
+        case .loaded: line + " Stroke the lever to wind on before each shot."
+        case .bare: line + " Two fingers: tap for Pro, swipe down for settings. Tap the frame count for every control."
+        }
     }
 
     /// The designs that are built; each later one is added here when it is drawn.

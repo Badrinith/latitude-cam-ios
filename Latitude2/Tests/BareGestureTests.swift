@@ -96,7 +96,6 @@ final class BareGestureTests: XCTestCase {
         XCTAssertEqual(BareBar.seconds, 4)
         XCTAssertTrue(CameraDesign.bare.hint.contains("Two fingers: tap for Pro, swipe down for settings"))   // the hint teaches them
         XCTAssertTrue(CameraDesign.bare.hint.contains("frame count"))
-        XCTAssertEqual(CameraDesign.pop.hint, CameraDesign.pop.line)
         for phone in PopLayoutTests.phones {
             let safeRect = CGRect(x: phone.safe.left, y: phone.safe.top, width: phone.size.width - phone.safe.left - phone.safe.right,
                                   height: phone.size.height - phone.safe.top - phone.safe.bottom)
