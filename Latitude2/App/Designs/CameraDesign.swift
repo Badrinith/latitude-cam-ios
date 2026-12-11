@@ -1,4 +1,5 @@
-import Foundation
+import CoreGraphics
+import LatitudeKit
 
 /// The looks the camera screen can wear. The owner picks one in Settings; the camera reads it when settings closes.
 enum CameraDesign: String, CaseIterable {
@@ -18,4 +19,11 @@ enum CameraDesign: String, CaseIterable {
 
     /// The designs that are built; each later one is added here when it is drawn.
     static var offered: [CameraDesign] { [.classic] }
+}
+
+extension CameraDesign {
+    /// What the screen draws: the chosen design only on an upright phone, with no fold and no hinge; Classic everywhere else.
+    static func shown(chosen: CameraDesign, wide: Bool, fold: CGRect?, hinge: Hinge) -> CameraDesign {
+        wide || fold != nil || hinge != .none ? .classic : chosen
+    }
 }
