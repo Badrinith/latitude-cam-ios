@@ -78,6 +78,15 @@ final class CameraLayoutTests: XCTestCase {
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
             for b in named + tools[(i + 1)...] { XCTAssertFalse(t.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(t.0) overlaps \(b.0)", file: file, line: line) }
         }
+        // The lens wheel opened out never covers the dial, the film rail, the readout or the gallery, and stays on the screen.
+        if wheel, L.dial == .half {
+            let o = L.openWheel(), c = L.dialCentre, near = CGPoint(x: min(max(c.x, o.minX), o.maxX), y: min(max(c.y, o.minY), o.maxY))
+            XCTAssertGreaterThanOrEqual(hypot(near.x - c.x, near.y - c.y), L.dialRadius + 4, "\(tag): the opened wheel \(o) on the ring", file: file, line: line)
+            XCTAssertEqual(o.maxX, L[.lens].maxX, "\(tag): the opened wheel leaves the lens slot's edge", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(o.width, 52, file: file, line: line)
+            XCTAssertTrue(screen.contains(o), "\(tag): the opened wheel off the screen \(o)", file: file, line: line)
+            for (n, r) in [("film", L.film), ("readout", L.reading), ("gallery", L[.gallery])] { XCTAssertFalse(o.insetBy(dx: 0.5, dy: 0.5).intersects(r), "\(tag): the opened wheel over the \(n)", file: file, line: line) }
+        }
         named += tools
         for (n, r) in named where n.hasPrefix("key") || n == "lens" || n == "status" || n.hasPrefix("tool") || n == "film" {
             XCTAssertGreaterThanOrEqual(min(r.width, r.height), 44, "\(tag): \(n) under 44 pt", file: file, line: line)

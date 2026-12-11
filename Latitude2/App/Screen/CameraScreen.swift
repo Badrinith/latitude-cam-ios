@@ -550,8 +550,10 @@ struct CameraScreen: View {
             .place(layout[.reset])
             .transition(.opacity)
         }
+        let wheel = layout.openWheel()
         LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }, row: layout[.flip].width == 0, turns: lensTurns,
-                   onStep: { controls?.detent() }) { controls?.press() }.place(layout[.lens]).zIndex(1)   // opened out, over the dial
+                   onStep: { controls?.detent() }, open: wheel.size, lift: layout[.lens].midY - wheel.midY) { controls?.press() }
+            .place(layout[.lens]).zIndex(1)   // opened out over the picture, clear of the dial
         if layout[.flip].width > 0, let camera = source as? LensCamera, let front = camera.lenses.first(where: \.front),
            let back = Lens.nextBack(after: nil, in: Lens.sorted(camera.lenses)) {
             // The camera switch: the front camera, or back to the wide. The lens key reads the camera afresh after it.
