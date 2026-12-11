@@ -338,7 +338,8 @@ public struct CameraLayout: Sendable, Equatable {
             // Every key 52 pt and inside the readout's edges, so none stands out past the column: settings and Pro in the top bar,
             // reset under Pro, the gallery and the lens wheel in the row.
             let left = reading.minX, right = reading.maxX - side
-            status = CGRect(x: left + side + 4, y: statusTop, width: max(0, right - 4 - (left + side + 4)), height: side)   // 4 pt gaps: the film key keeps its full line
+            let top = max(safeRect.minY, statusTop - 3)   // up to the safe edge: the keys' 3 pt side wall below them ends in the bar, clear of the picture
+            status = CGRect(x: left + side + 4, y: top, width: max(0, right - 4 - (left + side + 4)), height: side)   // 4 pt gaps: the film key keeps its full line
             func clear(_ r: CGRect) -> Bool {
                 let near = CGPoint(x: min(max(centre.x, r.minX), r.maxX), y: min(max(centre.y, r.minY), r.maxY))
                 return hypot(near.x - centre.x, near.y - centre.y) > R
@@ -349,8 +350,8 @@ public struct CameraLayout: Sendable, Equatable {
                 ? under : film.minY - 12 - side
             tools = Slot.allCases.map { slot in
                 switch slot {
-                case .settings: CGRect(x: left, y: statusTop, width: side, height: side)
-                case .pro: CGRect(x: right, y: statusTop, width: side, height: side)
+                case .settings: CGRect(x: left, y: top, width: side, height: side)
+                case .pro: CGRect(x: right, y: top, width: side, height: side)
                 case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
                 case .gallery: CGRect(x: left, y: row, width: side, height: side)
                 case .lens: CGRect(x: right, y: row, width: side, height: side)
@@ -358,8 +359,9 @@ public struct CameraLayout: Sendable, Equatable {
                 }
             }
             if row < under { callout.origin.y = row - 8 - 44 }     // the row over the film rail: the callout above it
-            let top = max(meter.minY, status.maxY + 8)
-            meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
+            let mTop = max(meter.minY, status.maxY + 8)
+            meter = CGRect(x: left, y: mTop,     // in line with settings and the gallery
+                           width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - mTop))
             if meter.height < 120 { meter.size.height = 0 }
         }
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,

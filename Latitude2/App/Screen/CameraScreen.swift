@@ -551,7 +551,7 @@ struct CameraScreen: View {
             .transition(.opacity)
         }
         LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }, row: layout[.flip].width == 0, turns: lensTurns,
-                   onStep: { controls?.detent() }) { controls?.press() }.place(layout[.lens])
+                   onStep: { controls?.detent() }) { controls?.press() }.place(layout[.lens]).zIndex(1)   // opened out, over the dial
         if layout[.flip].width > 0, let camera = source as? LensCamera, let front = camera.lenses.first(where: \.front),
            let back = Lens.nextBack(after: nil, in: Lens.sorted(camera.lenses)) {
             // The camera switch: the front camera, or back to the wide. The lens key reads the camera afresh after it.
@@ -631,14 +631,22 @@ struct CameraScreen: View {
         let spoken = controls?.noticeSentence ?? text
         let (band, _) = FilmCartridge.colours(loadedStock.family)
         return Button { openFilm() } label: {
-            // The film key: a 52 pt glass capsule (the one every bar taps, CapsuleKey), sized to its text, with the film's band dot.
+            // The film key: a 52 pt glass capsule filling its slot between settings and Pro, with the film's band dot, and the keys'
+            // side wall and shadow under it so the three read as one row of the same raised keys.
             HStack(spacing: 8) {
                 Circle().fill(band).frame(width: 7, height: 7)
                 PillLabel(text: text, short: short, locked: controls?.isLocked ?? false)
             }
             .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity)
             .frame(height: CameraLayout.toolSide)
             .instrumentGlass(in: .capsule, interactive: true)
+            .background {
+                Capsule().fill(LinearGradient(colors: [Color(hex: 0x2A2C31), Color(hex: 0x0B0C0E)], startPoint: .top, endPoint: .bottom))
+                    .overlay(Capsule().strokeBorder(.black.opacity(0.6), lineWidth: 0.5))
+                    .offset(y: ControlStyle.wall)
+                    .outerShadow(Capsule(), color: .black.opacity(0.6), radius: 5, y: ControlStyle.wall + 2.5)
+            }
             .matchedTransitionSource(id: "pill", in: sheetSource)
             .dynamicTypeSize(...DynamicTypeSize.large)   // the key holds one line; the large content viewer has the text
             .frame(maxWidth: .infinity, maxHeight: .infinity)
