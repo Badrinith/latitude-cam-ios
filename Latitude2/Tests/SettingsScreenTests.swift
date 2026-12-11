@@ -41,7 +41,7 @@ final class SettingsScreenTests: XCTestCase {
     func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
         XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
         XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
-        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded])
+        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded, .bare])
     }
 
     func testSupportMailCarriesTheVersionAndDevice() throws {

@@ -39,7 +39,8 @@ import LatitudeKit
         switch design {
         case .pop: PopScreen(deck: deck)
         case .loaded: LoadedScreen(deck: deck)
-        case .classic, .bare: deck.picture
+        case .bare: BareScreen(deck: deck)
+        case .classic: deck.picture
         }
     }
 }

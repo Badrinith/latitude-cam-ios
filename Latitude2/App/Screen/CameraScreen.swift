@@ -470,7 +470,7 @@ struct CameraScreen: View {
                 CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
             }
             message.frame(width: size.width, height: size.height)
-            if shown != .pop, shown != .loaded { quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid) }   // Pop's is a print, Loaded's in its negatives
+            if shown != .pop, shown != .loaded, shown != .bare { quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid) }   // Pop's is a print, Loaded's in its negatives; Bare keeps the picture clear
             if !hintsDone.contains(shown), !Preferences.hintSeen(shown) {
                 DesignHint(design: shown) { withAnimation(reduceMotion ? nil : .smooth) { _ = hintsDone.insert(shown) } }
                     .frame(width: size.width, height: size.height)

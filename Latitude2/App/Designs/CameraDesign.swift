@@ -18,7 +18,7 @@ enum CameraDesign: String, CaseIterable {
     }
 
     /// The designs that are built; each later one is added here when it is drawn.
-    static var offered: [CameraDesign] { [.classic, .pop, .loaded] }
+    static var offered: [CameraDesign] { [.classic, .pop, .loaded, .bare] }
 }
 
 extension CameraDesign {
