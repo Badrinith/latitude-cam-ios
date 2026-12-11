@@ -71,6 +71,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     }
 
     func setExposure(_ command: ExposureCommand) { pipeline.order(.exposure) { $0.exposure = command } }
+    func setBias(_ stops: Double) { pipeline.order(.bias) { $0.bias = stops } }
     func setFocus(lensPosition: Double?) { pipeline.order(.focus) { $0.focus = lensPosition } }
     func setWhiteBalance(kelvin: Double?, tint: Double) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin; $0.tint = tint } }
     func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? { await pipeline.measureWhite(centre: centre) }
@@ -194,10 +195,10 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 // @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
     struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var colour = FrameColour.sRGB }
-    enum Part: Hashable, CaseIterable { case exposure, focus, whiteBalance, lock, point }
+    enum Part: Hashable, CaseIterable { case exposure, bias, focus, whiteBalance, lock, point }
     /// The last command of each kind, and the kinds given since they were last carried out.
     struct Orders: Sendable {
-        var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, point: CGPoint?
+        var exposure = ExposureCommand.automatic, bias = 0.0, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, point: CGPoint?
         var waiting: Set<Part> = []
     }
     enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
@@ -584,6 +585,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             }
         } else {
             if !parts.isDisjoint(with: [.exposure, .lock, .point]) { setExposure(o.exposure, on: device) }
+            if parts.contains(.bias) { device.setExposureTargetBias(min(max(Float(o.bias), device.minExposureTargetBias), device.maxExposureTargetBias)) }
             if !parts.isDisjoint(with: [.focus, .lock, .point]) {
                 setFocus(o.focus, on: device, newPoint: parts.contains(.point), tapped: parts.contains(.point) && o.point != nil)
             }
