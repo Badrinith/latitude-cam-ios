@@ -453,11 +453,14 @@ struct CameraScreen: View {
                         .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns, swipe: swipeAcross) }),
                     controls: controls, capture: capture, film: loadedStock, size: size, safe: safe, hand: hand,
                     openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
-                    onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 })
+                    onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 },
+                    lens: (source as? LensCamera)?.lens, preview: preview,
+                    openShot: { shot in preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) })
                 CameraDeck.view(for: shown, deck: deck)
                 CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
             }
-            quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid)
+            message.frame(width: size.width, height: size.height)
+            if shown != .pop { quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid) }   // Pop draws its own, as a print
             if !hintsDone.contains(shown), !Preferences.hintSeen(shown) {
                 DesignHint(design: shown) { withAnimation(reduceMotion ? nil : .smooth) { _ = hintsDone.insert(shown) } }
                     .frame(width: size.width, height: size.height)
@@ -467,15 +470,13 @@ struct CameraScreen: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
     }
 
-    /// One lens either way along the back lenses (the front camera has its own switch); stops at the ends.
+    /// A design's lens step: every lens in the lens wheel's order (the front camera, then the back by zoom), round the list.
     private func stepLens(_ by: Int) {
         guard let camera = source as? LensCamera else { return }
-        let back = Lens.sorted(camera.lenses).filter { !$0.front }
-        guard let at = back.firstIndex(where: { $0 == camera.lens }) else { return }
-        let to = min(max(at + by, 0), back.count - 1)
-        guard to != at else { return }
+        let sorted = Lens.sorted(camera.lenses), all = sorted.filter(\.front) + sorted.filter { !$0.front }
+        guard all.count > 1, let at = all.firstIndex(where: { $0 == camera.lens }) else { return }
         controls?.detent()
-        camera.choose(back[to])
+        camera.choose(all[((at + by) % all.count + all.count) % all.count])
         lensTurns += 1
     }
 

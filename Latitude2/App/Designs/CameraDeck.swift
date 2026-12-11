@@ -17,6 +17,9 @@ import LatitudeKit
     let onStepFilm: (Int) -> Void
     let onStepLens: (Int) -> Void
     let onSetPro: (Bool) -> Void
+    var lens: Lens? = nil                 // the lens in use, read afresh whenever a lens is chosen
+    var preview: QuickPreviewModel? = nil // the last shot, for a design that draws its own quick preview
+    var openShot: (CaptureModel.Preview) -> Void = { _ in }   // the gallery, on that shot
 
     /// A film `by` places along `FilmStock.all`. Past the first or last stock nothing changes and the end stop is felt; otherwise the
     /// screen's own step (Classic's rail) loads it, with its refusals and detent. Classic's rail itself still wraps round.
@@ -26,13 +29,15 @@ import LatitudeKit
         guard FilmStock.all.indices.contains(at + by) else { return controls.wall() }
         onStepFilm(by)
     }
+    /// A lens `by` places along every lens (the front camera first, then the back by zoom), round the list.
     func stepLens(_ by: Int) { onStepLens(by) }
     func setPro(_ on: Bool) { onSetPro(on) }
 
     /// A design's drawing. Classic is drawn by the screen itself; each later design adds its case here.
     @ViewBuilder static func view(for design: CameraDesign, deck: CameraDeck) -> some View {
         switch design {
-        case .classic, .pop, .loaded, .bare: deck.picture
+        case .pop: PopScreen(deck: deck)
+        case .classic, .loaded, .bare: deck.picture
         }
     }
 }
