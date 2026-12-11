@@ -53,9 +53,9 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.firstRun") }
         set { defaults.set(newValue, forKey: "latitude2.firstRun") }
     }
-    /// The camera screen's design; Classic until another is chosen or if the stored name is unknown.
+    /// The camera screen's design; Classic until another is chosen, or if the stored one is unknown or not built yet.
     static var design: CameraDesign {
-        get { defaults.string(forKey: "latitude2.design").flatMap(CameraDesign.init(rawValue:)) ?? .classic }
+        get { defaults.string(forKey: "latitude2.design").flatMap(CameraDesign.init(rawValue:)).flatMap { CameraDesign.offered.contains($0) ? $0 : nil } ?? .classic }
         set { defaults.set(newValue.rawValue, forKey: "latitude2.design") }
     }
     /// Loaded: the film winds on by itself after each shot.

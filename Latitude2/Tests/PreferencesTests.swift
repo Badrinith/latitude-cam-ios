@@ -53,8 +53,16 @@ final class PreferencesTests: XCTestCase {
     }
     func testDesignDefaultsToClassicAndRoundTrips() {
         XCTAssertEqual(Preferences.design, .classic)
-        Preferences.design = .loaded; XCTAssertEqual(Preferences.design, .loaded)
-        XCTAssertEqual(Preferences.defaults.string(forKey: "latitude2.design"), "loaded")
+        for d in CameraDesign.offered {
+            Preferences.design = d; XCTAssertEqual(Preferences.design, d)
+            XCTAssertEqual(Preferences.defaults.string(forKey: "latitude2.design"), d.rawValue)
+        }
+    }
+    func testUnofferedDesignIsClassic() {
+        for d in CameraDesign.allCases where !CameraDesign.offered.contains(d) {
+            Preferences.defaults.set(d.rawValue, forKey: "latitude2.design")
+            XCTAssertEqual(Preferences.design, .classic)
+        }
     }
     func testUnknownDesignIsClassic() {
         Preferences.defaults.set("zebra", forKey: "latitude2.design")
