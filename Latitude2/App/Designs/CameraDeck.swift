@@ -20,6 +20,7 @@ import LatitudeKit
     var lens: Lens? = nil                 // the lens in use, read afresh whenever a lens is chosen
     var preview: QuickPreviewModel? = nil // the last shot, for a design that draws its own quick preview
     var openShot: (CaptureModel.Preview) -> Void = { _ in }   // the gallery, on that shot
+    var winder: Winder? = nil              // Loaded's wind lever, while Loaded is shown
 
     /// A film `by` places along `FilmStock.all`. Past the first or last stock nothing changes and the end stop is felt; otherwise the
     /// screen's own step (Classic's rail) loads it, with its refusals and detent. Classic's rail itself still wraps round.
@@ -37,7 +38,8 @@ import LatitudeKit
     @ViewBuilder static func view(for design: CameraDesign, deck: CameraDeck) -> some View {
         switch design {
         case .pop: PopScreen(deck: deck)
-        case .classic, .loaded, .bare: deck.picture
+        case .loaded: LoadedScreen(deck: deck)
+        case .classic, .bare: deck.picture
         }
     }
 }

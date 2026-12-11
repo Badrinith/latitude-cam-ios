@@ -112,6 +112,7 @@ struct CameraScreen: View {
     @State private var design = Preferences.design    // the chosen look; read again when settings closes
     @State private var shownDesign = Preferences.design   // what is drawn: the choice, or Classic where the choice does not fit
     @State private var hintsDone: Set<CameraDesign> = []  // hints dismissed this run
+    @State private var winder: Winder?                // Loaded's wind lever while Loaded is shown; a new one, wound, each time it comes up
 
     init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
          gallery: GalleryModel? = nil, images: FrameImages? = nil) {
@@ -147,10 +148,7 @@ struct CameraScreen: View {
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
                         .animation(reduceMotion ? nil : .smooth, value: layout)
                         .onChange(of: layout.dial == .quarter, initial: true) { _, wide in panelled = wide }
-                        .onChange(of: shown, initial: true) { _, now in
-                            shownDesign = now
-                            if now == .classic { startWalkthrough() } else { leaveWalkthrough() }   // it is drawn only over Classic
-                        }
+                        .onChange(of: shown, initial: true) { _, now in designShown(now) }
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
@@ -261,6 +259,7 @@ struct CameraScreen: View {
         frontScreen = Preferences.frontScreen
         let was = design
         design = Preferences.design
+        winder?.auto = Preferences.autoWind
         firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
         guard !firstRun else { return }                   // the tour opens again; the camera starts when it closes
         if CameraDesign.shownStays(was: was, now: design, shown: shownDesign) { startWalkthrough() }
@@ -282,6 +281,14 @@ struct CameraScreen: View {
             return
         }
         cover = c
+    }
+
+    /// What is drawn changed. Loaded comes up with a new winder, wound, whose refusal joins the shutter's; any other design drops it.
+    private func designShown(_ now: CameraDesign) {
+        shownDesign = now
+        winder = now == .loaded ? Winder(auto: Preferences.autoWind) : nil
+        wire()
+        if now == .classic { startWalkthrough() } else { leaveWalkthrough() }   // it is drawn only over Classic
     }
 
     /// The walkthrough of the buttons, once, after the tour: Pro goes on for it, so the dial, the keys and reset show, and back after.
@@ -331,7 +338,7 @@ struct CameraScreen: View {
         guard let capture else {
             let refusal = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
             controls.onFire = nil
-            controls.shootingRefusal = { refusal }
+            controls.shootingRefusal = winding { refusal }
             return
         }
         renderer.recipe = capture.liveRecipe
@@ -349,10 +356,13 @@ struct CameraScreen: View {
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }
         controls.frameLabel = { capture.roll?.frameLabel($0) ?? String(format: "%02d", $0) }
-        controls.shootingRefusal = { capture.checkSpace() }   // the free space at most every 3 s; returns the refusal
+        controls.shootingRefusal = winding { capture.checkSpace() }   // the free space at most every 3 s; returns the refusal
         // fire() returns its own result, which ControlsModel shows; onResult carries only the develop queue's.
         capture.onResult = { [weak controls] in controls?.show($0) }
     }
+
+    /// The screen's refusal, then, while Loaded is shown, the winder's.
+    private func winding(_ refusal: @escaping @MainActor () -> String?) -> @MainActor () -> String? { winder?.guarding(refusal) ?? refusal }
 
     private var abilities: StillAbilities { (source as? StillCamera)?.stillAbilities ?? StillAbilities(sensorRAW: false, proRAW: false) }
 
@@ -455,12 +465,12 @@ struct CameraScreen: View {
                     openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
                     onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 },
                     lens: (source as? LensCamera)?.lens, preview: preview,
-                    openShot: { shot in preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) })
+                    openShot: { shot in preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }, winder: winder)
                 CameraDeck.view(for: shown, deck: deck)
                 CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
             }
             message.frame(width: size.width, height: size.height)
-            if shown != .pop { quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid) }   // Pop draws its own, as a print
+            if shown != .pop, shown != .loaded { quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid) }   // Pop's is a print, Loaded's in its negatives
             if !hintsDone.contains(shown), !Preferences.hintSeen(shown) {
                 DesignHint(design: shown) { withAnimation(reduceMotion ? nil : .smooth) { _ = hintsDone.insert(shown) } }
                     .frame(width: size.width, height: size.height)
@@ -468,6 +478,7 @@ struct CameraScreen: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
+        .onChange(of: controls?.shots) { winder?.fired() }   // a shot leaves Loaded's lever to be wound
     }
 
     /// A design's lens step: every lens in the lens wheel's order (the front camera, then the back by zoom), round the list.
