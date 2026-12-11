@@ -149,22 +149,20 @@ public struct RawDecoder: Sendable {
         return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
-    /// Opens the file: one CIRAWFilter with the camera's look switched off. Its `upright` image renders any number of regions.
+    /// Opens the file: one CIRAWFilter with the camera's look switched off and its exposure kept. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
         Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
         guard let f = CIRAWFilter(imageURL: url), f.nativeSize.width > 0, f.nativeSize.height > 0 else {
             throw RawError.unreadable
         }
-        f.baselineExposure = 0
         f.shadowBias = 0
         f.boostAmount = 0
         f.localToneMapAmount = 0
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
-        // With Apple's boost off, a RAW lands about 0.7 stop darker than the camera's own rendering of the same shot, which
-        // is what the viewfinder showed. shortcut: measured on one iPhone 12 MP RAW; recheck with ProRAW and more scenes.
-        f.exposure = 0.7
+        // baselineExposure stays the file's own: it carries the gain the camera applied past the sensor (several stops in
+        // dim light), which the viewfinder showed. Boost and local tone mapping stay off; they are the camera's look, not its exposure.
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived
