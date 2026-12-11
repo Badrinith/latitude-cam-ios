@@ -275,7 +275,7 @@ public struct CameraLayout: Sendable, Equatable {
         }
         // The film key: a 52 pt capsule, up to 300 wide, clear of the meter's column on either side.
         let statusWidth = max(120, min(300, (wide ? hi - lo : safeRect.width) - 2 * 56))
-        let status = clear(CGRect(x: (wide ? (lo + hi) / 2 : safeRect.midX) - statusWidth / 2, y: statusTop, width: statusWidth, height: Self.toolSide))
+        var status = clear(CGRect(x: (wide ? (lo + hi) / 2 : safeRect.midX) - statusWidth / 2, y: statusTop, width: statusWidth, height: Self.toolSide))
 
         // The meter's column: 10 pt in from the picture's edge away from the dial, 40 pt down from its top.
         let meterX = wide && dialLeft ? hi - 10 - 34 : (wide ? lo : picture.minX) + 10
@@ -327,11 +327,32 @@ public struct CameraLayout: Sendable, Equatable {
             let m = CGRect(x: meterX, y: meterTop, width: 34, height: max(0, min(312, min(frame.maxY, split.minY) - 8 - meterTop)))
             meter = m.height < 120 || cutouts.contains(where: m.intersects) || m.intersects(status) ? CGRect(x: meterX, y: meterTop, width: 34, height: 0) : m
         }
-        // Upright, on a phone tall enough, the column drops to sit low on the picture, its last key 8 pt above the callout band, within
-        // the thumb's reach, as the owner asked; never higher than it started, so a short picture keeps it where it was.
-        if !wide, !small, strip == nil, split == nil {
-            let drop = max(0, callout.minY - 8 - (columnTop + 4 * pitch + side))
-            tools = tools.map { $0.width > 0 ? $0.offsetBy(dx: 0, dy: drop) : $0 }
+        // Upright, on a phone tall enough, three zones so nothing floats over the picture, as the owner asked:
+        // - the top bar: settings left of the film key, Pro right of it; reset (shown with Pro) under Pro, at the picture's corner;
+        // - the lens band, 12 pt above the film rail: the gallery at the left, the lenses as one row of choices between, the camera switch at the right;
+        // - the dial. The callout sits above the band, and the meter stops short of it.
+        // A cut-out across the top bar (a corner camera) keeps the column.
+        let barLeft = safeRect.minX + 8, barRight = safeRect.maxX - 8 - side
+        let bar = CGRect(x: barLeft, y: statusTop, width: barRight + side - barLeft, height: side)
+        if !wide, !small, strip == nil, split == nil, !cutouts.contains(where: { $0.intersects(bar) }) {
+            let left = barLeft, right = barRight
+            status = CGRect(x: left + side + 8, y: statusTop, width: max(0, right - 8 - (left + side + 8)), height: side)
+            let band = film.minY - 12 - side
+            tools = Slot.allCases.map { slot in
+                switch slot {
+                case .settings: CGRect(x: left, y: statusTop, width: side, height: side)
+                case .pro: CGRect(x: right, y: statusTop, width: side, height: side)
+                case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
+                case .gallery: CGRect(x: left, y: band, width: side, height: side)
+                case .flip: CGRect(x: right, y: band, width: side, height: side)
+                case .lens: CGRect(x: left + side + 12, y: band, width: max(0, right - 12 - (left + side + 12)), height: side)
+                case .swap: .zero
+                }
+            }
+            callout.origin.y = band - 8 - 44
+            let top = max(meter.minY, status.maxY + 8)
+            meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
+            if meter.height < 120 { meter.size.height = 0 }
         }
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,
                             keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, callout: callout, film: film, tools: tools, labelBand: bandWidth(R))

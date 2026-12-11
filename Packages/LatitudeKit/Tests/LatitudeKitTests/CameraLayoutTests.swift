@@ -64,7 +64,7 @@ final class CameraLayoutTests: XCTestCase {
         if let sw = L.swap { XCTAssertEqual(sw, L[.swap], file: file, line: line) }
         let tools: [(String, CGRect)] = CameraLayout.Slot.allCases.filter { $0 != .swap || L.swap != nil }.map { ("tool \($0)", L[$0]) }
         for (i, t) in tools.enumerated() {
-            XCTAssertEqual(t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
+            XCTAssertEqual(t.0 == "tool lens" && t.1.width > t.1.height ? CGSize(width: 52, height: t.1.height) : t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
             XCTAssertTrue(screen.contains(t.1) && (safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1) || (s.safe.right >= 60 && t.1.minX >= s.size.width - s.safe.right && !s.cutouts.contains { $0.intersects(t.1) })), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
             if let f = s.fold { XCTAssertFalse(t.1.intersects(f), "\(tag): \(t.0) on the fold", file: file, line: line) }
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
@@ -146,21 +146,26 @@ final class CameraLayoutTests: XCTestCase {
     func testAStandardPhoneMatchesTheMockup() {
         let L = CameraLayout.resolve(size: CGSize(width: 390, height: 844), safe: Insets(top: 47, bottom: 34))
         XCTAssertEqual(L.frame, CGRect(x: 0, y: 104, width: 390, height: 520))       // 4 pt under the film key
-        XCTAssertEqual(L.status, CGRect(x: 56, y: 48, width: 278, height: 52))        // the 52 pt film key, the camera's key height
+        XCTAssertEqual(L.status, CGRect(x: 68, y: 48, width: 254, height: 52))        // the 52 pt film key, between settings and Pro
         XCTAssertEqual(L.dialRadius, 205); XCTAssertEqual(L.dialCentre, CGPoint(x: 195, y: 844))
         XCTAssertEqual(L.keys[0].size, CGSize(width: 58, height: 44))
         XCTAssertEqual(L.keys[2].midY, 713, accuracy: 1); XCTAssertEqual(L.keys[2].midX, 195)
         XCTAssertEqual(L.lens.width, 66); XCTAssertEqual(L.lens.midY, 777, accuracy: 1)
         XCTAssertEqual(L.reading, CGRect(x: 12, y: 586, width: 366, height: 30))
-        XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 312))
+        XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 266))   // stops 8 pt above the callout, over the tool row
         XCTAssertEqual(L.film, CGRect(x: 25, y: 534, width: 340, height: 44))         // the film rail just above the readout
-        XCTAssertEqual(L.callout.maxY, L.film.minY - 8)                                 // the toast above the rail
-        // At the picture's right edge, low, the camera switch 8 pt above the callout band, at a 60 pt pitch: settings, Pro, gallery,
-        // the lens picker, the camera switch; reset beside Pro; 52 pt each; no swap upright.
-        XCTAssertEqual(L.tools, [CGRect(x: 330, y: 182, width: 52, height: 52), CGRect(x: 330, y: 242, width: 52, height: 52),
-                                 CGRect(x: 330, y: 302, width: 52, height: 52), .zero, CGRect(x: 330, y: 362, width: 52, height: 52),
-                                 CGRect(x: 270, y: 242, width: 52, height: 52), CGRect(x: 330, y: 422, width: 52, height: 52)])
-        XCTAssertEqual(L[.flip].maxY, L.callout.minY - 8)
+        // Three zones. The top bar: settings and Pro either side of the film key; reset under Pro. The lens band 12 pt above the film
+        // rail: the gallery, the lenses as one row, the camera switch. 52 pt keys; no swap upright.
+        XCTAssertEqual(L[.settings], CGRect(x: 8, y: L.status.minY, width: 52, height: 52))
+        XCTAssertEqual(L[.pro], CGRect(x: 330, y: L.status.minY, width: 52, height: 52))
+        XCTAssertEqual(L.status.minX, L[.settings].maxX + 8); XCTAssertEqual(L.status.maxX, L[.pro].minX - 8)
+        XCTAssertEqual(L[.reset].minX, 330); XCTAssertGreaterThan(L[.reset].minY, L[.pro].maxY)
+        XCTAssertEqual([L[.gallery].minY, L[.lens].minY, L[.flip].minY], Array(repeating: L.film.minY - 64, count: 3))
+        XCTAssertEqual(L[.gallery].minX, 8); XCTAssertEqual(L[.flip].maxX, 382)
+        XCTAssertEqual(L[.lens].minX, L[.gallery].maxX + 12); XCTAssertEqual(L[.lens].maxX, L[.flip].minX - 12)
+        XCTAssertEqual(L.tools[CameraLayout.Slot.swap.rawValue], .zero)
+        XCTAssertEqual(L.callout.maxY, L[.lens].minY - 8)
+        XCTAssertLessThanOrEqual(L.meter.maxY, L.callout.minY - 8)
     }
     /// The mockup's small phone (375 x 667, no home bar): the picture from the top, the ring over its foot, no readout.
     func testASmallPhoneLetsTheRimCoverThePicture() {
@@ -261,8 +266,8 @@ final class CameraLayoutTests: XCTestCase {
         }
         for h in [Hand.right, .left] {
             let p = layout("402x874", h)
-            XCTAssertEqual(p.status, CGRect(x: 56, y: 63, width: 290, height: 52)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 617, width: 378, height: 30))
-            XCTAssertEqual(p.meter, CGRect(x: 10, y: 159, width: 34, height: 312)); XCTAssertNil(p.swap)
+            XCTAssertEqual(p.status, CGRect(x: 68, y: 63, width: 266, height: 52)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 617, width: 378, height: 30))
+            XCTAssertEqual(p.meter, CGRect(x: 10, y: 159, width: 34, height: 282)); XCTAssertNil(p.swap)
             let f = layout("Duo folded, real 461x678", h)
             XCTAssertEqual(f.status, CGRect(x: 56, y: 1, width: 265, height: 52)); XCTAssertEqual(f.reading.height, 0)
             XCTAssertEqual(f.meter, CGRect(x: 10, y: 40, width: 34, height: 303)); XCTAssertNil(f.swap)

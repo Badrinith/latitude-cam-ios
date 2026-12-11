@@ -7,12 +7,15 @@ import SwiftUI
 struct LensPicker: View {
     let camera: LensCamera?
     var onChoose: () -> Void = {}      // after a lens is chosen, so the Camera Control follows it
+    var row = false                     // the upright lens band: every back lens at once, one tap to any of them
     var onPress: () -> Void = {}
     @State private var shown: Lens?     // the camera is not observable: what it was last told, once told
 
 
     var body: some View {
-        if let camera, camera.lenses.count > 1 {
+        if row, let camera, camera.lenses.filter({ !$0.front }).count > 1 {
+            lensRow(camera)
+        } else if let camera, camera.lenses.count > 1 {
             let lens = shown ?? camera.lens
             let all = Lens.sorted(camera.lenses)
             let lit = lens.map { $0.front || $0.zoom != 1 } ?? false
@@ -39,6 +42,36 @@ struct LensPicker: View {
                 choose(all[next], on: camera)
             }
         }
+    }
+
+    /// The back lenses as one row of choices in a glass capsule, as in Apple's Camera: "0.5", "1", "2", "4", "8"; the lens in use
+    /// is an amber disc with its "×". The front camera is the camera switch's.
+    private func lensRow(_ camera: LensCamera) -> some View {
+        let back = Lens.sorted(camera.lenses).filter { !$0.front }
+        let lens = shown ?? camera.lens
+        return HStack(spacing: 2) {
+            ForEach(back, id: \.id) { l in
+                let on = l == lens
+                Button { onPress(); choose(l, on: camera) } label: {
+                    Text(on ? l.label : l.number).font(.system(size: on ? 14 : 13, weight: .bold, design: .monospaced))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(on ? Color.onAmber : .white)
+                        .frame(width: 40, height: 40)
+                        .background { if on { Circle().fill(Color.amber) } }
+                        .contentShape(.circle)
+                        .upright()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l.spoken)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: CameraLayout.toolSide)
+        .instrumentGlass(in: .capsule, interactive: false, lit: false)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Lens")
     }
 
     @ViewBuilder private func face(_ lens: Lens?) -> some View {

@@ -79,6 +79,7 @@ struct CameraScreen: View {
     @State private var tap: AmbientTap?             // made once, on first appearance
     @State private var status: FeedStatus
     @State private var pictureIsWide: Bool?          // the shape of the frames arriving; nil until the first one
+    @State private var shapeSeen: Bool?              // the latest shape reported, which `pictureIsWide` takes once it holds
     @State private var hand = Preferences.hand
     @State private var controls: ControlsModel?      // made once, on first appearance
     @State private var tilt = TiltSource()
@@ -287,7 +288,16 @@ struct CameraScreen: View {
     private func begin(_ tap: AmbientTap) {
         guard !firstRun else { return }                   // the first-run screen asks for the camera; it starts when that closes
         tap.onStatus = { status = $0 }
-        tap.onShape = { pictureIsWide = $0 }
+        // A switched camera's first frames arrive before their rotation (landscape on an upright phone): a shape is taken only once it has
+        // held for 0.3 s, so the whole screen does not jump to the wide layout and back with each change of lens. The first shape is taken at once.
+        tap.onShape = { wide in
+            shapeSeen = wide
+            guard pictureIsWide != nil else { pictureIsWide = wide; return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                if shapeSeen == wide { pictureIsWide = wide }
+            }
+        }
         tap.start()
         status = tap.status
     }
@@ -406,7 +416,7 @@ struct CameraScreen: View {
         // the other touchable layers are held to 6 pt.
         ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap)
-                .overlay { FocusTap(feed: source as? CameraFeed, swipe: swipeAcross) }
+                .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns, swipe: swipeAcross) }
                 .place(layout.frame)
                 .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
             TimelineView(.periodic(from: .now, by: 1.0 / 8)) { _ in     // the reading changes about 7.5 times a second; faster only redraws the glass
@@ -540,7 +550,7 @@ struct CameraScreen: View {
             .place(layout[.reset])
             .transition(.opacity)
         }
-        LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }) { controls?.press() }.id(lensTurns).place(layout[.lens])
+        LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }, row: layout[.lens].width > layout[.lens].height) { controls?.press() }.id(lensTurns).place(layout[.lens])
         if let camera = source as? LensCamera, let front = camera.lenses.first(where: \.front),
            let back = Lens.nextBack(after: nil, in: Lens.sorted(camera.lenses)) {
             // The camera switch: the front camera, or back to the wide. The lens key reads the camera afresh after it.
