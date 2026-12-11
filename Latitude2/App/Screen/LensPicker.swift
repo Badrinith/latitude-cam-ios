@@ -54,18 +54,19 @@ struct LensPicker: View {
         }
     }
 
-    /// The lens wheel: one focal length at a time ("1×"), amber, on the dark panel. A sideways drag turns it: each 36 pt passes
-    /// a detent (a haptic tick) to the next lens, dragging left to the longer ones and, past the longest, to the front camera (a face);
-    /// its neighbours fade in while the finger is down and fade out slowly after. A tap steps to the next lens, round, the front included.
+    /// The lens wheel: one focal length at a time ("1×"), amber, on a knurled glass band. A sideways drag turns it: the knurl runs
+    /// under the finger and each 36 pt passes a detent (a haptic tick) to the next lens, dragging left to the longer ones. The front
+    /// camera (the camera-switch mark) is the first stop, before the ultra wide. Neighbours fade in while the finger is down and
+    /// out slowly after. A tap steps to the next stop, round.
     private func lensWheel(_ camera: LensCamera) -> some View {
-        let back = Lens.sorted(camera.lenses)       // the back lenses by zoom, then the front
+        let all = Lens.sorted(camera.lenses), back = all.filter(\.front) + all.filter { !$0.front }   // the front, then the back by zoom
         let lens = shown ?? camera.lens
         let at = lens.flatMap { back.firstIndex(of: $0) } ?? back.firstIndex { $0.zoom == 1 } ?? 0
         return ZStack {
             ForEach(Array(back.enumerated()), id: \.element.id) { i, l in
                 let d = i - at
                 Group {
-                    if l.front { Image(systemName: "person.crop.circle").font(.system(size: d == 0 ? 18 : 14, weight: .semibold)) }
+                    if l.front { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: d == 0 ? 18 : 14, weight: .semibold)) }
                     else { Text(d == 0 ? l.label : l.number).font(.system(size: d == 0 ? 16 : 13, weight: .bold, design: .monospaced)).monospacedDigit() }
                 }
                     .foregroundStyle(d == 0 ? Color.amber : .white)
@@ -76,7 +77,8 @@ struct LensPicker: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
+        .background { knurl(phase: CGFloat(at) * -44 + drag).padding(.horizontal, 6).padding(.vertical, 3) }
+        .clipShape(.capsule)
         .contentShape(.capsule)
         .instrumentGlass(in: .capsule, interactive: false, lit: false)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: at)
@@ -103,9 +105,31 @@ struct LensPicker: View {
         }
     }
 
+    /// The wheel's knurl: fine ridges at a 3.5 pt pitch along its top and bottom edges, running with the turn, faded out at the ends
+    /// as if curving away round a drum. Clear of the middle, where the focal length is read.
+    private func knurl(phase: CGFloat) -> some View {
+        Canvas { context, size in
+            let pitch: CGFloat = 3.5, band: CGFloat = 9
+            let shift = phase.truncatingRemainder(dividingBy: pitch)
+            var x = shift - pitch
+            while x < size.width + pitch {
+                for y in [0, size.height - band] {
+                    context.fill(Path(CGRect(x: x, y: y, width: 1.2, height: band)), with: .color(.white.opacity(0.22)))
+                    context.fill(Path(CGRect(x: x + 1.2, y: y, width: 0.8, height: band)), with: .color(.black.opacity(0.35)))
+                }
+                x += pitch
+            }
+        }
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25),
+                                     .init(color: .black, location: 0.75), .init(color: .clear, location: 1)],
+                             startPoint: .leading, endPoint: .trailing))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func face(_ lens: Lens?) -> some View {
         if lens?.front == true {
-            Image(systemName: "person.crop.circle").font(.system(size: 18, weight: .semibold))
+            Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 18, weight: .semibold))
         } else {
             Text(lens?.label ?? "1×").font(.system(size: 13, weight: .bold, design: .monospaced)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7)

@@ -329,7 +329,7 @@ public struct CameraLayout: Sendable, Equatable {
         }
         // Upright, on a phone tall enough, three zones so nothing floats over the picture, as the owner asked:
         // - the top bar: settings left of the film key, Pro right of it; reset (shown with Pro) under Pro, at the picture's corner;
-        // - a row on the dark panel under the picture, where the ring falls away at the sides: the gallery at the left, the lens wheel
+        // - a row on the dark panel under the picture (over the film rail if the ring leaves no room): the gallery at the left, the lens wheel
         //   (every back lens and the front camera, one at a time) at the right, so there is no camera switch of its own;
         // - the dial. The meter stops short of the callout.
         // A cut-out across the top bar (a corner camera), or a picture reaching the foot of the screen, keeps the column.
@@ -338,23 +338,32 @@ public struct CameraLayout: Sendable, Equatable {
         if !wide, !small, strip == nil, split == nil, !cutouts.contains(where: { $0.intersects(bar) }), frame.maxY + 4 + side <= safeRect.maxY {
             let left = barLeft, right = barRight
             status = CGRect(x: left + side + 8, y: statusTop, width: max(0, right - 8 - (left + side + 8)), height: side)
-            let row = frame.maxY + 4
+            // The wheel at a row's right: up to 120 wide, its inner edge held 4 pt outside the ring where the ring rises toward the middle.
+            func wheel(_ row: CGFloat) -> CGRect {
+                let rise = centre.y - (row + side)
+                let inner = rise >= R ? -CGFloat.infinity : centre.x + (R * R - rise * rise).squareRoot() + 4
+                let x = max(reading.maxX - 120, inner)
+                return CGRect(x: x, y: row, width: max(0, reading.maxX - x), height: side)
+            }
+            func clear(_ r: CGRect) -> Bool {
+                let near = CGPoint(x: min(max(centre.x, r.minX), r.maxX), y: min(max(centre.y, r.minY), r.maxY))
+                return hypot(near.x - centre.x, near.y - centre.y) > R
+            }
+            // Under the picture where the ring leaves room (a wheel 96 wide or more); on a shorter phone, over the film rail.
+            let under = frame.maxY + 4
+            let row = wheel(under).width >= 96 && clear(CGRect(x: reading.minX, y: under, width: side, height: side)) ? under : film.minY - 12 - side
             tools = Slot.allCases.map { slot in
                 switch slot {
                 case .settings: CGRect(x: left, y: statusTop, width: side, height: side)
                 case .pro: CGRect(x: right, y: statusTop, width: side, height: side)
                 case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
-                case .gallery: CGRect(x: left, y: row, width: side, height: side)
-                // Up to 120 wide, its inner edge held 4 pt outside the ring where the ring rises toward the middle (narrower on a shorter phone).
-                case .lens: {
-                    let bottom = row + (side + 44) / 2, rise = centre.y - bottom
-                    let inner = rise >= R ? -CGFloat.infinity : centre.x + (R * R - rise * rise).squareRoot() + 4
-                    let x = max(right + side - 120, inner)
-                    return CGRect(x: x, y: row + (side - 44) / 2, width: max(0, right + side - x), height: 44)
-                }()
+                // Both 52 pt and held inside the readout's edges, so neither stands out past the column above.
+                case .gallery: CGRect(x: reading.minX, y: row, width: side, height: side)
+                case .lens: wheel(row)
                 case .flip, .swap: .zero
                 }
             }
+            if row < under { callout.origin.y = row - 8 - 44 }     // the row over the film rail: the callout above it
             let top = max(meter.minY, status.maxY + 8)
             meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
             if meter.height < 120 { meter.size.height = 0 }

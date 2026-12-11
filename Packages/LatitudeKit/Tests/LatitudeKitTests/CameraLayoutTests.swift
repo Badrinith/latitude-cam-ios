@@ -158,7 +158,7 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.keys[2].midY, 713, accuracy: 1); XCTAssertEqual(L.keys[2].midX, 195)
         XCTAssertEqual(L.lens.width, 66); XCTAssertEqual(L.lens.midY, 777, accuracy: 1)
         XCTAssertEqual(L.reading, CGRect(x: 12, y: 586, width: 366, height: 30))
-        XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 312))
+        XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 266))
         XCTAssertEqual(L.film, CGRect(x: 25, y: 534, width: 340, height: 44))         // the film rail just above the readout
         // Three zones. The top bar: settings and Pro either side of the film key; reset under Pro. The lens band 12 pt above the film
         // rail: the gallery, the lenses as one row, the camera switch. 52 pt keys; no swap upright.
@@ -167,11 +167,12 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.status.minX, L[.settings].maxX + 8); XCTAssertEqual(L.status.maxX, L[.pro].minX - 8)
         XCTAssertEqual(L[.reset].minX, 330); XCTAssertGreaterThan(L[.reset].minY, L[.pro].maxY)
         // The row under the picture: the gallery at the left, the lens wheel (120 × 44, the front camera on it too) at the right; no switch.
-        XCTAssertEqual(L[.gallery], CGRect(x: 8, y: L.frame.maxY + 4, width: 52, height: 52))
-        XCTAssertEqual(L[.lens].maxX, 382); XCTAssertEqual(L[.lens].minY, L.frame.maxY + 8); XCTAssertEqual(L[.lens].height, 44)
+        // This phone is too short for the row under the picture, so it sits 12 pt over the film rail.
+        XCTAssertEqual(L[.gallery], CGRect(x: L.reading.minX, y: L.film.minY - 64, width: 52, height: 52))
+        XCTAssertEqual(L[.lens].maxX, L.reading.maxX); XCTAssertEqual(L[.lens].minY, L[.gallery].minY); XCTAssertEqual(L[.lens].height, 52)
         XCTAssertEqual(L[.flip], .zero)
         let M = CameraLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, bottom: 34))
-        XCTAssertEqual(M[.lens].width, 120)                                              // the Pro Max: the full 120
+        XCTAssertEqual(M[.lens].width, 120); XCTAssertEqual(M[.gallery].minY, M.frame.maxY + 4)                                              // the Pro Max: the full 120
         XCTAssertEqual(L.tools[CameraLayout.Slot.swap.rawValue], .zero)
         XCTAssertLessThanOrEqual(L.meter.maxY, L.callout.minY - 8)
     }
@@ -275,7 +276,7 @@ final class CameraLayoutTests: XCTestCase {
         for h in [Hand.right, .left] {
             let p = layout("402x874", h)
             XCTAssertEqual(p.status, CGRect(x: 68, y: 63, width: 266, height: 52)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 617, width: 378, height: 30))
-            XCTAssertEqual(p.meter, CGRect(x: 10, y: 159, width: 34, height: 312)); XCTAssertNil(p.swap)
+            XCTAssertEqual(p.meter, CGRect(x: 10, y: 159, width: 34, height: 282)); XCTAssertNil(p.swap)
             let f = layout("Duo folded, real 461x678", h)
             XCTAssertEqual(f.status, CGRect(x: 56, y: 1, width: 265, height: 52)); XCTAssertEqual(f.reading.height, 0)
             XCTAssertEqual(f.meter, CGRect(x: 10, y: 40, width: 34, height: 303)); XCTAssertNil(f.swap)
