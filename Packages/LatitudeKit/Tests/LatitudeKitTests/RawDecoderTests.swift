@@ -128,4 +128,109 @@ final class RawDecoderTests: XCTestCase {
         let frame = dot.composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8)))
         XCTAssertNoThrow(try RawDecoder(gpu: .shared()).render(frame, size: CGSize(width: 8, height: 8), fullSize: .zero, wholeFrame: true))
     }
+    /// ProRAW stills came out about three stops dark in dim light: the decoder threw away the DNG's own BaselineExposure,
+    /// the gain the camera means every viewer to apply, and the viewfinder shows the frame with that gain.
+    /// A file with a local tone map (gain 1 changes nothing) stands for a ProRAW.
+    func testTheFilesBaselineExposureBrightensTheDevelop() throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
+        func mean(_ stops: Double) throws -> Float {
+            let u = dir.appendingPathComponent("grey\(stops).dng")
+            try linearDNG(grey: 2000, baselineExposure: stops, gain: 1).write(to: u)
+            XCTAssertEqual(try d.open(u).baselineExposure, try XCTUnwrap(CIRAWFilter(imageURL: u)).baselineExposure, accuracy: 0.001)
+            let px = gpu.read(try d.decode(u).texture)
+            return stride(from: 1, to: px.count, by: 4).reduce(0) { $0 + px[$1] } / Float(px.count / 4)   // green
+        }
+        let flat = try mean(0), lifted = try mean(2)
+        XCTAssertGreaterThan(flat, 0.005)
+        XCTAssertEqual(log2(lifted / flat), 2, accuracy: 0.1)
+    }
+    /// A ProRAW's develop adds no exposure of its own on top of the file's.
+    func testTheDecoderAddsNoFixedExposure() throws {
+        let u = try temporaryDirectory().appendingPathComponent("grey.dng")
+        try linearDNG(grey: 2000, baselineExposure: 1.5, gain: 1).write(to: u)
+        XCTAssertEqual(try RawDecoder(gpu: .shared()).open(u).exposure, 0)
+    }
+    /// Stills came out about 0.8 stop darker than the viewfinder in mid tones: the viewfinder shows the camera's frame with
+    /// its local tone mapping, and the decoder switched off the local tone map a ProRAW carries for it.
+    func testTheFilesLocalToneMapBrightensTheDevelop() throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
+        let u = dir.appendingPathComponent("mapped.dng")
+        try linearDNG(grey: 2000, baselineExposure: 0, gain: 2).write(to: u)
+        let f = try d.open(u)
+        XCTAssertEqual(f.localToneMapAmount, try XCTUnwrap(CIRAWFilter(imageURL: u)).localToneMapAmount)
+        let mapped = try greenMean(d.decode(f, .init()), gpu)
+        f.localToneMapAmount = 0
+        XCTAssertGreaterThan(log2(mapped / (try greenMean(d.decode(f, .init()), gpu))), 0.5)
+    }
+    /// A Bayer RAW (no local tone map) carries no rendering intent of the camera's: its BaselineExposure is near zero and not
+    /// what the viewfinder showed. Its develop keeps the +0.7 stop measured on iPhone Bayer RAWs, whatever the tag says.
+    func testABayerRawDevelopsSevenTenthsOfAStopOverItsRawDecode() throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
+        for stops in [0, 1.5] {
+            let u = dir.appendingPathComponent("bayer\(stops).dng")
+            try linearDNG(grey: 2000, baselineExposure: stops).write(to: u)
+            let raw = try d.open(u)                    // the same decode with no exposure at all
+            XCTAssertFalse(raw.isLocalToneMapSupported)
+            raw.baselineExposure = 0; raw.exposure = 0
+            let plain = try greenMean(d.decode(raw, .init()), gpu)
+            XCTAssertGreaterThan(plain, 0.005)
+            XCTAssertEqual(log2(try greenMean(d.decode(u), gpu) / plain), 0.7, accuracy: 0.05, "BaselineExposure \(stops)")
+        }
+    }
+}
+
+/// The mean green of a decoded picture.
+func greenMean(_ image: LinearImage, _ gpu: GPU) -> Float {
+    let px = gpu.read(image.texture)
+    return stride(from: 1, to: px.count, by: 4).reduce(0) { $0 + px[$1] } / Float(px.count / 4)
+}
+
+/// A small uncompressed linear (demosaiced) DNG, 256 x 256 (Core Image rejects much smaller ones), every pixel `grey` of 65535, carrying a BaselineExposure tag,
+/// and with `gain` a local tone map that multiplies every pixel by it.
+func linearDNG(grey: UInt16, baselineExposure: Double, gain: Float? = nil) -> Data {
+    let w = 256, h = 256, pixels = w * h * 3 * 2
+    enum T: UInt16 { case byte = 1, ascii = 2, short = 3, long = 4, rational = 5, undefined = 7, srational = 10 }
+    var entries: [(UInt16, T, [Int64])] = [
+        (254, .long, [0]), (256, .long, [Int64(w)]), (257, .long, [Int64(h)]), (258, .short, [16, 16, 16]),
+        (259, .short, [1]), (262, .short, [34892]), (273, .long, [0]), (274, .short, [1]), (277, .short, [3]),
+        (278, .long, [Int64(h)]), (279, .long, [Int64(pixels)]), (284, .short, [1]),
+        (50706, .byte, [1, 4, 0, 0]), (50708, .ascii, Array("Latitude test".utf8.map(Int64.init)) + [0]),
+        (50721, .srational, [3240, 10000, -1537, 10000, -499, 10000, -969, 10000, 1876, 10000, 42, 10000, 56, 10000, -204, 10000, 1057, 10000]),
+        (50728, .rational, [1, 1, 1, 1, 1, 1]),
+        (50730, .srational, [Int64((baselineExposure * 100).rounded()), 100]),
+        (50778, .short, [21]),
+    ]
+    if let gain {
+        // DNG 1.6 ProfileGainTableMap (the local tone map ProRAW carries), in the file's byte order: a 2 x 2 map over the whole frame, two input points, every gain `gain`.
+        var map = Data()
+        func put<I: FixedWidthInteger>(_ v: I) { withUnsafeBytes(of: v.littleEndian) { map.append(contentsOf: $0) } }
+        put(UInt32(2)); put(UInt32(2))
+        for v in [1.0, 1.0, 0.0, 0.0] { put(v.bitPattern) }
+        put(UInt32(2))
+        for v: Float in [0, 0, 0, 0, 1] { put(v.bitPattern) }
+        for _ in 0..<8 { put(gain.bitPattern) }
+        entries[entries.firstIndex { $0.0 == 50706 }!].2 = [1, 6, 0, 0]
+        entries.append((52525, .undefined, map.map(Int64.init)))
+    }
+    func size(_ t: T) -> Int { switch t { case .byte, .ascii, .undefined: 1; case .short: 2; case .long: 4; case .rational, .srational: 4 } }
+    let ifd = 8, extra = ifd + 2 + entries.count * 12 + 4
+    var out = Data(), tail = Data()
+    func le<I: FixedWidthInteger>(_ v: I, _ d: inout Data) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+    // The pixels follow the out-of-line tag values; their offset is fixed before any of it is written.
+    let outOfLine = entries.reduce(0) { n, e in let b = e.2.count * size(e.1); return b > 4 ? n + b + b % 2 : n }
+    entries[entries.firstIndex { $0.0 == 273 }!].2 = [Int64(extra + outOfLine)]
+    out.append(contentsOf: [0x49, 0x49]); le(UInt16(42), &out); le(UInt32(ifd), &out); le(UInt16(entries.count), &out)
+    for (tag, type, values) in entries {
+        var bytes = Data()
+        for v in values { switch size(type) { case 1: bytes.append(UInt8(v)); case 2: le(UInt16(v), &bytes); default: le(Int32(truncatingIfNeeded: v), &bytes) } }
+        let count = type == .rational || type == .srational ? values.count / 2 : values.count
+        le(tag, &out); le(type.rawValue, &out); le(UInt32(count), &out)
+        if bytes.count <= 4 { out.append(bytes + Data(count: 4 - bytes.count)) } else {
+            le(UInt32(extra + tail.count), &out); tail.append(bytes); if bytes.count % 2 == 1 { tail.append(0) }
+        }
+    }
+    le(UInt32(0), &out)
+    out.append(tail)
+    for _ in 0..<(w * h * 3) { le(grey, &out) }
+    return out
 }

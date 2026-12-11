@@ -64,7 +64,8 @@ public struct RawDecoder: Sendable {
 
     /// A file that is not a RAW (the camera's own HEIF or JPEG), upright, with its extent at the origin; nil for a RAW file,
     /// which takes the RAW path unchanged. Rendering through `context` colour-manages it from its embedded profile into the
-    /// working space, so it lands as linear light like a RAW does.
+    /// working space, so it lands as linear light like a RAW does. The camera already gave it a tone curve, so the develop
+    /// pass's curve is undone here, as the viewfinder's frames are, or the still would get two curves and come out dark.
     /// Told apart by the file's name (the store names the layers), not its bytes: CIRAWFilter opens HEIF and JPEG too, and a
     /// file named as a RAW, or with no image type in its name, keeps the RAW path whatever it holds.
     func processed(_ url: URL) throws -> CIImage? {
@@ -72,7 +73,7 @@ public struct RawDecoder: Sendable {
         else { return nil }
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
               !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
-        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        return try DisplayCurveUndo.apply(to: image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY)))
     }
 
     /// The whole frame from a file already open. Leaves the filter at full scale, ready for `upright`.
@@ -148,22 +149,26 @@ public struct RawDecoder: Sendable {
         return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
-    /// Opens the file: one CIRAWFilter with the camera's look switched off. Its `upright` image renders any number of regions.
+    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets a fixed +0.7. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
         Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
         guard let f = CIRAWFilter(imageURL: url), f.nativeSize.width > 0, f.nativeSize.height > 0 else {
             throw RawError.unreadable
         }
-        f.baselineExposure = 0
         f.shadowBias = 0
         f.boostAmount = 0
-        f.localToneMapAmount = 0
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
-        // With Apple's boost off, a RAW lands about 0.7 stop darker than the camera's own rendering of the same shot, which
-        // is what the viewfinder showed. shortcut: measured on one iPhone 12 MP RAW; recheck with ProRAW and more scenes.
-        f.exposure = 0.7
+        // Boost stays off: it is the camera's global tone curve, and the develop pass draws its own.
+        // A ProRAW (it has a local tone map) carries the camera's rendering intent: its baselineExposure is the gain applied past
+        // the sensor (several stops in dim light) and its tone map lifts the mid tones. The viewfinder showed both, so both stay;
+        // the map is per pixel, so tiles agree. A Bayer RAW carries no such intent (its baselineExposure is near zero), so it
+        // gets the +0.7 stop measured on iPhone Bayer RAWs instead.
+        if !f.isLocalToneMapSupported {
+            f.baselineExposure = 0
+            f.exposure = 0.7
+        }
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived
