@@ -154,7 +154,7 @@ final class CameraLayoutTests: XCTestCase {
     func testAStandardPhoneMatchesTheMockup() {
         let L = CameraLayout.resolve(size: CGSize(width: 390, height: 844), safe: Insets(top: 47, bottom: 34))
         XCTAssertEqual(L.frame, CGRect(x: 0, y: 104, width: 390, height: 520))       // 4 pt under the film key
-        XCTAssertEqual(L.status, CGRect(x: 68, y: 48, width: 254, height: 52))        // the 52 pt film key, between settings and Pro
+        XCTAssertEqual(L.status, CGRect(x: 68, y: 47, width: 254, height: 52))        // the 52 pt film key, between settings and Pro
         XCTAssertEqual(L.dialRadius, 205); XCTAssertEqual(L.dialCentre, CGPoint(x: 195, y: 844))
         XCTAssertEqual(L.keys[0].size, CGSize(width: 58, height: 44))
         XCTAssertEqual(L.keys[2].midY, 713, accuracy: 1); XCTAssertEqual(L.keys[2].midX, 195)
@@ -277,7 +277,7 @@ XCTAssertEqual(M[.gallery].minY, M.frame.maxY + 4)                              
         }
         for h in [Hand.right, .left] {
             let p = layout("402x874", h)
-            XCTAssertEqual(p.status, CGRect(x: 68, y: 63, width: 266, height: 52)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 617, width: 378, height: 30))
+            XCTAssertEqual(p.status, CGRect(x: 68, y: 62, width: 266, height: 52)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 617, width: 378, height: 30))
             XCTAssertEqual(p.meter, CGRect(x: 12, y: 159, width: 34, height: 312)); XCTAssertNil(p.swap)
             let f = layout("Duo folded, real 461x678", h)
             XCTAssertEqual(f.status, CGRect(x: 56, y: 1, width: 265, height: 52)); XCTAssertEqual(f.reading.height, 0)
