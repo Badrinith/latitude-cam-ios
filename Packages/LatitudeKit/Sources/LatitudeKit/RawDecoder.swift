@@ -149,7 +149,7 @@ public struct RawDecoder: Sendable {
         return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
-    /// Opens the file: one CIRAWFilter with the camera's look switched off and its exposure kept. Its `upright` image renders any number of regions.
+    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off and its exposure and local tone map kept. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
         Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
@@ -158,11 +158,12 @@ public struct RawDecoder: Sendable {
         }
         f.shadowBias = 0
         f.boostAmount = 0
-        f.localToneMapAmount = 0
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
         // baselineExposure stays the file's own: it carries the gain the camera applied past the sensor (several stops in
-        // dim light), which the viewfinder showed. Boost and local tone mapping stay off; they are the camera's look, not its exposure.
+        // dim light), which the viewfinder showed. So does the local tone map (a ProRAW's gain map; files without one have none):
+        // the viewfinder's frames carry it, and without it mid tones came out about 0.8 stop dark. It is per pixel, so tiles agree.
+        // Boost stays off: it is the camera's global tone curve, and the develop pass draws its own.
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived

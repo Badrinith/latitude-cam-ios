@@ -149,12 +149,28 @@ final class RawDecoderTests: XCTestCase {
         try linearDNG(grey: 2000, baselineExposure: 1.5).write(to: u)
         XCTAssertEqual(try RawDecoder(gpu: .shared()).open(u).exposure, 0)
     }
+    /// Stills came out about 0.8 stop darker than the viewfinder in mid tones: the viewfinder shows the camera's frame with
+    /// its local tone mapping, and the decoder switched off the local tone map a ProRAW carries for it.
+    func testTheFilesLocalToneMapBrightensTheDevelop() throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()
+        func mean(_ gain: Float?) throws -> Float {
+            let u = dir.appendingPathComponent("grey\(gain ?? 0).dng")
+            try linearDNG(grey: 2000, baselineExposure: 0, gain: gain).write(to: u)
+            let px = gpu.read(try d.decode(u).texture)
+            return stride(from: 1, to: px.count, by: 4).reduce(0) { $0 + px[$1] } / Float(px.count / 4)   // green
+        }
+        let u = dir.appendingPathComponent("mapped.dng")
+        try linearDNG(grey: 2000, baselineExposure: 0, gain: 2).write(to: u)
+        XCTAssertEqual(try d.open(u).localToneMapAmount, try XCTUnwrap(CIRAWFilter(imageURL: u)).localToneMapAmount)
+        XCTAssertGreaterThan(log2(try mean(2) / mean(nil)), 0.5)
+    }
 }
 
-/// A small uncompressed linear (demosaiced) DNG, 256 x 256 (Core Image rejects much smaller ones), every pixel `grey` of 65535, carrying a BaselineExposure tag.
-func linearDNG(grey: UInt16, baselineExposure: Double) -> Data {
+/// A small uncompressed linear (demosaiced) DNG, 256 x 256 (Core Image rejects much smaller ones), every pixel `grey` of 65535, carrying a BaselineExposure tag,
+/// and with `gain` a local tone map that multiplies every pixel by it.
+func linearDNG(grey: UInt16, baselineExposure: Double, gain: Float? = nil) -> Data {
     let w = 256, h = 256, pixels = w * h * 3 * 2
-    enum T: UInt16 { case byte = 1, ascii = 2, short = 3, long = 4, rational = 5, srational = 10 }
+    enum T: UInt16 { case byte = 1, ascii = 2, short = 3, long = 4, rational = 5, undefined = 7, srational = 10 }
     var entries: [(UInt16, T, [Int64])] = [
         (254, .long, [0]), (256, .long, [Int64(w)]), (257, .long, [Int64(h)]), (258, .short, [16, 16, 16]),
         (259, .short, [1]), (262, .short, [34892]), (273, .long, [0]), (274, .short, [1]), (277, .short, [3]),
@@ -165,7 +181,19 @@ func linearDNG(grey: UInt16, baselineExposure: Double) -> Data {
         (50730, .srational, [Int64((baselineExposure * 100).rounded()), 100]),
         (50778, .short, [21]),
     ]
-    func size(_ t: T) -> Int { switch t { case .byte, .ascii: 1; case .short: 2; case .long: 4; case .rational, .srational: 4 } }
+    if let gain {
+        // DNG 1.6 ProfileGainTableMap (the local tone map ProRAW carries), in the file's byte order: a 2 x 2 map over the whole frame, two input points, every gain `gain`.
+        var map = Data()
+        func put<I: FixedWidthInteger>(_ v: I) { withUnsafeBytes(of: v.littleEndian) { map.append(contentsOf: $0) } }
+        put(UInt32(2)); put(UInt32(2))
+        for v in [1.0, 1.0, 0.0, 0.0] { put(v.bitPattern) }
+        put(UInt32(2))
+        for v: Float in [0, 0, 0, 0, 1] { put(v.bitPattern) }
+        for _ in 0..<8 { put(gain.bitPattern) }
+        entries[entries.firstIndex { $0.0 == 50706 }!].2 = [1, 6, 0, 0]
+        entries.append((52525, .undefined, map.map(Int64.init)))
+    }
+    func size(_ t: T) -> Int { switch t { case .byte, .ascii, .undefined: 1; case .short: 2; case .long: 4; case .rational, .srational: 4 } }
     let ifd = 8, extra = ifd + 2 + entries.count * 12 + 4
     var out = Data(), tail = Data()
     func le<I: FixedWidthInteger>(_ v: I, _ d: inout Data) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
