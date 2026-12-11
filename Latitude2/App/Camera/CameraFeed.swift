@@ -578,6 +578,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         // Before the modes: a new point of interest takes effect when a focus or exposure mode is next set.
         if parts.contains(.point) { setPoint(o.point, on: device) }
         if device.isSubjectAreaChangeMonitoringEnabled == false { device.isSubjectAreaChangeMonitoringEnabled = true }   // ends a tap's hold
+        // Outside the lens rest's branch: a bias ordered while held is consumed here, and the target bias is harmless on a locked exposure.
+        if parts.contains(.bias) { device.setExposureTargetBias(min(max(Float(o.bias), device.minExposureTargetBias), device.maxExposureTargetBias)) }
         if o.locked {
             if parts.contains(.lock) {   // the lens rest: hold exposure and focus where they are
                 if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
@@ -585,7 +587,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             }
         } else {
             if !parts.isDisjoint(with: [.exposure, .lock, .point]) { setExposure(o.exposure, on: device) }
-            if parts.contains(.bias) { device.setExposureTargetBias(min(max(Float(o.bias), device.minExposureTargetBias), device.maxExposureTargetBias)) }
             if !parts.isDisjoint(with: [.focus, .lock, .point]) {
                 setFocus(o.focus, on: device, newPoint: parts.contains(.point), tapped: parts.contains(.point) && o.point != nil)
             }
