@@ -64,7 +64,8 @@ public struct RawDecoder: Sendable {
 
     /// A file that is not a RAW (the camera's own HEIF or JPEG), upright, with its extent at the origin; nil for a RAW file,
     /// which takes the RAW path unchanged. Rendering through `context` colour-manages it from its embedded profile into the
-    /// working space, so it lands as linear light like a RAW does.
+    /// working space, so it lands as linear light like a RAW does. The camera already gave it a tone curve, so the develop
+    /// pass's curve is undone here, as the viewfinder's frames are, or the still would get two curves and come out dark.
     /// Told apart by the file's name (the store names the layers), not its bytes: CIRAWFilter opens HEIF and JPEG too, and a
     /// file named as a RAW, or with no image type in its name, keeps the RAW path whatever it holds.
     func processed(_ url: URL) throws -> CIImage? {
@@ -72,7 +73,7 @@ public struct RawDecoder: Sendable {
         else { return nil }
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
               !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
-        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        return try DisplayCurveUndo.apply(to: image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY)))
     }
 
     /// The whole frame from a file already open. Leaves the filter at full scale, ready for `upright`.

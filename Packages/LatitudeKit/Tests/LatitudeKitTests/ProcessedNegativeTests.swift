@@ -37,6 +37,22 @@ final class ProcessedNegativeTests: XCTestCase {
         let mid = gpu.read(try await dev.preview(n.id, recipe: noGrain, source: .processed, longEdge: 64))
         XCTAssertGreaterThan(mid[1], 0.2); XCTAssertEqual(mid[0], mid[2], accuracy: 0.02)
     }
+    /// The camera's processed frame already has its tone curve, so with the neutral recipe a grey comes back as it went in,
+    /// as it does in the viewfinder; not only mid grey, which the develop curve leaves alone. Whole frame and tile alike.
+    func testAProcessedNegativeKeepsItsGreysWithTheNeutralRecipe() async throws {
+        let root = try temporaryDirectory(), src = try temporaryDirectory(), gpu = try GPU.shared()
+        let store = try NegativeStore(root: root), dev = try Developer(gpu: gpu, store: store)
+        var noGrain = Recipe.neutral; noGrain.film.grain = 0
+        var off: [String] = []
+        for v: UInt8 in [20, 40, 245, 255] {
+            let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+            try await store.add(n, files: [.processed: try Self.greyHEIF(v, in: src)])
+            let whole = gpu.read(try await dev.preview(n.id, recipe: noGrain, source: .processed, longEdge: 64))[1] * 255
+            let tile = gpu.read(try await dev.tile(n.id, recipe: noGrain, source: .processed, region: CGRect(x: 16, y: 16, width: 16, height: 16)))[1] * 255
+            for (name, out) in [("whole", whole), ("tile", tile)] where abs(out - Float(v)) > 2 { off.append("\(name) \(v) -> \(out)") }
+        }
+        XCTAssertEqual(off, [])
+    }
     func testOldRecordsWithoutTheProcessedLayerStillLoad() throws {
         let json = #"{"id":"6B0B9E6A-4F0B-4C64-9B39-6C8E4D1D6A10","rollID":"6B0B9E6A-4F0B-4C64-9B39-6C8E4D1D6A11","shotAt":0,"layers":["sensorRAW"]}"#
         let n = try JSONDecoder().decode(Negative.self, from: Data(json.utf8))
