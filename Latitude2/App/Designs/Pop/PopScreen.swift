@@ -7,6 +7,8 @@ struct PopScreen: View {
     let deck: CameraDeck
     @State private var flapOpen = false
     @State private var drawer = false
+    @State private var recent: CaptureModel.Preview?   // the print: up, then kept a moment after it goes
+    @State private var printUp = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -47,7 +49,26 @@ struct PopScreen: View {
         }
         .foregroundStyle(Pop.ink)
         .frame(width: deck.size.width, height: deck.size.height, alignment: .topLeading)
+        // Pop's print stays up for 5 s, longer than the 2 s quick preview, so it can be reached; the next shot tucks it away at once.
+        .onChange(of: deck.preview?.shot?.id) { _, _ in
+            guard let shot = deck.preview?.shot else { return }
+            recent = shot
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { printUp = true }
+            Task {
+                try? await Task.sleep(for: .seconds(Self.printSeconds))
+                guard recent?.id == shot.id else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { printUp = false }
+                try? await Task.sleep(for: .seconds(Self.printGrace))
+                if recent?.id == shot.id { recent = nil }
+            }
+        }
+        .onChange(of: deck.controls.shots) { tuck() }
     }
+
+    static let printSeconds = 5.0   // the print is up
+    static let printGrace = 1.5     // and its spot still opens it after it goes
+
+    private func tuck() { printUp = false; recent = nil }
 
     // MARK: - The finder
 
@@ -72,10 +93,18 @@ struct PopScreen: View {
         }
     }
 
-    /// The last shot, coming up out of the slot as a print at the picture's foot; a tap opens it in the gallery.
+    /// The last shot, coming up out of the slot as a print at the picture's foot; a tap opens it in the gallery. For a moment after it
+    /// goes, its spot still opens it: a tap aimed at a print just leaving (no longer hit-tested) would otherwise land on the picture,
+    /// focus there and leave the focus mark where the print was.
     @ViewBuilder private func printOut(_ l: PopLayout) -> some View {
-        if let shot = deck.preview?.shot {
-            Button { deck.openShot(shot) } label: {
+        if let shot = recent, !printUp {
+            Color.clear.contentShape(.rect)
+                .onTapGesture { tuck(); deck.openShot(shot) }
+                .accessibilityHidden(true)
+                .place(l.print)
+        }
+        if let shot = recent, printUp {
+            Button { tuck(); deck.openShot(shot) } label: {
                 VStack(spacing: 0) {
                     Image(decorative: shot.image, scale: 1).resizable().interpolation(.medium).scaledToFill()
                         .frame(width: 54, height: 54).clipped()
