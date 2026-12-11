@@ -803,8 +803,8 @@ private struct Readout: View {
     let lost: Double
     let match: Double?
     let type: ReadingType
-    /// Thirds already applied in the drag now under the finger, so each new third ticks once.
-    @State private var dragThirds = 0
+    /// Thirds already applied in the drag now under the finger, so each new third ticks once; resets if the drag is cancelled.
+    @GestureState private var dragThirds = 0
 
     var body: some View {
         let k = model.keys
@@ -842,11 +842,16 @@ private struct Readout: View {
         .accessibilityLabel("Exposure")
         .accessibilityValue(spoken + ", " + ScreenText.reading(lost: lost)
                             + (match.map { String(format: ", Viewfinder matched the photo within delta E %.1f", $0) } ?? ""))
-        .accessibilityAdjustableAction { direction in   // shown only in auto: the item is the bias control there
-            guard !model.isPro else { return }
-            switch direction { case .increment: model.nudgeBias(1); case .decrement: model.nudgeBias(-1); @unknown default: break }
-        }
         .accessibilityShowsLargeContentViewer { Text(shown + (match.map { String(format: " · \u{394}E %.1f", $0) } ?? "")) }
+        .overlay(alignment: .trailing) {   // auto only: the EV item is its own element, beside the readout's summary
+            if !model.isPro {
+                Color.clear.frame(width: 64).allowsHitTesting(false)
+                    .accessibilityElement().accessibilityLabel("Exposure compensation").accessibilityValue(model.biasLabel)
+                    .accessibilityAdjustableAction { direction in
+                        switch direction { case .increment: model.nudgeBias(1); case .decrement: model.nudgeBias(-1); @unknown default: break }
+                    }
+            }
+        }
     }
 
     /// The EV item: the meter's offset, or in auto the bias once it is set, which a vertical drag moves.
@@ -854,13 +859,12 @@ private struct Readout: View {
         if model.isPro { item(model.ev) }
         else {
             item(evText)
-                .padding(.vertical, 14).contentShape(Rectangle()).padding(.vertical, -14)   // a 44 pt touch height, same look
+                .padding(14).contentShape(Rectangle()).padding(-14)   // a 44 pt touch target each way, same look
                 .gesture(DragGesture(minimumDistance: 6)
-                    .onChanged { g in
+                    .updating($dragThirds) { g, applied, _ in
                         let now = ReadoutBias.thirds(forDrag: g.translation.height)
-                        if now != dragThirds { model.nudgeBias(now - dragThirds); dragThirds = now }
-                    }
-                    .onEnded { _ in dragThirds = 0 })
+                        if now != applied { model.nudgeBias(now - applied); applied = now }
+                    })
         }
     }
 
