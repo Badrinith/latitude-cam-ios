@@ -10,6 +10,8 @@ struct LensPicker: View {
     var row = false                     // upright, on a tall phone: the lens wheel, one focal length at a time
     var turns = 0                       // a lens chosen elsewhere (the camera switch, the Camera Control): read it again
     var onStep: () -> Void = {}         // each detent the wheel passes: a haptic tick
+    var open = CGSize(width: 176, height: 60)   // the wheel opened out, from the layout: clear of the dial's ring
+    var lift: CGFloat = 0               // how far its centre rises above the slot's when open
     @State private var drag: CGFloat = 0          // the wheel's give under the finger between detents
     @State private var dragging = false
     @State private var stepped = 0                // detents passed in this drag
@@ -71,19 +73,21 @@ struct LensPicker: View {
                 }
                     .foregroundStyle(d == 0 ? Color.amber : .white)
                     .opacity(d == 0 ? 1 : abs(d) == 1 && dragging ? 0.5 : 0)
-                    .offset(x: CGFloat(d) * (dragging ? 52 : 44) + drag)
+                    .offset(x: CGFloat(d) * (dragging ? min(52, open.width / 2 - 26) : 44) + drag)   // neighbours inside a narrowed wheel
                     .upright()
                     .accessibilityHidden(true)
             }
         }
-        // Under a finger (a turn or a tap) it opens out leftward to 176 × 60, its neighbours in view, and closes again after.
-        .frame(minWidth: dragging ? 176 : 0, maxWidth: dragging ? 176 : .infinity, minHeight: dragging ? 60 : 0, maxHeight: dragging ? 60 : .infinity)
+        // Under a finger (a turn or a tap) it opens out leftward (176 × 60 on a Pro Max), its neighbours in view, lifted over the
+        // picture as far as the layout says so it never covers the dial, and closes again after.
+        .frame(minWidth: dragging ? open.width : 0, maxWidth: dragging ? open.width : .infinity, minHeight: dragging ? open.height : 0, maxHeight: dragging ? open.height : .infinity)
         .background { knurl(phase: CGFloat(at) * -44 + drag).padding(.horizontal, 6).padding(.vertical, 3) }
         .clipShape(.capsule)
         .contentShape(.capsule)
         .instrumentGlass(in: .capsule, interactive: false, lit: false)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: at)
         .animation(reduceMotion ? nil : .easeInOut(duration: dragging ? 0.25 : 0.8), value: dragging)
+        .offset(y: dragging ? -lift : 0)
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .trailing)   // keeps the slot's size; the opened wheel overflows leftward
         .onTapGesture {
             onPress(); choose(back[(at + 1) % back.count], on: camera)

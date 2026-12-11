@@ -367,4 +367,20 @@ public struct CameraLayout: Sendable, Equatable {
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,
                             keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, callout: callout, film: film, tools: tools, labelBand: bandWidth(R))
     }
+
+    /// The lens wheel opened out under a finger: `width` × `height`, its trailing edge on the lens slot's, centred on the slot, then
+    /// lifted over the picture (not past the film rail or the readout above it) until it is 4 pt clear of the ring, and narrowed
+    /// from its leading edge if that is not enough. It never covers the dial.
+    public func openWheel(width: CGFloat = 176, height: CGFloat = 60) -> CGRect {
+        let slot = self[.lens]
+        func clear(_ r: CGRect) -> Bool {
+            let near = CGPoint(x: min(max(dialCentre.x, r.minX), r.maxX), y: min(max(dialCentre.y, r.minY), r.maxY))
+            return hypot(near.x - dialCentre.x, near.y - dialCentre.y) >= dialRadius + 4
+        }
+        let ceiling = [film, reading].filter { $0.height > 0 && $0.maxY <= slot.minY }.map { $0.maxY + 4 }.max() ?? frame.minY
+        var r = CGRect(x: slot.maxX - width, y: slot.midY - height / 2, width: width, height: height)
+        while !clear(r), r.minY - 1 >= ceiling { r.origin.y -= 1 }
+        while !clear(r), r.width - 1 >= slot.width { r.origin.x += 1; r.size.width -= 1 }
+        return r
+    }
 }
