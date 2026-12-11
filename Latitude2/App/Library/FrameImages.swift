@@ -30,9 +30,13 @@ actor FrameImages {
     /// Nil when the recipe cannot be encoded: such a look is developed every time and never cached.
     /// The source is in the key, so a develop that began before a change of source can only write under the old source's key.
     /// (Entries from before the source was keyed have no source suffix and are never read.)
+    /// `developVersion` is in the key too: bump it when the develop itself changes, so stale pictures are never shown.
     private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
-        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-\(source.rawValue)" }
+        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-\(source.rawValue)-d\(Self.developVersion)" }
     }
+
+    /// 2: stills keep the camera's own exposure and undo its tone curve once.
+    static let developVersion = 2
 
     /// What Photos was last sent for a frame: the recipe's digest, plus the layer when it is not the best one. A frame on its best
     /// layer keeps the plain digest it was stored with, so adding the layer does not make every sent frame look changed.
