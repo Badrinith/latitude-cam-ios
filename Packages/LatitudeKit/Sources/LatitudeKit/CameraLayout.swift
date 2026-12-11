@@ -329,32 +329,32 @@ public struct CameraLayout: Sendable, Equatable {
         }
         // Upright, on a phone tall enough, three zones so nothing floats over the picture, as the owner asked:
         // - the top bar: settings left of the film key, Pro right of it; reset (shown with Pro) under Pro, at the picture's corner;
-        // - 12 pt above the film rail, the gallery at the left and the camera switch at the right;
-        // - the lens wheel on the dark panel under the picture, above the dial;
-        // - the dial. The callout sits above the band, and the meter stops short of it.
-        // A cut-out across the top bar (a corner camera) keeps the column.
+        // - a row on the dark panel under the picture, where the ring falls away at the sides: the gallery at the left, the lens wheel
+        //   (every back lens and the front camera, one at a time) at the right, so there is no camera switch of its own;
+        // - the dial. The meter stops short of the callout.
+        // A cut-out across the top bar (a corner camera), or a picture reaching the foot of the screen, keeps the column.
         let barLeft = safeRect.minX + 8, barRight = safeRect.maxX - 8 - side
         let bar = CGRect(x: barLeft, y: statusTop, width: barRight + side - barLeft, height: side)
-        if !wide, !small, strip == nil, split == nil, !cutouts.contains(where: { $0.intersects(bar) }) {
+        if !wide, !small, strip == nil, split == nil, !cutouts.contains(where: { $0.intersects(bar) }), frame.maxY + 4 + side <= safeRect.maxY {
             let left = barLeft, right = barRight
             status = CGRect(x: left + side + 8, y: statusTop, width: max(0, right - 8 - (left + side + 8)), height: side)
-            let band = film.minY - 12 - side
+            let row = frame.maxY + 4
             tools = Slot.allCases.map { slot in
                 switch slot {
                 case .settings: CGRect(x: left, y: statusTop, width: side, height: side)
                 case .pro: CGRect(x: right, y: statusTop, width: side, height: side)
                 case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
-                case .gallery: CGRect(x: left, y: band, width: side, height: side)
-                case .flip: CGRect(x: right, y: band, width: side, height: side)
-                // The lens wheel: on the dark panel between the picture and the dial, over the dial's index, one focal length at a time.
-                // Where the panel is too shallow (under 44 pt, the least touch), it sits between the gallery and the camera switch instead.
-                case .lens: ringTop - frame.maxY >= 44
-                    ? CGRect(x: safeRect.midX - 70, y: frame.maxY + (ringTop - frame.maxY - 44) / 2, width: 140, height: 44)
-                    : CGRect(x: safeRect.midX - 70, y: band + (side - 44) / 2, width: 140, height: 44)
-                case .swap: .zero
+                case .gallery: CGRect(x: left, y: row, width: side, height: side)
+                // Up to 120 wide, its inner edge held 4 pt outside the ring where the ring rises toward the middle (narrower on a shorter phone).
+                case .lens: {
+                    let bottom = row + (side + 44) / 2, rise = centre.y - bottom
+                    let inner = rise >= R ? -CGFloat.infinity : centre.x + (R * R - rise * rise).squareRoot() + 4
+                    let x = max(right + side - 120, inner)
+                    return CGRect(x: x, y: row + (side - 44) / 2, width: max(0, right + side - x), height: 44)
+                }()
+                case .flip, .swap: .zero
                 }
             }
-            callout.origin.y = band - 8 - 44     // above the gallery and the camera switch
             let top = max(meter.minY, status.maxY + 8)
             meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
             if meter.height < 120 { meter.size.height = 0 }

@@ -23,7 +23,7 @@ struct LensPicker: View {
     }
 
     @ViewBuilder private var content: some View {
-        if row, let camera, camera.lenses.filter({ !$0.front }).count > 1 {
+        if row, let camera, camera.lenses.count > 1 {
             lensWheel(camera)
         } else if let camera, camera.lenses.count > 1 {
             let lens = shown ?? camera.lens
@@ -55,17 +55,19 @@ struct LensPicker: View {
     }
 
     /// The lens wheel: one focal length at a time ("1×"), amber, on the dark panel. A sideways drag turns it: each 36 pt passes
-    /// a detent (a haptic tick) to the next lens, dragging left to the longer ones; its neighbours fade in while the finger is down
-    /// and fade out slowly after. A tap steps to the next lens, round. The front camera is the camera switch's.
+    /// a detent (a haptic tick) to the next lens, dragging left to the longer ones and, past the longest, to the front camera (a face);
+    /// its neighbours fade in while the finger is down and fade out slowly after. A tap steps to the next lens, round, the front included.
     private func lensWheel(_ camera: LensCamera) -> some View {
-        let back = Lens.sorted(camera.lenses).filter { !$0.front }
+        let back = Lens.sorted(camera.lenses)       // the back lenses by zoom, then the front
         let lens = shown ?? camera.lens
         let at = lens.flatMap { back.firstIndex(of: $0) } ?? back.firstIndex { $0.zoom == 1 } ?? 0
         return ZStack {
             ForEach(Array(back.enumerated()), id: \.element.id) { i, l in
                 let d = i - at
-                Text(d == 0 ? l.label : l.number)
-                    .font(.system(size: d == 0 ? 16 : 13, weight: .bold, design: .monospaced)).monospacedDigit()
+                Group {
+                    if l.front { Image(systemName: "person.crop.circle").font(.system(size: d == 0 ? 18 : 14, weight: .semibold)) }
+                    else { Text(d == 0 ? l.label : l.number).font(.system(size: d == 0 ? 16 : 13, weight: .bold, design: .monospaced)).monospacedDigit() }
+                }
                     .foregroundStyle(d == 0 ? Color.amber : .white)
                     .opacity(d == 0 ? 1 : abs(d) == 1 && dragging ? 0.5 : 0)
                     .offset(x: CGFloat(d) * 44 + drag)
@@ -79,7 +81,7 @@ struct LensPicker: View {
         .instrumentGlass(in: .capsule, interactive: false, lit: false)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: at)
         .animation(reduceMotion ? nil : .easeInOut(duration: dragging ? 0.25 : 0.8), value: dragging)
-        .onTapGesture { onPress(); choose(Lens.nextBack(after: lens, in: back), on: camera) }
+        .onTapGesture { onPress(); choose(back[(at + 1) % back.count], on: camera) }
         .gesture(DragGesture(minimumDistance: 6)
             .onChanged { g in
                 dragging = true
@@ -94,7 +96,7 @@ struct LensPicker: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Lens")
         .accessibilityValue(lens?.spoken ?? "")
-        .accessibilityHint("Swipe up or down for the other lenses.")
+        .accessibilityHint("Swipe up or down for the other lenses and the front camera.")
         .accessibilityAdjustableAction { direction in
             let next = direction == .increment ? min(at + 1, back.count - 1) : max(at - 1, 0)
             if next != at { onStep(); choose(back[next], on: camera) }
