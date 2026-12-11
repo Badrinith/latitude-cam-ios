@@ -32,7 +32,7 @@ actor FrameImages {
     /// (Entries from before the source was keyed have no source suffix and are never read.)
     /// `developVersion` is in the key too: bump it when the develop itself changes, so stale pictures are never shown.
     private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
-        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-\(source.rawValue)-d\(Self.developVersion)" }
+        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)" }
     }
 
     /// 2: stills keep the camera's own exposure and undo its tone curve once.
