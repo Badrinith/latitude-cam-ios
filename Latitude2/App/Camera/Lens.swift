@@ -7,6 +7,11 @@ struct Lens: Hashable, Sendable {
     var zoom: Double
     var front = false
 
+    /// A crop of a 48 MP sensor at its full-quality zoom (the main's 2×, the telephoto's 8×) is the camera's ID, "@", and the zoom
+    /// on that camera: "<id>@2". `device` is the camera to run, `crop` the zoom to set on it.
+    var device: String { String(id.split(separator: "@", maxSplits: 1).first ?? "") }
+    var crop: Double { id.split(separator: "@").dropFirst().first.flatMap { Double($0) } ?? 1 }
+
     /// The zoom as the system camera writes it: "0.5", "1", "3", "2.5".
     var number: String { zoom.rounded() == zoom ? String(Int(zoom)) : String(format: "%g", (zoom * 10).rounded() / 10) }
     /// On the button: "0.5" (no room for the sign), "1×", "3×"; empty for the front camera, which shows a glyph.
@@ -14,7 +19,7 @@ struct Lens: Hashable, Sendable {
     /// What VoiceOver says for it, and the menu's line.
     var spoken: String {
         if front { return "Front" }
-        let kind = zoom < 1 ? "Ultra wide" : zoom == 1 ? "Wide" : "Telephoto"
+        let kind = zoom < 1 ? "Ultra wide" : zoom == 1 ? "Wide" : crop > 1 ? "Crop" : "Telephoto"
         return "\(kind) \(number)×"
     }
 
@@ -36,8 +41,8 @@ struct Lens: Hashable, Sendable {
     }
 
     /// The fake set the synthetic feed offers, so the picker can be shown and tested in the simulator.
-    static let synthetic = [Lens(id: "synthetic.0.5", zoom: 0.5), Lens(id: "synthetic.1", zoom: 1),
-                            Lens(id: "synthetic.3", zoom: 3), Lens(id: "synthetic.front", zoom: 1, front: true)]
+    static let synthetic = [Lens(id: "synthetic.0.5", zoom: 0.5), Lens(id: "synthetic.1", zoom: 1), Lens(id: "synthetic.1@2", zoom: 2),
+                            Lens(id: "synthetic.4", zoom: 4), Lens(id: "synthetic.4@2", zoom: 8), Lens(id: "synthetic.front", zoom: 1, front: true)]
 }
 
 /// A camera whose lens can be chosen. The choice is remembered in Preferences.

@@ -14,19 +14,23 @@ final class LensTests: XCTestCase {
         XCTAssertEqual(Lens(id: "w", zoom: 1).spoken, "Wide 1×")
         XCTAssertEqual(Lens(id: "t", zoom: 5).spoken, "Telephoto 5×")
         XCTAssertEqual(Lens(id: "f", zoom: 1, front: true).spoken, "Front")
+        // A crop of a 48 MP camera: the camera to run, and the zoom to set on it.
+        let eight = Lens(id: "tele@2", zoom: 8)
+        XCTAssertEqual(eight.device, "tele"); XCTAssertEqual(eight.crop, 2); XCTAssertEqual(eight.spoken, "Crop 8×")
+        XCTAssertEqual(Lens(id: "tele", zoom: 4).device, "tele"); XCTAssertEqual(Lens(id: "tele", zoom: 4).crop, 1)
     }
 
     func testBackLensesInZoomOrderThenTheFront() {
-        let shuffled = [Lens.synthetic[3], Lens.synthetic[2], Lens.synthetic[0], Lens.synthetic[1]]
-        XCTAssertEqual(Lens.sorted(shuffled).map(\.id), ["synthetic.0.5", "synthetic.1", "synthetic.3", "synthetic.front"])
+        let shuffled = Lens.synthetic.reversed().map { $0 }
+        XCTAssertEqual(Lens.sorted(shuffled).map(\.id), ["synthetic.0.5", "synthetic.1", "synthetic.1@2", "synthetic.4", "synthetic.4@2", "synthetic.front"])
     }
 
     func testATapStepsThroughTheBackLensesOnly() {
         let all = Lens.synthetic
         XCTAssertEqual(Lens.nextBack(after: all[0], in: all)?.id, "synthetic.1")
-        XCTAssertEqual(Lens.nextBack(after: all[1], in: all)?.id, "synthetic.3")
-        XCTAssertEqual(Lens.nextBack(after: all[2], in: all)?.id, "synthetic.0.5")   // round, never to the front
-        XCTAssertEqual(Lens.nextBack(after: all[3], in: all)?.id, "synthetic.1")     // from the front: the wide
+        XCTAssertEqual(Lens.nextBack(after: all[1], in: all)?.id, "synthetic.1@2")
+        XCTAssertEqual(Lens.nextBack(after: all[4], in: all)?.id, "synthetic.0.5")   // round, never to the front
+        XCTAssertEqual(Lens.nextBack(after: all[5], in: all)?.id, "synthetic.1")     // from the front: the wide
         XCTAssertEqual(Lens.nextBack(after: nil, in: all)?.id, "synthetic.1")
     }
 }
@@ -85,11 +89,11 @@ final class StillPlanTests: XCTestCase {
 
     func testTheSyntheticFeedOffersFakeLensesAndRemembersTheChoice() {
         let feed = SyntheticFeed()
-        XCTAssertEqual(feed.lenses.map(\.label), ["0.5", "1×", "3×", ""])
+        XCTAssertEqual(feed.lenses.map(\.label), ["0.5", "1×", "2×", "4×", "8×", ""])
         XCTAssertEqual(feed.lens?.id, "synthetic.1")
         var reported: [CameraLimits] = []
         feed.onLimits = { reported.append($0) }
-        feed.choose(Lens.synthetic[3])
+        feed.choose(Lens.synthetic[5])
         XCTAssertEqual(Preferences.lens, "synthetic.front")
         // The front camera's narrower range reaches the ladders, and it has no focus to set.
         XCTAssertEqual(reported.last?.isoHighest, 2000)

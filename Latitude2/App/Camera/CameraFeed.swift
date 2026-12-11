@@ -118,6 +118,11 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
             let factors = [1.0] + joined.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue)
             if factors.count == parts.count, let wide = parts.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) {
                 lenses = zip(parts, factors).map { Lens(id: $0.uniqueID, zoom: ($1 / factors[wide] * 10).rounded() / 10) }
+                // A 48 MP sensor also gives a 2× crop at full quality (the main's 2×, the telephoto's 8×), where no lens has that zoom already.
+                for (part, lens) in zip(parts, lenses)
+                where part.formats.contains(where: { $0.secondaryNativeResolutionZoomFactors.contains(2) }) && !lenses.contains(where: { $0.zoom == lens.zoom * 2 }) {
+                    lenses.append(Lens(id: part.uniqueID + "@2", zoom: lens.zoom * 2))
+                }
             }
         }
         if lenses.isEmpty, let wide = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) {
@@ -175,7 +180,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     /// Follows the system's horizon-level angle for the preview layer, from when both the camera and the layer exist;
     /// made again if the camera it watched has gone. The coordinator reports on the main queue; the angle is applied on the session queue.
     private func coordinate() {
-        guard rotation?.coordinator.device == nil, let previewLayer, let id = lens?.id, let device = AVCaptureDevice(uniqueID: id) else { return }
+        guard rotation?.coordinator.device == nil, let previewLayer, let id = lens?.device, let device = AVCaptureDevice(uniqueID: id) else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
         let pipeline = pipeline
         let watch = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { coordinator, _ in
@@ -287,7 +292,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     func use(_ id: String) {
         sessionQueue.async { [self] in
             wantedLens = id
-            guard let session, let new = AVCaptureDevice(uniqueID: id), new != device else { return }
+            let lens = Lens(id: id, zoom: 1)
+            if let device, device.uniqueID == lens.device { return crop(lens.crop, on: device) }   // the same camera: only its crop changes
+            guard let session, let new = AVCaptureDevice(uniqueID: lens.device), new != device else { return }
             let input: AVCaptureDeviceInput
             do { input = try AVCaptureDeviceInput(device: new) } catch {
                 return log.error("Camera input could not be created: \(error.localizedDescription, privacy: .public)")
@@ -305,6 +312,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             device = new
             heldAtTap = false
             lockThirtyFramesASecond(new)
+            crop(lens.crop, on: new)
             orient()
             watch(new)
             guard session.isRunning else { return configurePhoto() }   // `start` reads the limits and gives the orders again
@@ -324,7 +332,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     // MARK: sessionQueue
 
     private func configure() -> AVCaptureSession? {
-        guard let camera = wantedLens.flatMap(AVCaptureDevice.init(uniqueID:))
+        guard let camera = wantedLens.flatMap({ AVCaptureDevice(uniqueID: Lens(id: $0, zoom: 1).device) })
                 ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
             emit.yield(.noDevice)
             return nil
@@ -360,6 +368,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         session.commitConfiguration()
         if !takesPhotos { log.error("The photo output could not be added: the camera will not take photographs") }
         lockThirtyFramesASecond(camera)
+        crop(wantedLens.map { Lens(id: $0, zoom: 1).crop } ?? 1, on: camera)
 
         self.session = session
         self.device = camera
@@ -472,6 +481,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
+    /// A lens that is a crop of its camera (the main's 2×, the telephoto's 8×) zooms the camera; any other sets it back to 1.
+    private func crop(_ factor: Double, on camera: AVCaptureDevice) {
+        guard (try? camera.lockForConfiguration()) != nil else { return log.error("The camera's zoom could not be set") }
+        camera.videoZoomFactor = min(max(CGFloat(factor), 1), camera.activeFormat.videoMaxZoomFactor)
+        camera.unlockForConfiguration()
+    }
+
     private func lockThirtyFramesASecond(_ camera: AVCaptureDevice) {
         guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && 30 <= $0.maxFrameRate }) else {
             log.notice("The camera's format does not support 30 frames a second; its own rate is kept")

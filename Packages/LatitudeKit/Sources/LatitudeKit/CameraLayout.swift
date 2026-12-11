@@ -275,7 +275,7 @@ public struct CameraLayout: Sendable, Equatable {
         }
         // The film key: a 52 pt capsule, up to 300 wide, clear of the meter's column on either side.
         let statusWidth = max(120, min(300, (wide ? hi - lo : safeRect.width) - 2 * 56))
-        let status = clear(CGRect(x: (wide ? (lo + hi) / 2 : safeRect.midX) - statusWidth / 2, y: statusTop, width: statusWidth, height: Self.toolSide))
+        var status = clear(CGRect(x: (wide ? (lo + hi) / 2 : safeRect.midX) - statusWidth / 2, y: statusTop, width: statusWidth, height: Self.toolSide))
 
         // The meter's column: 10 pt in from the picture's edge away from the dial, 40 pt down from its top.
         let meterX = wide && dialLeft ? hi - 10 - 34 : (wide ? lo : picture.minX) + 10
@@ -326,6 +326,41 @@ public struct CameraLayout: Sendable, Equatable {
             callout = CGRect(x: safeRect.midX - railWidth / 2, y: split.minY - 8 - 44, width: railWidth, height: 44)
             let m = CGRect(x: meterX, y: meterTop, width: 34, height: max(0, min(312, min(frame.maxY, split.minY) - 8 - meterTop)))
             meter = m.height < 120 || cutouts.contains(where: m.intersects) || m.intersects(status) ? CGRect(x: meterX, y: meterTop, width: 34, height: 0) : m
+        }
+        // Upright, on a phone tall enough, three zones so nothing floats over the picture, as the owner asked:
+        // - the top bar: settings left of the film key, Pro right of it; reset (shown with Pro) under Pro, at the picture's corner;
+        // - a row on the dark panel under the picture (over the film rail if the ring leaves no room): the gallery at the left, the lens wheel
+        //   (every back lens and the front camera, one at a time) at the right, so there is no camera switch of its own;
+        // - the dial. The meter stops short of the callout.
+        // A cut-out across the top bar (a corner camera), or a picture reaching the foot of the screen, keeps the column.
+        let bar = CGRect(x: reading.minX, y: statusTop, width: reading.width, height: side)
+        if !wide, !small, strip == nil, split == nil, !cutouts.contains(where: { $0.intersects(bar) }), frame.maxY + 4 + side <= safeRect.maxY {
+            // Every key 52 pt and inside the readout's edges, so none stands out past the column: settings and Pro in the top bar,
+            // reset under Pro, the gallery and the lens wheel in the row.
+            let left = reading.minX, right = reading.maxX - side
+            status = CGRect(x: left + side + 4, y: statusTop, width: max(0, right - 4 - (left + side + 4)), height: side)   // 4 pt gaps: the film key keeps its full line
+            func clear(_ r: CGRect) -> Bool {
+                let near = CGPoint(x: min(max(centre.x, r.minX), r.maxX), y: min(max(centre.y, r.minY), r.maxY))
+                return hypot(near.x - centre.x, near.y - centre.y) > R
+            }
+            // Under the picture where the ring leaves room at the sides; on a shorter phone, over the film rail.
+            let under = frame.maxY + 4
+            let row = clear(CGRect(x: left, y: under, width: side, height: side)) && clear(CGRect(x: right, y: under, width: side, height: side))
+                ? under : film.minY - 12 - side
+            tools = Slot.allCases.map { slot in
+                switch slot {
+                case .settings: CGRect(x: left, y: statusTop, width: side, height: side)
+                case .pro: CGRect(x: right, y: statusTop, width: side, height: side)
+                case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
+                case .gallery: CGRect(x: left, y: row, width: side, height: side)
+                case .lens: CGRect(x: right, y: row, width: side, height: side)
+                case .flip, .swap: .zero
+                }
+            }
+            if row < under { callout.origin.y = row - 8 - 44 }     // the row over the film rail: the callout above it
+            let top = max(meter.minY, status.maxY + 8)
+            meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
+            if meter.height < 120 { meter.size.height = 0 }
         }
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,
                             keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, callout: callout, film: film, tools: tools, labelBand: bandWidth(R))
