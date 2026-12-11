@@ -6,6 +6,7 @@ import SwiftUI
 /// VoiceOver: "Lens", the lens as its value, adjustable by swiping up and down through every lens.
 struct LensPicker: View {
     let camera: LensCamera?
+    var onChoose: () -> Void = {}      // after a lens is chosen, so the Camera Control follows it
     var onPress: () -> Void = {}
     @State private var shown: Lens?     // the camera is not observable: what it was last told, once told
 
@@ -53,5 +54,6 @@ struct LensPicker: View {
         guard let lens else { return }
         camera.choose(lens)
         shown = camera.lens
+        onChoose()
     }
 }

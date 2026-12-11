@@ -440,7 +440,7 @@ struct CameraScreen: View {
                     KeysLayer(model: controls, layout: layout).tilted(tilt, depth: 67, touchable: true)
                         .transition(.opacity)
                 }
-                CameraControlButton(model: controls, feed: source as? CameraFeed)
+                CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
                 LensView(model: controls, renderer: renderer, layout: layout).tilted(tilt, depth: 100)   // its full 9 pt: see TiltShift
                 Callout(model: controls).place(layout.callout.offsetBy(dx: 0, dy: Self.railDrop(layout, pro: controls.isPro))).tilted(tilt, depth: 67)
             }
@@ -540,7 +540,7 @@ struct CameraScreen: View {
             .place(layout[.reset])
             .transition(.opacity)
         }
-        LensPicker(camera: source as? LensCamera) { controls?.press() }.id(lensTurns).place(layout[.lens])
+        LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }) { controls?.press() }.id(lensTurns).place(layout[.lens])
         if let camera = source as? LensCamera, let front = camera.lenses.first(where: \.front),
            let back = Lens.nextBack(after: nil, in: Lens.sorted(camera.lenses)) {
             // The camera switch: the front camera, or back to the wide. The lens key reads the camera afresh after it.

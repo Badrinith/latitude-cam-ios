@@ -155,11 +155,12 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 312))
         XCTAssertEqual(L.film, CGRect(x: 25, y: 534, width: 340, height: 44))         // the film rail just above the readout
         XCTAssertEqual(L.callout.maxY, L.film.minY - 8)                                 // the toast above the rail
-        // At the picture's right edge, 8 pt under its top, at a 60 pt pitch: settings, Pro, gallery, the lens picker, the camera
-        // switch; reset beside Pro; 52 pt each; no swap upright.
-        XCTAssertEqual(L.tools, [CGRect(x: 330, y: 112, width: 52, height: 52), CGRect(x: 330, y: 172, width: 52, height: 52),
-                                 CGRect(x: 330, y: 232, width: 52, height: 52), .zero, CGRect(x: 330, y: 292, width: 52, height: 52),
-                                 CGRect(x: 270, y: 172, width: 52, height: 52), CGRect(x: 330, y: 352, width: 52, height: 52)])
+        // At the picture's right edge, low, the camera switch 8 pt above the callout band, at a 60 pt pitch: settings, Pro, gallery,
+        // the lens picker, the camera switch; reset beside Pro; 52 pt each; no swap upright.
+        XCTAssertEqual(L.tools, [CGRect(x: 330, y: 182, width: 52, height: 52), CGRect(x: 330, y: 242, width: 52, height: 52),
+                                 CGRect(x: 330, y: 302, width: 52, height: 52), .zero, CGRect(x: 330, y: 362, width: 52, height: 52),
+                                 CGRect(x: 270, y: 242, width: 52, height: 52), CGRect(x: 330, y: 422, width: 52, height: 52)])
+        XCTAssertEqual(L[.flip].maxY, L.callout.minY - 8)
     }
     /// The mockup's small phone (375 x 667, no home bar): the picture from the top, the ring over its foot, no readout.
     func testASmallPhoneLetsTheRimCoverThePicture() {

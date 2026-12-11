@@ -327,6 +327,12 @@ public struct CameraLayout: Sendable, Equatable {
             let m = CGRect(x: meterX, y: meterTop, width: 34, height: max(0, min(312, min(frame.maxY, split.minY) - 8 - meterTop)))
             meter = m.height < 120 || cutouts.contains(where: m.intersects) || m.intersects(status) ? CGRect(x: meterX, y: meterTop, width: 34, height: 0) : m
         }
+        // Upright, on a phone tall enough, the column drops to sit low on the picture, its last key 8 pt above the callout band, within
+        // the thumb's reach, as the owner asked; never higher than it started, so a short picture keeps it where it was.
+        if !wide, !small, strip == nil, split == nil {
+            let drop = max(0, callout.minY - 8 - (columnTop + 4 * pitch + side))
+            tools = tools.map { $0.width > 0 ? $0.offsetBy(dx: 0, dy: drop) : $0 }
+        }
         return CameraLayout(frame: frame, dial: shape, dialCentre: centre, dialRadius: R, dialIndex: index,
                             keys: keyRects, lens: lens(R), meter: meter, reading: reading, status: status, callout: callout, film: film, tools: tools, labelBand: bandWidth(R))
     }
