@@ -32,10 +32,9 @@ public struct FrameLineariser: Sendable {
 
     /// One kernel of Linearise.metal, compiled.
     static func pipeline(_ name: String, on device: MTLDevice) throws -> MTLComputePipelineState {
-        guard let url = Bundle.module.url(forResource: "Linearise", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
         let options = MTLCompileOptions()
         options.mathMode = .safe                         // mid grey is held to a hundredth
-        let library = try device.makeLibrary(source: try String(contentsOf: url, encoding: .utf8), options: options)
+        let library = try device.makeLibrary(source: try shader("DisplayCurve") + shader("Linearise"), options: options)
         guard let function = library.makeFunction(name: name) else { throw RenderGraphError.shaderMissing }
         return try device.makeComputePipelineState(function: function)
     }
@@ -58,35 +57,28 @@ public struct FrameLineariser: Sendable {
     }
 }
 
+/// The text of one file in Shaders.
+func shader(_ name: String) throws -> String {
+    guard let url = Bundle.module.url(forResource: name, withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
+    return try String(contentsOf: url, encoding: .utf8)
+}
+
 /// Undoes the develop pass's tone curve on a processed still (the camera's HEIF or JPEG) inside a Core Image graph, with
-/// Linearise.metal's `undoCurve`, so a processed still is developed the way the viewfinder's frames are. Per pixel, so any
-/// region renders on its own.
-final class DisplayCurveUndo: CIImageProcessorKernel {
-    private static let pipeline = Result { try FrameLineariser.pipeline("undoCurve", on: GPU.shared().device) }
+/// DisplayCurve.metal's inverse, so a processed still is developed the way the viewfinder's frames are. A colour kernel, so
+/// Core Image fuses it with the scaling after it and renders only the pixels a region needs.
+enum DisplayCurveUndo {
+    /// Compiled once from text bundled with the app; no device is involved, so a failure here is a broken shader, not a passing state.
+    private static let kernel: CIColorKernel? = try? {
+        let source = "#include <CoreImage/CoreImage.h>\n" + (try shader("DisplayCurve")) + """
 
-    /// `image` in linear light in the working space, with its extent at the origin.
+            [[stitchable]] float4 undoCurve(coreimage::sample_t s, float white) { return float4(undoDisplayCurve(s.rgb, white), s.a); }
+            """
+        return try CIKernel.kernels(withMetalString: source).first as? CIColorKernel
+    }()
+
+    /// `image` in linear light in the working space.
     static func apply(to image: CIImage) throws -> CIImage {
-        try apply(withExtent: image.extent, inputs: [image], arguments: nil)
-    }
-
-    override class var outputFormat: CIFormat { .RGBAh }
-    override class func formatForInput(at input: Int32) -> CIFormat { .RGBAh }
-    override class func roi(forInput input: Int32, arguments: [String: Any]?, outputRect: CGRect) -> CGRect { outputRect }
-
-    override class func process(with inputs: [CIImageProcessorInput]?, arguments: [String: Any]?, output: CIImageProcessorOutput) throws {
-        guard let input = inputs?.first, let source = input.metalTexture, let target = output.metalTexture,
-              let commandBuffer = output.metalCommandBuffer, let encoder = commandBuffer.makeComputeCommandEncoder()
-        else { throw RenderGraphError.couldNotStart }
-        // Core Image's rects count up from the bottom, Metal's rows down from the top.
-        var offset = SIMD2<UInt32>(UInt32(output.region.minX - input.region.minX), UInt32(input.region.maxY - output.region.maxY))
-        var white = FrameLineariser.white
-        encoder.setComputePipelineState(try pipeline.get())
-        encoder.setTexture(source, index: 0)
-        encoder.setTexture(target, index: 1)
-        encoder.setBytes(&white, length: MemoryLayout<Float>.size, index: 0)
-        encoder.setBytes(&offset, length: MemoryLayout<SIMD2<UInt32>>.size, index: 1)
-        encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1),
-                                threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
-        encoder.endEncoding()
+        guard let out = kernel?.apply(extent: image.extent, arguments: [image, FrameLineariser.white]) else { throw RenderGraphError.couldNotStart }
+        return out
     }
 }

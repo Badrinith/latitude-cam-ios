@@ -12,15 +12,7 @@ static float3 srgbDecode(float3 v) {
     return select(pow((v + 0.055) / 1.055, 2.4), v / 12.92, v <= 0.04045);
 }
 
-// Undoes Develop.metal's stage 6 curve on linear light already in the working space, clamped to 0...1 first.
-// Forward: d = x^c / (x^c + k) * (b + k) / b. Inverse: y = d * b / (b + k), x = (k y / (1 - y))^(1/c); y < 1 always.
-static float3 undoDisplayCurve(float3 d, float white) {
-    const float c = 1.5;
-    float a = pow(0.18, c), b = pow(white, c);
-    float k = 0.82 * a * b / (0.18 * b - a);
-    float3 y = clamp(d, 0.0, 1.0) * (b / (b + k));
-    return pow(k * y / (1.0 - y), 1.0 / c);
-}
+// undoDisplayCurve comes from DisplayCurve.metal, which FrameLineariser puts in front of this file.
 
 kernel void linearise(texture2d<float, access::sample> source [[texture(0)]],
                       texture2d<float, access::write> target [[texture(1)]],
@@ -39,16 +31,4 @@ kernel void linearise(texture2d<float, access::sample> source [[texture(0)]],
     // Camera frames are already developed, so undo Develop.metal's stage 6 curve as well as the encoding: the develop pass
     // with the neutral recipe then shows the frame as the camera made it, instead of a second tone curve on top.
     target.write(float4(undoDisplayCurve(d, p.white), 1.0), gid);
-}
-
-// The same undo for a processed still (the camera's HEIF or JPEG), which Core Image has already made linear: run by
-// DisplayCurveUndo inside the decoder's Core Image graph. `offset` is the output's top-left in the input texture.
-kernel void undoCurve(texture2d<float, access::read> source [[texture(0)]],
-                      texture2d<float, access::write> target [[texture(1)]],
-                      constant float& white [[buffer(0)]],
-                      constant uint2& offset [[buffer(1)]],
-                      uint2 gid [[thread_position_in_grid]]) {
-    if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
-    float4 v = source.read(gid + offset);
-    target.write(float4(undoDisplayCurve(v.rgb, white), v.a), gid);
 }

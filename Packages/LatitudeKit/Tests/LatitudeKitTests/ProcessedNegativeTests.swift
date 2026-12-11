@@ -18,6 +18,33 @@ final class ProcessedNegativeTests: XCTestCase {
         XCTAssertTrue(CGImageDestinationFinalize(dest))
         return url
     }
+    /// A processed still's tile is the same pixels as that part of the whole frame: the curve undo runs per pixel, the right way up.
+    /// A gradient running both ways, so a flipped or shifted tile shows.
+    func testAProcessedTileMatchesTheWholeFrame() throws {
+        let w = 640, h = 480, cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        var bytes = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h { for x in 0..<w {
+            bytes[(y * w + x) * 4] = UInt8(x * 255 / (w - 1)); bytes[(y * w + x) * 4 + 1] = UInt8(y * 255 / (h - 1)); bytes[(y * w + x) * 4 + 2] = 60
+        } }
+        let ctx = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        let url = try temporaryDirectory().appendingPathComponent("gradient.png")   // lossless, so the gradient is exact
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu)
+        let whole = gpu.read(try d.decode(url).texture)
+        let region = CGRect(x: 96, y: 64, width: 256, height: 128)
+        let tile = gpu.read(try d.decode(url, region: region).texture)
+        var worst: Float = 0
+        for y in 0..<Int(region.height) { for x in 0..<Int(region.width) { for c in 0..<3 {
+            let a = whole[((Int(region.minY) + y) * w + Int(region.minX) + x) * 4 + c], b = tile[(y * Int(region.width) + x) * 4 + c]
+            worst = max(worst, abs(a - b))
+        } } }
+        XCTAssertLessThan(worst, 0.002)
+        // The top-left of the tile is dark red and dark green, as the file's (96, 64) is: not flipped.
+        XCTAssertLessThan(tile[1], whole[((h - 1) * w + 96) * 4 + 1])
+    }
     func testAProcessedFileDecodesToLinearLight() throws {
         let dir = try temporaryDirectory(), url = try Self.greyHEIF(119, in: dir)
         let img = try RawDecoder(gpu: try .shared()).decode(url, .init(longEdge: 64))
