@@ -70,6 +70,8 @@ struct SettingsScreen: View {
     @State private var frontScreen = Preferences.frontScreen
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
+    @State private var design = Preferences.design
+    @State private var autoWind = Preferences.autoWind
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -350,6 +352,23 @@ struct SettingsScreen: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if Self.showsDesignPicker(offered: CameraDesign.offered) {
+                sectionLabel("CAMERA DESIGN")
+                SettingsGroup {
+                    ForEach(CameraDesign.offered, id: \.self) { d in
+                        choiceRow(d.title, detail: d.line, on: design == d) { design = d; Preferences.design = d }
+                    }
+                }
+                .padding(.bottom, 22)
+            }
+            if CameraDesign.offered.contains(.loaded) {
+                SettingsGroup {
+                    Toggle("Wind on automatically", isOn: $autoWind)
+                        .frame(minHeight: 52)
+                        .onChange(of: autoWind) { _, on in Preferences.autoWind = on }
+                }
+                .padding(.bottom, 22)
+            }
             sectionLabel("DIAL SIDE")
             Segmented(options: [Hand.left, .right], selected: hand, title: { $0 == .left ? "Left" : "Right" }) {
                 hand = $0
@@ -404,6 +423,9 @@ struct SettingsScreen: View {
             if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) { self.note(note) }
         }
     }
+
+    /// The design choice is worth a section only once there is something to choose between.
+    static func showsDesignPicker(offered: [CameraDesign]) -> Bool { offered.count > 1 }
 
     private static func detail(_ f: StillFormat) -> String {
         switch f {

@@ -38,6 +38,12 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.privacy])
     }
 
+    func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
+        XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
+        XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
+        XCTAssertEqual(CameraDesign.offered, [.classic])
+    }
+
     func testSupportMailCarriesTheVersionAndDevice() throws {
         let url = try XCTUnwrap(SettingsScreen.supportMail(to: "help@example.com", version: "2.0 (114)", device: "iPhone18,3, iOS 27.1"))
         XCTAssertEqual(url.scheme, "mailto")

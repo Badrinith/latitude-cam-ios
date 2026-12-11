@@ -51,4 +51,23 @@ final class PreferencesTests: XCTestCase {
         Preferences.lens = "a lens this phone lacks"
         XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
     }
+    func testDesignDefaultsToClassicAndRoundTrips() {
+        XCTAssertEqual(Preferences.design, .classic)
+        Preferences.design = .loaded; XCTAssertEqual(Preferences.design, .loaded)
+        XCTAssertEqual(Preferences.defaults.string(forKey: "latitude2.design"), "loaded")
+    }
+    func testUnknownDesignIsClassic() {
+        Preferences.defaults.set("zebra", forKey: "latitude2.design")
+        XCTAssertEqual(Preferences.design, .classic)
+    }
+    func testAutoWindOffByDefault() {
+        XCTAssertFalse(Preferences.autoWind)
+        Preferences.autoWind = true; XCTAssertTrue(Preferences.autoWind)
+    }
+    func testHintSeenOncePerDesign() {
+        XCTAssertFalse(Preferences.hintSeen(.pop))
+        Preferences.sawHint(.pop); Preferences.sawHint(.pop)
+        XCTAssertTrue(Preferences.hintSeen(.pop)); XCTAssertFalse(Preferences.hintSeen(.bare))
+        XCTAssertEqual(Preferences.defaults.stringArray(forKey: "latitude2.hints"), ["pop"])
+    }
 }
