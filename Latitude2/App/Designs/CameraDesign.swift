@@ -17,6 +17,11 @@ enum CameraDesign: String, CaseIterable {
         }
     }
 
+    /// The first-use card's words: the settings row's line, and for Bare what no gesture shows.
+    var hint: String {
+        self == .bare ? line + " Two fingers: tap for Pro, swipe down for settings. Tap the frame count for every control." : line
+    }
+
     /// The designs that are built; each later one is added here when it is drawn.
     static var offered: [CameraDesign] { [.classic, .pop, .loaded, .bare] }
 }

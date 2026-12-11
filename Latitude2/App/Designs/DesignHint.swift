@@ -11,7 +11,7 @@ struct DesignHint: View {
         Button(action: dismiss) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(design.title).font(.headline)
-                Text(design.line).font(.subheadline).foregroundStyle(.secondary)
+                Text(design.hint).font(.subheadline).foregroundStyle(.secondary)
                 Text("Tap to start.").font(.footnote).foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.leading)

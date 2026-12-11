@@ -85,8 +85,39 @@ final class BareGestureTests: XCTestCase {
     @MainActor func testVoiceOverReachesEverything() {
         XCTAssertEqual(BareScreen.actionNames, ["Take photo", "Brighter", "Darker", "Next film", "Previous film", "Next lens", "Pro",
                                                 "Gallery", "Settings", "All films", "Next key"])
-        // Every job in the spec's goals: shoot, exposure both ways, film both ways and the full sheet, every lens, Pro and its lit
-        // key, the gallery and settings.
+        // Every job in the spec's goals is an action, and every action has a name: the names are the enum's.
+        XCTAssertEqual(BareScreen.actionNames, BareScreen.Action.allCases.map(\.rawValue))
         XCTAssertEqual(Set(BareScreen.actionNames).count, BareScreen.actionNames.count)
+    }
+
+    @MainActor func testTheBarReachesEveryControlWithoutAGesture() {
+        let jobs: Set<BareScreen.Action> = [.settings, .pro, .brighter, .darker, .nextFilm, .previousFilm, .nextLens, .allFilms]
+        XCTAssertTrue(jobs.isSubset(of: Set(BareBar.items)))
+        XCTAssertEqual(BareBar.seconds, 4)
+        XCTAssertTrue(CameraDesign.bare.hint.contains("Two fingers: tap for Pro, swipe down for settings"))   // the hint teaches them
+        XCTAssertTrue(CameraDesign.bare.hint.contains("frame count"))
+        XCTAssertEqual(CameraDesign.pop.hint, CameraDesign.pop.line)
+        for phone in PopLayoutTests.phones {
+            let safeRect = CGRect(x: phone.safe.left, y: phone.safe.top, width: phone.size.width - phone.safe.left - phone.safe.right,
+                                  height: phone.size.height - phone.safe.top - phone.safe.bottom)
+            let centre = CGRect(x: phone.size.width / 3, y: phone.size.height / 3, width: phone.size.width / 3, height: phone.size.height / 3)
+            let band = BareGesture.bandTop(size: phone.size, safe: phone.safe)
+            let right = BareBar.resolve(size: phone.size, safe: phone.safe, hand: .right)
+            let left = BareBar.resolve(size: phone.size, safe: phone.safe, hand: .left)
+            XCTAssertEqual(right.count, BareBar.items.count)
+            for (r, l) in zip(right, left) {
+                for (hand, rect) in [("right", r), ("left", l)] {
+                    let tag = "\(phone.name) \(hand) \(rect)"
+                    XCTAssertGreaterThanOrEqual(rect.width, 44, tag); XCTAssertGreaterThanOrEqual(rect.height, 44, tag)
+                    XCTAssertTrue(safeRect.contains(rect), tag)
+                    XCTAssertFalse(rect.intersects(centre), tag)
+                    XCTAssertLessThanOrEqual(rect.maxY, band, tag)             // never on the shutter band
+                }
+                XCTAssertEqual(l.minX, phone.size.width - r.maxX, accuracy: 0.001)   // the left hand mirrors the right
+                XCTAssertEqual(l.minY, r.minY)
+                XCTAssertGreaterThan(r.midX, phone.size.width / 2)                   // the thumb's side
+            }
+            for (a, b) in zip(right, right.dropFirst()) { XCTAssertFalse(a.intersects(b), phone.name) }
+        }
     }
 }

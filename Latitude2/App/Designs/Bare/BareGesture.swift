@@ -19,9 +19,8 @@ enum BareGesture: Equatable {
     }
 
     /// Whether `point` is in the shutter band: the lowest 22% of the screen above the bottom inset, and the inset below it.
-    static func inBand(_ point: CGPoint, size: CGSize, safe: Insets) -> Bool {
-        point.y >= size.height - safe.bottom - band * size.height
-    }
+    static func inBand(_ point: CGPoint, size: CGSize, safe: Insets) -> Bool { point.y >= bandTop(size: size, safe: safe) }
+    static func bandTop(size: CGSize, safe: Insets) -> CGFloat { size.height - safe.bottom - band * size.height }
 
     /// A touch that started in the band: still a press, a swipe up (the gallery), a sideways drag (film) or a drag down, swallowed
     /// so it never fights the home swipe. Anything but a press lets the shutter go without a shot.

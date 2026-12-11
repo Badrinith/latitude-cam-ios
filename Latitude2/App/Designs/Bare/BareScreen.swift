@@ -15,20 +15,26 @@ struct BareScreen: View {
     @State private var filmAt = 0               // the film a film drag started from
     @State private var fade = 0                 // each touch restarts the read-out's fade
     @State private var lensFrom: CGFloat?       // x where a long press turned into a lens turn
+    @State private var barShown = false
+    @State private var barGone = false          // just hidden: its place still brings it back, so a late tap never focuses there
+    @State private var barTouch = 0             // each touch on the bar restarts its 4 s
     @GestureState private var bandTouch = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Readout: Equatable { case exposure, film(Int), lens }
 
-    /// Every job Bare does, each also a named VoiceOver action on the one element over the screen.
-    static let actionNames = ["Take photo", "Brighter", "Darker", "Next film", "Previous film", "Next lens", "Pro", "Gallery", "Settings",
-                              "All films", "Next key"]
+    /// Every job Bare does, each a named VoiceOver action on the one element over the screen; a name cannot exist without its action.
+    enum Action: String, CaseIterable {
+        case takePhoto = "Take photo", brighter = "Brighter", darker = "Darker", nextFilm = "Next film", previousFilm = "Previous film"
+        case nextLens = "Next lens", pro = "Pro", gallery = "Gallery", settings = "Settings", allFilms = "All films", nextKey = "Next key"
+    }
+    static let actionNames = Action.allCases.map(\.rawValue)
 
     private static let space = "bare"
 
     var body: some View {
         let size = deck.size, c = deck.controls
-        let bandTop = size.height - deck.safe.bottom - BareGesture.band * size.height
+        let bandTop = BareGesture.bandTop(size: size, safe: deck.safe)
         ZStack(alignment: .topLeading) {
             deck.picture
                 .frame(width: size.width, height: size.height)
@@ -38,6 +44,8 @@ struct BareScreen: View {
             if c.isPro { proChip.place(CGRect(x: size.width / 2 - 110, y: deck.safe.top + 8, width: 220, height: 44)) }
             BareWords(controls: c).place(CGRect(x: 24, y: deck.safe.top + (c.isPro ? 60 : 8), width: size.width - 48, height: 80))
             if let readout { glass(readout).transition(.opacity) }
+            if barShown { bar.transition(.opacity) }
+            else if barGone { barCatch }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .coordinateSpace(.named(Self.space))
@@ -49,8 +57,8 @@ struct BareScreen: View {
         .accessibilityLabel("Viewfinder")
         .accessibilityValue(spokenValue)
         .accessibilityHint("Double-tap to take a photo. Swipe up or down for actions.")
-        .accessibilityAction { act("Take photo") }
-        .accessibilityActions { ForEach(Self.actionNames, id: \.self) { name in Button(name) { act(name) } } }
+        .accessibilityAction { act(.takePhoto) }
+        .accessibilityActions { ForEach(Action.allCases, id: \.self) { a in Button(a.rawValue) { act(a) } } }
     }
 
     private enum Axis { case exposure, film }
@@ -146,12 +154,12 @@ struct BareScreen: View {
     }
 
     /// At rest: one hairline lip of glass along the band's top, and the film and frame at the very foot. The film opens the film
-    /// sheet; the frame opens the gallery.
+    /// sheet; the frame opens the bar of controls.
     private func rest(_ rect: CGRect) -> some View {
         let cap = deck.capture, frame = cap?.frame ?? 0, length = cap?.roll?.length
         let foot = rect.height - max(deck.safe.bottom, 12) - 30
         let film = Button { deck.openFilmSheet() } label: { label(deck.film.name) }.buttonStyle(.plain)
-        let count = Button { deck.openGallery() } label: {
+        let count = Button { showBar() } label: {
             label(length.map { "\(frame) / \($0)" } ?? "\(frame)").monospacedDigit()
         }.buttonStyle(.plain)
         return ZStack(alignment: .topLeading) {
@@ -191,6 +199,7 @@ struct BareScreen: View {
     // MARK: - Lens, Pro
 
     private func lensBegan(_ p: CGPoint) {
+        guard BareGesture.classify(start: p, translation: .zero, size: deck.size, safe: deck.safe) != .none else { return }
         axis = nil; lensFrom = p.x; applied = 0; finger = p
         deck.controls.detent()
         show(.lens)
@@ -315,25 +324,116 @@ struct BareScreen: View {
         return [c.lensIsRefusing, deck.film.name, deck.lens?.spoken, light].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private func act(_ name: String) {
+    private func act(_ a: Action) {
         let c = deck.controls
         let say = { c.announce(c.isPro ? ControlStyle.fullName(c.keys[c.dial.lit.rawValue].name) + " " + c.keys[c.dial.lit.rawValue].value
                                        : c.biasLabel) }
-        switch name {
-        case "Take photo":
+        switch a {
+        case .takePhoto:
             if let why = c.lensIsRefusing { c.announce(why) }
             c.lensRested(); c.lensLifted(fired: true)
-        case "Brighter": if c.isPro { c.step(1) } else { c.nudgeBias(1) }; say()
-        case "Darker": if c.isPro { c.step(-1) } else { c.nudgeBias(-1) }; say()
-        case "Next film": deck.stepFilm(1)
-        case "Previous film": deck.stepFilm(-1)
-        case "Next lens": deck.stepLens(1)
-        case "Pro": togglePro()
-        case "Gallery": deck.openGallery()
-        case "Settings": deck.openSettings()
-        case "All films": deck.openFilmSheet()
-        case "Next key": nextKey(); say()
-        default: break
+        case .brighter: if c.isPro { c.step(1) } else { c.nudgeBias(1) }; say()
+        case .darker: if c.isPro { c.step(-1) } else { c.nudgeBias(-1) }; say()
+        case .nextFilm: deck.stepFilm(1)
+        case .previousFilm: deck.stepFilm(-1)
+        case .nextLens: deck.stepLens(1)
+        case .pro: togglePro()
+        case .gallery: deck.openGallery()
+        case .settings: deck.openSettings()
+        case .allFilms: deck.openFilmSheet()
+        case .nextKey: nextKey(); say()
+        }
+    }
+
+    // MARK: - The bar
+
+    /// A column of glass keys on the hand's side, from a tap on the frame count: every job without a gesture. It goes 4 s after the
+    /// last touch.
+    private var bar: some View {
+        let rects = BareBar.resolve(size: deck.size, safe: deck.safe, hand: deck.hand)
+        let panel = rects.reduce(rects[0]) { $0.union($1) }.insetBy(dx: -6, dy: -6)
+        return ZStack(alignment: .topLeading) {
+            Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 28)).place(panel).accessibilityHidden(true)
+            ForEach(Array(zip(BareBar.items, rects)), id: \.0) { item, rect in
+                Button {
+                    deck.controls.press(); act(item); showBar()
+                    if item == .brighter || item == .darker {   // the value rises in its glass, mid-screen, as under a finger
+                        finger = CGPoint(x: deck.size.width / 2, y: deck.size.height / 2 + 152); show(.exposure); fadeSoon()
+                    }
+                } label: { barFace(item) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item == .pro ? "Pro controls" : item.rawValue)
+                    .accessibilityValue(item == .pro ? (deck.controls.isPro ? "on" : "off, automatic") : "")
+                    .accessibilityShowsLargeContentViewer { Text(item.rawValue) }
+                    .place(rect)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func barFace(_ a: Action) -> some View {
+        Group {
+            if a == .pro {
+                Text(deck.controls.isPro ? "PRO" : "AUTO").font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .foregroundStyle(deck.controls.isPro ? .orange : .white)
+            } else {
+                Image(systemName: BareBar.symbol(a)).font(.system(size: 18, weight: .semibold))
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(width: BareBar.side, height: BareBar.side)
+        .contentShape(.circle)
+    }
+
+    /// Where the bar just was: a tap there brings it back instead of focusing.
+    private var barCatch: some View {
+        let rects = BareBar.resolve(size: deck.size, safe: deck.safe, hand: deck.hand)
+        return Color.clear.contentShape(.rect).onTapGesture { showBar() }.accessibilityHidden(true)
+            .place(rects.reduce(rects[0]) { $0.union($1) }.insetBy(dx: -6, dy: -6))
+    }
+
+    private func showBar() {
+        barTouch += 1
+        let this = barTouch
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { barShown = true }
+        Task {
+            try? await Task.sleep(for: .seconds(BareBar.seconds))
+            guard this == barTouch else { return }
+            barGone = true
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { barShown = false }
+            try? await Task.sleep(for: .seconds(BareBar.grace))
+            if this == barTouch { barGone = false }
+        }
+    }
+}
+
+/// Where Bare's bar of controls goes: one column of 44 pt keys on the hand's side, its foot just above the shutter band, so it is
+/// clear of the picture's centre and of the band. The left hand mirrors it.
+enum BareBar {
+    static let items: [BareScreen.Action] = [.settings, .pro, .brighter, .darker, .nextFilm, .previousFilm, .nextLens, .allFilms, .gallery]
+    static let side: CGFloat = 44, gap: CGFloat = 6, margin: CGFloat = 14
+    static let seconds = 4.0             // hidden this long after the last touch
+    static let grace = 1.5               // and its place still answers a tap
+
+    static func resolve(size: CGSize, safe: Insets, hand: Hand) -> [CGRect] {
+        let foot = BareGesture.bandTop(size: size, safe: safe) - margin
+        let x = hand == .right ? size.width - safe.right - margin - side : safe.left + margin
+        let n = CGFloat(items.count)
+        let top = foot - n * side - (n - 1) * gap
+        return items.indices.map { CGRect(x: x, y: top + CGFloat($0) * (side + gap), width: side, height: side) }
+    }
+
+    static func symbol(_ a: BareScreen.Action) -> String {
+        switch a {
+        case .settings: "gearshape"
+        case .brighter: "sun.max"
+        case .darker: "sun.min"
+        case .nextFilm: "forward.frame"
+        case .previousFilm: "backward.frame"
+        case .nextLens: "arrow.triangle.2.circlepath.camera"
+        case .allFilms: "film.stack"
+        case .gallery: "photo.on.rectangle"
+        default: "circle"
         }
     }
 }
