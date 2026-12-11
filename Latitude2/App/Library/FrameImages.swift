@@ -35,8 +35,8 @@ actor FrameImages {
         Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)" }
     }
 
-    /// 2: stills keep the camera's own exposure and undo its tone curve once.
-    static let developVersion = 2
+    /// 2: stills keep the camera's own exposure and undo its tone curve once. 3: RAW keeps its local tone map.
+    static let developVersion = 3
 
     /// What Photos was last sent for a frame: the recipe's digest, plus the layer when it is not the best one. A frame on its best
     /// layer keeps the plain digest it was stored with, so adding the layer does not make every sent frame look changed.
