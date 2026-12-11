@@ -329,7 +329,8 @@ public struct CameraLayout: Sendable, Equatable {
         }
         // Upright, on a phone tall enough, three zones so nothing floats over the picture, as the owner asked:
         // - the top bar: settings left of the film key, Pro right of it; reset (shown with Pro) under Pro, at the picture's corner;
-        // - the lens band, 12 pt above the film rail: the gallery at the left, the lenses as one row of choices between, the camera switch at the right;
+        // - 12 pt above the film rail, the gallery at the left and the camera switch at the right;
+        // - the lens wheel on the dark panel under the picture, above the dial;
         // - the dial. The callout sits above the band, and the meter stops short of it.
         // A cut-out across the top bar (a corner camera) keeps the column.
         let barLeft = safeRect.minX + 8, barRight = safeRect.maxX - 8 - side
@@ -345,11 +346,15 @@ public struct CameraLayout: Sendable, Equatable {
                 case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
                 case .gallery: CGRect(x: left, y: band, width: side, height: side)
                 case .flip: CGRect(x: right, y: band, width: side, height: side)
-                case .lens: CGRect(x: left + side + 12, y: band, width: max(0, right - 12 - (left + side + 12)), height: side)
+                // The lens wheel: on the dark panel between the picture and the dial, over the dial's index, one focal length at a time.
+                // Where the panel is too shallow (under 44 pt, the least touch), it sits between the gallery and the camera switch instead.
+                case .lens: ringTop - frame.maxY >= 44
+                    ? CGRect(x: safeRect.midX - 70, y: frame.maxY + (ringTop - frame.maxY - 44) / 2, width: 140, height: 44)
+                    : CGRect(x: safeRect.midX - 70, y: band + (side - 44) / 2, width: 140, height: 44)
                 case .swap: .zero
                 }
             }
-            callout.origin.y = band - 8 - 44
+            callout.origin.y = band - 8 - 44     // above the gallery and the camera switch
             let top = max(meter.minY, status.maxY + 8)
             meter = CGRect(x: meter.minX, y: top, width: meter.width, height: max(0, min(meter.maxY, callout.minY - 8) - top))
             if meter.height < 120 { meter.size.height = 0 }

@@ -64,7 +64,7 @@ final class CameraLayoutTests: XCTestCase {
         if let sw = L.swap { XCTAssertEqual(sw, L[.swap], file: file, line: line) }
         let tools: [(String, CGRect)] = CameraLayout.Slot.allCases.filter { $0 != .swap || L.swap != nil }.map { ("tool \($0)", L[$0]) }
         for (i, t) in tools.enumerated() {
-            XCTAssertEqual(t.0 == "tool lens" && t.1.width > t.1.height ? CGSize(width: 52, height: t.1.height) : t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
+            XCTAssertEqual(t.0 == "tool lens" && t.1.width > t.1.height ? CGSize(width: 52, height: 52) : t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
             XCTAssertTrue(screen.contains(t.1) && (safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1) || (s.safe.right >= 60 && t.1.minX >= s.size.width - s.safe.right && !s.cutouts.contains { $0.intersects(t.1) })), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
             if let f = s.fold { XCTAssertFalse(t.1.intersects(f), "\(tag): \(t.0) on the fold", file: file, line: line) }
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
@@ -160,11 +160,16 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L[.pro], CGRect(x: 330, y: L.status.minY, width: 52, height: 52))
         XCTAssertEqual(L.status.minX, L[.settings].maxX + 8); XCTAssertEqual(L.status.maxX, L[.pro].minX - 8)
         XCTAssertEqual(L[.reset].minX, 330); XCTAssertGreaterThan(L[.reset].minY, L[.pro].maxY)
-        XCTAssertEqual([L[.gallery].minY, L[.lens].minY, L[.flip].minY], Array(repeating: L.film.minY - 64, count: 3))
+        XCTAssertEqual([L[.gallery].minY, L[.flip].minY], Array(repeating: L.film.minY - 64, count: 2))
+        // The lens wheel, 140 × 44: on this phone the panel under the picture is too shallow, so it sits between the gallery and the switch.
+        XCTAssertEqual(L[.lens], CGRect(x: 125, y: L[.gallery].minY + 4, width: 140, height: 44))
+        // On the Pro Max the panel is deep enough: there, under the picture and above the ring.
+        let M = CameraLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, bottom: 34))
+        XCTAssertGreaterThanOrEqual(M[.lens].minY, M.frame.maxY); XCTAssertLessThanOrEqual(M[.lens].maxY, M.dialCentre.y - M.dialRadius)
+        XCTAssertEqual(M[.lens].midX, 220)
         XCTAssertEqual(L[.gallery].minX, 8); XCTAssertEqual(L[.flip].maxX, 382)
-        XCTAssertEqual(L[.lens].minX, L[.gallery].maxX + 12); XCTAssertEqual(L[.lens].maxX, L[.flip].minX - 12)
         XCTAssertEqual(L.tools[CameraLayout.Slot.swap.rawValue], .zero)
-        XCTAssertEqual(L.callout.maxY, L[.lens].minY - 8)
+        XCTAssertEqual(L.callout.maxY, L[.gallery].minY - 8)
         XCTAssertLessThanOrEqual(L.meter.maxY, L.callout.minY - 8)
     }
     /// The mockup's small phone (375 x 667, no home bar): the picture from the top, the ring over its foot, no readout.

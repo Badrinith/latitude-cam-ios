@@ -550,7 +550,8 @@ struct CameraScreen: View {
             .place(layout[.reset])
             .transition(.opacity)
         }
-        LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }, row: layout[.lens].width > layout[.lens].height) { controls?.press() }.id(lensTurns).place(layout[.lens])
+        LensPicker(camera: source as? LensCamera, onChoose: { lensTurns += 1 }, row: layout[.lens].width > layout[.lens].height, turns: lensTurns,
+                   onStep: { controls?.detent() }) { controls?.press() }.place(layout[.lens])
         if let camera = source as? LensCamera, let front = camera.lenses.first(where: \.front),
            let back = Lens.nextBack(after: nil, in: Lens.sorted(camera.lenses)) {
             // The camera switch: the front camera, or back to the wide. The lens key reads the camera afresh after it.

@@ -7,14 +7,24 @@ import SwiftUI
 struct LensPicker: View {
     let camera: LensCamera?
     var onChoose: () -> Void = {}      // after a lens is chosen, so the Camera Control follows it
-    var row = false                     // the upright lens band: every back lens at once, one tap to any of them
+    var row = false                     // upright, on a tall phone: the lens wheel, one focal length at a time
+    var turns = 0                       // a lens chosen elsewhere (the camera switch, the Camera Control): read it again
+    var onStep: () -> Void = {}         // each detent the wheel passes: a haptic tick
+    @State private var drag: CGFloat = 0          // the wheel's give under the finger between detents
+    @State private var dragging = false
+    @State private var stepped = 0                // detents passed in this drag
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onPress: () -> Void = {}
     @State private var shown: Lens?     // the camera is not observable: what it was last told, once told
 
 
     var body: some View {
+        content.onChange(of: turns) { shown = camera?.lens }
+    }
+
+    @ViewBuilder private var content: some View {
         if row, let camera, camera.lenses.filter({ !$0.front }).count > 1 {
-            lensRow(camera)
+            lensWheel(camera)
         } else if let camera, camera.lenses.count > 1 {
             let lens = shown ?? camera.lens
             let all = Lens.sorted(camera.lenses)
@@ -44,34 +54,51 @@ struct LensPicker: View {
         }
     }
 
-    /// The back lenses as one row of choices in a glass capsule, as in Apple's Camera: "0.5", "1", "2", "4", "8"; the lens in use
-    /// is an amber disc with its "×". The front camera is the camera switch's.
-    private func lensRow(_ camera: LensCamera) -> some View {
+    /// The lens wheel: one focal length at a time ("1×"), amber, on the dark panel. A sideways drag turns it: each 36 pt passes
+    /// a detent (a haptic tick) to the next lens, dragging left to the longer ones; its neighbours fade in while the finger is down
+    /// and fade out slowly after. A tap steps to the next lens, round. The front camera is the camera switch's.
+    private func lensWheel(_ camera: LensCamera) -> some View {
         let back = Lens.sorted(camera.lenses).filter { !$0.front }
         let lens = shown ?? camera.lens
-        return HStack(spacing: 2) {
-            ForEach(back, id: \.id) { l in
-                let on = l == lens
-                Button { onPress(); choose(l, on: camera) } label: {
-                    Text(on ? l.label : l.number).font(.system(size: on ? 14 : 13, weight: .bold, design: .monospaced))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(on ? Color.onAmber : .white)
-                        .frame(width: 40, height: 40)
-                        .background { if on { Circle().fill(Color.amber) } }
-                        .contentShape(.circle)
-                        .upright()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(l.spoken)
-                .accessibilityAddTraits(on ? .isSelected : [])
+        let at = lens.flatMap { back.firstIndex(of: $0) } ?? back.firstIndex { $0.zoom == 1 } ?? 0
+        return ZStack {
+            ForEach(Array(back.enumerated()), id: \.element.id) { i, l in
+                let d = i - at
+                Text(d == 0 ? l.label : l.number)
+                    .font(.system(size: d == 0 ? 16 : 13, weight: .bold, design: .monospaced)).monospacedDigit()
+                    .foregroundStyle(d == 0 ? Color.amber : .white)
+                    .opacity(d == 0 ? 1 : abs(d) == 1 && dragging ? 0.5 : 0)
+                    .offset(x: CGFloat(d) * 44 + drag)
+                    .upright()
+                    .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 4)
-        .frame(height: CameraLayout.toolSide)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .contentShape(.capsule)
         .instrumentGlass(in: .capsule, interactive: false, lit: false)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: at)
+        .animation(reduceMotion ? nil : .easeInOut(duration: dragging ? 0.25 : 0.8), value: dragging)
+        .onTapGesture { onPress(); choose(Lens.nextBack(after: lens, in: back), on: camera) }
+        .gesture(DragGesture(minimumDistance: 6)
+            .onChanged { g in
+                dragging = true
+                let steps = Int((-g.translation.width / 36).rounded(.towardZero)) - stepped
+                guard steps != 0 else { drag = (g.translation.width + CGFloat(stepped) * 36) * 0.4; return }
+                let to = min(max(at + steps.signum(), 0), back.count - 1)
+                stepped += steps.signum()
+                if to != at { onStep(); choose(back[to], on: camera) }
+                drag = 0
+            }
+            .onEnded { _ in stepped = 0; drag = 0; dragging = false })
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Lens")
+        .accessibilityValue(lens?.spoken ?? "")
+        .accessibilityHint("Swipe up or down for the other lenses.")
+        .accessibilityAdjustableAction { direction in
+            let next = direction == .increment ? min(at + 1, back.count - 1) : max(at - 1, 0)
+            if next != at { onStep(); choose(back[next], on: camera) }
+        }
     }
 
     @ViewBuilder private func face(_ lens: Lens?) -> some View {
