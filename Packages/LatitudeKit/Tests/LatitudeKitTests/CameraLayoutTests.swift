@@ -63,16 +63,18 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.tools.count, 7, file: file, line: line)
         if let sw = L.swap { XCTAssertEqual(sw, L[.swap], file: file, line: line) }
         // With the lens wheel the front camera is on it, so there is no camera switch of its own.
-        let wheel = L[.lens].width > L[.lens].height
+        let wheel = L[.flip] == .zero
         let tools: [(String, CGRect)] = CameraLayout.Slot.allCases.filter { ($0 != .swap || L.swap != nil) && !($0 == .flip && wheel) }.map { ("tool \($0)", L[$0]) }
         for (i, t) in tools.enumerated() {
-            XCTAssertEqual(t.0 == "tool lens" && t.1.width > t.1.height ? CGSize(width: 52, height: 52) : t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
+            XCTAssertEqual(t.1.size, CGSize(width: 52, height: 52), "\(tag): \(t.0) not 52 pt", file: file, line: line)
             XCTAssertTrue(screen.contains(t.1) && (safeRect.insetBy(dx: -0.5, dy: -0.5).contains(t.1) || (s.safe.right >= 60 && t.1.minX >= s.size.width - s.safe.right && !s.cutouts.contains { $0.intersects(t.1) })), "\(tag): \(t.0) off the screen or the safe area \(t.1)", file: file, line: line)
             if let f = s.fold { XCTAssertFalse(t.1.intersects(f), "\(tag): \(t.0) on the fold", file: file, line: line) }
             // Clear of the ring: its nearest point is outside the rim.
             let c = L.dialCentre, near = CGPoint(x: min(max(c.x, t.1.minX), t.1.maxX), y: min(max(c.y, t.1.minY), t.1.maxY))
             if L.dial == .half, t.1.width > 0 { XCTAssertGreaterThan(hypot(near.x - c.x, near.y - c.y), L.dialRadius, "\(tag): \(t.0) on the ring", file: file, line: line) }
-            if wheel, t.0 == "tool lens" { XCTAssertGreaterThanOrEqual(t.1.width, 56, "\(tag): lens wheel too narrow", file: file, line: line) }
+            if wheel, ["tool settings", "tool pro", "tool gallery", "tool lens"].contains(t.0) {
+                XCTAssertTrue(t.1.minX >= L.reading.minX && t.1.maxX <= L.reading.maxX, "\(tag): \(t.0) outside the readout's edges", file: file, line: line)
+            }
             for c in s.cutouts { XCTAssertFalse(t.1.intersects(c), "\(tag): \(t.0) under a cut-out", file: file, line: line) }
             for b in named + tools[(i + 1)...] { XCTAssertFalse(t.1.insetBy(dx: 0.5, dy: 0.5).intersects(b.1), "\(tag): \(t.0) overlaps \(b.0)", file: file, line: line) }
         }
@@ -158,21 +160,21 @@ final class CameraLayoutTests: XCTestCase {
         XCTAssertEqual(L.keys[2].midY, 713, accuracy: 1); XCTAssertEqual(L.keys[2].midX, 195)
         XCTAssertEqual(L.lens.width, 66); XCTAssertEqual(L.lens.midY, 777, accuracy: 1)
         XCTAssertEqual(L.reading, CGRect(x: 12, y: 586, width: 366, height: 30))
-        XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 266))
+        XCTAssertEqual(L.meter, CGRect(x: 10, y: 144, width: 34, height: 312))
         XCTAssertEqual(L.film, CGRect(x: 25, y: 534, width: 340, height: 44))         // the film rail just above the readout
-        // Three zones. The top bar: settings and Pro either side of the film key; reset under Pro. The lens band 12 pt above the film
-        // rail: the gallery, the lenses as one row, the camera switch. 52 pt keys; no swap upright.
-        XCTAssertEqual(L[.settings], CGRect(x: 8, y: L.status.minY, width: 52, height: 52))
-        XCTAssertEqual(L[.pro], CGRect(x: 330, y: L.status.minY, width: 52, height: 52))
-        XCTAssertEqual(L.status.minX, L[.settings].maxX + 8); XCTAssertEqual(L.status.maxX, L[.pro].minX - 8)
-        XCTAssertEqual(L[.reset].minX, 330); XCTAssertGreaterThan(L[.reset].minY, L[.pro].maxY)
-        // The row under the picture: the gallery at the left, the lens wheel (120 × 44, the front camera on it too) at the right; no switch.
-        // This phone is too short for the row under the picture, so it sits 12 pt over the film rail.
-        XCTAssertEqual(L[.gallery], CGRect(x: L.reading.minX, y: L.film.minY - 64, width: 52, height: 52))
-        XCTAssertEqual(L[.lens].maxX, L.reading.maxX); XCTAssertEqual(L[.lens].minY, L[.gallery].minY); XCTAssertEqual(L[.lens].height, 52)
+        // Three zones. The top bar: settings and Pro either side of the film key; reset under Pro. Every key 52 pt, inside the
+        // readout's edges; no swap upright.
+        XCTAssertEqual(L[.settings], CGRect(x: 12, y: L.status.minY, width: 52, height: 52))
+        XCTAssertEqual(L[.pro], CGRect(x: 326, y: L.status.minY, width: 52, height: 52))
+        XCTAssertEqual(L.status.minX, L[.settings].maxX + 4); XCTAssertEqual(L.status.maxX, L[.pro].minX - 4)
+        XCTAssertEqual(L[.reset].minX, 326); XCTAssertGreaterThan(L[.reset].minY, L[.pro].maxY)
+        // The row under the picture: the gallery at the left, the lens wheel (52 pt like the gallery, the front camera on it too) at the right; no switch.
+        XCTAssertEqual(L[.gallery], CGRect(x: L.reading.minX, y: L.frame.maxY + 4, width: 52, height: 52))
+        XCTAssertEqual(L[.lens], CGRect(x: L.reading.maxX - 52, y: L[.gallery].minY, width: 52, height: 52))
+        XCTAssertEqual(L[.settings].minX, L.reading.minX); XCTAssertEqual(L[.pro].maxX, L.reading.maxX)
         XCTAssertEqual(L[.flip], .zero)
         let M = CameraLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, bottom: 34))
-        XCTAssertEqual(M[.lens].width, 120); XCTAssertEqual(M[.gallery].minY, M.frame.maxY + 4)                                              // the Pro Max: the full 120
+XCTAssertEqual(M[.gallery].minY, M.frame.maxY + 4)                                              // the Pro Max: the full 120
         XCTAssertEqual(L.tools[CameraLayout.Slot.swap.rawValue], .zero)
         XCTAssertLessThanOrEqual(L.meter.maxY, L.callout.minY - 8)
     }
@@ -276,7 +278,7 @@ final class CameraLayoutTests: XCTestCase {
         for h in [Hand.right, .left] {
             let p = layout("402x874", h)
             XCTAssertEqual(p.status, CGRect(x: 68, y: 63, width: 266, height: 52)); XCTAssertEqual(p.reading, CGRect(x: 12, y: 617, width: 378, height: 30))
-            XCTAssertEqual(p.meter, CGRect(x: 10, y: 159, width: 34, height: 282)); XCTAssertNil(p.swap)
+            XCTAssertEqual(p.meter, CGRect(x: 10, y: 159, width: 34, height: 312)); XCTAssertNil(p.swap)
             let f = layout("Duo folded, real 461x678", h)
             XCTAssertEqual(f.status, CGRect(x: 56, y: 1, width: 265, height: 52)); XCTAssertEqual(f.reading.height, 0)
             XCTAssertEqual(f.meter, CGRect(x: 10, y: 40, width: 34, height: 303)); XCTAssertNil(f.swap)

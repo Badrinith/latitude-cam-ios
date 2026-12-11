@@ -333,33 +333,27 @@ public struct CameraLayout: Sendable, Equatable {
         //   (every back lens and the front camera, one at a time) at the right, so there is no camera switch of its own;
         // - the dial. The meter stops short of the callout.
         // A cut-out across the top bar (a corner camera), or a picture reaching the foot of the screen, keeps the column.
-        let barLeft = safeRect.minX + 8, barRight = safeRect.maxX - 8 - side
-        let bar = CGRect(x: barLeft, y: statusTop, width: barRight + side - barLeft, height: side)
+        let bar = CGRect(x: reading.minX, y: statusTop, width: reading.width, height: side)
         if !wide, !small, strip == nil, split == nil, !cutouts.contains(where: { $0.intersects(bar) }), frame.maxY + 4 + side <= safeRect.maxY {
-            let left = barLeft, right = barRight
-            status = CGRect(x: left + side + 8, y: statusTop, width: max(0, right - 8 - (left + side + 8)), height: side)
-            // The wheel at a row's right: up to 120 wide, its inner edge held 4 pt outside the ring where the ring rises toward the middle.
-            func wheel(_ row: CGFloat) -> CGRect {
-                let rise = centre.y - (row + side)
-                let inner = rise >= R ? -CGFloat.infinity : centre.x + (R * R - rise * rise).squareRoot() + 4
-                let x = max(reading.maxX - 120, inner)
-                return CGRect(x: x, y: row, width: max(0, reading.maxX - x), height: side)
-            }
+            // Every key 52 pt and inside the readout's edges, so none stands out past the column: settings and Pro in the top bar,
+            // reset under Pro, the gallery and the lens wheel in the row.
+            let left = reading.minX, right = reading.maxX - side
+            status = CGRect(x: left + side + 4, y: statusTop, width: max(0, right - 4 - (left + side + 4)), height: side)   // 4 pt gaps: the film key keeps its full line
             func clear(_ r: CGRect) -> Bool {
                 let near = CGPoint(x: min(max(centre.x, r.minX), r.maxX), y: min(max(centre.y, r.minY), r.maxY))
                 return hypot(near.x - centre.x, near.y - centre.y) > R
             }
-            // Under the picture where the ring leaves room (a wheel 96 wide or more); on a shorter phone, over the film rail.
+            // Under the picture where the ring leaves room at the sides; on a shorter phone, over the film rail.
             let under = frame.maxY + 4
-            let row = wheel(under).width >= 96 && clear(CGRect(x: reading.minX, y: under, width: side, height: side)) ? under : film.minY - 12 - side
+            let row = clear(CGRect(x: left, y: under, width: side, height: side)) && clear(CGRect(x: right, y: under, width: side, height: side))
+                ? under : film.minY - 12 - side
             tools = Slot.allCases.map { slot in
                 switch slot {
                 case .settings: CGRect(x: left, y: statusTop, width: side, height: side)
                 case .pro: CGRect(x: right, y: statusTop, width: side, height: side)
                 case .reset: CGRect(x: right, y: max(frame.minY, status.maxY) + 8, width: side, height: side)
-                // Both 52 pt and held inside the readout's edges, so neither stands out past the column above.
-                case .gallery: CGRect(x: reading.minX, y: row, width: side, height: side)
-                case .lens: wheel(row)
+                case .gallery: CGRect(x: left, y: row, width: side, height: side)
+                case .lens: CGRect(x: right, y: row, width: side, height: side)
                 case .flip, .swap: .zero
                 }
             }
