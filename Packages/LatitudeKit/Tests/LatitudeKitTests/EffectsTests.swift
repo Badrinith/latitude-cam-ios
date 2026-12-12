@@ -4,7 +4,7 @@ import XCTest
 final class EffectsTests: XCTestCase {
     private let film = #""film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4}"#
     private func recipe(_ effects: String) throws -> Recipe {
-        try Recipe(data: Data(#"{"version":7,\#(film),"exposure":0,"effects":\#(effects)}"#.utf8))
+        try Recipe(data: Data(#"{"version":8,\#(film),"exposure":0,"effects":\#(effects)}"#.utf8))
     }
 
     func testNeutralEffectsRoundTrip() throws {

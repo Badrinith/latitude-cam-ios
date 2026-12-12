@@ -117,7 +117,7 @@ public struct ToneCurves: Codable, Equatable, Sendable {
     }
 
     /// Lifts the known channels out of an already-decoded JSON object; nil when one is missing, mistyped or not five numbers.
-    fileprivate init?(json: JSONValue) {
+    init?(json: JSONValue) {
         guard case .object(var rest) = json else { return nil }
         func channel(_ name: String) -> [Double]? {
             guard case .array(let a)? = rest.removeValue(forKey: name), a.count == 5 else { return nil }
@@ -166,6 +166,8 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var crop = Crop()
     // Format 7. A missing key reads as neutral.
     public var effects = Effects()
+    // Format 8. A missing key reads as none.
+    public var masks: [Mask] = []
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -256,12 +258,23 @@ public struct Recipe: Codable, Equatable, Sendable {
                 guard let e = Effects(json: effectsJSON) else { throw RecipeError.notARecipe }
                 effects = e
             }
+            var masks: [Mask] = []
+            switch rest.removeValue(forKey: "masks") {
+            case nil: break
+            case .array(let a)?:
+                for m in a {
+                    guard let mask = Mask(json: m) else { throw RecipeError.notARecipe }
+                    masks.append(mask)
+                }
+            default: throw RecipeError.notARecipe
+            }
             self.init(version: version, film: film, exposure: exposure, unknown: rest)
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
             self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
             self.detail = detail; self.optics = optics; self.crop = crop; self.effects = effects
+            self.masks = masks
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -290,5 +303,6 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(optics, forKey: Key("optics"))
         try c.encode(crop, forKey: Key("crop"))
         try c.encode(effects, forKey: Key("effects"))
+        try c.encode(masks, forKey: Key("masks"))
     }
 }

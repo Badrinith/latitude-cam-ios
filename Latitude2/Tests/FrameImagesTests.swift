@@ -202,6 +202,16 @@ final class FrameImagesTests: XCTestCase {
         r.effects.leak = 0.2
         XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSixSquare))
     }
+    func testFormatSevenLookKeepsItsDigest() {
+        var r = Recipe.neutral
+        r.crop = Crop(aspect: .square, rect: CGRect(x: 0.125, y: 0, width: 0.75, height: 1))
+        r.effects.leak = 0.2
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSevenLeak))
+        r.masks = [Mask(kind: .brush), Mask(kind: .colour)]
+        XCTAssertEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSevenLeak))
+        r.masks[0].local.exposure = 0.3
+        XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSevenLeak))
+    }
     func testACropChangesTheDigest() {
         for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
             var r = Recipe.neutral; change(&r.crop)

@@ -28,4 +28,15 @@ public enum ToneCurve {
         }
         return all.map { v in SIMD4(read(channels[0], v), read(channels[1], v), read(channels[2], v), 1) }
     }
+
+    /// `combined(base)` then `combined(local)`: each channel of a base row read through the local table's same channel, with
+    /// linear interpolation as the shader reads it.
+    public static func composed(_ base: ToneCurves, then local: ToneCurves) -> [SIMD4<Float>] {
+        let l = combined(local)
+        func read(_ v: Float, _ c: Int) -> Float {
+            let p = min(max(v, 0), 1) * Float(l.count - 1), lo = Int(p), hi = min(lo + 1, l.count - 1)
+            return l[lo][c] + (l[hi][c] - l[lo][c]) * (p - Float(lo))
+        }
+        return combined(base).map { SIMD4(read($0.x, 0), read($0.y, 1), read($0.z, 2), 1) }
+    }
 }
