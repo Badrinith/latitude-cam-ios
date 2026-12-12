@@ -138,7 +138,7 @@ import LatitudeKit
     /// `r` as a look for this frame. A crop, retouch spots and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
     /// its own; the look's other masks (brightness, colour, subject, depth) replace the frame's. The frame's brushes come first, and only as many of
     /// the look's masks follow as keep the total at `Mask.limit`, so the frame's own masks still render.
-    private func look(_ r: Recipe) -> Recipe {
+    func look(_ r: Recipe) -> Recipe {
         var r = r
         r.crop = recipe.crop; r.spots = recipe.spots
         let brushes = recipe.masks.filter { !$0.kind.carriesWithLook }
