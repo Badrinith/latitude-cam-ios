@@ -308,4 +308,35 @@ import LatitudeKit
         XCTAssertTrue(m.shown.masks.isEmpty)
         XCTAssertEqual(m.shown, m.unedited)
     }
+
+    func testOneStrokeIsOneUndoStep() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        let brush = BrushSettings()
+        m.beginGesture()
+        m.change { $0[mask: id].strokes.append(BrushStroke(points: [0.1, 0.1], radius: brush.radius, feather: brush.feather, flow: brush.flow)) }
+        for k in 1...20 {
+            let s = try XCTUnwrap(BrushMath.adding([0.1 + 0.03 * Double(k), 0.1], to: m.recipe[mask: id].strokes[0]))
+            m.change { $0[mask: id].strokes[0] = s }
+        }
+        m.endGesture()
+        XCTAssertEqual(m.recipe[mask: id].strokes.first?.points.count, 42)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
+    }
+
+    func testClearRemovesEveryStroke() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        m.change {
+            $0[mask: id].strokes = [BrushStroke(points: [0.1, 0.1]), BrushStroke(points: [0.2, 0.2], erase: true)]
+            $0[mask: id].invert = true; $0[mask: id].amount = 0.6; $0[mask: id].local.exposure = 1
+        }
+        let before = m.recipe
+        m.clearStrokes(id)
+        var cleared = before; cleared[mask: id].strokes = []
+        XCTAssertEqual(m.recipe, cleared)
+        m.undo()
+        XCTAssertEqual(m.recipe, before)
+    }
 }

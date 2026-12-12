@@ -472,4 +472,41 @@ extension EditorScreenTests {
         XCTAssertEqual(MaskPanel.title(r, r.masks[1].id), "Brush 2")
         XCTAssertEqual(MaskPanel.addHint(count: 7), "")
     }
+
+    func testCanvasPointsMapToTheSource() throws {
+        let full = CGSize(width: 4000, height: 3000)
+        func at(_ x: CGFloat, _ y: CGFloat, _ picture: CGSize, _ crop: Crop) throws -> SIMD2<Double> {
+            try XCTUnwrap(BrushMath.point(CGPoint(x: x, y: y), in: picture, crop: crop, fullSize: full))
+        }
+        let wide = CGSize(width: 400, height: 300), tall = CGSize(width: 300, height: 400)
+        let centre = try at(200, 150, wide, Crop())
+        XCTAssertEqual(centre.x, 0.5, accuracy: 1e-6); XCTAssertEqual(centre.y, 0.5, accuracy: 1e-6)
+        let origin = try at(0, 0, wide, Crop())
+        XCTAssertEqual(origin.x, 0, accuracy: 1e-6); XCTAssertEqual(origin.y, 0, accuracy: 1e-6)
+        let turned = try at(300, 0, tall, Crop(quarterTurns: 1))          // the top-right of the turned picture
+        XCTAssertEqual(turned.x, 0, accuracy: 1e-3); XCTAssertEqual(turned.y, 0, accuracy: 1e-3)
+        let flipped = try at(0, 0, wide, Crop(flipped: true))
+        XCTAssertEqual(flipped.x, 1, accuracy: 1e-6); XCTAssertEqual(flipped.y, 0, accuracy: 1e-6)
+        var tilted = Crop(); tilted.straighten = 10
+        let box = CropGeometry(crop: tilted, fullSize: full).uncropped().outputSize
+        let corner = try at(0, 0, CGSize(width: box.width / 10, height: box.height / 10), tilted)
+        XCTAssertTrue(corner.x < 0 || corner.x > 1 || corner.y < 0 || corner.y > 1, "\(corner)")   // the raster clips it
+        XCTAssertNil(BrushMath.point(.zero, in: .zero, crop: Crop(), fullSize: full))
+        XCTAssertNil(BrushMath.point(CGPoint(x: CGFloat.nan, y: 0), in: wide, crop: Crop(), fullSize: full))
+    }
+
+    func testStrokesAreSpacedAndCapped() {
+        let s = BrushStroke(points: [0.5, 0.5], radius: 0.05)
+        XCTAssertNil(BrushMath.adding([0.501, 0.5], to: s))
+        XCTAssertEqual(BrushMath.adding([0.52, 0.5], to: s)?.points, [0.5, 0.5, 0.52, 0.5])
+        // On a 4:3 picture a step down the short side is shorter in long-edge units: 0.015 of the height is 0.01125.
+        XCTAssertNil(BrushMath.adding([0.5, 0.515], to: s, fullSize: CGSize(width: 4000, height: 3000)))
+        let full = BrushStroke(points: (0..<4096).flatMap { [Double($0) / 4096, 0] }, radius: 0.05)
+        XCTAssertNil(BrushMath.adding([0.5, 0.9], to: full))
+    }
+
+    func testBrushRadiusFollowsSize() {
+        XCTAssertEqual(BrushSettings().radius, 0.01 + 0.24 * 0.3, accuracy: 1e-12)
+        XCTAssertEqual(BrushSettings(), BrushSettings(size: 0.3, feather: 0.5, flow: 1, erase: false))
+    }
 }

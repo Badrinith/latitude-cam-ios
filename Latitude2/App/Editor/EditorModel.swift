@@ -151,6 +151,12 @@ import LatitudeKit
         change { $0.masks.removeAll { $0.id == id } }
     }
 
+    /// Every stroke of a brush mask, as one undo step; the mask and its settings stay.
+    func clearStrokes(_ id: UUID) {
+        endGesture()
+        change { $0[mask: id].strokes = [] }
+    }
+
     // MARK: Crop. `fullSize` is the upright picture's, in pixels.
 
     /// Only the crop, keeping its unknown fields; one undo step.

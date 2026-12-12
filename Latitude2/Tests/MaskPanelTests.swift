@@ -16,9 +16,10 @@ import LatitudeKit
         let model: EditorModel
         @State var chosen: UUID?
         @State var overlay = true
+        @State var brush = BrushSettings()
         var body: some View {
             ScrollView {
-                MaskPanel(model: model, chosen: $chosen, overlay: $overlay, slider: { t in
+                MaskPanel(model: model, chosen: $chosen, overlay: $overlay, brush: $brush, slider: { t in
                     let v = model.recipe[keyPath: t.key]
                     return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: 0, origin: 0, begin: {}, move: { _ in },
                                       end: {}, reset: {}, adjust: { _ in }, hint: t.hint)
@@ -32,11 +33,17 @@ import LatitudeKit
 
     private var window: UIWindow?
 
-    private func elements(_ model: EditorModel, chosen: UUID?) -> [Element] {
-        window?.isHidden = true
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 2000))
-        window.rootViewController = UIHostingController(rootView: Host(model: model, chosen: chosen))
-        window.makeKeyAndVisible()
+    /// `reusing` walks the window already up, so state the panel holds (the brush settings) is kept.
+    private func elements(_ model: EditorModel, chosen: UUID?, reusing: Bool = false) -> [Element] {
+        let window: UIWindow
+        if reusing, let w = self.window {
+            window = w
+        } else {
+            self.window?.isHidden = true
+            window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 2000))
+            window.rootViewController = UIHostingController(rootView: Host(model: model, chosen: chosen))
+            window.makeKeyAndVisible()
+        }
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         var out: [Element] = [], seen = Set<ObjectIdentifier>()
@@ -90,7 +97,7 @@ import LatitudeKit
         row.object.accessibilityIncrement(); settle()
         XCTAssertEqual(row.object.accessibilityValue, "Brightness 1")
         row.object.accessibilityIncrement(); row.object.accessibilityIncrement(); settle()
-        XCTAssertEqual(row.object.accessibilityValue, "Brush 2")       // stops at the last
+        XCTAssertEqual(row.object.accessibilityValue, "Brush 2, 0 strokes")       // stops at the last
         row.object.accessibilityDecrement(); row.object.accessibilityDecrement(); settle()
         row = try XCTUnwrap(elements(m, chosen: nil).first { $0.label == "Masks" })
         XCTAssertEqual(row.value, "None")
@@ -111,6 +118,33 @@ import LatitudeKit
             let e = try XCTUnwrap(all.first { $0.label == k && $0.traits.contains(.button) }, k)
             XCTAssertEqual(e.hint, MaskPanel.addHint(count: 8))
             XCTAssertTrue(e.traits.contains(.notEnabled), k)
+        }
+    }
+
+    func testBrushSettingsReadOut() throws {
+        let m = try model()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        m.change { $0[mask: id].strokes = Array(repeating: BrushStroke(points: [0.5, 0.5]), count: 3) }
+        var all = elements(m, chosen: id)
+        func one(_ label: String) throws -> Element { try XCTUnwrap(all.first { $0.label == label }, label) }
+        XCTAssertEqual(try one("Masks").value, "Brush 1, 3 strokes")
+        XCTAssertEqual(try one("Size").value, "30")
+        XCTAssertEqual(try one("Feather").value, "50")
+        XCTAssertEqual(try one("Flow").value, "100")
+        XCTAssertEqual(try one("Amount").value, "100%")
+        let erase = try one("Erase")
+        XCTAssertTrue(erase.traits.contains(.button)); XCTAssertFalse(erase.traits.contains(.selected))
+        XCTAssertTrue(erase.object.accessibilityActivate()); settle()
+        all = elements(m, chosen: id, reusing: true)
+        XCTAssertTrue(try one("Erase").traits.contains(.selected))
+        let clear = try one("Clear")
+        XCTAssertFalse(clear.traits.contains(.notEnabled))
+        XCTAssertTrue(clear.object.accessibilityActivate()); settle()
+        XCTAssertTrue(m.recipe[mask: id].strokes.isEmpty)
+        all = elements(m, chosen: id, reusing: true)
+        XCTAssertTrue(try one("Clear").traits.contains(.notEnabled))
+        for e in all {
+            XCTAssertGreaterThanOrEqual(e.frame.height, 44, e.label); XCTAssertGreaterThanOrEqual(e.frame.width, 44, e.label)
         }
     }
 }

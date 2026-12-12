@@ -59,12 +59,20 @@ extension Tool {
     }
 }
 
+/// How the brush paints. Editor state, not saved, as Crop's perspective switch is.
+struct BrushSettings: Equatable {
+    var size = 0.3, feather = 0.5, flow = 1.0, erase = false
+    /// A fraction of the source's long edge.
+    var radius: Double { 0.01 + 0.24 * size }
+}
+
 /// The Masks group: the masks as keys, the keys that add one, and for the chosen mask its selection and its local tools.
 /// Sliders and the curve come from the screen, so they begin, end, reset and adjust as every other group's.
 struct MaskPanel: View {
     let model: EditorModel
     @Binding var chosen: UUID?
     @Binding var overlay: Bool
+    @Binding var brush: BrushSettings
     let slider: (Tool) -> ToolSlider
     let curve: (WritableKeyPath<Recipe, ToneCurves>) -> AnyView
     @State private var section = LocalSection.light
@@ -73,6 +81,12 @@ struct MaskPanel: View {
     static func title(_ r: Recipe, _ id: UUID) -> String {
         guard let i = r.masks.firstIndex(where: { $0.id == id }) else { return "" }
         return "\(r.masks[i].kind.title) \(i + 1)"
+    }
+
+    /// The masks row's value: the chosen mask's title, and for a brush its stroke count ("Brush 2, 3 strokes").
+    static func value(_ m: Mask, _ r: Recipe) -> String {
+        let n = m.strokes.count
+        return title(r, m.id) + (m.kind == .brush ? ", \(n) stroke\(n == 1 ? "" : "s")" : "")
     }
 
     static func addHint(count: Int) -> String { count >= Mask.limit ? "Eight masks is the most. Delete one to add another." : "" }
@@ -116,7 +130,7 @@ struct MaskPanel: View {
             .scrollClipDisabled()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Masks")
-            .accessibilityValue(mask.map { Self.title(model.recipe, $0.id) } ?? "None")
+            .accessibilityValue(mask.map { Self.value($0, model.recipe) } ?? "None")
             .accessibilityAdjustableAction { d in
                 switch d {
                 case .increment: step(1)
@@ -152,6 +166,27 @@ struct MaskPanel: View {
         }
     }
 
+    /// Paint or erase, Clear, and the brush's three sliders. They change the next stroke, not the recipe.
+    @ViewBuilder private func brushControls(_ m: Mask) -> some View {
+        HStack(spacing: 0) {
+            LabelledGlyph(symbol: "eraser", title: "Erase", on: brush.erase) { brush.erase.toggle() }
+                .accessibilityHint("Strokes take the mask away instead of painting it.")
+            LabelledGlyph(symbol: "xmark.circle", title: "Clear") { model.clearStrokes(m.id) }
+                .opacity(m.strokes.isEmpty ? 0.38 : 1).disabled(m.strokes.isEmpty)
+                .accessibilityHint("Removes every stroke. Undo brings them back.")
+        }
+        brushSlider("Size", \.size, hint: "How wide the brush is.")
+        brushSlider("Feather", \.feather, hint: "How softly the brush's edge fades.")
+        brushSlider("Flow", \.flow, hint: "How much each stroke paints.")
+    }
+
+    private func brushSlider(_ label: String, _ key: WritableKeyPath<BrushSettings, Double>, hint: String) -> ToolSlider {
+        let v = brush[keyPath: key]
+        func set(_ x: Double) { brush[keyPath: key] = min(1, max(0, (x * 100).rounded() / 100)) }
+        return ToolSlider(label: label, readout: "\(Int((v * 100).rounded()))", position: v, origin: 0, begin: {}, move: set, end: {},
+                          reset: { brush[keyPath: key] = BrushSettings()[keyPath: key] }, adjust: { set(v + 0.01 * Double($0)) }, hint: hint)
+    }
+
     private func controls(_ m: Mask) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
@@ -164,6 +199,7 @@ struct MaskPanel: View {
                 LabelledGlyph(symbol: "trash", title: "Delete") { model.deleteMask(m.id); chosen = nil }
                     .accessibilityHint("Undo brings it back.")
             }
+            if m.kind == .brush { brushControls(m) }
             ForEach(Tool.selection(m.id, m.kind), id: \.key) { slider($0) }
             HStack(spacing: 8) {
                 ForEach(LocalSection.allCases, id: \.self) { s in

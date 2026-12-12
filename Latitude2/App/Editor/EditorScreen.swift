@@ -14,6 +14,7 @@ struct EditorScreen: View {
     @State private var tone = 1                      // the Grade panel's chosen wheel, Midtones first; not saved
     @State private var chosen: UUID?                 // the Masks panel's chosen mask; not saved
     @State private var overlay = true                // the chosen mask tinted red; not saved
+    @State private var brush = BrushSettings()       // the Masks panel's brush; not saved
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
@@ -32,6 +33,7 @@ struct EditorScreen: View {
     @State private var haptics = ControlHaptics()    // made as the editor opens, so the first touch is not late
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     static let channels: [(name: String, key: WritableKeyPath<ToneCurves, [Double]>, colour: Color)] = [
         ("All", \.all, ControlStyle.text), ("Red", \.red, Color(hex: 0xFF5A4A)),
@@ -135,6 +137,12 @@ struct EditorScreen: View {
         }
         show()
         await renderer.open(negative.id, source: source, longEdge: longEdge, lensCorrection: model.shown.optics.lensCorrection)
+    }
+
+    /// The chosen mask in the Masks group, when it is a brush.
+    private var brushMask: UUID? {
+        guard group == .masks, let id = chosen, model.recipe.masks.contains(where: { $0.id == id && $0.kind == .brush }) else { return nil }
+        return id
     }
 
     /// The mask tinted on the picture: the chosen one, in the Masks group, with Show mask on and Compare not held.
@@ -255,11 +263,18 @@ struct EditorScreen: View {
     private var picture: some View {
         ZStack(alignment: .topLeading) {
             Color.black
-            if let renderer { EditorCanvas(renderer: renderer) }
+            if let renderer {
+                EditorCanvas(renderer: renderer,
+                             hint: brushMask == nil ? "" : "Brush masks are painted by touch. Brightness and colour masks work with VoiceOver.")
+            }
             // The window over the whole picture: handles in the Crop group, a thin line elsewhere. Compare shows no crop.
             if asShot != nil, renderer?.fullSize != nil, !model.comparing,
                group == .crop || model.recipe.crop.rect != CropWindowMath.unit {
                 CropWindow(model: model, fullSize: fullSize, editing: group == .crop && !saving)
+            }
+            // Painting needs a finger on the picture, so it is not offered under VoiceOver.
+            if let id = brushMask, asShot != nil, renderer?.fullSize != nil, !model.comparing, !voiceOver, !saving {
+                BrushPad(model: model, id: id, brush: brush, fullSize: fullSize)
             }
             if failed {
                 Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
@@ -337,7 +352,7 @@ struct EditorScreen: View {
                         if group == .crop { cropKeys }
                         if group == .effects { effectKeys }
                         if group == .masks {
-                            MaskPanel(model: model, chosen: $chosen, overlay: $overlay, slider: slider) { AnyView(curve($0).frame(height: 300)) }
+                            MaskPanel(model: model, chosen: $chosen, overlay: $overlay, brush: $brush, slider: slider) { AnyView(curve($0).frame(height: 300)) }
                         }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         // Crop shows Straighten, and the perspective pair once Perspective is on.
