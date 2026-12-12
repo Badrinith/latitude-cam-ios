@@ -64,7 +64,7 @@ struct LocalTone {
     uint curveOn;
 };
 
-// Must match MaskParams in RenderGraph.swift. kind: 0 brightness, 1 colour, 2 brush. hue and range in radians.
+// Must match MaskParams in RenderGraph.swift. kind: 0 brightness, 1 colour, 2 brush, 3 subject, 4 depth. hue and range in radians.
 struct MaskParams {
     LocalTone tone;
     uint kind, invert, apply;
@@ -310,20 +310,26 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
 static float maskSelection(constant MaskParams& m, float3 base, texture2d<float, access::sample> brush, constant DevelopParams& p,
                            float2 framePos) {
     float w;
-    if (m.kind == 0) {
-        float y = dot(base, luma), f = max(0.5 * m.feather, 0.001);
-        w = smoothstep(m.low - f, m.low, y) * (1.0 - smoothstep(m.high, m.high + f, y));
-    } else if (m.kind == 1) {
+    if (m.kind == 1) {
         float3 lin = select(pow((base + 0.055) / 1.055, 2.4), base / 12.92, base <= 0.04045);   // the inverse of srgbEncode
         float3 lab = toOKLab(p, lin);
         float d = fmod(abs(atan2(lab.z, lab.y) - m.hue), 2.0 * M_PI_F);
         d = min(d, 2.0 * M_PI_F - d);
         w = (1.0 - smoothstep(m.range * (1.0 - max(m.feather, 0.01)), m.range, d)) * smoothstep(0.0, 0.04, length(lab.yz));
     } else {
-        // The stroke sits on the uncropped source: the pixel's source position, normalised. Outside the source it reads 0.
-        constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_zero);
-        float3 q = p.toSource * float3(framePos, 1.0);
-        w = brush.sample(s, q.xy / q.z / p.sourceSize).r;
+        float v;
+        if (m.kind == 0) v = dot(base, luma);
+        else {
+            // A stroke or a matte sits on the uncropped source: the pixel's source position, normalised. Outside the source it reads 0.
+            constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_zero);
+            float3 q = p.toSource * float3(framePos, 1.0);
+            v = brush.sample(s, q.xy / q.z / p.sourceSize).r;
+        }
+        if (m.kind == 2 || m.kind == 3) w = v;          // a brush's or the subject's coverage
+        else {                                           // brightness of the base, or the depth matte: the band low...high
+            float f = max(0.5 * m.feather, 0.001);
+            w = smoothstep(m.low - f, m.low, v) * (1.0 - smoothstep(m.high, m.high + f, v));
+        }
     }
     return m.invert != 0 ? 1.0 - w : w;
 }
@@ -331,7 +337,7 @@ static float maskSelection(constant MaskParams& m, float3 base, texture2d<float,
 kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     texture2d<float, access::write> target [[texture(1)]],
                     array<texture2d<float, access::sample>, 8> variants [[texture(2)]],   // each mask's source
-                    array<texture2d<float, access::sample>, 8> brushes [[texture(10)]],   // each brush mask's raster
+                    array<texture2d<float, access::sample>, 8> brushes [[texture(10)]],   // each brush mask's raster, or its matte
                     constant DevelopParams& p [[buffer(0)]],
                     constant float4* curve [[buffer(1)]],
                     constant float4* bands [[buffer(2)]],   // mixer: x centre in radians; y, z, w hue, saturation, brightness shifts
