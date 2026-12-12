@@ -64,10 +64,12 @@ final class PreferencesTests: XCTestCase {
             XCTAssertEqual(Preferences.design, .classic)
         }
     }
-    /// Bare was offered and then dropped (2026-12-12): a phone that chose it opens on Classic.
-    func testDroppedBareDesignIsClassic() {
-        Preferences.defaults.set("bare", forKey: "latitude2.design")
-        XCTAssertEqual(Preferences.design, .classic)
+    /// Bare and Edge & Island were offered and then dropped (2026-12-12): a phone that chose one opens on Classic.
+    func testDroppedDesignsAreClassic() {
+        for dropped in ["bare", "edge"] {
+            Preferences.defaults.set(dropped, forKey: "latitude2.design")
+            XCTAssertEqual(Preferences.design, .classic, dropped)
+        }
     }
     func testUnknownDesignIsClassic() {
         Preferences.defaults.set("zebra", forKey: "latitude2.design")
