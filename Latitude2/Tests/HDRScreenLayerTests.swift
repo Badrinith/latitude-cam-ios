@@ -34,7 +34,8 @@ final class HDRScreenLayerTests: XCTestCase {
         XCTAssertTrue(state(l) == off, "on then off ends where off began")
     }
 
-    /// Both views hosted together; each value of `hdr` given at first and then by an update.
+    /// Both views hosted together; each value of `hdr` given at first and then by an update. The layers as the views set them:
+    /// the shared mirror is detached once the view has attached it, so frames from other tests' viewfinders cannot reformat it.
     func testMirrorMatchesTheViewfinder() throws {
         let renderer = try ViewfinderRenderer(gpu: try GPU.shared()), feed = SyntheticFeed()
         func layers(_ root: UIView) -> [CAMetalLayer] {
@@ -48,11 +49,12 @@ final class HDRScreenLayerTests: XCTestCase {
             }))
             let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
             window.rootViewController = host; window.makeKeyAndVisible(); window.layoutIfNeeded()
+            FrontMirror.shared.attach(nil)
             for hdr in [first, !first] {
                 host.rootView = AnyView(VStack { ViewfinderView(renderer: renderer, source: feed, hdr: hdr); FrontMirrorView(hdr: hdr) })
                 window.layoutIfNeeded()
                 let deadline = Date().addingTimeInterval(2)
-                while layers(window).count < 2 || layers(window)[0].pixelFormat != (hdr ? .rgba16Float : .bgra8Unorm), Date() < deadline {
+                while layers(window).count < 2 || layers(window).contains(where: { $0.pixelFormat != (hdr ? .rgba16Float : .bgra8Unorm) }), Date() < deadline {
                     RunLoop.main.run(until: Date().addingTimeInterval(0.01))
                 }
                 let found = layers(window)
@@ -66,21 +68,21 @@ final class HDRScreenLayerTests: XCTestCase {
         FrontMirror.shared.attach(nil)
     }
 
+    /// A mirror of its own: the shared one also gets frames from any viewfinder another test left running.
     func testMirrorSkipsAMismatchedFrame() throws {
-        let gpu = try GPU.shared(), l = CAMetalLayer()
+        let gpu = try GPU.shared(), l = CAMetalLayer(), mirror = FrontMirror()
         l.device = gpu.device; l.framebufferOnly = false
         ScreenRange.apply(to: l, hdr: false, sdrFormat: .bgra8Unorm)
         l.drawableSize = CGSize(width: 8, height: 8)
-        FrontMirror.shared.attach(l)
-        defer { FrontMirror.shared.attach(nil) }
+        mirror.attach(l)
         let hdrFrame = try gpu.texture(width: 64, height: 48)
-        for _ in 0..<3 { FrontMirror.shared.copy(hdrFrame) }               // rgba16Float into a bgra8Unorm layer, a run of them
+        for _ in 0..<3 { mirror.copy(hdrFrame) }               // rgba16Float into a bgra8Unorm layer, a run of them
         XCTAssertEqual(l.drawableSize, CGSize(width: 8, height: 8), "a frame of another format is skipped, nothing drawn")
         let deadline = Date().addingTimeInterval(2)
         while l.pixelFormat != .rgba16Float, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertEqual(l.pixelFormat, .rgba16Float, "after a main-queue turn the layer has the source's format")
         XCTAssertEqual(l.preferredDynamicRange, .high)
-        FrontMirror.shared.copy(hdrFrame)
+        mirror.copy(hdrFrame)
         XCTAssertEqual(l.drawableSize, CGSize(width: 64, height: 48), "a frame of its format is copied")
     }
 }
