@@ -238,13 +238,12 @@ import QuartzCore
         renders += 1
         let mine = generation
         let spots = shown.recipe.spots.count, timed = spots >= 40 && !loggedSpotTime
-        if timed { loggedSpotTime = true }
         let began = ContinuousClock.now
         cb.addCompletedHandler { @Sendable [weak self] cb in
             let ok = cb.status == .completed
             let took = began.duration(to: .now)
             Task { @MainActor in
-                if timed, ok { self?.log.debug("editor drew \(spots, privacy: .public) spots in \(took.formatted(.units(allowed: [.milliseconds], fractionalPart: .show(length: 1))), privacy: .public)") }
+                if timed, ok, self?.loggedSpotTime == false { self?.loggedSpotTime = true; self?.log.info("editor drew \(spots, privacy: .public) spots in \(took.formatted(.units(allowed: [.milliseconds], fractionalPart: .show(length: 1))), privacy: .public)") }
                 self?.finished(shown, ok: ok, generation: mine)
             }
         }

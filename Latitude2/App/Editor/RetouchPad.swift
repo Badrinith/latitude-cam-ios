@@ -132,9 +132,19 @@ struct RetouchPad: View {
                         .updating($down) { _, t, _ in t = true }
                         .onChanged { v in touching.touch(v.location, from: v.startLocation, c, model: model) }
                         .onEnded { v in touching.touch(v.location, from: v.startLocation, c, model: model); touching.lift(c, model: model) })
+                    .accessibilityHidden(true)
+                // The element VoiceOver sees is its own layer, so its action is not tangled with the touch gesture.
+                Color.clear.allowsHitTesting(false)
                     .accessibilityElement()
                     .accessibilityLabel("Picture")
-                    .accessibilityHint("Double tap to heal a spot here.")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Double tap to heal a spot in the middle of the picture.")
+                    // VoiceOver cannot aim a touch: its default action adds a spot at the centre, selected, so the spot's own actions can move or delete it.
+                    .accessibilityAction {
+                        guard let p = BrushMath.point(CGPoint(x: g.size.width / 2, y: g.size.height / 2), in: g.size, crop: crop, fullSize: fullSize) else { return }
+                        model.addSpot(at: SIMD2(min(max(p.x, 0), 1), min(max(p.y, 0), 1)), radius: settings.radius, kind: settings.kind, luma: luma,
+                                      aspect: Double(fullSize.width / fullSize.height))
+                    }
                 Canvas { ctx, _ in
                     for s in spots { draw(s, selected: s.id == model.selectedSpotID, crop: crop, size: g.size, in: &ctx) }
                 }
