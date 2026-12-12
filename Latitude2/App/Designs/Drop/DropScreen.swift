@@ -140,11 +140,12 @@ struct DropScreen: View {
             }
         }
         if var t = track {
-            let (step, pick, rebased) = t.update(g.location, count: DropBand.settings(pro: deck.controls.isPro).count)
-            track = t
+            let (step, pick, rebased, undo) = t.update(g.location, count: DropBand.settings(pro: deck.controls.isPro).count)
             if rebased { applied = 0 }
+            if undo != 0 { applied += set(undo) }   // on the old setting, before the pick: the slide in leaves nothing set
             if let pick { choose(pick) }
-            if step != 0 { applied += set(step) }
+            if step != 0 { let n = set(step); applied += n; t.applied(n) }
+            track = t
         } else if !DropGesture.isStill(g.translation) {
             holdTask?.cancel(); holdTask = nil
             left = true

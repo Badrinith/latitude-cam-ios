@@ -190,6 +190,47 @@ final class DropLayoutTests: XCTestCase {
         }
     }
 
+    /// A thumb slid in a straight line from the knob to any bead picks it and leaves the setting it was on where it was: the stops the
+    /// slide set on the way in are taken back. At a wall only what the value really took is taken back.
+    func testAStraightSlideToABeadLeavesNoStop() {
+        for phone in PopLayoutTests.phones {
+            for hand in [Hand.right, .left] {
+                for place in [nil, CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)] {
+                    let l = DropLayout.resolve(size: phone.size, safe: phone.safe, hand: hand, place: place)
+                    let finger = CGPoint(x: l.bead.midX, y: l.bead.midY)
+                    let band = DropBand.resolve(centre: finger, size: phone.size, safe: phone.safe, hand: hand, count: 5)
+                    for (i, bead) in band.beads.enumerated() {
+                        let tag = "\(phone.name) \(hand) \(String(describing: place)) bead \(i)"
+                        var t = DropTrack(anchor: band.anchor, hand: hand, finger: finger, picked: (i + 1) % 5)
+                        var value = 0, picked = false
+                        for k in 1...40 {
+                            let p = CGPoint(x: finger.x + (bead.midX - finger.x) * CGFloat(k) / 40, y: finger.y + (bead.midY - finger.y) * CGFloat(k) / 40)
+                            let r = t.update(p, count: 5)
+                            if !picked { value += r.undo }        // the old setting, before the pick
+                            if r.pick != nil { picked = true }
+                            if !picked { value += r.step; t.applied(r.step) }
+                        }
+                        XCTAssertTrue(picked, tag)
+                        XCTAssertEqual(t.picked, i, tag)
+                        XCTAssertEqual(value, 0, "\(tag): stops left on the old setting")
+                    }
+                }
+            }
+        }
+        // At a wall: three stops asked on the way in, one taken; going in takes back one.
+        let anchor = CGPoint(x: 220, y: 600)
+        var t = DropTrack(anchor: anchor, hand: .right, finger: anchor, picked: 0)
+        let out = t.update(DropBand.point(from: anchor, hand: .right, along: 50, depth: 30), count: 5)
+        XCTAssertEqual(out.step, 3)
+        t.applied(1)
+        XCTAssertEqual(t.update(DropBand.point(from: anchor, hand: .right, along: 50, depth: 60), count: 5).undo, -1)
+        // Stops set along the arc itself are kept.
+        var kept = DropTrack(anchor: anchor, hand: .right, finger: anchor, picked: 0)
+        XCTAssertEqual(kept.update(DropBand.point(from: anchor, hand: .right, along: 33, depth: 4), count: 5).step, 2)
+        kept.applied(2)
+        XCTAssertEqual(kept.update(DropBand.point(from: anchor, hand: .right, along: 33, depth: 60), count: 5).undo, 0)
+    }
+
     /// In auto the band sets EV only; in Pro EV, shutter, ISO, focus and WB, in that order.
     func testTheSettings() {
         XCTAssertEqual(DropBand.settings(pro: false), [.ev])

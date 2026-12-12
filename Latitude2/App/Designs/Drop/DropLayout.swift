@@ -75,6 +75,7 @@ struct DropBand: Equatable {
     static let beadInset: CGFloat = 66        // the beads' arc inside the band's
     static let spacing: CGFloat = 22 * .pi / 180
     static let inward: CGFloat = 42           // past the band's inner edge (36), short of the beads (44)
+    static let near: CGFloat = 12             // on the arc: stops set from here on toward the beads are taken back on going in
     static let pitch: CGFloat = 16
     static let slots = 5                      // room is kept for Pro's five beads, so the band does not change as Pro turns on
 
@@ -153,6 +154,9 @@ struct DropTrack: Equatable {
     private(set) var inward = false
     /// A stop was set or a bead picked: the hold did something.
     private(set) var acted = false
+    /// Stops the value really took since the finger was last on the arc (within `near`): a slide in to the beads takes them back.
+    private(set) var sinceNear = 0
+    private var wasNear = true
 
     /// The band drawn at `anchor`, the finger at `finger` as it opens: counting starts there, so opening sets nothing.
     init(anchor: CGPoint, hand: Hand, finger: CGPoint, picked: Int) {
@@ -173,23 +177,30 @@ struct DropTrack: Equatable {
     /// How far in from the arc toward the pivot.
     func depth(_ p: CGPoint) -> CGFloat { DropBand.radius - hypot(p.x - pivot.x, p.y - pivot.y) }
 
-    /// The finger at `p` of `count` beads: the stops to set now, a bead newly picked, and whether counting began again (back out of
-    /// the beads).
-    mutating func update(_ p: CGPoint, count: Int) -> (step: Int, pick: Int?, rebased: Bool) {
-        let s = along(p)
-        if depth(p) >= DropBand.inward {
-            inward = true
+    /// The stops the value really took for the last `update`'s step (fewer at a wall).
+    mutating func applied(_ n: Int) { if !wasNear { sinceNear += n } }
+
+    /// The finger at `p` of `count` beads: the stops to set now, a bead newly picked, whether counting began again (back out of the
+    /// beads), and the stops to set first, on the setting in use before any pick, to take back what the slide in set.
+    mutating func update(_ p: CGPoint, count: Int) -> (step: Int, pick: Int?, rebased: Bool, undo: Int) {
+        let s = along(p), d = depth(p)
+        if d >= DropBand.inward {
+            var undo = 0
+            if !inward { undo = -sinceNear; sinceNear = 0 }   // going in: whatever the slide set on the way is taken back
+            inward = true; wasNear = false
             let i = min(max(Int((s / DropBand.radius / DropBand.spacing + CGFloat(count - 1) / 2).rounded()), 0), max(count - 1, 0))
-            guard i != picked else { return (0, nil, false) }
+            guard i != picked else { return (0, nil, false, undo) }
             picked = i; acted = true
-            return (0, i, false)
+            return (0, i, false, undo)
         }
+        wasNear = d <= DropBand.near
+        if wasNear { sinceNear = 0 }
         let held = min(max(s, -DropBand.reach), DropBand.reach)   // held to the arc's ends: the value stops where the knob does
         var rebased = false
-        if inward { inward = false; base = held; moved = 0; rebased = true }
+        if inward { inward = false; base = held; moved = 0; rebased = true; sinceNear = 0 }
         let now = Int((held - base) / DropBand.pitch)
         defer { moved = now }
         if now != moved { acted = true }
-        return (now - moved, nil, rebased)
+        return (now - moved, nil, rebased, 0)
     }
 }
