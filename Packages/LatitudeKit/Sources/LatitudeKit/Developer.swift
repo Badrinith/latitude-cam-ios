@@ -211,7 +211,11 @@ struct DevelopSession {
         let source = SpatialPass.sourceRect(for: outer, recipe: recipe, fullSize: fullSize, geometry: geometry)
         let rendered = try autoreleasepool {
             try graph.render(decoder.decode(image, region: source), recipe: recipe, asShot: asShot, frame: outer, seed: seed, sourceFrame: source,
-                             geometry: geometry, stamp: stamp, mattes: mattes)
+                             geometry: geometry, stamp: stamp, mattes: mattes,
+                             patches: { rect in      // a spot's source may lie outside the decoded region
+                                 let r = rect.integral.intersection(CGRect(origin: .zero, size: fullSize))
+                                 return (try decoder.decode(image, region: r).texture, r.origin)
+                             })
         }
         guard pad > 0 else { return rendered }
         return try graph.crop(rendered, to: MTLRegionMake2D(Int(region.minX - outer.minX), Int(region.minY - outer.minY), Int(region.width), Int(region.height)))
