@@ -145,7 +145,7 @@ struct SpatialPass: Sendable {
     /// With a crop (`geometry`), `frame` is in output pixels and `sourceFrame` in source pixels; the blurs measure the output.
     /// `edge`: the long edge the blurs are sized against, in output pixels; nil is the output's. The editor passes its crop window's.
     func encode(_ source: MTLTexture, sourceFrame: CGRect, into target: MTLTexture, frame: CGRect, fullSize: CGSize,
-                recipe: Recipe, geometry: CropGeometry? = nil, edge: Double? = nil, on cb: MTLCommandBuffer) throws {
+                recipe: Recipe, geometry: CropGeometry? = nil, edge: Double? = nil, scratch pool: Scratch? = nil, on cb: MTLCommandBuffer) throws {
         let p = Params(recipe.detail), o = Self.optics(recipe.optics), amount = Float(recipe.effects.clamped().glow), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
         let g = Self.cropping(geometry), out = g?.outputSize ?? fullSize
         let k = Double(w) / Double(frame.width), edge = edge ?? Double(max(out.width, out.height))
@@ -156,9 +156,12 @@ struct SpatialPass: Sendable {
         func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], _ setup: (MTLComputeCommandEncoder) -> Void = { _ in }) throws {
             try self.run(pipeline, textures, grid: grid, on: cb, setup)
         }
-        let scratch = try gpu.texture(width: w, height: h)
+        let pool = pool ?? Scratch(gpu: gpu)
+        pool.rewind()
+        func texture() throws -> MTLTexture { try pool.take(w, h) }
+        let scratch = try texture()
         func blur(_ input: MTLTexture, _ s: Float) throws -> MTLTexture {
-            try self.blur(input, sigma: s, scratch: scratch, on: cb)
+            try self.blur(input, sigma: s, scratch: scratch, into: texture(), on: cb)
         }
 
         // Whichever step is last writes straight into `target`: a warp or fringe pass must change nothing but what it is for.
@@ -170,28 +173,28 @@ struct SpatialPass: Sendable {
                                 srcScale: SIMD2(Float(source.width) / Float(sourceFrame.width), Float(source.height) / Float(sourceFrame.height)),
                                 distortion: Float(o.distortion))
             if let g { wp.homography = g.homography; wp.project = 1 }
-            let warped = o.fringe == 0 && p.isNeutral && amount == 0 ? target : try gpu.texture(width: w, height: h)
+            let warped = o.fringe == 0 && p.isNeutral && amount == 0 ? target : try texture()
             try run(warp, [source, warped]) { $0.setBytes(&wp, length: MemoryLayout<WarpParams>.stride, index: 0) }
             source = warped
         }
         if o.fringe > 0 {
             var fp = FringeParams(fringe: o.fringe, sigma: sigma(2))
-            let lightness = try gpu.texture(width: w, height: h)
+            let lightness = try texture()
             try run(labL, [source, lightness]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             let gf = try blur(lightness, sigma(2))
-            let fixed = p.isNeutral && amount == 0 ? target : try gpu.texture(width: w, height: h)
+            let fixed = p.isNeutral && amount == 0 ? target : try texture()
             try run(fringe, [source, gf, fixed]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             source = fixed
         }
         if !p.isNeutral {
-            let detailed = amount == 0 ? target : try gpu.texture(width: w, height: h)
-            let packed = try gpu.texture(width: w, height: h)
+            let detailed = amount == 0 ? target : try texture()
+            let packed = try texture()
             try run(pack, [source, packed])
             var smooth = Bilateral(texture: packed)
             if p.noise > 0 {
                 let radius = Int32(min(max(ceil(2 * k), 1), 6))
                 var range = 0.15 + 0.35 * p.noise
-                let out = try gpu.texture(width: w, height: h)
+                let out = try texture()
                 var r = radius
                 try run(bilateral, [packed, out]) { $0.setBytes(&r, length: 4, index: 0); $0.setBytes(&range, length: 4, index: 1) }
                 smooth = Bilateral(texture: out)
@@ -201,7 +204,7 @@ struct SpatialPass: Sendable {
             let gc = p.needsGc ? try blur(packed, sigma(full.c)) : packed
             var gn = packed
             if p.colourNoise > 0 {
-                let r = try gpu.texture(width: w, height: h)
+                let r = try texture()
                 try run(ratio, [source, r])
                 gn = try blur(r, sigma(full.n))
             }
@@ -214,13 +217,32 @@ struct SpatialPass: Sendable {
         // Glow keys on brightness after exposure and push, as develop will apply them; the blur is the output's, never the amount's.
         var gain = Float(exp2(min(max(recipe.exposure.isFinite ? recipe.exposure : 0, -8), 8) + min(max(recipe.film.push.isFinite ? recipe.film.push : 0, -2), 2)))
         var a = amount
-        let lit = try gpu.texture(width: w, height: h)
+        let lit = try texture()
         try run(bright, [source, lit]) { $0.setBytes(&gain, length: 4, index: 0) }
         let blurred = try blur(lit, sigma(Self.glowSigma(edge: edge)))
         try run(glow, [source, blurred, target]) { $0.setBytes(&a, length: 4, index: 0) }
     }
 
     private struct Bilateral { let texture: MTLTexture }
+
+    /// Working textures that one render's pre-passes share. Each pass takes them in the same order from the start, so a later
+    /// pass reuses an earlier one's instead of making its own: the passes run one after another on one command buffer, and its
+    /// hazard tracking orders the reuse. A pass never reads a working texture after it ends, since its result is in `target`.
+    final class Scratch {
+        private let gpu: GPU
+        private var made: [MTLTexture] = [], next = 0
+        init(gpu: GPU) { self.gpu = gpu }
+
+        func take(_ w: Int, _ h: Int) throws -> MTLTexture {
+            defer { next += 1 }
+            if next < made.count, made[next].width == w, made[next].height == h { return made[next] }
+            let t = try gpu.texture(width: w, height: h)
+            if next < made.count { made[next] = t } else { made.append(t) }
+            return t
+        }
+
+        func rewind() { next = 0 }
+    }
 
     private func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], grid: MTLSize, on cb: MTLCommandBuffer,
                      _ setup: (MTLComputeCommandEncoder) -> Void) throws {
@@ -232,9 +254,9 @@ struct SpatialPass: Sendable {
         e.endEncoding()
     }
 
-    /// A Gaussian blur of `input` into a new texture, edges clamped. `scratch` is the same size and is overwritten.
-    func blur(_ input: MTLTexture, sigma: Float, scratch: MTLTexture, on cb: MTLCommandBuffer) throws -> MTLTexture {
-        let w = input.width, h = input.height, out = try gpu.texture(width: w, height: h)
+    /// A Gaussian blur of `input` into `out`, or a new texture, edges clamped. `scratch` is the same size and is overwritten.
+    func blur(_ input: MTLTexture, sigma: Float, scratch: MTLTexture, into out: MTLTexture? = nil, on cb: MTLCommandBuffer) throws -> MTLTexture {
+        let w = input.width, h = input.height, out = try out ?? gpu.texture(width: w, height: h)
         let both = [SIMD2<Int32>(1, 0), SIMD2<Int32>(0, 1)]
         switch BlurPlan(sigma: sigma) {
         case .taps(let radius):

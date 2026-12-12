@@ -82,6 +82,8 @@ public struct RenderGraph: Sendable {
     private let pipeline: MTLComputePipelineState
     private let spatialPass: SpatialPass
     private let maskRaster: MaskRaster
+    /// A 1 x 1 texture of zeros, bound where no brush is. Made once: the viewfinder encodes several times a frame.
+    nonisolated(unsafe) private let empty: MTLTexture     // MTLTexture is not Sendable; this one is never written after init
 
     /// Compiles Develop.metal once.
     public init(gpu: GPU) throws {
@@ -94,6 +96,7 @@ public struct RenderGraph: Sendable {
         self.pipeline = try gpu.device.makeComputePipelineState(function: function)
         self.spatialPass = try SpatialPass(gpu: gpu)
         self.maskRaster = try MaskRaster(gpu: gpu)
+        self.empty = try Self.zeroTexture(gpu)
     }
 
     /// `frame` says where this image sits in the full frame, so a tile gets the same grain as the whole.
@@ -207,11 +210,13 @@ public struct RenderGraph: Sendable {
         // The pre-pass writes the frame, at the source's scale; the command buffer keeps that texture alive until it completes.
         // The base's runs only when its own recipe needs one; a mask with Detail gets its own below.
         let raw = source
+        // One set of working textures for every pre-pass here, so each Detail mask adds only its own result.
+        let scratch = SpatialPass.Scratch(gpu: gpu)
         func prePass(_ r: Recipe) throws -> MTLTexture {
             let (w, h) = SpatialPass.outputSize(source: raw, sourceFrame: sourceFrame, frame: frame)
             let detailed = try gpu.texture(width: w, height: h)
             try spatialPass.encode(raw, sourceFrame: sourceFrame, into: detailed, frame: frame, fullSize: sourceSize, recipe: r,
-                                   geometry: g, edge: Double(max(picture.width, picture.height)), on: commandBuffer)
+                                   geometry: g, edge: Double(max(picture.width, picture.height)), scratch: scratch, on: commandBuffer)
             return detailed
         }
         var unmasked = recipe; unmasked.masks = []
@@ -272,7 +277,6 @@ public struct RenderGraph: Sendable {
             else { throw GPUError.outOfMemory }
             encoder.setBuffer(curves, offset: 0, index: 4)
         }
-        let empty = try zeroTexture()
         encoder.setTextures((0..<Mask.limit).map { $0 < brushes.count ? brushes[$0] ?? empty : empty }, range: 10..<(10 + Mask.limit))
         let group = MTLSize(width: 16, height: 16, depth: 1)
         encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
@@ -326,8 +330,7 @@ public struct RenderGraph: Sendable {
         return output
     }
 
-    /// A 1 x 1 texture of zeros, bound where no brush is.
-    private func zeroTexture() throws -> MTLTexture {
+    private static func zeroTexture(_ gpu: GPU) throws -> MTLTexture {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: 1, height: 1, mipmapped: false)
         d.storageMode = .shared
         guard let t = gpu.device.makeTexture(descriptor: d) else { throw GPUError.outOfMemory }

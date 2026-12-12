@@ -336,6 +336,24 @@ final class RenderGraphMaskTests: XCTestCase {
         XCTAssertLessThanOrEqual(maxDiff(tile, same), 2.0 / 255)
     }
 
+    func testDetailMasksShareTheirWorkingTextures() throws {
+        let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), w = 2048, h = 1536
+        let img = try image(w, h, pattern), frame = w * h * 8
+        var base = Recipe.neutral; base.detail.clarity = 0.3
+        var m = Mask(kind: .brush); m.local.sharpen = 0.5; m.local.clarity = 0.5; m.local.texture = 0.5; m.local.dehaze = 0.5
+        m.strokes = [BrushStroke(points: [0.5, 0.5], radius: 0.2)]
+        func made(_ n: Int) throws -> Int {
+            var r = base; r.masks = Array(repeating: m, count: n).map { var c = $0; c.id = UUID(); return c }
+            gpu.resetBytesMade()
+            _ = try graph.render(img, recipe: r, seed: 3)
+            return gpu.bytesMade
+        }
+        let none = try made(0), one = try made(1), eight = try made(8)
+        print("working textures at \(w) x \(h): none \(none / frame) frames (\(none >> 20) MB), 1 Detail mask \(one / frame) frames (\(one >> 20) MB), 8 Detail masks \(eight / frame) frames (\(eight >> 20) MB)")
+        // Every extra Detail mask costs one frame-sized texture, its own output, and no more.
+        XCTAssertLessThanOrEqual(eight - one, 7 * frame)
+    }
+
     func testAMaskWithoutDetailNeedsNoPrePass() {
         var m = Mask(kind: .brush); m.local.exposure = 1
         var r = Recipe.neutral; r.masks = [m]
