@@ -151,7 +151,7 @@ struct CameraScreen: View {
                         .onChange(of: layout.dial == .quarter, initial: true) { _, wide in panelled = wide }
                         .onChange(of: shown, initial: true) { _, now in designShown(now) }
                         #if DEBUG
-                        .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
+                        .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide)) picture size \(String(describing: pictureSize))", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
                             print("layout inputs: \(inputs)")   // stdout, for `devicectl ... launch --console`
                         }
@@ -473,13 +473,14 @@ struct CameraScreen: View {
                 let deck = CameraDeck(
                     picture: AnyView(GeometryReader { geo in
                         // Fitted to the frames' own shape in whatever rect the design gives it; 3:4 upright until the first frame.
-                        let fitted = CameraDeck.fit(pictureSize ?? CGSize(width: 3, height: 4), in: geo.size)
+                        let fitted = CameraDeck.fit(CameraDeck.fitSize(seen: shapeSeen, held: pictureSize) ?? CGSize(width: 3, height: 4), in: geo.size)
                         ViewfinderView(renderer: renderer, source: tap)
                             .overlay { Self.designFocus(feed: source as? CameraFeed, lensTurns: lensTurns) }
                             .frame(width: fitted.width, height: fitted.height)
                             .position(x: fitted.midX, y: fitted.midY)
                             .transaction { $0.animation = nil }   // snaps to a new shape, as Classic's picture does: a tween would squash it
-                    }),
+                    }
+                    .contentShape(.rect)),   // the bars round the fitted picture still take the design's own taps (lower, close), not focus
                     controls: controls, capture: capture, film: loadedStock, size: size, safe: safe, hand: hand,
                     openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
                     onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 },

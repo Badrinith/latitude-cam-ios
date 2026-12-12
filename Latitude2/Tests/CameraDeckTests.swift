@@ -26,6 +26,15 @@ import LatitudeKit
         near(CameraDeck.fit(.zero, in: CGSize(width: 400, height: 600)), CGRect(x: 0, y: 0, width: 400, height: 600))        // no frame yet: the whole rect
     }
 
+    /// A new aspect of the same orientation is fitted at once; a flip waits for the held size.
+    func testTheFitTakesASameOrientationSizeAtOnceAndHoldsAFlip() {
+        let tall = CGSize(width: 1440, height: 1920), tallNarrow = CGSize(width: 1080, height: 1920), wide = CGSize(width: 1920, height: 1440)
+        XCTAssertEqual(CameraDeck.fitSize(seen: tallNarrow, held: tall), tallNarrow)
+        XCTAssertEqual(CameraDeck.fitSize(seen: wide, held: tall), tall)
+        XCTAssertEqual(CameraDeck.fitSize(seen: nil, held: tall), tall)
+        XCTAssertNil(CameraDeck.fitSize(seen: nil, held: nil))
+    }
+
     func testShownFallsBackToClassicWhenWideFoldedOrHinged() {
         let fold = CGRect(x: 100, y: 0, width: 8, height: 400)
         XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: false, fold: nil, hinge: .none), .pop)

@@ -44,6 +44,12 @@ import LatitudeKit
 
     /// Where a `frame`-shaped picture sits in a design's rect of `size`: as large as fits, centred, so it is never stretched or
     /// cropped (what is seen is what is saved) and the design's own ground shows round it. With no frame size yet, the whole rect.
+    /// The frame size a design fits to: the newest `seen` at once when it keeps the `held` size's orientation (another camera's
+    /// aspect), else the held one (a flip's frames are dropped by the renderer until the screen turns).
+    nonisolated static func fitSize(seen: CGSize?, held: CGSize?) -> CGSize? {
+        guard let seen, let held, (seen.width > seen.height) == (held.width > held.height) else { return held }
+        return seen
+    }
     nonisolated static func fit(_ frame: CGSize, in size: CGSize) -> CGRect {
         guard frame.width > 0, frame.height > 0 else { return CGRect(origin: .zero, size: size) }
         let scale = min(size.width / frame.width, size.height / frame.height)
