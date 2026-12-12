@@ -213,6 +213,7 @@ struct PopScreen: View {
         }
         .buttonStyle(PopKey(face: Pop.yellow, edge: Color(hex: 0xB8860F), shape: Capsule()) { deck.controls.press() })
         .accessibilityLabel("Exposure wheels")
+        .accessibilityInputLabels(["Light", "Exposure wheels"])   // the hint says "Tap LIGHT"
         .accessibilityValue(flapOpen ? "open" : "closed")
         .accessibilityShowsLargeContentViewer { Text("Exposure wheels") }
     }
@@ -487,7 +488,10 @@ private struct PopShutter: View {
         .accessibilityLabel("Shutter")
         .accessibilityValue(c.lensIsRefusing ?? (down ? "Exposure and focus locked." : ""))
         .accessibilityHint("Press to take the picture.")
-        .accessibilityAction { c.lensRested(); c.lensLifted(fired: true) }
+        .accessibilityAction {
+            if let why = c.lensIsRefusing { c.announce(why) }   // said first, as Loaded's shutter does
+            c.lensRested(); c.lensLifted(fired: true)
+        }
     }
 }
 
