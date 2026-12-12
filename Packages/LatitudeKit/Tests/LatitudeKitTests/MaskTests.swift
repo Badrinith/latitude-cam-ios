@@ -65,6 +65,7 @@ final class MaskTests: XCTestCase {
             mask(#","local":{"exposure":"x"}"#),
             #"[{"kind":"brush"}]"#,
             #"[{"id":"\#(id)"}]"#,
+            #"[{"id":"\#(id)","kind":"brush"},{"id":"\#(id)","kind":"colour"}]"#,
         ]
         for m in bad {
             XCTAssertThrowsError(try recipe(m), m) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }

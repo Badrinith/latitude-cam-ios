@@ -262,8 +262,9 @@ public struct Recipe: Codable, Equatable, Sendable {
             switch rest.removeValue(forKey: "masks") {
             case nil: break
             case .array(let a)?:
+                var ids = Set<UUID>()      // the editor finds a mask by its id: two with one id are not a recipe
                 for m in a {
-                    guard let mask = Mask(json: m) else { throw RecipeError.notARecipe }
+                    guard let mask = Mask(json: m), ids.insert(mask.id).inserted else { throw RecipeError.notARecipe }
                     masks.append(mask)
                 }
             default: throw RecipeError.notARecipe
