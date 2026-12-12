@@ -18,6 +18,7 @@ public struct LumaImage: Sendable {
         let small = try open.scaled(toLongEdge: RetouchFinder.lumaLongEdge, gpu: gpu, on: cb)
         cb.commit()
         cb.waitUntilCompleted()
+        if cb.status == .error { throw cb.error ?? GPUError.outOfMemory }   // a zeroed texture would read as a flat, dust-free picture
         let t = small.image.texture, px = gpu.read(t)
         let (wr, wg, wb) = RetouchFinder.lumaWeights
         let v = (0..<t.width * t.height).map { i in

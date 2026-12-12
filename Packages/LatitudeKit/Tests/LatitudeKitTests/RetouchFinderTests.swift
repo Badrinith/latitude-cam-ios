@@ -66,9 +66,7 @@ final class RetouchFinderTests: XCTestCase {
         for i in 0..<200 {
             specks.append((60.3 + 45 * Double(i % 20), 60.4 + 60 * Double(i / 20), 2, 0.10 + 0.15 * Double(i) / 199))
         }
-        let t0 = Date()
         let found = RetouchFinder.dust(in: speckImage(w, h, specks))
-        print("dust(in:) on \(w)x\(h): \(Date().timeIntervalSince(t0)) s including image build")
         XCTAssertEqual(found.count, 40)
         // The 40 deepest are specks 160...199, deepest (199) first.
         let idx = found.map { f in specks.firstIndex { hypot(f.x * Double(w) - $0.x, f.y * Double(h) - $0.y) <= 2 } }
