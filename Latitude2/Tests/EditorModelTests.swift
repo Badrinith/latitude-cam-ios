@@ -290,6 +290,23 @@ import LatitudeKit
         XCTAssertEqual(c.recipe.crop, frame.crop)
     }
 
+    func testPasteCarriesSubjectAndDepth() throws {
+        var look = Recipe.neutral
+        let subject = Mask(kind: .subject), depth = Mask.newDepth(), brush = Mask(kind: .brush)
+        look.masks = [subject, brush, depth]
+        let (a, d) = try make(look)
+        a.copy()
+        var frame = Recipe.neutral
+        let own = Mask(kind: .brush)
+        frame.masks = [own]
+        let (b, _) = try make(frame, on: d)
+        b.paste()
+        XCTAssertEqual(b.recipe.masks.map(\.id), [own.id, subject.id, depth.id])
+        let (c, _) = try make(frame, on: d)
+        c.apply(NamedRecipe(name: "Look", recipe: look))
+        XCTAssertEqual(c.recipe.masks.map(\.id), [own.id, subject.id, depth.id])
+    }
+
     func testALookNeverPushesTheFramesBrushesPastTheLimit() throws {
         var look = Recipe.neutral
         look.masks = (0..<Mask.limit).map { Mask(kind: $0.isMultiple(of: 2) ? .brightness : .colour) }

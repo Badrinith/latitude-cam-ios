@@ -70,6 +70,7 @@ struct SettingsScreen: View {
     @State private var frontScreen = Preferences.frontScreen
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
+    @State private var keepDepth = Preferences.keepDepth
     @State private var design = Preferences.design
     @State private var autoWind = Preferences.autoWind
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
@@ -119,6 +120,14 @@ struct SettingsScreen: View {
     }
     private var chosenSize: StillSize { capture?.size ?? size }
     private var chosenFormat: StillFormat { capture?.format ?? format }
+
+    static let depthTitle = "Depth"
+    /// Why Settings → Depth is greyed out; nil where it can be used.
+    static func depthReason(_ format: StillFormat, _ size: StillSize, abilities: StillAbilities) -> String? {
+        if !abilities.depthCamera { return "This iPhone has no depth camera." }
+        if format == .raw || format == .rawJPEG { return "Depth is saved with HEIF and JPEG shots only." }
+        return size == .full ? "Depth is saved with 12 MP shots only." : nil      // StillPlan keeps no depth at full size
+    }
     private var kept: String { Self.kept(chosenFormat, chosenSize, abilities: abilities) }
 
     private func value(_ c: SettingsCategory) -> String {
@@ -422,7 +431,20 @@ struct SettingsScreen: View {
                 }
             }
             if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) { self.note(note) }
+            depthSwitch.padding(.top, 22)
         }
+    }
+
+    /// Beside the format: a greyed-out switch shows off and says why.
+    @ViewBuilder private var depthSwitch: some View {
+        let reason = Self.depthReason(chosenFormat, chosenSize, abilities: abilities)
+        SettingsGroup {
+            Toggle(Self.depthTitle, isOn: Binding(get: { (capture?.keepDepth ?? keepDepth) && reason == nil }, set: { setKeepDepth($0) }))
+                .frame(minHeight: 52)
+                .disabled(reason != nil)
+                .accessibilityHint(reason ?? "Keeps the camera's depth beside HEIF and JPEG shots on the 1× lens.")
+        }
+        if let reason { note(reason) }
     }
 
     /// The design choice is worth a section only once there is something to choose between.
@@ -442,6 +464,7 @@ struct SettingsScreen: View {
 
     private func setSize(_ s: StillSize) { size = s; if let capture { capture.size = s } else { Preferences.size = s } }
     private func setFormat(_ f: StillFormat) { format = f; if let capture { capture.format = f } else { Preferences.format = f } }
+    private func setKeepDepth(_ on: Bool) { keepDepth = on; if let capture { capture.keepDepth = on } else { Preferences.keepDepth = on } }
 
     /// A choice with a check when chosen. At AX3 and above the detail moves under the title.
     private func choiceRow(_ title: String, detail: String?, on: Bool, design: CameraDesign? = nil, action: @escaping () -> Void) -> some View {

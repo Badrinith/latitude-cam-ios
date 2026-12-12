@@ -108,6 +108,13 @@ import LatitudeKit
         change { $0[keyPath: key] = neutral }
     }
 
+    /// A double tap on a slider: its own reset value if it has one, else the neutral recipe's.
+    func resetTool(_ t: Tool) {
+        guard let to = t.resetsTo else { return resetTool(t.key) }
+        endGesture()
+        change { $0[keyPath: t.key] = to }
+    }
+
     func undo() {
         endGesture()
         guard let last = undoStack.popLast() else { return }
@@ -126,13 +133,13 @@ import LatitudeKit
     func apply(_ named: NamedRecipe) { endGesture(); set(look(named.recipe)) }
 
     /// `r` as a look for this frame. A crop and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
-    /// its own; the look's brightness and colour masks replace the frame's. The frame's brushes come first, and only as many of
+    /// its own; the look's other masks (brightness, colour, subject, depth) replace the frame's. The frame's brushes come first, and only as many of
     /// the look's masks follow as keep the total at `Mask.limit`, so the frame's own masks still render.
     private func look(_ r: Recipe) -> Recipe {
         var r = r
         r.crop = recipe.crop
-        let brushes = recipe.masks.filter { $0.kind == .brush }
-        r.masks = brushes + r.masks.filter { $0.kind != .brush }.prefix(max(0, Mask.limit - brushes.count))
+        let brushes = recipe.masks.filter { !$0.kind.carriesWithLook }
+        r.masks = brushes + r.masks.filter { $0.kind.carriesWithLook }.prefix(max(0, Mask.limit - brushes.count))
         return r
     }
 
@@ -142,7 +149,7 @@ import LatitudeKit
     @discardableResult func addMask(_ kind: MaskKind) -> UUID? {
         guard recipe.masks.count < Mask.limit else { return nil }
         endGesture()
-        let m = Mask(kind: kind)
+        let m = kind == .depth ? Mask.newDepth() : Mask(kind: kind)
         change { $0.masks.append(m) }
         return m.id
     }

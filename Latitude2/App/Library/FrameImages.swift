@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 /// Developed pictures of stored negatives for the screen: one develop at a time, kept in memory (about 200 MB at most) and on disk.
 actor FrameImages {
-    private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int
+    private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int, matteMaker: MatteMaker?
     private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
     // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it.
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
@@ -21,8 +21,9 @@ actor FrameImages {
     /// Test hook: bytes of the images held in memory.
     var memoryBytes: Int { held }
 
-    init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20) {
-        self.developer = developer; self.store = store; folder = cacheFolder; self.memoryLimit = memoryLimit
+    /// `matteMaker` makes a look's Subject and Depth mattes; nil reads them as empty (a look without those masks needs none).
+    init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20, matteMaker: MatteMaker? = nil) {
+        self.developer = developer; self.store = store; folder = cacheFolder; self.memoryLimit = memoryLimit; self.matteMaker = matteMaker
         try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
     }
 
@@ -36,7 +37,8 @@ actor FrameImages {
     }
 
     /// 2: stills keep the camera's own exposure and undo its tone curve once. 3: RAW keeps its local tone map. 4: Bayer RAW keeps its +0.7.
-    static let developVersion = 4
+    /// 5: Subject and Depth masks read their mattes (before, they were drawn as empty).
+    static let developVersion = 5
 
     /// What Photos was last sent for a frame: the recipe's digest, plus the layer when it is not the best one. A frame on its best
     /// layer keeps the plain digest it was stored with, so adding the layer does not make every sent frame look changed.
@@ -49,6 +51,9 @@ actor FrameImages {
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
         guard var bytes = try? r.encoded() else { return nil }
+        // Format 9 only added the Subject and Depth mask kinds, so a look without one hashes as format 8 did.
+        // A neutral one changes nothing, as the renderer drops it, so it lowers too.
+        if r.masks.allSatisfy({ ($0.kind != .subject && $0.kind != .depth) || $0.isNeutral }) { bytes = lowerVersion(bytes, from: 9, to: 8) ?? bytes }
         // A look an older format could hold hashes that format's bytes, so a format bump does not look like an edit to the digests
         // already stored (resume() would re-send every photo to Photos).
         // A grade with no wheel amount above 0 is the picture without it (a leftover hue or a balance moves nothing), so it
@@ -66,6 +71,12 @@ actor FrameImages {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(format: "%016llx", h)
+    }
+    private static func lowerVersion(_ bytes: Data, from: Double, to: Double) -> Data? {
+        guard case .object(var r)? = try? JSONDecoder().decode(JSONValue.self, from: bytes), case .number(from)? = r["version"] else { return nil }
+        r["version"] = .number(to)
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        return try? e.encode(JSONValue.object(r))
     }
     /// Format 8's bytes as format 7 wrote them (no `masks`, version 7); with `dropEffects` as format 6 wrote them (no `effects`,
     /// version 6); with `dropCrop` as format 5 wrote them (no `crop`, version
@@ -147,9 +158,12 @@ actor FrameImages {
             if inMemory { remember(img, k) }
             return img
         }
-        guard !Task.isCancelled, (try? await store.negative(id)) != nil else { return nil }
+        guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
         developsRun += 1
-        guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge),
+        // Free for a look without Subject or Depth masks; with one, Vision runs once per look, long edge and source, as the picture is then cached on disk.
+        let mattes = await matteMaker?.mattes(for: n, recipe: recipe) ?? .none
+        guard !Task.isCancelled else { return nil }     // a cancelled search reads as no subject: that picture must not be kept
+        guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge, mattes: mattes),
               let img = cgImage(texture) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
         guard let k, (try? await store.negative(id)) != nil else { return img }

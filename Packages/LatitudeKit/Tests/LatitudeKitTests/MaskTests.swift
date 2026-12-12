@@ -5,7 +5,7 @@ import simd
 final class MaskTests: XCTestCase {
     private let film = #""film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4}"#
     private let id = "6F1C2A3B-0000-4000-8000-000000000001"
-    private func recipe(_ masks: String, version: Int = 8) throws -> Recipe {
+    private func recipe(_ masks: String, version: Int = 9) throws -> Recipe {
         try Recipe(data: Data(#"{"version":\#(version),\#(film),"exposure":0,"masks":\#(masks)}"#.utf8))
     }
     private func mask(_ fields: String) -> String { #"[{"id":"\#(id)","kind":"brush"\#(fields)}]"# }
@@ -26,8 +26,8 @@ final class MaskTests: XCTestCase {
     func testNoMasksRoundTrip() throws {
         XCTAssertTrue(Recipe.neutral.masks.isEmpty)
         XCTAssertTrue(try Recipe(data: Data(#"{"version":7,\#(film),"exposure":0}"#.utf8)).masks.isEmpty)
-        XCTAssertEqual(RecipeFormat.version, 8)
-        XCTAssertEqual(Recipe.neutral.version, 8)
+        XCTAssertEqual(RecipeFormat.version, 9)
+        XCTAssertEqual(Recipe.neutral.version, 9)
     }
 
     func testMasksRoundTrip() throws {
@@ -37,7 +37,21 @@ final class MaskTests: XCTestCase {
         let back = try Recipe(data: bytes)
         XCTAssertEqual(back, r)
         XCTAssertEqual(try back.encoded(), bytes)
-        XCTAssertEqual(MaskKind.allCases.map(\.title), ["Brightness", "Colour", "Brush"])
+        XCTAssertEqual(MaskKind.allCases.map(\.title), ["Brightness", "Colour", "Brush", "Subject", "Depth"])
+    }
+
+    func testSubjectAndDepthRoundTrip() throws {
+        var r = Recipe.neutral
+        var subject = everyField(.subject), depth = Mask.newDepth()
+        subject.unknown = ["later": .array([.number(1)])]; depth.unknown = ["later": .array([.number(2)])]
+        r.masks = [subject, depth]
+        XCTAssertEqual(depth.low, 0.5); XCTAssertEqual(depth.high, 1)
+        let bytes = try r.encoded(), back = try Recipe(data: bytes)
+        XCTAssertEqual(back, r)
+        XCTAssertEqual(try back.encoded(), bytes)
+        XCTAssertEqual(back.masks.map(\.kind), [.subject, .depth])
+        XCTAssertEqual(MaskKind.allCases.filter(\.carriesWithLook), [.brightness, .colour, .subject, .depth])
+        XCTAssertThrowsError(try recipe(#"[{"id":"\#(id)","kind":"sky"}]"#))
     }
 
     func testUnknownMaskFieldsSurvive() throws {
@@ -56,7 +70,7 @@ final class MaskTests: XCTestCase {
     func testMistypedMasksAreNotARecipe() {
         let bad = [
             #"{}"#,
-            #"[{"id":"\#(id)","kind":"subject"}]"#,
+            #"[{"id":"\#(id)","kind":"sky"}]"#,
             #"[{"id":5,"kind":"brush"}]"#,
             #"[{"id":"x","kind":"brush"}]"#,
             mask(#","invert":"yes""#),
@@ -69,7 +83,7 @@ final class MaskTests: XCTestCase {
         ]
         for m in bad {
             XCTAssertThrowsError(try recipe(m), m) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
-            XCTAssertThrowsError(try recipe(m, version: 9), m) { XCTAssertEqual($0 as? RecipeError, .fromTheFuture(version: 9)) }
+            XCTAssertThrowsError(try recipe(m, version: 10), m) { XCTAssertEqual($0 as? RecipeError, .fromTheFuture(version: 10)) }
         }
     }
 

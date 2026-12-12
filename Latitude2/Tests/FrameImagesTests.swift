@@ -142,6 +142,40 @@ final class FrameImagesTests: XCTestCase {
         let plain = await fi.image(id, recipe: .neutral, longEdge: 64), bright = await fi.image(id, recipe: warm(), longEdge: 64)
         XCTAssertGreaterThan(centre(try XCTUnwrap(bright)), centre(try XCTUnwrap(plain)) + 20)
     }
+    /// Plan 7B: the gallery and the viewer draw a Subject mask with its matte; a look without Subject or Depth masks never asks the finder.
+    func testASubjectMaskIsDrawnWithItsMatteAndOtherLooksNeverFindTheSubject() async throws {
+        let id = try await add(try grey(100)), finder = SubjectFinderFake()
+        let maker = MatteMaker(gpu: try GPU.shared(), store: store, developer: developer, finder: finder)
+        let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker)
+        var plain = Recipe.neutral; var b = Mask(kind: .brightness); b.local.exposure = 1; plain.masks = [b]
+        _ = await fi.image(id, recipe: plain, longEdge: 64)
+        XCTAssertEqual(finder.calls, 0, "no Subject mask, no Vision")
+        var look = Recipe.neutral; var s = Mask(kind: .subject); s.local.exposure = 1; look.masks = [s]
+        let found = await fi.image(id, recipe: look, longEdge: 64)
+        XCTAssertEqual(finder.calls, 1)
+        let empty = await FrameImages(developer: developer, store: store, cacheFolder: root.appendingPathComponent("empty")).image(id, recipe: look, longEdge: 64)
+        XCTAssertGreaterThan(centre(try XCTUnwrap(found)), centre(try XCTUnwrap(empty)) + 20, "the matte lifts the picture")
+        _ = await FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker).image(id, recipe: look, longEdge: 64)
+        XCTAssertEqual(finder.calls, 1, "read back from disk, Vision does not run again")
+    }
+    /// A subject search cancelled by a scrolled-away cell leaves nothing in the cache; the next load finds the subject.
+    func testACancelledSubjectSearchIsNotKept() async throws {
+        let id = try await add(try grey(100)), finder = CancelledOnceFinder()
+        let maker = MatteMaker(gpu: try GPU.shared(), store: store, developer: developer, finder: finder)
+        let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker)
+        var look = Recipe.neutral; var s = Mask(kind: .subject); s.local.exposure = 1; look.masks = [s]
+        let cell = Task { await fi.image(id, recipe: look, longEdge: 64) }
+        while finder.calls == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        cell.cancel()
+        _ = await cell.value
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty, "nothing on disk")
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0, "nothing in memory")
+        let found = await fi.image(id, recipe: look, longEdge: 64)
+        XCTAssertEqual(finder.calls, 2, "the next load searches again")
+        let empty = await FrameImages(developer: developer, store: store, cacheFolder: root.appendingPathComponent("empty")).image(id, recipe: look, longEdge: 64)
+        XCTAssertGreaterThan(centre(try XCTUnwrap(found)), centre(try XCTUnwrap(empty)) + 20, "the kept picture has the subject")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 1)
+    }
     private func centre(_ img: CGImage) -> Double {
         var px = [UInt8](repeating: 0, count: 4)
         let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
@@ -212,6 +246,25 @@ final class FrameImagesTests: XCTestCase {
         r.masks[0].local.exposure = 0.3
         XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSevenLeak))
     }
+    /// One brightness, one colour and one brush mask, each with local values; 4177998 hashed this look as c5fa4e89e8d3b1d9.
+    private func formatEightLook() -> Recipe {
+        var r = Recipe.neutral
+        var a = Mask(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, kind: .brightness); a.low = 0.4; a.local.exposure = 0.3
+        var b = Mask(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, kind: .colour); b.hue = 120; b.local.saturation = 0.2
+        var c = Mask(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, kind: .brush)
+        c.strokes = [BrushStroke(points: [0.2, 0.3, 0.5, 0.6])]; c.local.exposure = -0.2
+        r.masks = [a, b, c]
+        return r
+    }
+    func testFormatEightLookKeepsItsDigest() {
+        var r = formatEightLook()
+        XCTAssertEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
+        var s = Mask(kind: .subject); s.local.exposure = 0.2
+        r.masks.append(s)
+        XCTAssertNotEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
+        var n = Recipe.neutral; n.masks = [Mask(kind: .subject), .newDepth()]
+        XCTAssertEqual(FrameImages.digest(n), FrameImages.digest(.neutral), "neutral Subject and Depth masks change nothing")
+    }
     func testACropChangesTheDigest() {
         for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
             var r = Recipe.neutral; change(&r.crop)
@@ -263,5 +316,19 @@ final class FrameImagesTests: XCTestCase {
         XCTAssertEqual(FrameImages.sentDigest(n), plain.map { $0 + "+processed" })
         n.source = .sensorRAW                                       // not a layer it has: the best one is used
         XCTAssertEqual(FrameImages.sentDigest(n), plain)
+    }
+}
+
+/// The first search waits until its task is cancelled and throws, as a cancellable finder would; later ones find the whole picture.
+final class CancelledOnceFinder: SubjectFinder, @unchecked Sendable {     // test-only; guarded by the lock
+    private let lock = NSLock(), found = SubjectFinderFake(); private var count = 0
+    var calls: Int { lock.withLock { count } }
+    func matte(of image: CGImage) async throws -> CGImage? {
+        let n = lock.withLock { count += 1; return count }
+        if n == 1 {
+            while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            throw CancellationError()
+        }
+        return try await found.matte(of: image)
     }
 }

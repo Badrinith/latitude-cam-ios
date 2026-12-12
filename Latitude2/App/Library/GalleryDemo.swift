@@ -45,7 +45,7 @@ struct GalleryDemo: View {
         let root = URL.temporaryDirectory.appendingPathComponent("GalleryDemo-\(UUID().uuidString)", isDirectory: true)
         let library = MemoryPhotoLibrary()
         let darkroom = try Darkroom(root: root, library: library)
-        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"), matteMaker: darkroom.matteMaker)
         let now = Date()
         var first: Negative?
         let older = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-86_400 * 9))

@@ -6,6 +6,8 @@ import LatitudeKit
 @MainActor @Observable final class Darkroom {
     let store: NegativeStore, rolls: RollBook, developer: Developer, exporter: Exporter, library: PhotoLibrary
     let shelf: RecipeShelf
+    /// Subject and Depth mattes, for the editor and every export.
+    let matteMaker: MatteMaker
     /// The one recipe Copy holds, for this launch only.
     var copied: Recipe?
     /// Every write to Apple Photos, the shutter's develops and the editor's saves alike, one at a time in call order.
@@ -17,6 +19,7 @@ import LatitudeKit
         rolls = try RollBook(root: root)
         developer = try Developer(gpu: gpu, store: store)
         exporter = Exporter(developer: developer, gpu: gpu)
+        matteMaker = MatteMaker(gpu: gpu, store: store, developer: developer)
         self.library = library
         shelf = RecipeShelf(file: root.appendingPathComponent("recipes.json"))
     }

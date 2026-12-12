@@ -39,6 +39,11 @@ enum Preferences {
         get { defaults.string(forKey: "latitude2.format").flatMap(StillFormat.init(rawValue:)) ?? .raw }
         set { defaults.set(newValue.rawValue, forKey: "latitude2.format") }
     }
+    /// Settings → Depth: HEIF and JPEG shots on the 1× lens keep the camera's depth beside the photo. On until turned off.
+    static var keepDepth: Bool {
+        get { defaults.object(forKey: "latitude2.keepDepth") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.keepDepth") }
+    }
     /// The chosen camera's id (`Lens.id`); nil until one is chosen, which is the back wide.
     static var lens: String? {
         get { defaults.string(forKey: "latitude2.lens") }

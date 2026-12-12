@@ -1,13 +1,18 @@
 import Foundation
 
 public enum MaskKind: String, CaseIterable, Sendable {
-    case brightness, colour, brush
+    case brightness, colour, brush, subject, depth
+
+    /// Only brush masks belong to one photo; every other kind travels with a pasted or named look.
+    public var carriesWithLook: Bool { self != .brush }
 
     public var title: String {
         switch self {
         case .brightness: "Brightness"
         case .colour: "Colour"
         case .brush: "Brush"
+        case .subject: "Subject"
+        case .depth: "Depth"
         }
     }
 }
@@ -174,6 +179,9 @@ public struct Mask: Codable, Equatable, Sendable, Identifiable {
     public var unknown: [String: JSONValue] = [:]
 
     public init(id: UUID = UUID(), kind: MaskKind) { self.id = id; self.kind = kind }
+
+    /// A depth mask starts on the near half.
+    public static func newDepth(id: UUID = UUID()) -> Mask { var m = Mask(id: id, kind: .depth); m.low = 0.5; m.high = 1; return m }
 
     /// Every value in range, `low <= high`; a non-finite value reads as its default.
     public func clamped() -> Mask {

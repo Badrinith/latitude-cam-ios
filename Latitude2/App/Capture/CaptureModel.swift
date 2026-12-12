@@ -28,10 +28,13 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
                                                           "The camera returned no photograph.", "The camera could not take the photograph."]
 
     var size: StillSize {
-        didSet { Preferences.size = size }
+        didSet { Preferences.size = size; askDepth() }
     }
     var format: StillFormat {
-        didSet { Preferences.format = format }
+        didSet { Preferences.format = format; askDepth() }
+    }
+    var keepDepth: Bool {
+        didSet { Preferences.keepDepth = keepDepth; askDepth() }
     }
     private(set) var roll: Roll?
     private(set) var frame = 0
@@ -110,7 +113,12 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         size = Preferences.size
         format = Preferences.format
+        keepDepth = Preferences.keepDepth
+        askDepth()
     }
+
+    /// Tells the camera whether depth is wanted, so a change of format or of the switch opens the 1× lens again before the next shot.
+    private func askDepth() { camera.wantDepth(DepthCamera.wanted(format: format, size: size, keep: keepDepth)) }
 
     /// At launch: finish interrupted adds, find the current roll and its count, and queue every shot not yet in Photos again.
     func start() async {
@@ -183,7 +191,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             var recipe = Recipe.neutral
             recipe.film = .picking(FilmStock.stock(id: roll.stockID))
             var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: Set(still.files.keys),
-                         processed: still.files.keys.allSatisfy { $0 == .processed }, photosAssetID: nil)
+                         processed: Set(still.files.keys).isDisjoint(with: [.sensorRAW, .proRAW]), photosAssetID: nil)
             made.white = white
             n = made
             try await store.add(n, files: still.files, moving: true)
@@ -360,7 +368,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             #if DEBUG
             if failNextDevelop { failNextDevelop = false; throw ExportError.couldNotWrite }
             #endif
-            try await exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: heif, metadata: metadata)
+            // A live recipe has no masks, so this is .none and runs no Vision; an edit saved while the develop waited may have some.
+            try await exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: heif, metadata: metadata,
+                                      mattes: await darkroom.matteMaker.mattes(for: n, recipe: n.recipe))
         } catch {
             log.error("develop failed for \(n.id, privacy: .public): \(error, privacy: .public)")
             developFailures[n.id, default: 0] += 1

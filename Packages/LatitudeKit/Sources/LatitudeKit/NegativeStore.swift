@@ -18,8 +18,8 @@ public actor NegativeStore {
     private func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
     private func recordURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("record.json") }
     private func fileURL(_ layer: Layer, _ id: UUID) -> URL {
-        // shortcut: fixed extensions (.dng for RAW, .heic for the processed image, .bin otherwise); the caller's extension is not kept.
-        let ext = switch layer { case .sensorRAW, .proRAW: "dng"; case .processed: "heic"; default: "bin" }
+        // shortcut: fixed extensions (.dng for RAW, .heic for the processed image, .tiff for depth, .bin otherwise); the caller's extension is not kept.
+        let ext = switch layer { case .sensorRAW, .proRAW: "dng"; case .processed: "heic"; case .depth: "tiff"; default: "bin" }
         return folder(id).appendingPathComponent("\(layer.rawValue).\(ext)")
     }
 
@@ -210,9 +210,10 @@ public actor NegativeStore {
     }
 
     /// Record first, then the file: a leftover file is harmless, a wrong record is not.
+    /// A frame keeps at least one picture: depth and the gain map are not pictures.
     public func delete(layer: Layer, of id: UUID) throws {
         var n = try negative(id)
-        if n.layers == [layer] { throw StoreError.lastLayer }
+        if n.layers.subtracting([layer]).isDisjoint(with: [.sensorRAW, .proRAW, .processed]) { throw StoreError.lastLayer }
         n.layers.remove(layer)
         if n.source?.layer == layer { n.source = nil }
         try write(n)

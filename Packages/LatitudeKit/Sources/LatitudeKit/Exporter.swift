@@ -16,8 +16,10 @@ public struct ExportOptions: Equatable, Sendable {
     public var format: ExportFormat
     public var longEdge: Int?
     public var fit: Fit
-    public init(space: Space, format: ExportFormat, longEdge: Int?, fit: Fit) {
-        self.space = space; self.format = format; self.longEdge = longEdge; self.fit = fit
+    /// The frame's Subject and Depth mattes; `.none` renders those masks empty.
+    public var mattes: MaskMattes
+    public init(space: Space, format: ExportFormat, longEdge: Int?, fit: Fit, mattes: MaskMattes = .none) {
+        self.space = space; self.format = format; self.longEdge = longEdge; self.fit = fit; self.mattes = mattes
     }
     public static let web = ExportOptions(space: .sRGB, format: .jpeg, longEdge: 2048, fit: .keepHue)
     public static let wideColour = ExportOptions(space: .displayP3, format: .heif10, longEdge: nil, fit: .keepHue)
@@ -86,8 +88,9 @@ public struct Exporter: Sendable {
     /// Writes a Display P3 file with its colour profile embedded, and `metadata` when given. Returns the file's pixel size.
     @discardableResult
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, format: ExportFormat = .heif10,
-                       to url: URL, metadata: CaptureMetadata? = nil, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
-        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip),
+                       to url: URL, metadata: CaptureMetadata? = nil, mattes: MaskMattes = .none,
+                       onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
+        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip, mattes: mattes),
                          to: url, metadata: metadata, onTile: onTile).size
     }
 
@@ -101,7 +104,7 @@ public struct Exporter: Sendable {
             // One session for the whole export: the file is opened and the recipe read once, so a recipe saved
             // meanwhile cannot reach later tiles. It is released when this block ends, before the file is written.
             // Only whole-frame decodes check for a blank frame, so a corrupt file fails here instead of exporting black.
-            let session = try await developer.session(id, recipe: recipe, source: source, checkWholeFrame: true)
+            let session = try await developer.session(id, recipe: recipe, source: source, checkWholeFrame: true, mattes: options.mattes)
             full = session.outputSize        // the cropped picture's; the source's for a neutral crop
             let width = Int(full.width), height = Int(full.height), edge = Self.tileEdge
             let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 6)     // RGB, 16 bits a channel

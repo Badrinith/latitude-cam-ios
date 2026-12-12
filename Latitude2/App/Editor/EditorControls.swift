@@ -33,6 +33,8 @@ struct Tool {
     var hint: String?
     /// How the reading is written, where the key path alone cannot say (a mask's).
     var reads: Readout? = nil
+    /// Where a double tap puts it, where that is not the neutral recipe's value (a Depth mask starts on the near half).
+    var resetsTo: Double? = nil
 
     enum Readout { case stops, percent, degrees }
 

@@ -78,7 +78,8 @@ struct Latitude2App: App {
             await made.start()
             // Developed pictures are a cache: iOS may clear them, and they are made again from the negatives.
             let images = FrameImages(developer: made.darkroom.developer, store: made.darkroom.store,
-                                     cacheFolder: URL.cachesDirectory.appendingPathComponent("Frames", isDirectory: true))
+                                     cacheFolder: URL.cachesDirectory.appendingPathComponent("Frames", isDirectory: true),
+                                     matteMaker: made.darkroom.matteMaker)
             gallery = (GalleryModel(darkroom: made.darkroom, images: images), images)
             capture = made
             captureFailed = false

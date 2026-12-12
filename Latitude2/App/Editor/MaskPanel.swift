@@ -29,7 +29,11 @@ extension Tool {
             return [Tool(label: "Hue", key: \.[mask: id].hue, range: 0...360, step: 1, hint: "The colour the mask picks.", reads: .degrees),
                     Tool(label: "Range", key: \.[mask: id].range, range: 1...90, step: 1, hint: "How far from that colour the mask reaches.", reads: .degrees),
                     feather, amount]
-        case .brush:
+        case .depth:
+            return [Tool(label: "Far edge", key: \.[mask: id].low, range: 0...1, step: 0.01, hint: "The farthest distance the mask picks.", resetsTo: 0.5),
+                    Tool(label: "Near edge", key: \.[mask: id].high, range: 0...1, step: 0.01, hint: "The nearest distance the mask picks.", resetsTo: 1),
+                    feather, amount]
+        case .brush, .subject:
             return [amount]
         }
     }
@@ -70,6 +74,9 @@ struct BrushSettings: Equatable {
 /// Sliders and the curve come from the screen, so they begin, end, reset and adjust as every other group's.
 struct MaskPanel: View {
     let model: EditorModel
+    /// What the editor's renderer knows of the frame: it has a depth matte, and where the subject search stands.
+    let hasDepth: Bool
+    let subject: EditorRenderer.Subject
     @Binding var chosen: UUID?
     @Binding var overlay: Bool
     @Binding var brush: BrushSettings
@@ -89,6 +96,8 @@ struct MaskPanel: View {
         return title(r, m.id) + (m.kind == .brush ? ", \(n) stroke\(n == 1 ? "" : "s")" : "")
     }
 
+    static let noDepth = "This photo has no depth. Depth is saved with 12 MP HEIF and JPEG shots on the 1× lens."
+
     static func addHint(count: Int) -> String { count >= Mask.limit ? "Eight masks is the most. Delete one to add another." : "" }
 
     static func symbol(_ k: MaskKind) -> String {
@@ -96,6 +105,17 @@ struct MaskPanel: View {
         case .brightness: "sun.max"
         case .colour: "paintpalette"
         case .brush: "paintbrush.pointed"
+        case .subject: "person.crop.rectangle"
+        case .depth: "square.3.layers.3d.down.right"
+        }
+    }
+
+    /// The line shown under a Subject mask while it is found or when nothing is; VoiceOver hears it when the search changes.
+    static func subjectLine(_ s: EditorRenderer.Subject) -> String? {
+        switch s {
+        case .finding: "Finding the subject…"
+        case .none: "No subject found."
+        case .notAsked, .ready: nil
         }
     }
 
@@ -109,6 +129,11 @@ struct MaskPanel: View {
             if let m = mask { controls(m).id(m.id) }    // a drag held across a change of mask ends there
         }
         .padding(.top, 6)
+        .onChange(of: subject) { _, s in
+            if model.recipe.masks.contains(where: { $0.kind == .subject }), let line = Self.subjectLine(s) {
+                AccessibilityNotification.Announcement(line).post()
+            }
+        }
         .onChange(of: section) { model.endGesture() }
     }
 
@@ -152,17 +177,34 @@ struct MaskPanel: View {
         let count = model.recipe.masks.count, full = count >= Mask.limit
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 0) {
-                ForEach(MaskKind.allCases, id: \.self) { k in
+                ForEach([MaskKind.brightness, .colour, .brush, .subject, .depth], id: \.self) { k in
+                    let off = full || (k == .depth && !hasDepth)
                     LabelledGlyph(symbol: Self.symbol(k), title: k.title) {
                         if let id = model.addMask(k) { chosen = id; overlay = true }
                     }
-                    .opacity(full ? 0.38 : 1).disabled(full)
-                    .accessibilityHint(full ? Self.addHint(count: count) : "Adds a \(k.title.lowercased()) mask.")
+                    .opacity(off ? 0.38 : 1).disabled(off)
+                    .accessibilityHint(full ? Self.addHint(count: count) : off ? Self.noDepth : "Adds a \(k.title.lowercased()) mask.")
                 }
             }
             if full {
                 Text(Self.addHint(count: count)).font(.system(size: 14)).foregroundStyle(ControlStyle.muted)
+            } else if !hasDepth {
+                note(Self.noDepth)
             }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 14)).foregroundStyle(ControlStyle.muted).frame(minHeight: 44, alignment: .leading)
+    }
+
+    /// What a Subject or Depth mask is made from, and for a Subject how the search stands.
+    @ViewBuilder private func source(_ m: Mask) -> some View {
+        if m.kind == .subject {
+            note("Found by Apple's on-device recognition. Nothing is generated.")
+            if let line = Self.subjectLine(subject) { note(line) }
+        } else if m.kind == .depth {
+            note("From the depth the camera saved.")
         }
     }
 
@@ -199,6 +241,7 @@ struct MaskPanel: View {
                 LabelledGlyph(symbol: "trash", title: "Delete") { model.deleteMask(m.id); chosen = nil }
                     .accessibilityHint("Undo brings it back.")
             }
+            source(m)
             if m.kind == .brush { brushControls(m) }
             ForEach(Tool.selection(m.id, m.kind), id: \.key) { slider($0) }
             HStack(spacing: 8) {
