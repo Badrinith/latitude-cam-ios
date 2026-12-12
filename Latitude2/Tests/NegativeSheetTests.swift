@@ -77,4 +77,33 @@ import LatitudeKit
     func testShortNames() {
         XCTAssertEqual([Source.sensorRAW, .proRAW, .processed].map(NegativeSheet.name), ["Sensor RAW", "ProRAW 48 MP", "Camera photo"])
     }
+
+    private func profile(_ lens: String = "iPhone Duo back camera 6.86mm f/1.78", mean: Double = 1.84, worst: Double = 4.21) -> CameraProfile {
+        CameraProfile(model: "iPhone Duo", lens: lens, kind: .sensorRAW, matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                      meanDeltaE: mean, worstDeltaE: worst, shots: 3, fitted: "2026-12-12")
+    }
+    private let en = Locale(identifier: "en_US")
+
+    func testSheetSaysNotCalibrated() {
+        XCTAssertEqual(NegativeSheet.profileLine(nil, locale: en), "Colour profile · Not calibrated")
+    }
+
+    func testSheetShowsTheFigure() {
+        XCTAssertEqual(NegativeSheet.profileLine(profile(), locale: en), "Colour profile · ΔE 1.8 average, 4.2 worst")
+        XCTAssertEqual(NegativeSheet.profileSpoken(profile(), locale: en), "Colour profile, Delta E 1.8 average, 4.2 worst")
+        XCTAssertEqual(NegativeSheet.profileLine(profile(mean: 1.84, worst: 4.21), locale: Locale(identifier: "de_DE")),
+                       "Colour profile · ΔE 1,8 average, 4,2 worst")      // the reader's decimal separator
+    }
+
+    /// With no profiles the model finds none and lists no About rows.
+    func testTheModelFindsNoProfileWhenTheListIsEmpty() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let darkroom = try Darkroom(root: root, library: MemoryPhotoLibrary())
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let gallery = GalleryModel(darkroom: darkroom, images: images, profiles: [])
+        let none = await gallery.colourProfile(of: UUID())
+        XCTAssertNil(none)
+        let rows = await gallery.colourAccuracy()
+        XCTAssertTrue(rows.isEmpty)
+    }
 }

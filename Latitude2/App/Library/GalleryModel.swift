@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import LatitudeKit
 import Observation
 
@@ -41,9 +42,11 @@ struct GalleryRoll: Identifiable, Equatable {
     private let dates = DateFormatter()
     private var inPhotosIDs: Set<String> = []
     private var generation = 0
+    /// The camera profiles the colour figures read; the shipped list unless a test injects one.
+    private let profiles: [CameraProfile]
 
-    init(darkroom: Darkroom, images: FrameImages, locale: Locale = .current, timeZone: TimeZone = .current) {
-        self.darkroom = darkroom; self.images = images
+    init(darkroom: Darkroom, images: FrameImages, profiles: [CameraProfile] = CameraProfiles.shipped, locale: Locale = .current, timeZone: TimeZone = .current) {
+        self.darkroom = darkroom; self.images = images; self.profiles = profiles
         dates.dateFormat = "d MMM"; dates.locale = locale; dates.timeZone = timeZone
     }
 
@@ -157,6 +160,32 @@ struct GalleryRoll: Identifiable, Equatable {
             else { return nil }
             return Meter(gpu: gpu).read(open.image.texture, limit: limit)
         }.value
+    }
+
+    /// The profile of the frame's best RAW layer, read from the file's metadata off the main actor (no pixels decoded); nil when
+    /// none matches or the file cannot be read.
+    func colourProfile(of id: UUID) async -> CameraProfile? {
+        guard !profiles.isEmpty, let n = try? await darkroom.store.negative(id) else { return nil }
+        let kind = Source.best(for: n), list = profiles
+        guard kind != .processed, let url = try? await darkroom.store.url(for: kind.layer, of: id) else { return nil }
+        return await Task.detached { CameraProfiles.profile(for: url, kind: kind, in: list) }.value
+    }
+
+    /// What About lists: the profiles for this phone's model (the TIFF Model of the newest RAW negative), each as its lens's
+    /// focal length and figure. Empty when there is no profile, no RAW to name the model, or no match.
+    func colourAccuracy() async -> [SettingsScreen.ColourRow] {
+        guard !profiles.isEmpty else { return [] }
+        let raws = await darkroom.store.allNegatives().filter { Source.best(for: $0) != .processed }
+        guard let newest = raws.max(by: { $0.shotAt < $1.shotAt }),
+              let url = try? await darkroom.store.url(for: Source.best(for: newest).layer, of: newest.id) else { return [] }
+        let model = await Task.detached { Self.model(of: url) }.value
+        return SettingsScreen.colourRows(profiles, model: model)
+    }
+
+    nonisolated private static func model(of url: URL) -> String? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return nil }
+        return (props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel] as? String
     }
 
     /// Sets the layer the frame develops from, forgets its pictures, and re-develops it in Photos when it is there.

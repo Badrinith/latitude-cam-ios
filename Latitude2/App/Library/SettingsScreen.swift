@@ -78,6 +78,7 @@ struct SettingsScreen: View {
     @State private var autoWind = Preferences.autoWind
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
+    @State private var colourRows: [ColourRow] = []
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.requestReview) private var requestReview
@@ -93,6 +94,28 @@ struct SettingsScreen: View {
         #endif
         _path = State(initialValue: pushed)
         _chosen = State(initialValue: pushed.first ?? .controls)
+    }
+
+    struct ColourRow: Equatable, Identifiable {
+        let id: String, label: String, figure: String, spoken: String
+    }
+    static let colourAccuracy = "Colour accuracy"
+    static let uncalibrated = "This iPhone is not calibrated yet"
+
+    /// "6.86 mm" from "iPhone Duo back camera 6.86mm f/1.78"; the whole name when it holds no focal length.
+    static func lensShortName(_ lens: String) -> String {
+        guard let m = lens.firstMatch(of: /(\d+(?:\.\d+)?)\s?mm/) else { return lens }
+        return "\(m.1) mm"
+    }
+
+    /// One row per profile for `model`; nothing when none matches (the page then says the phone is not calibrated).
+    static func colourRows(_ profiles: [CameraProfile], model: String?, locale: Locale = .current) -> [ColourRow] {
+        guard let model else { return [] }
+        return profiles.filter { $0.model == model }.map {
+            ColourRow(id: "\($0.lens)|\($0.kind.rawValue)", label: lensShortName($0.lens),
+                      figure: NegativeSheet.figure($0, locale: locale),
+                      spoken: "\(lensShortName($0.lens)), \(NegativeSheet.figure($0, locale: locale, delta: "Delta E"))")
+        }
     }
 
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
@@ -668,6 +691,24 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            VStack(alignment: .leading, spacing: 0) {
+                sectionLabel(Self.colourAccuracy.uppercased())
+                SettingsGroup {
+                    if colourRows.isEmpty {
+                        RowStack { Text(Self.uncalibrated).foregroundStyle(GalleryStyle.labelColour); Spacer(minLength: 8) }
+                            .frame(minHeight: 52).accessibilityElement(children: .combine)
+                    }
+                    ForEach(colourRows) { row in
+                        RowStack {
+                            Text(row.label)
+                            Spacer(minLength: 8)
+                            Text(row.figure).font(Self.mono).foregroundStyle(ControlStyle.muted)
+                        }
+                        .frame(minHeight: 52)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
+                    }
+                }
+            }
             SettingsGroup {
                 rateRow
                 actionRow("Show the tour again", symbol: "arrow.counterclockwise", hint: "Closes Settings") {
@@ -677,6 +718,7 @@ struct SettingsScreen: View {
                 }
             }
         }
+        .task { colourRows = await gallery.colourAccuracy() }
     }
 
     private func accessRow(_ name: String, allowed: Bool) -> some View {
