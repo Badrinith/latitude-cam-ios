@@ -158,6 +158,24 @@ final class FrameImagesTests: XCTestCase {
         _ = await FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker).image(id, recipe: look, longEdge: 64)
         XCTAssertEqual(finder.calls, 1, "read back from disk, Vision does not run again")
     }
+    /// A subject search cancelled by a scrolled-away cell leaves nothing in the cache; the next load finds the subject.
+    func testACancelledSubjectSearchIsNotKept() async throws {
+        let id = try await add(try grey(100)), finder = CancelledOnceFinder()
+        let maker = MatteMaker(gpu: try GPU.shared(), store: store, developer: developer, finder: finder)
+        let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker)
+        var look = Recipe.neutral; var s = Mask(kind: .subject); s.local.exposure = 1; look.masks = [s]
+        let cell = Task { await fi.image(id, recipe: look, longEdge: 64) }
+        while finder.calls == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        cell.cancel()
+        _ = await cell.value
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty, "nothing on disk")
+        let held = await fi.memoryCount; XCTAssertEqual(held, 0, "nothing in memory")
+        let found = await fi.image(id, recipe: look, longEdge: 64)
+        XCTAssertEqual(finder.calls, 2, "the next load searches again")
+        let empty = await FrameImages(developer: developer, store: store, cacheFolder: root.appendingPathComponent("empty")).image(id, recipe: look, longEdge: 64)
+        XCTAssertGreaterThan(centre(try XCTUnwrap(found)), centre(try XCTUnwrap(empty)) + 20, "the kept picture has the subject")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 1)
+    }
     private func centre(_ img: CGImage) -> Double {
         var px = [UInt8](repeating: 0, count: 4)
         let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
@@ -298,5 +316,19 @@ final class FrameImagesTests: XCTestCase {
         XCTAssertEqual(FrameImages.sentDigest(n), plain.map { $0 + "+processed" })
         n.source = .sensorRAW                                       // not a layer it has: the best one is used
         XCTAssertEqual(FrameImages.sentDigest(n), plain)
+    }
+}
+
+/// The first search waits until its task is cancelled and throws, as a cancellable finder would; later ones find the whole picture.
+final class CancelledOnceFinder: SubjectFinder, @unchecked Sendable {     // test-only; guarded by the lock
+    private let lock = NSLock(), found = SubjectFinderFake(); private var count = 0
+    var calls: Int { lock.withLock { count } }
+    func matte(of image: CGImage) async throws -> CGImage? {
+        let n = lock.withLock { count += 1; return count }
+        if n == 1 {
+            while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            throw CancellationError()
+        }
+        return try await found.matte(of: image)
     }
 }

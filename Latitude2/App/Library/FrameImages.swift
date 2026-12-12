@@ -160,8 +160,9 @@ actor FrameImages {
         }
         guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
         developsRun += 1
-        // Free for a look without Subject or Depth masks; with one, Vision runs once per look, as the picture is then cached on disk.
+        // Free for a look without Subject or Depth masks; with one, Vision runs once per look, long edge and source, as the picture is then cached on disk.
         let mattes = await matteMaker?.mattes(for: n, recipe: recipe) ?? .none
+        guard !Task.isCancelled else { return nil }     // a cancelled search reads as no subject: that picture must not be kept
         guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge, mattes: mattes),
               let img = cgImage(texture) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
