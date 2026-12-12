@@ -50,9 +50,7 @@ struct SheetScreen: View {
                 Sheet.ground.contentShape(.rect).gesture(pull).place(l.strip).accessibilityHidden(true)
                 strip(l).transition(.opacity)
             }
-            SheetShutter(controls: c, frame: next, big: ruling == nil)
-                .simultaneousGesture(pull, isEnabled: ruling == nil)   // a pull starting on it drags off it first: no shot
-                .place(l.shutter)
+            SheetShutter(controls: c, frame: next, big: ruling == nil).place(l.shutter)   // no part in the strip's pull: only the shutter's own press
         }
         .foregroundStyle(Sheet.paper)
         .frame(width: deck.size.width, height: deck.size.height, alignment: .topLeading)
@@ -79,7 +77,8 @@ struct SheetScreen: View {
         }
     }
 
-    /// The strip advances only when the roll moves on by one frame: not when a roll is counted or started, nor for a refused shot.
+    /// The strip advances only when the roll moves on by one frame: not when a roll is counted or started, nor on a jump. A refused
+    /// shot leaves the frame as it was, so nothing changes and this is not asked.
     static func advances(from was: Int?, to now: Int?) -> Bool {
         guard let was, let now else { return false }
         return now == was + 1

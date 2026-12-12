@@ -77,12 +77,12 @@ final class SheetLayoutTests: XCTestCase {
         }
     }
 
-    /// The strip moves on only when the roll does, one frame: not for a refused shot (the frame stays), a roll being counted or a new roll.
+    /// The strip moves on only when the roll does, one frame: not for a roll being counted, a new roll or a jump.
     func testTheStripAdvancesOnlyOnTheNextFrame() {
         MainActor.assumeIsolated {
             XCTAssertTrue(SheetScreen.advances(from: 13, to: 14))
             XCTAssertTrue(SheetScreen.advances(from: 0, to: 1))
-            XCTAssertFalse(SheetScreen.advances(from: 14, to: 14))   // refused: no frame used
+            XCTAssertFalse(SheetScreen.advances(from: 14, to: 16))   // a jump (two frames seen at once) is no single advance
             XCTAssertFalse(SheetScreen.advances(from: 0, to: 14))    // the roll counted at start
             XCTAssertFalse(SheetScreen.advances(from: 14, to: 0))    // a new roll
             XCTAssertFalse(SheetScreen.advances(from: nil, to: 1))
