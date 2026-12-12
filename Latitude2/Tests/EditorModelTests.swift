@@ -290,6 +290,23 @@ import LatitudeKit
         XCTAssertEqual(c.recipe.crop, frame.crop)
     }
 
+    func testALookNeverPushesTheFramesBrushesPastTheLimit() throws {
+        var look = Recipe.neutral
+        look.masks = (0..<Mask.limit).map { Mask(kind: $0.isMultiple(of: 2) ? .brightness : .colour) }
+        let (a, d) = try make(look)
+        a.copy()
+        var frame = Recipe.neutral
+        frame.masks = [Mask(kind: .brush), Mask(kind: .colour), Mask(kind: .brush), Mask(kind: .brush)]
+        let brushes = frame.masks.filter { $0.kind == .brush }.map(\.id)
+        let expected = brushes + look.masks.prefix(Mask.limit - 3).map(\.id)
+        let (b, _) = try make(frame, on: d)
+        b.paste()
+        XCTAssertEqual(b.recipe.masks.map(\.id), expected)
+        let (c, _) = try make(frame, on: d)
+        c.apply(NamedRecipe(name: "Look", recipe: look))
+        XCTAssertEqual(c.recipe.masks.map(\.id), expected)
+    }
+
     func testResetInMasksResetsTheLook() throws {
         var r = Recipe.neutral
         r.masks = [Mask(kind: .brightness), Mask(kind: .brush)]
@@ -356,6 +373,25 @@ import LatitudeKit
         XCTAssertEqual(m.recipe[mask: id].strokes.map(\.points), [[0.1, 0.1, 0.2, 0.1], [0.5, 0.5, 0.6, 0.5]])
         m.undo()
         XCTAssertEqual(m.recipe, first)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
+    }
+
+    /// The pad lifts on both `onEnded` and its gesture state's reset: the second lift changes nothing, not even a later drag.
+    func testLiftingTwiceIsHarmless() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        var pad = BrushStroking()
+        pad.touch([0.1, 0.1], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.lift(m)
+        let painted = m.recipe
+        m.beginGesture()                                                // a slider drag begins between the two lifts
+        m.change { $0.exposure = 0.5 }
+        pad.lift(m)
+        XCTAssertTrue(m.gesturing, "the second lift leaves the drag alone")
+        m.endGesture()
+        m.undo()
+        XCTAssertEqual(m.recipe, painted)
         m.undo()
         XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
     }
