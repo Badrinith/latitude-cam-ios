@@ -42,7 +42,7 @@ final class SettingsScreenTests: XCTestCase {
     func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
         XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
         XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
-        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded, .sheet, .edge])
+        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded, .sheet, .edge, .strata])
     }
 
     /// "Wind on automatically" is Loaded's lever: it shows only while Loaded is the chosen design.
@@ -52,7 +52,7 @@ final class SettingsScreenTests: XCTestCase {
 
     /// Every row of the picker draws its design small, and each design's first-use card names the gesture it turns on.
     @MainActor func testEachDesignHasAThumbnailAndAHintWithItsKeyGesture() throws {
-        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever", .sheet: "ruler", .edge: "island"]
+        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever", .sheet: "ruler", .edge: "island", .strata: "edge"]
         for d in CameraDesign.offered {
             let image = try XCTUnwrap(ImageRenderer(content: DesignThumbnail(design: d)).cgImage, "\(d)")
             XCTAssertEqual(CGSize(width: image.width, height: image.height), DesignThumbnail.size, "\(d)")

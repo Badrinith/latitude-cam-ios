@@ -61,6 +61,7 @@ import LatitudeKit
             case .pop: AnyView(PopScreen(deck: deck).body)
             case .sheet: AnyView(SheetScreen(deck: deck).body)
             case .edge: AnyView(EdgeScreen(deck: deck).body)
+            case .strata: AnyView(StrataScreen(deck: deck).body)
             default: AnyView(LoadedScreen(deck: deck).body)
             }
         } onChange: { flag.up = true }
@@ -70,7 +71,7 @@ import LatitudeKit
 
     /// An exposure reading (about 10 a second on a phone) redraws only a design's small views, never the whole design.
     func testAReadingDoesNotRedrawAWholeDesign() {
-        for d in [CameraDesign.pop, .loaded, .sheet, .edge] {
+        for d in [CameraDesign.pop, .loaded, .sheet, .edge, .strata] {
             for pro in [false, true] {   // Pro's keys show live values: Loaded's edge print reads them
                 XCTAssertFalse(redrawn(d, pro: pro) { _, spy in
                     spy.onReadback?(CameraReadback(shutter: 1.0 / 30, iso: 400, aperture: 1.78, lensPosition: 0.6, kelvin: 5200, meterOffset: 0.3, isLocked: false))
@@ -96,6 +97,19 @@ import LatitudeKit
         let off = ShutterPress(m3)
         off.down(); off.dragOff(); off.down(); off.lift(inside: true)   // dragged off: the same touch does not fire
         XCTAssertEqual(m3.shots, 0)
+    }
+
+    /// A lens chosen by name goes through the lens step, the places between it and the lens in use along the wheel.
+    func testChooseLensStepsAlongTheWheel() {
+        let (m, _, _) = model()
+        let wheel = Lens.wheel(Lens.synthetic)
+        var steps: [Int] = []
+        let d = CameraDeck(picture: AnyView(EmptyView()), controls: m, capture: nil, film: FilmStock.all[0], size: .zero, safe: Insets(),
+                           hand: .right, openGallery: {}, openSettings: {}, openFilmSheet: {}, onStepFilm: { _ in },
+                           onStepLens: { steps.append($0) }, onSetPro: { _ in }, lens: wheel[2], lenses: wheel)
+        XCTAssertTrue(wheel[0].front)
+        d.chooseLens(wheel[5]); d.chooseLens(wheel[0]); d.chooseLens(wheel[2])
+        XCTAssertEqual(steps, [3, -2])   // the lens in use is no step
     }
 
     func testStepFilmStopsAtTheEndsAndForwardsBetween() {

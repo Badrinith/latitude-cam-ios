@@ -475,7 +475,7 @@ struct CameraScreen: View {
                     controls: controls, capture: capture, film: loadedStock, size: size, safe: safe, hand: hand,
                     openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
                     onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 },
-                    lens: (source as? LensCamera)?.lens, preview: preview,
+                    lens: (source as? LensCamera)?.lens, lenses: Lens.wheel((source as? LensCamera)?.lenses ?? []), preview: preview,
                     openShot: { shot in preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }, winder: winder)
                 CameraDeck.view(for: shown, deck: deck)
                 CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns, set: shown == .edge ? deck : nil)
@@ -498,7 +498,7 @@ struct CameraScreen: View {
     /// A design's lens step: every lens in the lens wheel's order (the front camera, then the back by zoom), round the list.
     private func stepLens(_ by: Int) {
         guard let camera = source as? LensCamera else { return }
-        let sorted = Lens.sorted(camera.lenses), all = sorted.filter(\.front) + sorted.filter { !$0.front }
+        let all = Lens.wheel(camera.lenses)
         guard all.count > 1, let at = all.firstIndex(where: { $0 == camera.lens }) else { return }
         controls?.detent()
         camera.choose(all[((at + by) % all.count + all.count) % all.count])

@@ -1,0 +1,43 @@
+import CoreGraphics
+import LatitudeKit
+
+/// Strata's three sheets, in the order light travels: the lens and focus, the film, the exposure.
+enum StrataSheet: CaseIterable { case glass, film, light }
+
+/// Where Strata's parts go on an upright phone, for the right hand; the left hand mirrors it. The picture fills the screen. At the foot
+/// the shutter sits on the hand's side, and beside it the edges of the three sheets: Glass, Film, Light, reading away from the hand.
+/// A lifted sheet's controls lie in the panel, the full width above the foot row and below the picture's centre; the gallery key sits
+/// just above the panel, settings at the top. y grows downward.
+struct StrataLayout: Equatable {
+    let picture, shutter, gallery, settings: CGRect
+    /// Glass, Film, Light, from the hand's side.
+    let edges: [CGRect]
+    /// Zero while every sheet is down.
+    let panel: CGRect
+
+    static let margin: CGFloat = 16
+    static let gap: CGFloat = 8
+    static let shutterSize: CGFloat = 76
+    static let edgeHeight: CGFloat = 56
+    static let panelHeight: CGFloat = 160
+
+    static func resolve(size: CGSize, safe: Insets, hand: Hand, lifted: StrataSheet?) -> StrataLayout {
+        let left = safe.left + margin, right = size.width - safe.right - margin
+        let foot = size.height - max(safe.bottom, 12) - 8
+        let shutter = CGRect(x: right - shutterSize, y: foot - shutterSize, width: shutterSize, height: shutterSize)
+        let end = shutter.minX - 12
+        let w = (end - left - 2 * gap) / 3
+        let edges = (0..<3).map { i in CGRect(x: end - w - CGFloat(i) * (w + gap), y: foot - edgeHeight, width: w, height: edgeHeight) }
+        let slot = CGRect(x: left, y: shutter.minY - 12 - panelHeight, width: right - left, height: panelHeight)
+        let gallery = CGRect(x: left, y: slot.minY - 10 - 44, width: 52, height: 44)
+        let settings = CGRect(x: left, y: safe.top + 8, width: 44, height: 44)
+        let l = StrataLayout(picture: CGRect(origin: .zero, size: size), shutter: shutter, gallery: gallery, settings: settings,
+                             edges: edges, panel: lifted == nil ? .zero : slot)
+        return hand == .right ? l : l.mirrored(width: size.width)
+    }
+
+    private func mirrored(width: CGFloat) -> StrataLayout {
+        func m(_ r: CGRect) -> CGRect { r == .zero ? r : CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
+        return StrataLayout(picture: picture, shutter: m(shutter), gallery: m(gallery), settings: m(settings), edges: edges.map(m), panel: m(panel))
+    }
+}
