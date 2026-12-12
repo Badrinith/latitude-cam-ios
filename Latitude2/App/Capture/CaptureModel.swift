@@ -368,7 +368,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             #if DEBUG
             if failNextDevelop { failNextDevelop = false; throw ExportError.couldNotWrite }
             #endif
-            try await exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: heif, metadata: metadata)
+            // A live recipe has no masks, so this is .none and runs no Vision; an edit saved while the develop waited may have some.
+            try await exporter.export(n.id, recipe: n.recipe, source: source, format: .heif10, to: heif, metadata: metadata,
+                                      mattes: await darkroom.matteMaker.mattes(for: n, recipe: n.recipe))
         } catch {
             log.error("develop failed for \(n.id, privacy: .public): \(error, privacy: .public)")
             developFailures[n.id, default: 0] += 1

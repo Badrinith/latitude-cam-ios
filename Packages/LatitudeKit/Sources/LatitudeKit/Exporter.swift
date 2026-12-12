@@ -88,8 +88,9 @@ public struct Exporter: Sendable {
     /// Writes a Display P3 file with its colour profile embedded, and `metadata` when given. Returns the file's pixel size.
     @discardableResult
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, format: ExportFormat = .heif10,
-                       to url: URL, metadata: CaptureMetadata? = nil, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
-        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip),
+                       to url: URL, metadata: CaptureMetadata? = nil, mattes: MaskMattes = .none,
+                       onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
+        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip, mattes: mattes),
                          to: url, metadata: metadata, onTile: onTile).size
     }
 

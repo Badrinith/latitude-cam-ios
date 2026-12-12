@@ -48,6 +48,15 @@ import QuartzCore
     @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "editor")
 
+    enum Subject: Equatable { case finding, ready, none }
+    /// The subject matte: being found, found, or none (none found, or not looked for yet).
+    private(set) var subject = Subject.none
+    /// The frame has a depth matte.
+    private(set) var hasDepth = false
+    /// The frame's mattes, made once per editor session by `findMattes` and read by every render.
+    @ObservationIgnored private(set) var mattes = MaskMattes.none
+    @ObservationIgnored private var mattesFor: UUID?
+
     init(developer: Developer, gpu: GPU) {
         self.developer = developer
         self.gpu = gpu
@@ -117,6 +126,31 @@ import QuartzCore
         drawNext()
     }
 
+    /// Makes the frame's mattes, once per session: depth first (a file read), then the subject (Vision), both off the main actor.
+    /// The picture is drawn without them meanwhile, so no other mask waits; each one redraws it when it arrives.
+    func findMattes(for negative: Negative, with maker: MatteMaker) async {
+        guard mattesFor != negative.id else { return }
+        mattesFor = negative.id
+        mattes = .none; hasDepth = false; subject = .finding
+        let depth = await maker.mattes(for: negative, recipe: Self.reading(.depth)).depth
+        guard mattesFor == negative.id else { return }
+        mattes.depth = depth; hasDepth = depth != nil
+        redraw()
+        let found = await maker.mattes(for: negative, recipe: Self.reading(.subject)).subject
+        guard mattesFor == negative.id else { return }
+        mattes.subject = found; subject = found == nil ? .none : .ready
+        redraw()
+    }
+
+    /// A recipe whose only mask reads `kind`'s matte: asks the matte maker for that one.
+    private static func reading(_ kind: MaskKind) -> Recipe { var r = Recipe.neutral; r.masks = [Mask(kind: kind)]; return r }
+
+    /// Draws the newest recipe again, as a new matte changes it.
+    private func redraw() {
+        waiting = waiting ?? current
+        drawNext()
+    }
+
     /// Small pictures of the open negative, one per recipe, all in one command buffer: no second decode. The negative is filtered
     /// down once to twice their size first, so fine detail does not alias. All nil before the negative is open, or when another
     /// frame is opened before they finish.
@@ -128,7 +162,7 @@ import QuartzCore
         let targets = recipes.map { r -> MTLTexture? in
             let size = Self.canvasSize(r.crop, fullSize: negative.image.fullSize, longEdge: longEdge)
             guard let t = try? gpu.texture(width: size.width, height: size.height),
-                  (try? developer.encode(negative, recipe: r, into: t, on: cb, crop: false)) != nil else { return nil }
+                  (try? developer.encode(negative, recipe: r, into: t, on: cb, crop: false, mattes: mattes)) != nil else { return nil }
             return t
         }
         let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
@@ -168,7 +202,7 @@ import QuartzCore
         guard let target = nextTarget(for: negative, recipe: shown.recipe) else { return retryLater() }
         guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
         do {
-            try developer.encode(negative, recipe: shown.recipe, into: target.texture, on: cb, crop: false, showMask: shown.mask)
+            try developer.encode(negative, recipe: shown.recipe, into: target.texture, on: cb, crop: false, showMask: shown.mask, mattes: mattes)
         } catch {
             log.error("editor could not draw: \(error, privacy: .public)")
             waiting = nil

@@ -264,3 +264,38 @@ extension EditorRendererTests {
         XCTAssertEqual(r.lastDrawn, recipe)
     }
 }
+
+/// Plan 7B, Task 4: the editor makes the frame's mattes once, after its first picture, and redraws with them.
+final class SubjectFinderFake: SubjectFinder, @unchecked Sendable {     // test-only; guarded by the lock
+    private let lock = NSLock(); private var count = 0
+    var calls: Int { lock.withLock { count } }
+    func matte(of image: CGImage) async throws -> CGImage? {
+        lock.withLock { count += 1 }
+        let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return ctx.makeImage()
+    }
+}
+
+extension EditorRendererTests {
+    func testTheSubjectIsFoundOnceAndRedraws() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared(), finder = SubjectFinderFake()
+        let maker = MatteMaker(gpu: gpu, store: store, developer: developer, finder: finder)
+        var mask = Mask(kind: .subject); mask.local.exposure = 1
+        var recipe = Recipe.neutral; recipe.masks = [mask]
+        XCTAssertEqual(r.subject, .none)
+        r.show(recipe)
+        await r.open(id, source: .processed, longEdge: 64); await r.idle()
+        let before = gpu.read(try XCTUnwrap(r.offscreen)), renders = r.renders
+        XCTAssertEqual(r.lastDrawn, recipe, "drawn before the subject is found")
+        let negative = try await store.negative(id)
+        await r.findMattes(for: negative, with: maker); await r.idle()
+        XCTAssertEqual(r.subject, .ready); XCTAssertFalse(r.hasDepth)
+        XCTAssertNotNil(r.mattes.subject); XCTAssertNil(r.mattes.depth)
+        XCTAssertGreaterThan(r.renders, renders)
+        XCTAssertNotEqual(gpu.read(try XCTUnwrap(r.offscreen)), before, "the Subject mask now selects the picture")
+        await r.findMattes(for: negative, with: maker)
+        XCTAssertEqual(finder.calls, 1, "once per editor session")
+    }
+}

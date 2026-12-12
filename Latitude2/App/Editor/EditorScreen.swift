@@ -137,6 +137,7 @@ struct EditorScreen: View {
         }
         show()
         await renderer.open(negative.id, source: source, longEdge: longEdge, lensCorrection: model.shown.optics.lensCorrection)
+        await renderer.findMattes(for: negative, with: darkroom.matteMaker)     // after the first picture: Vision never holds it up
     }
 
     /// The chosen mask in the Masks group, when it is a brush.

@@ -54,6 +54,8 @@ enum ExportState: Equatable {
             let n = f.negative, source = Source.chosen(for: n)
             let file = try await darkroom.store.url(for: source.layer, of: n.id)
             let metadata = CaptureModel.metadata(of: file, shotAt: n.shotAt)
+            var options = options
+            options.mattes = await darkroom.matteMaker.mattes(for: n, recipe: n.recipe)     // .none, and no Vision, without Subject or Depth masks
             return try await darkroom.exporter.export(n.id, recipe: n.recipe, source: source, options: options, to: url, metadata: metadata).outOfRange
         }
     }
