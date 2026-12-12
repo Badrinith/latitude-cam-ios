@@ -167,19 +167,22 @@ public struct Exporter: Sendable {
         guard let p3 = CGColorSpace(name: CGColorSpace.displayP3), let linear = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
         else { throw ExportError.couldNotWrite }
         let sdr = CIImage(cgImage: image, options: [.properties: properties])
-        let data = try gain.cells.withUnsafeBytes { cells in
+        let data = try gain.cells.withUnsafeBytes { cells in try {
             // No copy: Core Image reads the buffer only while this closure runs.
             let bytes = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: cells.baseAddress!), count: cells.count, deallocator: .none)
             let red = CIVector(x: 1, y: 0, z: 0, w: 0)
             let map = CIImage(bitmapData: bytes, bytesPerRow: gain.width * 2, size: CGSize(width: gain.width, height: gain.height), format: .Rh, colorSpace: nil)
                 .applyingFilter("CIColorMatrix", parameters: ["inputRVector": red, "inputGVector": red, "inputBVector": red])
                 .samplingLinear()
+                .clampedToExtent()          // else linear sampling mixes clear into the outermost row and column
                 .transformed(by: CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(gain.width), y: CGFloat(image.height) / CGFloat(gain.height)))
                 .cropped(to: sdr.extent)
             let hdr = map.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: sdr])
                 .settingContentHeadroom(exp2(HDRGain.headroomStops))
-            return try CIContext(options: [.workingColorSpace: linear]).heif10Representation(of: sdr, colorSpace: p3, options: [.hdrImage: hdr])
-        }
+            let context = CIContext(options: [.workingColorSpace: linear, .cacheIntermediates: false])
+            do { return try context.heif10Representation(of: sdr, colorSpace: p3, options: [.hdrImage: hdr]) }
+            catch { throw ExportError.couldNotWrite }
+        }() }
         do { try data.write(to: url) } catch { throw ExportError.couldNotWrite }
     }
 
@@ -377,6 +380,7 @@ struct GainBuffer {
     /// A tile's RGBA half floats, its alpha the gain, placed at (`x`, `y`). Tile origins are even, so no block straddles two tiles.
     /// A NaN or infinite gain counts as 1.
     mutating func add(_ px: UnsafeBufferPointer<Float16>, width w: Int, height h: Int, x: Int, y: Int) {
+        assert(x % 2 == 0 && y % 2 == 0, "a tile at an odd origin would split its blocks")
         // Accelerate does the usual tile (even sides, every gain finite), so a 48 MP export stays fast in a Debug build.
         let n = w * h, flags = vImage_Flags(kvImageNoFlags), stride = width
         var bits = [UInt16](repeating: 0, count: n), a = [Float](repeating: 0, count: n), sum: Float = 0

@@ -119,6 +119,19 @@ final class HDRExportTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(h, 3 * b)
     }
 
+    func testTheGainMapsEdgesHold() async throws {
+        let (ex, id, _) = try await negative(flat: 255), url = try temporaryDirectory().appendingPathComponent("a.heic")
+        try await ex.export(id, recipe: recipe(), source: .processed, options: .hdrExport, to: url)
+        let base = try linear(try XCTUnwrap(CIImage(contentsOf: url)))
+        let hdr = try linear(try XCTUnwrap(CIImage(contentsOf: url, options: [.expandToHDR: true])))
+        func ratio(_ x: Int, _ y: Int) -> Float { let i = (y * base.w + x) * 4 + 1; return hdr.px[i] / base.px[i] }
+        let middle = ratio(300, 200)
+        XCTAssertGreaterThan(middle, 3)
+        for (x, y) in [(0, 0), (599, 0), (0, 399), (599, 399), (300, 0), (0, 200), (599, 200), (300, 399)] {
+            XCTAssertEqual(ratio(x, y), middle, accuracy: 0.02 * middle, "edge pixel \(x), \(y)")
+        }
+    }
+
     func testADimFrameStillExports() async throws {
         let (ex, id, _) = try await negative(flat: 40), url = try temporaryDirectory().appendingPathComponent("a.heic")
         let r = try await ex.export(id, recipe: recipe(), source: .processed, options: .hdrExport, to: url)
