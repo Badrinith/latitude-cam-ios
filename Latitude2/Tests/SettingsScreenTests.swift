@@ -45,6 +45,11 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded])
     }
 
+    /// "Wind on automatically" is Loaded's lever: it shows only while Loaded is the chosen design.
+    @MainActor func testAutoWindShowsOnlyForLoaded() {
+        XCTAssertEqual(CameraDesign.offered.filter { SettingsScreen.showsAutoWind(chosen: $0) }, [.loaded])
+    }
+
     /// Every row of the picker draws its design small, and each design's first-use card names the gesture it turns on.
     @MainActor func testEachDesignHasAThumbnailAndAHintWithItsKeyGesture() throws {
         let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever"]

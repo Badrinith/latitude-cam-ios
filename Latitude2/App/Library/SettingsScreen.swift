@@ -361,13 +361,14 @@ struct SettingsScreen: View {
                 }
                 .padding(.bottom, 22)
             }
-            if CameraDesign.offered.contains(.loaded) {
+            if Self.showsAutoWind(chosen: design) {
                 SettingsGroup {
                     Toggle("Wind on automatically", isOn: $autoWind)
                         .frame(minHeight: 52)
                         .onChange(of: autoWind) { _, on in Preferences.autoWind = on }
                 }
-                .padding(.bottom, 22)
+                note("Loaded's wind lever: on, each shot winds the film on by itself.")
+                    .padding(.bottom, 22)
             }
             sectionLabel("DIAL SIDE")
             Segmented(options: [Hand.left, .right], selected: hand, title: { $0 == .left ? "Left" : "Right" }) {
@@ -426,6 +427,8 @@ struct SettingsScreen: View {
 
     /// The design choice is worth a section only once there is something to choose between.
     static func showsDesignPicker(offered: [CameraDesign]) -> Bool { offered.count > 1 }
+    /// "Wind on automatically" sets Loaded's lever, so it shows only while Loaded is chosen.
+    static func showsAutoWind(chosen: CameraDesign) -> Bool { chosen == .loaded }
 
     private static func detail(_ f: StillFormat) -> String {
         switch f {
