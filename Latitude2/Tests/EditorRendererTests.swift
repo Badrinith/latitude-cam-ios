@@ -248,4 +248,19 @@ extension EditorRendererTests {
         XCTAssertEqual(r.renders, renders + 1)
         XCTAssertNotEqual(gpu.read(try XCTUnwrap(r.offscreen)), plain)
     }
+
+    // After an undo or a delete the screen can pass a mask id the recipe no longer holds: no overlay, the picture as plain.
+    func testAStaleOverlayIdDrawsThePlainPicture() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
+        await r.open(id, source: .processed, longEdge: 64)
+        var mask = Mask(kind: .brightness); mask.low = 0; mask.high = 1
+        var recipe = Recipe.neutral; recipe.masks = [mask]
+        r.show(recipe); await r.idle()
+        let plain = gpu.read(try XCTUnwrap(r.offscreen))
+        r.show(recipe, mask: UUID()); await r.idle()
+        XCTAssertEqual(gpu.read(try XCTUnwrap(r.offscreen)), plain)
+        recipe.masks = []
+        r.show(recipe, mask: mask.id); await r.idle()
+        XCTAssertEqual(r.lastDrawn, recipe)
+    }
 }
