@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LatitudeKit
 @testable import Latitude2
 
@@ -48,32 +49,70 @@ import LatitudeKit
 }
 
 @MainActor final class FilmSettleTests: XCTestCase {
-    func testASlideLoadsOnlyWhereItRests() async throws {
-        let settle = FilmSettle(quiet: .milliseconds(100))
-        var loads: [Int] = []
-        for i in [1, 2, 3] { settle.report(i, live: { 0 }, load: { loads.append($0) }) }
+    final class Quiet: FeelPlayer { func play(_ f: ControlFeel) {} }
+    private func deck(_ m: ControlsModel, film: Int = 0, step: @escaping (Int) -> Void) -> CameraDeck {
+        CameraDeck(picture: AnyView(EmptyView()), controls: m, capture: nil, film: FilmStock.all[film], size: .zero, safe: Insets(),
+                   hand: .right, openGallery: {}, openSettings: {}, openFilmSheet: {}, onStepFilm: step, onStepLens: { _ in },
+                   onSetPro: { _ in })
+    }
+    private func model() -> (ControlsModel, SyntheticFeed) {
+        let cam = SyntheticFeed()
+        return (ControlsModel(camera: cam, feel: Quiet(), reduceMotion: { false }), cam)
+    }
+
+    func testAPauseMidSlideLoadsNothingAndTheOverlayClosingLoadsOnce() async throws {
+        let (m, _) = model()
+        let settle = FilmSettle(); var loads: [Int] = []
+        settle.deck = deck(m) { loads.append($0) }
+        for i in [1, 2, 3] { settle.report(i) }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(loads, [])                                  // no timer: a rest is not a lift
+        settle.flush(); XCTAssertEqual(loads, [3])
+        settle.flush(); XCTAssertEqual(loads, [3])                 // nothing left to load
+    }
+    func testTheStepIsFromTheFilmLoadedNowAndStaysOnTheRoll() {
+        let (m, _) = model()
+        let settle = FilmSettle(); var loads: [Int] = []
+        settle.deck = deck(m, film: 4) { loads.append($0) }
+        settle.report(4); settle.flush(); XCTAssertEqual(loads, [])          // already loaded
+        settle.deck = deck(m, film: 2) { loads.append($0) }
+        settle.report(4); settle.flush(); XCTAssertEqual(loads, [2])
+        let last = FilmStock.all.count - 1
+        settle.deck = deck(m, film: last) { loads.append($0) }
+        settle.report(last + 3); settle.flush(); XCTAssertEqual(loads, [2])  // past the last stock: no wrap to the first
+    }
+    func testLeavingTheSetDropsTheSlide() {
+        let (m, _) = model()
+        let settle = FilmSettle(); var loads: [Int] = []
+        settle.deck = deck(m) { loads.append($0) }
+        settle.report(3); settle.drop(); settle.flush()
         XCTAssertEqual(loads, [])
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(loads, [3])
     }
-    func testTheOverlayClosingLoadsAtOnce() async throws {
-        let settle = FilmSettle(quiet: .seconds(10))
-        var loads: [Int] = []
-        settle.report(5, live: { 2 }, load: { loads.append($0) })
-        settle.flush()
-        XCTAssertEqual(loads, [3])
-        settle.flush(); XCTAssertEqual(loads, [3])   // nothing left to load
+    /// The cold launch: the set is sent from a deck drawn before capture opened. The deck that arrives later is the one that loads.
+    func testAHandlerMadeBeforeCaptureActsOnTheDeckAsItIsNow() {
+        let (m, _) = model()
+        let settle = FilmSettle(); var stale: [Int] = [], now: [Int] = []
+        settle.deck = deck(m) { stale.append($0) }
+        let film = CameraControlButton.handler(for: "Film", model: m, film: settle, zoom: { _ in })
+        settle.deck = deck(m) { now.append($0) }
+        film(5); settle.flush()
+        XCTAssertEqual(stale, []); XCTAssertEqual(now, [5])
     }
-    func testTheStepIsFromTheFilmLoadedNowAndStaysOnTheRoll() async throws {
-        let settle = FilmSettle(quiet: .seconds(10))
-        var loads: [Int] = [], live = 4
-        settle.report(4, live: { live }, load: { loads.append($0) }); settle.flush()
-        XCTAssertEqual(loads, [])                                  // already loaded
-        live = 2
-        settle.report(4, live: { live }, load: { loads.append($0) }); settle.flush()
-        XCTAssertEqual(loads, [2])
-        live = FilmStock.all.count - 1
-        settle.report(FilmStock.all.count + 3, live: { live }, load: { loads.append($0) }); settle.flush()
-        XCTAssertEqual(loads, [2])                                 // past the last stock: no wrap to the first
+    func testEachTitleDoesItsOwnThing() async throws {
+        let (m, cam) = model(); cam.start(); defer { cam.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        let was = m.isPro; defer { m.isPro = was; m.resetToAutomatic() }
+        m.isPro = true
+        let settle = FilmSettle(); var zooms: [Int] = [], loads: [Int] = []
+        settle.deck = deck(m) { loads.append($0) }
+        func h(_ title: String) -> @MainActor @Sendable (Int) -> Void {
+            CameraControlButton.handler(for: title, model: m, film: settle, zoom: { zooms.append($0) })
+        }
+        h("Exposure")(12); XCTAssertEqual(m.bias, 1)
+        h("Exposure")(6); XCTAssertEqual(m.bias, -1)
+        h("ISO")(3); XCTAssertEqual(m.dial.lit, .iso); XCTAssertEqual(m.dial.index[.iso], 3)
+        h("Focus")(2); XCTAssertEqual(m.dial.lit, .focus); XCTAssertEqual(m.dial.index[.focus], 2)
+        h("Lens")(2); XCTAssertEqual(zooms, [2])
+        h("Film")(7); XCTAssertEqual(loads, []); settle.flush(); XCTAssertEqual(loads, [7])
     }
 }

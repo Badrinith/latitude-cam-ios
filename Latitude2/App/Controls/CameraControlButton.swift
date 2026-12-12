@@ -76,13 +76,18 @@ struct CameraControlButton: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onChange(of: ladders, initial: true) { _, ladders in
-                if let deck = set {
-                    feed?.showOnButton(set: ladders.map { ($0, handler(for: $0.title, deck: deck)) },
+                filmSettle.deck = set
+                if set != nil {
+                    feed?.showOnButton(set: ladders.map { ($0, Self.handler(for: $0.title, model: model, film: filmSettle, zoom: zooming)) },
                                        onInactive: { [filmSettle] in filmSettle.flush() })
                 } else if let ladder = ladders.first {
+                    filmSettle.drop()   // leaving the set: a film the slide was on is not loaded later
                     feed?.showOnButton(ladder, onSelect: model.isPro ? Self.selecting(on: model) : zooming)
                 }
             }
+            // The film's handler reads the deck through `filmSettle`, so a deck drawn before capture opened is never the one it acts on.
+            .onChange(of: set.map { $0.capture.map(ObjectIdentifier.init) }) { filmSettle.deck = set }
+            .onDisappear { filmSettle.drop(); filmSettle.deck = nil }
             // The press is the lens: resting on it holds, letting go fires. The haptic is the app's own, so the system's sound is off.
             .onCameraCaptureEvent(defaultSoundDisabled: true) { event in
                 switch event.phase {
@@ -110,18 +115,15 @@ struct CameraControlButton: View {
     }
 
     /// What a slide on one of the set's pickers does: the bias by thirds, a key lit and turned, a film stepped, a lens chosen.
-    private func handler(for title: String, deck: CameraDeck) -> @MainActor @Sendable (Int) -> Void {
+    static func handler(for title: String, model: ControlsModel, film: FilmSettle,
+                        zoom: @escaping @MainActor @Sendable (Int) -> Void) -> @MainActor @Sendable (Int) -> Void {
         switch title {
         case "Exposure": return { [weak model] i in
             guard let model else { return }
             model.nudgeBias(i - 9 - Int((model.bias * 3).rounded()))
         }
-        case "Film":
-            // Only the stock the slide rests on loads: each load mid-roll would start a roll. The step is measured at load time.
-            return { [filmSettle] i in
-                filmSettle.report(i, live: { FilmStock.all.firstIndex { $0.id == deck.liveFilm.id } ?? 0 }, load: deck.stepFilm)
-            }
-        case "Lens": return zooming
+        case "Film": return { [weak film] i in film?.report(i) }
+        case "Lens": return zoom
         default:
             guard let key = ControlKey.allCases.first(where: { ControlsModel.title(of: $0).title == title }) else {
                 assertionFailure("No handler for the \(title) picker"); return { _ in }
@@ -148,30 +150,21 @@ struct CameraControlButton: View {
     }
 }
 
-/// A film slide on the Camera Control reports every stock it passes. Only the one it rests on (about 0.4 s without a report, or the
-/// overlay closing) is loaded, once, as a step from the film loaded at that moment, held within `FilmStock.all`.
+/// A film slide on the Camera Control reports every stock it passes. Only the one it is on when the overlay closes is loaded (Classic's
+/// rail loads on lift): a pause mid-browse never starts a roll. It loads once, as a step from the film loaded at that moment, through
+/// the deck as it is now, held within `FilmStock.all`.
 @MainActor final class FilmSettle {
-    private var pending: (target: Int, live: () -> Int, load: (Int) -> Void)?
-    private var wait: Task<Void, Never>?
-    private let quiet: Duration
+    var deck: CameraDeck?          // kept current by the button
+    private var target: Int?
 
-    init(quiet: Duration = .milliseconds(400)) { self.quiet = quiet }
-
-    func report(_ target: Int, live: @escaping () -> Int, load: @escaping (Int) -> Void) {
-        pending = (target, live, load)
-        wait?.cancel()
-        wait = Task { [weak self, quiet] in
-            try? await Task.sleep(for: quiet)
-            guard !Task.isCancelled else { return }
-            self?.flush()
-        }
-    }
+    func report(_ target: Int) { self.target = target }
+    func drop() { target = nil }
 
     func flush() {
-        wait?.cancel(); wait = nil
-        guard let (target, live, load) = pending else { return }
-        pending = nil
-        let by = min(max(target, 0), FilmStock.all.count - 1) - live()
-        if by != 0 { load(by) }
+        guard let target, let deck else { return drop() }
+        drop()
+        let live = FilmStock.all.firstIndex { $0.id == deck.liveFilm.id } ?? 0
+        let by = min(max(target, 0), FilmStock.all.count - 1) - live
+        if by != 0 { deck.stepFilm(by) }
     }
 }
