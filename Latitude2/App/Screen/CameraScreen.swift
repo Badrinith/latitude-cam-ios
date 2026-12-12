@@ -232,14 +232,14 @@ struct CameraScreen: View {
         }
         // No motion updates at all under Reduce Motion: started and stopped as the setting changes.
         .onChange(of: reduceMotion) { _, reduce in
-            if reduce { tilt.stop() } else if scenePhase == .active { tilt.start() }
+            if reduce { tilt.stop() } else if scenePhase == .active { startTilt() }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
                 guard cover == nil, !firstRun else { break }   // the camera starts again when the cover closes
                 if let tap { begin(tap) }
-                if !reduceMotion { tilt.start() }
+                startTilt()
                 if let capture {
                     capture.checkSpace()
                     Task { await capture.resume() }
@@ -265,7 +265,7 @@ struct CameraScreen: View {
         if CameraDesign.shownStays(was: was, now: design, shown: shownDesign) { startWalkthrough() }
         guard scenePhase == .active else { return }       // coming back to the app starts it instead
         if let tap { begin(tap) }
-        if !reduceMotion { tilt.start() }
+        startTilt()
         if let capture { Task { await capture.resume() } }
     }
 
@@ -284,11 +284,18 @@ struct CameraScreen: View {
     }
 
     /// What is drawn changed. Loaded comes up with a new winder, wound, whose refusal joins the shutter's; any other design drops it.
+    /// The grey card and tilt follow Classic.
     private func designShown(_ now: CameraDesign) {
         shownDesign = now
         winder = now == .loaded ? Winder(auto: Preferences.autoWind) : nil
         wire()
+        if now == .classic, scenePhase == .active, cover == nil, !firstRun { startTilt() } else { tilt.stop() }
         if now == .classic { startWalkthrough() } else { leaveWalkthrough() }   // it is drawn only over Classic
+    }
+
+    /// Tilt's 60 Hz motion updates, only while Classic is drawn (no design draws tilt) and never under Reduce Motion.
+    private func startTilt() {
+        if !reduceMotion, shownDesign == .classic { tilt.start() }
     }
 
     /// The walkthrough of the buttons, once, after the tour: Pro goes on for it, so the dial, the keys and reset show, and back after.
