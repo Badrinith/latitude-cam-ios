@@ -32,6 +32,8 @@ public struct OpenNegative: @unchecked Sendable {     // LinearImage's texture i
     public let seed: UInt32
     /// The day the date stamp prints: the negative's `shotAt`. Nil prints none.
     public var stamp: StampDate? = nil
+    /// The camera profile applied in the decode; nil when none matched (a processed file never has one).
+    public var profile: CameraProfile? = nil
 }
 
 extension OpenNegative {
@@ -42,7 +44,7 @@ extension OpenNegative {
         guard k < 1 else { return self }
         let small = try gpu.texture(width: max(1, Int((Double(w) * k).rounded())), height: max(1, Int((Double(h) * k).rounded())))
         MPSImageLanczosScale(device: gpu.device).encode(commandBuffer: commandBuffer, sourceTexture: image.texture, destinationTexture: small)
-        return OpenNegative(image: LinearImage(texture: small, fullSize: image.fullSize), asShot: asShot, seed: seed, stamp: stamp)
+        return OpenNegative(image: LinearImage(texture: small, fullSize: image.fullSize), asShot: asShot, seed: seed, stamp: stamp, profile: profile)
     }
 }
 
@@ -86,7 +88,8 @@ public struct Developer: Sendable {
                 return OpenNegative(image: try decoder.decode(image, options), asShot: .d65, seed: Self.seed(for: id), stamp: stamp)
             }
             let f = try decoder.open(url, options)
-            return OpenNegative(image: try decoder.decode(f, options), asShot: decoder.asShot(f), seed: Self.seed(for: id), stamp: stamp)
+            return OpenNegative(image: try decoder.decode(f, options), asShot: decoder.asShot(f), seed: Self.seed(for: id), stamp: stamp,
+                                profile: decoder.profile(for: f))
         }
     }
 

@@ -32,8 +32,12 @@ public struct RawDecoder: Sendable {
     private let context: CIContext
     private static let space = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!  // a built-in named space, present on every OS we support
 
-    public init(gpu: GPU) {
+    /// The profiles a RAW is matched against; `CameraProfiles.shipped` unless a test passes its own.
+    private let profiles: [CameraProfile]
+
+    public init(gpu: GPU, profiles: [CameraProfile] = CameraProfiles.shipped) {
         self.gpu = gpu
+        self.profiles = profiles
         context = CIContext(mtlCommandQueue: gpu.developQueue, options: [
             .workingColorSpace: Self.space, .outputColorSpace: Self.space,
             .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false,
@@ -69,11 +73,23 @@ public struct RawDecoder: Sendable {
     /// Told apart by the file's name (the store names the layers), not its bytes: CIRAWFilter opens HEIF and JPEG too, and a
     /// file named as a RAW, or with no image type in its name, keeps the RAW path whatever it holds.
     func processed(_ url: URL) throws -> CIImage? {
-        guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image), !type.conforms(to: .rawImage)
-        else { return nil }
+        guard Self.isProcessed(url) else { return nil }
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
               !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
         return try DisplayCurveUndo.apply(to: image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY)))
+    }
+
+    /// True for a file named as a non-RAW image (see `processed`).
+    static func isProcessed(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) && !type.conforms(to: .rawImage)
+    }
+
+    /// The profile for a RAW already open: its model and lens from the filter's own properties, its kind from the local tone map.
+    func profile(for f: CIRAWFilter) -> CameraProfile? {
+        guard !profiles.isEmpty, let id = CameraProfiles.identity(f.properties, kind: f.isLocalToneMapSupported ? .proRAW : .sensorRAW)
+        else { return nil }
+        return CameraProfiles.profile(model: id.model, lens: id.lens, kind: id.kind, in: profiles)
     }
 
     /// The whole frame from a file already open. Leaves the filter at full scale, ready for `upright`.
@@ -184,7 +200,8 @@ public struct RawDecoder: Sendable {
 
     /// The filter's output, already turned upright by its orientation, moved so its extent starts at zero.
     func upright(_ f: CIRAWFilter) throws -> CIImage {
-        guard let image = f.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
+        guard var image = f.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
+        if let profile = profile(for: f) { image = profile.apply(to: image) }   // the one place a RAW is profiled: every path goes through here
         return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 
