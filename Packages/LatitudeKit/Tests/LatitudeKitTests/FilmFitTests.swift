@@ -32,13 +32,17 @@ final class FilmFitTests: XCTestCase {
          CGPoint(x: origin.x, y: origin.y + 4.5 * pitch)]
     }
 
-    /// The negative's transmittance for scene light `rgb` exposed `stops` off, through the true film.
-    private func transmittance(_ rgb: SIMD3<Double>, stops: Double) -> SIMD3<Double> {
+    /// The negative's density above base for scene light `rgb` exposed `stops` off, through the true film.
+    private func density(_ rgb: SIMD3<Double>, stops: Double) -> SIMD3<Double> {
         let m = FilmFit.model(trueCurves, s: trueS, c: trueC)
         let t = m.table().map(Double.init)
         let e = SIMD3((0..<3).map { r in (0..<3).reduce(0.0) { $0 + trueS[r * 3 + $1] * rgb[$1] * pow(2, stops) } })
         let d = SIMD3((0..<3).map { FilmModel.density(t, $0, log10(max(e[$0], 1e-6) / 0.18)) })
-        let dPrime = SIMD3((0..<3).map { r in (0..<3).reduce(0.0) { $0 + trueC[r * 3 + $1] * d[$1] } })
+        return SIMD3((0..<3).map { r in (0..<3).reduce(0.0) { $0 + trueC[r * 3 + $1] * d[$1] } })
+    }
+
+    private func transmittance(_ rgb: SIMD3<Double>, stops: Double) -> SIMD3<Double> {
+        let dPrime = density(rgb, stops: stops)
         return filmBase * SIMD3((0..<3).map { pow(10, -dPrime[$0]) })
     }
 
@@ -68,11 +72,13 @@ final class FilmFitTests: XCTestCase {
     }
 
     /// A negative of the chart exposed `stops` off: rebate strip, grey surround, the chart's black frame and its 24 flat patches.
-    private func negative(_ dir: URL, _ name: String, stops: Double, tagged: Bool = true, clearRebate: SIMD3<Double>? = nil) throws -> URL {
+    private func negative(_ dir: URL, _ name: String, stops: Double, tagged: Bool = true, clearRebate: SIMD3<Double>? = nil,
+                          blackBorder: Bool = false) throws -> URL {
         let patches = ColourChart.referenceLinear.map { transmittance($0, stops: stops) }
         let frame = transmittance(SIMD3(repeating: 0.03), stops: stops), surround = transmittance(SIMD3(repeating: 0.2), stops: stops)
         let url = dir.appendingPathComponent(name)
         try writeTIFF(url, tagged: tagged) { x, y in
+            if blackBorder, y < 12 { return .zero }   // 2% of the picture: the carrier's edge
             if x < 40 { return clearRebate ?? filmBase }
             let u = (Double(x) + 0.5 - origin.x) / pitch, v = (Double(y) + 0.5 - origin.y) / pitch
             guard (0..<6.5).contains(u), (0..<4.5).contains(v) else { return surround }
@@ -92,8 +98,8 @@ final class FilmFitTests: XCTestCase {
         return url
     }
 
-    private func bracket(_ dir: URL) throws -> [URL] {
-        try [(-1.0, "m1.tif"), (0, "0.tif"), (1, "p1.tif")].map { try negative(dir, $0.1, stops: $0.0) }
+    private func bracket(_ dir: URL, blackBorder: Bool = false) throws -> [URL] {
+        try [(-1.0, "m1.tif"), (0, "0.tif"), (1, "p1.tif")].map { try negative(dir, $0.1, stops: $0.0, blackBorder: blackBorder) }
     }
 
     private func existing(_ id: String, cleared: Bool) -> FilmModel {
@@ -182,9 +188,38 @@ final class FilmFitTests: XCTestCase {
         fails("a base off the image", "lies off the image", base: CGRect(x: 880, y: 0, width: 40, height: 40))
         let black = try [-1.0, 0, 1].map { try negative(dir, "b\($0).tif", stops: $0, clearRebate: .zero) }
         fails("a base of 0", "reads 0 or less", files: black)
+        let white = try [-1.0, 0, 1].map { try negative(dir, "w\($0).tif", stops: $0, clearRebate: SIMD3(repeating: 0.99)) }
+        fails("a clipped scan", "the scan is clipped (the rebate or a patch reads white); ask the lab for a flat scan with headroom", files: white)
         fails("two frames", "needs 3 or more frames", files: Array(good.prefix(2)))
         fails("a duplicate frame", "was given twice", files: [good[0], good[1], good[0]])
+        let link = dir.appendingPathComponent("link.tif")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: good[0])
+        fails("a frame and a link to it", "was given twice", files: [good[0], good[1], link])
         fails("an unknown stock", "Unknown stock id \"kodak-gold\"", stock: "kodak-gold")
+    }
+
+    func testABlackBorderStillFits() throws {
+        let dir = try temporaryDirectory(), models = dir.appendingPathComponent("FilmModels.json")
+        let made = try FilmFit.run(try bracket(dir, blackBorder: true), stock: "petal-160", curves: try curvesFile(dir, trueCurves), base: [rebate],
+                                   corners: [corners], bracket: [-1, 0, 1], models: models, dryRun: true, out: { _ in })
+        XCTAssertTrue(made.passed)
+        XCTAssertLessThan(made.meanDeltaE, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: models.path), "a dry run writes nothing")
+    }
+
+    /// One frame's red density off by 15%: the fit on every frame absorbs some of it, the held-out check cannot.
+    func testLeaveOneOutIsHarderThanInSample() {
+        let gamma = FilmModel.gamma(FilmFit.model(trueCurves, s: [], c: []).table().map(Double.init))
+        let frames = [-1.0, 0, 1].enumerated().map { n, stops in
+            ColourChart.referenceLinear.map { rgb -> SIMD3<Double> in
+                var d = density(rgb, stops: stops)
+                if n == 0 { d.x *= 1.15 }
+                return SIMD3((0..<3).map { pow(10, d[$0] / gamma) })
+            }
+        }
+        let fit = FilmFit.check(curves: trueCurves, frames: frames, stops: [-1, 0, 1])
+        // About 0.736 against 0.719; checking with the all-frames fit in place of the held-out one gives ≤ 0.719, and fails.
+        XCTAssertGreaterThan(fit.meanDeltaE, fit.inSampleMeanDeltaE + 0.01)
     }
 
     func testClearedSurvivesARefit() throws {
@@ -199,6 +234,12 @@ final class FilmFitTests: XCTestCase {
         XCTAssertTrue(list[0].passed && list[0].cleared)
         // A new stock is never cleared, whatever is already in the list.
         XCTAssertFalse(FilmFit.merge(existing("blush-400", cleared: true), into: list).first { $0.stockID == "blush-400" }!.cleared)
+        // A dry run returns what would be written, cleared included, and leaves the file alone.
+        let before = try Data(contentsOf: models)
+        let dry = try FilmFit.run(try bracket(dir), stock: "petal-160", curves: try curvesFile(dir, trueCurves), base: [rebate], corners: [corners],
+                                  bracket: [-1, 0, 1], models: models, dryRun: true, out: { _ in })
+        XCTAssertTrue(dry.cleared)
+        XCTAssertEqual(try Data(contentsOf: models), before)
     }
 }
 #endif

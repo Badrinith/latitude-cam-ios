@@ -143,6 +143,12 @@ public enum ChartTool {
 
     /// As above, on any linear Display P3 picture (top row at the top), `name` labelling the errors: the film tool measures a scan's positive.
     public static func measure(_ image: CIImage, name: String, corners given: [CGPoint]?, detect: Detector, overlay: URL?) throws -> [SIMD3<Double>] {
+        try located(image, name: name, corners: given, detect: detect, overlay: overlay).samples
+    }
+
+    /// As above, with the corners the samples were read at (in the chart's own orientation), for sampling another picture of the same scene.
+    static func located(_ image: CIImage, name: String, corners given: [CGPoint]?, detect: Detector, overlay: URL?) throws
+        -> (samples: [SIMD3<Double>], corners: [CGPoint]) {
         let extent = image.extent
         guard let picture = display(image) else { throw ChartToolError.noChart(file: name) }
         var found = given
@@ -173,7 +179,7 @@ public enum ChartTool {
         if let overlay { try writeOverlay(picture, corners: chosen, to: overlay) }
         guard let samples = result else { throw failure }
         guard (19...22).allSatisfy({ samples[$0].x > 1e-4 && samples[$0].y > 1e-4 && samples[$0].z > 1e-4 }) else { throw ChartToolError.tooDark(file: name) }
-        return samples
+        return (samples, chosen)
     }
 
     /// Clockwise in y-down picture coordinates (a positive shoelace sum).

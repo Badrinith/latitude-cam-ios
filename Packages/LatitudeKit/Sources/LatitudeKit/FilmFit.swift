@@ -12,6 +12,8 @@ public struct FilmFit: Sendable {
     public var predicted: [[SIMD3<Double>]], measured: [[SIMD3<Double>]], perPatch: [[Double]]
     /// Over every held-out patch.
     public var meanDeltaE: Double, worstDeltaE: Double
+    /// The fit on every frame, measured on those same frames: what leave-one-out is honest against.
+    public var inSampleMeanDeltaE: Double
 
     public static let passMean = 3.0, passWorst = 6.0
     /// The mark: mean ≤ 3 and worst ≤ 6 (false for NaN).
@@ -62,7 +64,7 @@ public struct FilmFit: Sendable {
 
     /// S, C (six free entries each, from identity) and one exposure per frame (from `stops`), minimising the mean ΔE 2000
     /// between the model's grey-matched print and each grey-matched frame.
-    static func fit(_ curves: FilmModel.Curves, _ frames: [[SIMD3<Double>]], stops: [Double]) -> FilmModel {
+    static func fit(_ curves: FilmModel.Curves, _ frames: [[SIMD3<Double>]], stops: [Double]) -> (model: FilmModel, stops: [Double], meanDeltaE: Double) {
         let blank = model(curves, s: [], c: [])
         let table = blank.table().map(Double.init), gamma = FilmModel.gamma(table)
         func cost(_ p: [Double]) -> Double {
@@ -71,7 +73,7 @@ public struct FilmFit: Sendable {
         }
         let identity: [Double] = [1, 0, 0, 1, 0, 0]
         let best = minimise(identity + identity + stops, cost)
-        return model(curves, s: rows(best[0..<6]), c: rows(best[6..<12]))
+        return (model(curves, s: rows(best[0..<6]), c: rows(best[6..<12])), Array(best[12...]), cost(best))
     }
 
     /// Fits on every frame for S and C; then, for each frame, fits on the others and predicts it (its exposure found alone).
@@ -79,13 +81,13 @@ public struct FilmFit: Sendable {
     public static func check(curves: FilmModel.Curves, frames: [[SIMD3<Double>]], stops: [Double]) -> FilmFit {
         precondition(frames.count >= 2 && frames.count == stops.count && frames.allSatisfy { $0.count == 24 })
         let measured = frames.map(greyMatched)
-        let all = fit(curves, measured, stops: stops)
+        let (all, _, inSample) = fit(curves, measured, stops: stops)
         let table = all.table().map(Double.init), gamma = FilmModel.gamma(table)
         var out = FilmFit(sensitivity: all.sensitivity, dye: all.dye, stops: [], predicted: [], measured: measured, perPatch: [],
-                          meanDeltaE: 0, worstDeltaE: 0)
+                          meanDeltaE: 0, worstDeltaE: 0, inSampleMeanDeltaE: inSample)
         for held in frames.indices {
             let others = frames.indices.filter { $0 != held }
-            let m = fit(curves, others.map { measured[$0] }, stops: others.map { stops[$0] })
+            let m = fit(curves, others.map { measured[$0] }, stops: others.map { stops[$0] }).model
             let k = minimise([stops[held]]) { mean(deltaE(predict(m, table, gamma, stops: $0[0]), measured[held])) }[0]
             let p = predict(m, table, gamma, stops: k)
             out.stops.append(k); out.predicted.append(p); out.perPatch.append(deltaE(p, measured[held]))
@@ -121,6 +123,7 @@ public enum FilmToolError: Error, LocalizedError, Equatable {
     case untagged(file: String)
     case baseOffImage(file: String)
     case baseNotPositive(file: String)
+    case clipped(file: String)
     case badFit
 
     public var errorDescription: String? {
@@ -136,6 +139,7 @@ public enum FilmToolError: Error, LocalizedError, Equatable {
         case .untagged(let f): "\(f) has no embedded colour profile, so its light is unknown; give --assume-linear if its values are linear."
         case .baseOffImage(let f): "\(f): the --base rectangle is empty or lies off the image."
         case .baseNotPositive(let f): "\(f): the base reads 0 or less in a channel; --base must cover clear, unexposed film (the rebate)."
+        case .clipped(let f): "\(f): the scan is clipped (the rebate or a patch reads white); ask the lab for a flat scan with headroom"
         case .badFit: "The fit did not produce usable matrices."
         }
     }
@@ -144,25 +148,32 @@ public enum FilmToolError: Error, LocalizedError, Equatable {
 extension FilmFit {
     private static let linearP3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
 
-    /// A scan decoded to linear Display P3: RGBA floats, top row first.
+    /// A scan decoded to linear light in its own primaries (the scanner's channels): RGBA floats, top row first.
     struct Scan { var width: Int, height: Int, pixels: [Float] }
 
-    /// Decodes through the embedded colour profile; an untagged file is read as linear only when `assumeLinear` says so.
+    /// Decodes through the embedded colour profile to the linearized form of the file's own colour space, so density is taken
+    /// per scanner channel and C's mixing models dye crosstalk as the scanner saw it. An untagged file is read as linear in its own
+    /// channels only when `assumeLinear` says so.
     static func loadScan(_ url: URL, assumeLinear: Bool) throws -> Scan {
         let name = url.lastPathComponent
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), var image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw FilmToolError.unreadable(file: name) }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let own: CGColorSpace
         if properties?[kCGImagePropertyProfileName] == nil {
+            // Tagged linear P3 and rendered to linear P3: no conversion, the file's own channel values.
             guard assumeLinear, let linear = image.copy(colorSpace: linearP3) else { throw FilmToolError.untagged(file: name) }
-            image = linear
+            image = linear; own = linearP3
+        } else {
+            guard let space = image.colorSpace, let linear = CGColorSpaceCreateLinearized(space) else { throw FilmToolError.unreadable(file: name) }
+            own = linear
         }
         let w = image.width, h = image.height
         var pixels = [Float](repeating: 0, count: w * h * 4)
-        let context = CIContext(options: [.workingColorSpace: linearP3, .outputColorSpace: linearP3])
+        let context = CIContext(options: [.workingColorSpace: linearP3, .outputColorSpace: own])
         pixels.withUnsafeMutableBytes {
             context.render(CIImage(cgImage: image), toBitmap: $0.baseAddress!, rowBytes: w * 16, bounds: CGRect(x: 0, y: 0, width: w, height: h),
-                           format: .RGBAf, colorSpace: linearP3)
+                           format: .RGBAf, colorSpace: own)
         }
         return Scan(width: w, height: h, pixels: pixels)
     }
@@ -181,23 +192,32 @@ extension FilmFit {
         } }
         let mean = sum / Double((x1 - x0) * (y1 - y0))
         guard mean.x > 0, mean.y > 0, mean.z > 0 else { throw FilmToolError.baseNotPositive(file: file) }
+        guard max(mean.x, mean.y, mean.z) < clip else { throw FilmToolError.clipped(file: file) }
         return mean
     }
 
-    /// The positive 10^(+D / γ), for finding, sampling and the overlay. It is scaled per channel so the 99.9th percentile reads 0.5,
-    /// keeping the chart clear of ChartTool's clipping mark whatever a dust speck reads; the samples are put on patch 22 = 0.18 after.
+    /// A raw scan reading this or more in a channel is clipped.
+    static let clip = 0.98
+
+    /// The positive 10^(+D / γ), D clamped to 4, for finding, sampling and the overlay. It is scaled per channel so the 99.9th
+    /// percentile of the pixels with real light (raw above 1e-4, so a black carrier edge never sets the scale) reads 0.5, keeping
+    /// the chart clear of ChartTool's clipping mark; the samples are put on patch 22 = 0.18 after.
     static func positive(_ scan: Scan, base: SIMD3<Double>, gamma: Double) -> CIImage {
         var px = scan.pixels
-        for i in stride(from: 0, to: px.count, by: 4) {
-            for c in 0..<3 { px[i + c] = Float(pow(10, density(Double(px[i + c]), base: base[c]) / gamma)) }
-        }
         for c in 0..<3 {
-            let some = stride(from: c, to: px.count, by: 4 * 7).map { px[$0] }.sorted()
+            let lit = stride(from: c, to: px.count, by: 4 * 7).filter { px[$0] > 1e-4 }
+            for i in stride(from: c, to: px.count, by: 4) { px[i] = Float(pow(10, min(density(Double(px[i]), base: base[c]), 4) / gamma)) }
+            let some = (lit.isEmpty ? Array(stride(from: c, to: px.count, by: 4 * 7)) : lit).map { px[$0] }.sorted()
             let top = some[min(some.count - 1, Int(Double(some.count) * 0.999))]
             for i in stride(from: c, to: px.count, by: 4) { px[i] *= 0.5 / top }
         }
-        return CIImage(bitmapData: Data(bytes: px, count: px.count * 4), bytesPerRow: scan.width * 16,
-                       size: CGSize(width: scan.width, height: scan.height), format: .RGBAf, colorSpace: linearP3)
+        return image(px, scan)
+    }
+
+    /// Pixels as a CIImage, tagged linear P3 only so Core Image passes them through unconverted: finding and sampling see the scan's own channels.
+    static func image(_ px: [Float], _ scan: Scan) -> CIImage {
+        CIImage(bitmapData: Data(bytes: px, count: px.count * 4), bytesPerRow: scan.width * 16,
+                size: CGSize(width: scan.width, height: scan.height), format: .RGBAf, colorSpace: linearP3)
     }
 
     private struct Sheet: Decodable { var realName: String, dataSheet: String, curves: FilmModel.Curves }
@@ -211,7 +231,7 @@ extension FilmFit {
                            detect: ChartTool.Detector = ChartTool.detectFrame, out: (String) -> Void = { print($0) }) throws -> FilmModel {
         guard files.count >= 3 else { throw FilmToolError.tooFewFrames(files.count) }
         var seen = Set<String>()
-        for file in files where !seen.insert(file.standardizedFileURL.path).inserted { throw FilmToolError.duplicate(file: file.lastPathComponent) }
+        for file in files where !seen.insert(file.resolvingSymlinksInPath().standardizedFileURL.path).inserted { throw FilmToolError.duplicate(file: file.lastPathComponent) }
         guard FilmStock.base.contains(where: { $0.id == stock }) else { throw FilmToolError.unknownStock(stock) }
         for (option, count) in [("--base", base.count), ("--corners", corners?.count ?? 1)] where count != 1 && count != files.count {
             throw FilmToolError.perFrame(option: option, frames: files.count)
@@ -238,8 +258,10 @@ extension FilmFit {
             let name = file.lastPathComponent
             let scan = try loadScan(file, assumeLinear: assumeLinear)
             let b = try Self.base(scan, base.count == 1 ? base[0] : base[i], file: name)
-            let s = try ChartTool.measure(positive(scan, base: b, gamma: gamma), name: name, corners: corners.map { $0.count == 1 ? $0[0] : $0[i] },
-                                          detect: detect, overlay: ChartTool.overlayURL(for: file))
+            let (s, at) = try ChartTool.located(positive(scan, base: b, gamma: gamma), name: name, corners: corners.map { $0.count == 1 ? $0[0] : $0[i] },
+                                                detect: detect, overlay: ChartTool.overlayURL(for: file))
+            // The positive is rescaled, so clipping is judged on the raw scan's patches.
+            do { _ = try ColourChart.sample(image(scan.pixels, scan), corners: at) } catch ChartError.clipped { throw FilmToolError.clipped(file: name) }
             frames.append(s.map { $0 * SIMD3(repeating: 0.18) / s[21] })
         }
 
@@ -252,12 +274,13 @@ extension FilmFit {
         out("")
         files.forEach { out(ChartTool.overlayURL(for: $0).path) }
         out(ChartTool.checkOverlays)
-        guard !dryRun else { out("Dry run: \(models.lastPathComponent) not written."); return entry }
-        if !exists { out("Creating \(models.path)") }
         let merged = merge(entry, into: list)
+        let written = merged.first { $0.stockID == stock }!
+        guard !dryRun else { out("Dry run: \(models.lastPathComponent) not written."); return written }
+        if !exists { out("Creating \(models.path)") }
         try ChartTool.encode(merged).write(to: models, options: .atomic)
         out("Wrote the entry for \(stock) (\(check.passed ? "passed" : "failed")) to \(models.path)")
-        return merged.first { $0.stockID == stock }!
+        return written
     }
 
     /// Per held-out frame: patch, measured and predicted Lab (both grey-matched), ΔE 2000; then the figures, the mark, S and C.
@@ -276,6 +299,7 @@ extension FilmFit {
         lines.append("")
         lines.append("Leave-one-out mean ΔE \(f(fit.meanDeltaE, 0)), worst ΔE \(f(fit.worstDeltaE, 0)) over \(names.count) frames: "
                      + "\(fit.passed ? "PASS" : "FAIL") (the mark: mean ≤ \(f(passMean, 0)), worst ≤ \(f(passWorst, 0)))")
+        lines.append("In-sample mean ΔE \(f(fit.inSampleMeanDeltaE, 0)) (the fit on every frame, on those frames; not the check)")
         func matrix(_ m: [Double]) -> String { stride(from: 0, to: 9, by: 3).map { r in (r..<r + 3).map { String(format: "%.4f", m[$0]) }.joined(separator: " ") }.joined(separator: " | ") }
         lines.append("S (fit on every frame): \(matrix(fit.sensitivity))")
         lines.append("C (fit on every frame): \(matrix(fit.dye))")
