@@ -11,8 +11,9 @@ final class WellglassLayoutTests: XCTestCase {
     }
 
     func testWellglassFitsEveryPhone() {
-        // Four keys with aperture on a variable lens: only the iPhone 18 Pro and Pro Max have one, and no 375 x 667 phone does.
-        for phone in PopLayoutTests.phones { for count in phone.size.width >= 393 ? [3, 4] : [3] {
+        // Four keys with aperture on a variable lens: the iPhone 18 Pro and Pro Max, 375 x 812 when zoomed. A 375 x 667 phone (home
+        // button) has no variable aperture.
+        for phone in PopLayoutTests.phones { for count in phone.size.height > 667 ? [3, 4] : [3] {
             let size = phone.size
             let safeRect = CGRect(x: phone.safe.left, y: phone.safe.top, width: size.width - phone.safe.left - phone.safe.right,
                                   height: size.height - phone.safe.top - phone.safe.bottom)

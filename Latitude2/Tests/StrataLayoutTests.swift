@@ -108,16 +108,24 @@ final class StrataLayoutTests: XCTestCase {
         }
     }
 
-    /// With aperture the Light row holds five keys beside Pro and Auto; each keeps 44 pt on the phones with a variable aperture
-    /// (the iPhone 18 Pro and Pro Max, 402 and 440 pt), and four keep it on every phone.
+    /// Every Light key keeps 44 pt on every phone, both hands, with four keys or five (aperture on a variable lens). Where five
+    /// would not fit beside Pro and Auto (a zoomed iPhone 18 Pro, 375 pt), Pro and Auto move beside the ruler.
     func testTheLightKeysFit() {
         for phone in PopLayoutTests.phones {
-            let panel = StrataLayout.resolve(size: phone.size, safe: phone.safe, hand: .right, lifted: .light).panel
-            XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: panel, count: 4), 44, phone.name)
-            if phone.size.width >= 402 { XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: panel, count: 5), 44, phone.name) }
+            for hand in [Hand.right, .left] {
+                let panel = StrataLayout.resolve(size: phone.size, safe: phone.safe, hand: hand, lifted: .light).panel
+                for count in [4, 5] {
+                    let tag = "\(phone.name) \(hand) \(count)"
+                    XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: panel, count: count), 44, tag)
+                    XCTAssertGreaterThanOrEqual(StrataLayout.modeKeyWidth(keys: StrataLayout.modeKeysInRow(panel: panel, count: count) ? count : 0), 44, tag)
+                }
+                XCTAssertTrue(StrataLayout.modeKeysInRow(panel: panel, count: 4), phone.name)   // four keys never move Pro and Auto
+                if phone.size.width >= 402 { XCTAssertTrue(StrataLayout.modeKeysInRow(panel: panel, count: 5), phone.name) }
+            }
         }
+        let narrow = StrataLayout.resolve(size: CGSize(width: 375, height: 812), safe: Insets(top: 50, bottom: 34), hand: .right, lifted: .light).panel
+        XCTAssertFalse(StrataLayout.modeKeysInRow(panel: narrow, count: 5))
         XCTAssertEqual(StrataLayout.modeKeyWidth(keys: 4), 52)
-        XCTAssertGreaterThanOrEqual(StrataLayout.modeKeyWidth(keys: 5), 44)
     }
 
     /// One touch on the film row loads at most one film: a swipe that starts on a neighbour is the swipe only.

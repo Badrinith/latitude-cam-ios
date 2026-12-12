@@ -41,7 +41,23 @@ struct StrataScreen: View {
         }
         .foregroundStyle(.white)
         .frame(width: deck.size.width, height: deck.size.height, alignment: .topLeading)
+        #if DEBUG
+        .onAppear {
+            guard Self.debugLight else { return }
+            lifted = .light
+            if c.isPro, c.apertureVaries { c.light(.aperture) }
+        }
+        #endif
     }
+
+    #if DEBUG
+    /// LAT2_STRATA_LIGHT=1 (a launch argument or in the environment) lifts the Light sheet at launch, aperture lit where it varies,
+    /// for screenshots.
+    private static var debugLight: Bool {
+        let p = ProcessInfo.processInfo
+        return p.environment["LAT2_STRATA_LIGHT"] == "1" || p.arguments.contains("LAT2_STRATA_LIGHT=1")
+    }
+    #endif
 
     // MARK: - Lifting
 
@@ -299,52 +315,65 @@ struct StrataScreen: View {
     }
 
     /// Light: the exposure-compensation ruler in auto; in Pro a row of four or five keys (aperture where the lens's varies) with a
-    /// ruler for the lit one. Pro and Auto beside them.
+    /// ruler for the lit one. Pro and Auto beside the keys, or beside the ruler when the keys need the whole row to keep 44 pt.
     private func light(_ tint: Color) -> some View {
         let c = deck.controls, keys = c.proKeys(Self.lightKeys), ruled = Self.ruled(pro: c.isPro, lit: c.dial.lit, keys: keys)
-        let mode = StrataLayout.modeKeyWidth(keys: c.isPro ? keys.count : 0)
+        let panel = StrataLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, lifted: .light).panel
+        let inRow = !c.isPro || StrataLayout.modeKeysInRow(panel: panel, count: keys.count)
+        let mode = StrataLayout.modeKeyWidth(keys: c.isPro && inRow ? keys.count : 0), lead = StrataLayout.modeKeysLead(deck.hand)
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
-                if StrataLayout.modeKeysLead(deck.hand) { proKey(tint, width: mode); autoKey(width: mode) }
+                if inRow && lead { proKey(tint, width: mode); autoKey(width: mode) }
                 if c.isPro {
-                    ForEach(keys, id: \.self) { k in
-                        let f = c.keys[k.rawValue], on = ruled == .key(k)
-                        Button { if c.dial.lit != k { c.light(k) } else { c.press() } } label: {   // one click: lighting plays its own
-                            Text(LoadedScreen.printed(f).replacingOccurrences(of: "ISO ", with: ""))
-                                .font(.system(size: 13, weight: .semibold, design: .monospaced)).monospacedDigit()
-                                .lineLimit(1).minimumScaleFactor(0.55)
-                                .foregroundStyle(on ? .black : .white)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(on ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 12))
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(ControlStyle.fullName(f.name))
-                        .accessibilityValue(LoadedScreen.spoken(f))
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                        .accessibilityHint("Swipe up or down to change it. Double-tap for its ruler.")
-                        .accessibilityAdjustableAction { direction in
-                            let by = direction == .increment ? 1 : direction == .decrement ? -1 : 0
-                            if by != 0 { if c.dial.lit != k { c.light(k) }; c.step(by) }
-                        }
-                    }
+                    ForEach(keys, id: \.self) { k in lightKey(k, on: ruled == .key(k), tint: tint) }
                 } else {
                     Text("Exposure").font(.system(size: 13, weight: .bold)).textCase(.uppercase).tracking(0.8).foregroundStyle(tint)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
                         .accessibilityHidden(true)
                 }
-                if !StrataLayout.modeKeysLead(deck.hand) { proKey(tint, width: mode); autoKey(width: mode) }
+                if inRow && !lead { proKey(tint, width: mode); autoKey(width: mode) }
             }
             .frame(height: 44)
-            switch ruled {
-            case .bias:
-                SheetRuler(value: c.biasLabel, spoken: "Exposure compensation", spokenValue: c.biasLabel, close: lower,
-                           ink: tint, ground: .clear, shade: .black.opacity(0.3)) { c.nudgeBias($0) }
-            case .key(let k):
-                let f = c.keys[k.rawValue]
-                SheetRuler(value: LoadedScreen.printed(f), spoken: ControlStyle.fullName(f.name), spokenValue: LoadedScreen.spoken(f), close: lower,
-                           ink: tint, ground: .clear, shade: .black.opacity(0.3)) { by in if c.dial.lit != k { c.light(k) }; c.step(by) }
+            HStack(spacing: 6) {
+                if !inRow && lead { proKey(tint, width: mode); autoKey(width: mode) }
+                lightRuler(ruled, tint: tint)
+                if !inRow && !lead { proKey(tint, width: mode); autoKey(width: mode) }
             }
+        }
+    }
+
+    private func lightKey(_ k: ControlKey, on: Bool, tint: Color) -> some View {
+        let c = deck.controls, f = c.keys[k.rawValue]
+        return Button { if c.dial.lit != k { c.light(k) } else { c.press() } } label: {   // one click: lighting plays its own
+            Text(LoadedScreen.printed(f).replacingOccurrences(of: "ISO ", with: ""))
+                .font(.system(size: 13, weight: .semibold, design: .monospaced)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.55)
+                .foregroundStyle(on ? .black : .white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(on ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 12))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ControlStyle.fullName(f.name))
+        .accessibilityValue(LoadedScreen.spoken(f))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityHint("Swipe up or down to change it. Double-tap for its ruler.")
+        .accessibilityAdjustableAction { direction in
+            let by = direction == .increment ? 1 : direction == .decrement ? -1 : 0
+            if by != 0 { if c.dial.lit != k { c.light(k) }; c.step(by) }
+        }
+    }
+
+    @ViewBuilder private func lightRuler(_ ruled: Ruled, tint: Color) -> some View {
+        let c = deck.controls
+        switch ruled {
+        case .bias:
+            SheetRuler(value: c.biasLabel, spoken: "Exposure compensation", spokenValue: c.biasLabel, close: lower,
+                       ink: tint, ground: .clear, shade: .black.opacity(0.3)) { c.nudgeBias($0) }
+        case .key(let k):
+            let f = c.keys[k.rawValue]
+            SheetRuler(value: LoadedScreen.printed(f), spoken: ControlStyle.fullName(f.name), spokenValue: LoadedScreen.spoken(f), close: lower,
+                       ink: tint, ground: .clear, shade: .black.opacity(0.3)) { by in if c.dial.lit != k { c.light(k) }; c.step(by) }
         }
     }
 

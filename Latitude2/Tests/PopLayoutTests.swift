@@ -10,6 +10,7 @@ final class PopLayoutTests: XCTestCase {
         ("393x852", CGSize(width: 393, height: 852), Insets(top: 59, bottom: 34)),
         ("402x874", CGSize(width: 402, height: 874), Insets(top: 62, bottom: 34)),
         ("440x956", CGSize(width: 440, height: 956), Insets(top: 62, bottom: 34)),
+        ("375x812 (a zoomed 402 pt phone)", CGSize(width: 375, height: 812), Insets(top: 50, bottom: 34)),
     ]
 
     private func all(_ l: PopLayout) -> [(String, CGRect)] {
