@@ -622,20 +622,11 @@ struct CameraScreen: View {
     /// screen the hand swap. `layout[.lens]` is kept free for the lens picker.
     @ViewBuilder private func tools(_ layout: CameraLayout) -> some View {
         let pro = controls?.isPro ?? false, side = CameraLayout.toolSide
-        toolButton("gearshape", label: "Settings") { open(.settings) }
+        SettingsKey(press: { controls?.press() }) { open(.settings) }
         .place(layout[.settings])
-        Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18)) { controls?.isPro.toggle() } } label: {   // the rail glides as the dial goes
-            Text("PRO").font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(0.4)
-                .foregroundStyle(pro ? Color.onAmber : .white)
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .dynamicTypeSize(...DynamicTypeSize.large)    // a fixed 52 pt cap: the large content viewer has the word
-                .upright()
+        ProKey(on: pro, press: { controls?.press() }) {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18)) { controls?.isPro.toggle() }   // the rail glides as the dial goes
         }
-        .buttonStyle(Keycap(lit: pro, size: side) { controls?.press() })
-        .accessibilityLabel("Pro controls")
-        .accessibilityValue(pro ? "on" : "off, automatic")
-        .accessibilityHint("Shows the manual controls. Off, the camera sets exposure, focus and white balance itself.")
-        .accessibilityShowsLargeContentViewer { Text("PRO") }
         .place(layout[.pro])
         toolButton("photo.on.rectangle", label: "Photos") { open(.gallery(start: nil)) }
         .place(layout[.gallery])

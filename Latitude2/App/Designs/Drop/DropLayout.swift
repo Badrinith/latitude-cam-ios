@@ -2,15 +2,14 @@ import CoreGraphics
 import LatitudeKit
 
 /// Where Drop's parts go at rest on an upright phone. The picture fills the screen; the bead sits under the thumb (low on the hand's
-/// side) until it is dragged elsewhere, its frame count just under it. Settings and PRO sit in the top corners, PRO on the hand's side.
+/// side) until it is dragged elsewhere, its frame count just under it. Settings and PRO sit in the top corners, as in every design (`CameraDesign.keys`).
 /// The left hand mirrors it. y grows downward.
 struct DropLayout: Equatable {
     let bead, caption, settings, pro: CGRect
 
     static let beadSize: CGFloat = 76
     static let margin: CGFloat = 12
-    static let corner: CGFloat = 44
-    static let proWidth: CGFloat = 56
+    static let corner = CameraLayout.toolSide   // settings and Pro, every design's keys
     static let captionWidth: CGFloat = 180
     static let captionHeight: CGFloat = 20
 
@@ -21,12 +20,8 @@ struct DropLayout: Equatable {
         let bead = CGRect(x: c.x - r, y: c.y - r, width: beadSize, height: beadSize)
         let x = min(max(c.x - captionWidth / 2, safe.left + margin), size.width - safe.right - margin - captionWidth)
         let caption = CGRect(x: x, y: bead.maxY + 2, width: captionWidth, height: captionHeight)
-        let top = safe.top + 8
-        let settings = CGRect(x: safe.left + margin, y: top, width: corner, height: corner)
-        let pro = CGRect(x: size.width - safe.right - margin - proWidth, y: top, width: proWidth, height: corner)
-        guard hand == .left else { return DropLayout(bead: bead, caption: caption, settings: settings, pro: pro) }
-        func m(_ r: CGRect) -> CGRect { CGRect(x: size.width - r.maxX, y: r.minY, width: r.width, height: r.height) }
-        return DropLayout(bead: bead, caption: caption, settings: m(settings), pro: m(pro))
+        let (settings, pro) = CameraDesign.keys(size: size, safe: safe)
+        return DropLayout(bead: bead, caption: caption, settings: settings, pro: pro)
     }
 
     /// Where the thumb rests: 140 pt in from the hand's edge, 150 pt above the foot (then clamped, so the band fits round it).
@@ -43,7 +38,7 @@ struct DropLayout: Equatable {
     static func clamp(_ c: CGPoint, size: CGSize, safe: Insets, hand: Hand) -> CGPoint {
         let r = beadSize / 2, area = DropBand.area(size: size, safe: safe), f = DropBand.footprint(hand)
         let minX = max(safe.left + margin + r, area.minX - f.minX), maxX = min(size.width - safe.right - margin - r, area.maxX - f.maxX)
-        let minY = max(safe.top + 8 + corner + 8 + r, area.minY - f.minY)
+        let minY = max(safe.top + corner + 8 + r, area.minY - f.minY)
         let maxY = min(size.height - foot(safe) - captionHeight - 2 - r, area.maxY - f.maxY)
         return CGPoint(x: min(max(c.x, minX), maxX), y: min(max(c.y, minY), maxY))
     }
@@ -113,7 +108,7 @@ struct DropBand: Equatable {
 
     /// Where the band may lie: inside the safe area, 8 pt in, under the corners, clear of the home indicator.
     static func area(size: CGSize, safe: Insets) -> CGRect {
-        let top = safe.top + 8 + DropLayout.corner + 8
+        let top = safe.top + DropLayout.corner + 8
         return CGRect(x: safe.left + 8, y: top, width: size.width - safe.left - safe.right - 16, height: size.height - DropLayout.foot(safe) - top)
     }
 

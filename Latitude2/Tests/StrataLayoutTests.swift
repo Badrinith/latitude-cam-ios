@@ -23,7 +23,7 @@ final class StrataLayoutTests: XCTestCase {
                     let tag = "\(phone.name) \(hand) \(lifted.map { "\($0)" } ?? "rest")"
                     XCTAssertEqual(l.picture, CGRect(origin: .zero, size: size), tag)   // full bleed
                     XCTAssertEqual(l.edges.count, 3, tag)
-                    var controls = [("shutter", l.shutter), ("gallery", l.gallery), ("settings", l.settings)]
+                    var controls = [("shutter", l.shutter), ("gallery", l.gallery), ("settings", l.settings), ("pro", l.pro)]
                         + l.edges.enumerated().map { ("edge \($0.offset)", $0.element) }
                     if lifted != nil { controls.append(("panel", l.panel)) } else { XCTAssertEqual(l.panel, .zero, tag) }
                     for (name, r) in controls {
@@ -53,7 +53,7 @@ final class StrataLayoutTests: XCTestCase {
                 XCTAssertLessThan(left.shutter.midX, size.width / 2, phone.name)
                 XCTAssertTrue(right.edges[0].midX > right.edges[1].midX && right.edges[1].midX > right.edges[2].midX, phone.name)
                 XCTAssertTrue(left.edges[0].midX < left.edges[1].midX && left.edges[1].midX < left.edges[2].midX, phone.name)
-                for ((name, r), (_, m)) in zip(all(right), all(left)) {
+                for ((name, r), (_, m)) in zip(all(right), all(left)) where !["settings", "pro"].contains(name) {   // those two stay put: DesignKeysTests
                     XCTAssertEqual(m.minX, r == .zero || name == "picture" ? r.minX : size.width - r.maxX, accuracy: 0.001, "\(phone.name) \(name) mirrors")
                     XCTAssertEqual(m.minY, r.minY, accuracy: 0.001, "\(phone.name) \(name)")
                     XCTAssertEqual(m.size, r.size, "\(phone.name) \(name)")
@@ -108,8 +108,8 @@ final class StrataLayoutTests: XCTestCase {
         }
     }
 
-    /// Every Light key keeps 44 pt on every phone, both hands, with four keys or five (aperture on a variable lens). Where five
-    /// would not fit beside Pro and Auto (a zoomed iPhone 18 Pro, 375 pt), Pro and Auto move beside the ruler.
+    /// Every Light key keeps 44 pt on every phone, both hands, with four keys or five (aperture on a variable lens). With Pro at the
+    /// top, Auto alone shares the row, so five keys fit beside it even on a zoomed iPhone 18 Pro (375 pt).
     func testTheLightKeysFit() {
         for phone in PopLayoutTests.phones {
             for hand in [Hand.right, .left] {
@@ -119,12 +119,13 @@ final class StrataLayoutTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: panel, count: count), 44, tag)
                     XCTAssertGreaterThanOrEqual(StrataLayout.modeKeyWidth(keys: StrataLayout.modeKeysInRow(panel: panel, count: count) ? count : 0), 44, tag)
                 }
-                XCTAssertTrue(StrataLayout.modeKeysInRow(panel: panel, count: 4), phone.name)   // four keys never move Pro and Auto
-                if phone.size.width >= 402 { XCTAssertTrue(StrataLayout.modeKeysInRow(panel: panel, count: 5), phone.name) }
+                XCTAssertTrue(StrataLayout.modeKeysInRow(panel: panel, count: 4), phone.name)
+                XCTAssertTrue(StrataLayout.modeKeysInRow(panel: panel, count: 5), phone.name)
             }
         }
         let narrow = StrataLayout.resolve(size: CGSize(width: 375, height: 812), safe: Insets(top: 50, bottom: 34), hand: .right, lifted: .light).panel
-        XCTAssertFalse(StrataLayout.modeKeysInRow(panel: narrow, count: 5))
+        XCTAssertTrue(StrataLayout.modeKeysInRow(panel: narrow, count: 5))
+        XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: narrow, count: 5), 44)
         XCTAssertEqual(StrataLayout.modeKeyWidth(keys: 4), 52)
     }
 
@@ -159,8 +160,8 @@ final class StrataLayoutTests: XCTestCase {
         }
     }
 
-    /// The Light sheet's Pro and Auto keys sit on the thumb's side: leading for the left hand, trailing for the right.
-    func testProAndAutoMirrorForTheLeftHand() {
+    /// The Light sheet's Auto key sits on the thumb's side: leading for the left hand, trailing for the right.
+    func testAutoMirrorsForTheLeftHand() {
         XCTAssertTrue(StrataLayout.modeKeysLead(.left))
         XCTAssertFalse(StrataLayout.modeKeysLead(.right))
     }

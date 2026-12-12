@@ -33,9 +33,13 @@ struct WellglassLayout: Equatable {
         let prints = CGRect(x: right - row, y: rowY, width: row, height: row)
         let meter = CGRect(x: ruby.maxX + 10, y: rowY, width: prints.minX - 10 - ruby.maxX - 10, height: row)
 
-        let top = safe.top + 8
+        // The hood starts under the top keys, and low enough that the picker over the right wheel (centred on the hood) clears Pro:
+        // the hood's centre is the region's, so the region's top is put down twice as far as the centre must go.
+        let keys = CameraDesign.keys(size: size, safe: safe)
+        let centre = keys.pro.maxY + 8 + CGFloat(count) * 50 - 6 + 8 + wheelHeight / 2
+        let top = max(keys.settings.maxY + 10, 2 * centre - (rowY - 12))
         let wheelX = (l: safe.left + edge, r: size.width - safe.right - edge - wheelWidth)
-        let region = CGRect(x: wheelX.l + wheelWidth + 8, y: top + 44 + 10, width: wheelX.r - 8 - (wheelX.l + wheelWidth + 8), height: rowY - 12 - (top + 54))
+        let region = CGRect(x: wheelX.l + wheelWidth + 8, y: top, width: wheelX.r - 8 - (wheelX.l + wheelWidth + 8), height: rowY - 12 - top)
         let inner = region.insetBy(dx: bevel, dy: bevel)
         let fit = CameraDeck.fit(CGSize(width: 3, height: 4), in: inner.size)
         let picture = fit.offsetBy(dx: inner.minX, dy: inner.minY)
@@ -45,15 +49,15 @@ struct WellglassLayout: Equatable {
         let wheelLeft = CGRect(x: wheelX.l, y: wheelY, width: wheelWidth, height: wheelHeight)
         let wheelRight = CGRect(x: wheelX.r, y: wheelY, width: wheelWidth, height: wheelHeight)
         let keyTop = wheelY - 8 - CGFloat(count) * 50 + 6
-        let keys = (0..<count).map { CGRect(x: wheelX.r, y: keyTop + CGFloat($0) * 50, width: wheelWidth, height: 44) }
+        let picker = (0..<count).map { CGRect(x: wheelX.r, y: keyTop + CGFloat($0) * 50, width: wheelWidth, height: 44) }
 
         return WellglassLayout(
             hood: hood, picture: picture, wheelLeft: wheelLeft, wheelRight: wheelRight, ruby: ruby, meter: meter, prints: prints,
             turret: turret, shutter: shutter,
-            settings: CGRect(x: region.minX, y: top, width: 44, height: 44),
-            mirror: CGRect(x: region.midX - 48, y: top, width: 96, height: 44),
-            pro: CGRect(x: region.maxX - 56, y: top, width: 56, height: 44),
-            keys: keys)
+            settings: keys.settings,
+            mirror: CGRect(x: size.width / 2 - 48, y: keys.settings.midY - 22, width: 96, height: 44),
+            pro: keys.pro,
+            keys: picker)
     }
 
     /// The keys the right wheel can set in Pro, aperture only where the lens's varies (`ControlsModel.proKeys`); focus is the left wheel's.

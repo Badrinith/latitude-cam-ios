@@ -210,8 +210,10 @@ struct SettingsScreen: View {
 
     private func list(two: Bool) -> some View {
         page {
-            // The top rail: title over caption; Close is a 52 pt key here on a phone and goes to the Duo's side strip by itself.
-            HStack(alignment: .top) {
+            // The top rail: back on the left, as on every page, then title over caption; back is a 52 pt key here on a phone and goes
+            // to the Duo's side strip by itself.
+            HStack(alignment: .top, spacing: 10) {
+                BarGlyph(symbol: "chevron.left", label: "Back", action: onClose)
                 VStack(alignment: .leading, spacing: 4) {
                     largeTitle("Settings")
                     Text("\(AppInfo.name) \(AppInfo.version)".uppercased()).galleryLabel()
@@ -219,7 +221,6 @@ struct SettingsScreen: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                BarGlyph(symbol: "xmark", label: "Close", action: onClose)
             }
             .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
             VStack(alignment: .leading, spacing: 20) {

@@ -24,9 +24,8 @@ struct StrataScreen: View {
                 .simultaneousGesture(TapGesture().onEnded { lower() })
             SheetSlip(controls: c, ink: .white, ground: .black)
                 .place(CGRect(x: StrataLayout.margin + 52, y: deck.safe.top + 8, width: deck.size.width - 2 * (StrataLayout.margin + 52), height: 64))
-            key(l.settings, label: "Settings", action: deck.openSettings) {
-                Image(systemName: "gearshape.fill").font(.system(size: 18, weight: .semibold))
-            }
+            SettingsKey(press: c.press) { lower(); deck.openSettings() }.place(l.settings)
+            ProKey(on: c.isPro, press: c.press) { deck.setPro(!c.isPro) }.place(l.pro)
             key(l.gallery, label: "Photos", action: deck.openGallery) {
                 Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .semibold))
             }
@@ -314,8 +313,8 @@ struct StrataScreen: View {
         .accessibilityValue(stock?.name ?? "none")
     }
 
-    /// Light: the exposure-compensation ruler in auto; in Pro a row of four or five keys (aperture where the lens's varies) with a
-    /// ruler for the lit one. Pro and Auto beside the keys, or beside the ruler when the keys need the whole row to keep 44 pt.
+    /// Light: the exposure-compensation ruler in auto; in Pro (the top key) a row of four or five keys (aperture where the lens's
+    /// varies) with a ruler for the lit one. Auto beside the keys, or beside the ruler when the keys need the whole row to keep 44 pt.
     private func light(_ tint: Color) -> some View {
         let c = deck.controls, keys = c.proKeys(Self.lightKeys), ruled = Self.ruled(pro: c.isPro, lit: c.dial.lit, keys: keys)
         let panel = StrataLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, lifted: .light).panel
@@ -323,7 +322,7 @@ struct StrataScreen: View {
         let mode = StrataLayout.modeKeyWidth(keys: c.isPro && inRow ? keys.count : 0), lead = StrataLayout.modeKeysLead(deck.hand)
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
-                if inRow && lead { proKey(tint, width: mode); autoKey(width: mode) }
+                if inRow && lead { autoKey(width: mode) }
                 if c.isPro {
                     ForEach(keys, id: \.self) { k in lightKey(k, on: ruled == .key(k), tint: tint) }
                 } else {
@@ -331,13 +330,13 @@ struct StrataScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
                         .accessibilityHidden(true)
                 }
-                if inRow && !lead { proKey(tint, width: mode); autoKey(width: mode) }
+                if inRow && !lead { autoKey(width: mode) }
             }
             .frame(height: 44)
             HStack(spacing: 6) {
-                if !inRow && lead { proKey(tint, width: mode); autoKey(width: mode) }
+                if !inRow && lead { autoKey(width: mode) }
                 lightRuler(ruled, tint: tint)
-                if !inRow && !lead { proKey(tint, width: mode); autoKey(width: mode) }
+                if !inRow && !lead { autoKey(width: mode) }
             }
         }
     }
@@ -375,21 +374,6 @@ struct StrataScreen: View {
             SheetRuler(value: LoadedScreen.printed(f), spoken: ControlStyle.fullName(f.name), spokenValue: LoadedScreen.spoken(f), close: lower,
                        ink: tint, ground: .clear, shade: .black.opacity(0.3)) { by in if c.dial.lit != k { c.light(k) }; c.step(by) }
         }
-    }
-
-    private func proKey(_ tint: Color, width: CGFloat) -> some View {
-        let pro = deck.controls.isPro
-        return Button { deck.setPro(!pro) } label: {
-            Text("Pro").font(.system(size: 13, weight: .bold))
-                .foregroundStyle(pro ? .black : .white)
-                .frame(width: width).frame(maxHeight: .infinity)
-                .background(pro ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.6), lineWidth: 1))
-        }
-        .buttonStyle(StrataPress { deck.controls.press() })
-        .accessibilityLabel("Pro controls")
-        .accessibilityValue(pro ? "on" : "off, automatic")
-        .accessibilityHint("Shows shutter, ISO, white balance and focus. Off, the camera sets them itself.")
     }
 
     /// Every setting back to automatic.
