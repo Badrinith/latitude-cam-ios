@@ -6,8 +6,10 @@ import SwiftUI
 /// The caller must give it the picture's aspect ratio: the render graph stretches to fill the drawable.
 struct EditorCanvas: UIViewRepresentable {
     let renderer: EditorRenderer
+    /// VoiceOver: what the picture cannot do (a brush mask is painted by touch).
+    var hint = ""
 
-    init(renderer: EditorRenderer) { self.renderer = renderer }
+    init(renderer: EditorRenderer, hint: String = "") { self.renderer = renderer; self.hint = hint }
 
     /// The drawable follows the bounds (MTKView resizes it only when `currentDrawable` is read, which this view never does);
     /// each new size hands the layer to the renderer again, which redraws the last picture at that size.
@@ -45,7 +47,7 @@ struct EditorCanvas: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: MTKView, context: Context) {}
+    func updateUIView(_ view: MTKView, context: Context) { view.accessibilityHint = hint }
 
     static func dismantleUIView(_ view: MTKView, coordinator: ()) {
         guard let layer = view.layer as? CAMetalLayer else { return }

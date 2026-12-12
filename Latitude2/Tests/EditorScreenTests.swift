@@ -4,7 +4,7 @@ import LatitudeKit
 
 final class EditorScreenTests: XCTestCase {
     func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop", "Effects"])
+        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop", "Masks", "Effects"])
     }
 
     func testToolsOfEachGroup() {
@@ -412,5 +412,101 @@ extension EditorScreenTests {
         XCTAssertEqual(m.recipe, m.unedited)
         XCTAssertTrue(m.recipe.effects.isNeutral)
         XCTAssertEqual(m.recipe.effects.unknown["future"], .number(3))
+    }
+
+    // MARK: Masks
+
+    func testMaskTools() {
+        let id = UUID()
+        let b = Tool.selection(id, .brightness)
+        XCTAssertEqual(b.map(\.label), ["Darkest", "Brightest", "Feather", "Amount"])
+        XCTAssertEqual(b[0].key, \Recipe.[mask: id].low)
+        XCTAssertEqual(b[1].key, \Recipe.[mask: id].high)
+        for t in b { XCTAssertEqual(t.range, 0...1); XCTAssertEqual(t.step, 0.01) }
+        XCTAssertEqual(Tool.readout(1, b[3]), "100%")
+        XCTAssertEqual(Tool.readout(0.6, b[0]), "60")
+        let c = Tool.selection(id, .colour)
+        XCTAssertEqual(c.map(\.label), ["Hue", "Range", "Feather", "Amount"])
+        XCTAssertEqual(c[0].range, 0...360); XCTAssertEqual(c[0].step, 1)
+        XCTAssertEqual(Tool.readout(220, c[0]), "220°")
+        XCTAssertEqual(c[1].range, 1...90); XCTAssertEqual(c[1].step, 1)
+        XCTAssertEqual(Tool.readout(30, c[1]), "30°")
+        XCTAssertEqual(Tool.selection(id, .brush).map(\.label), ["Amount"])
+
+        let light = Tool.local(id, .light)
+        XCTAssertEqual(light.map(\.label), ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
+        XCTAssertEqual(light[0].key, \Recipe.[mask: id].local.exposure)
+        XCTAssertEqual(light[0].range, -3...3); XCTAssertEqual(light[0].step, 0.05)
+        XCTAssertEqual(Tool.readout(0.35, light[0]), "+0.35")
+        let colour = Tool.local(id, .colour)
+        XCTAssertEqual(colour.map(\.label), ["Temperature", "Tint", "Vibrance", "Saturation"])
+        for t in colour { XCTAssertEqual(t.range, -1...1) }
+        let detail = Tool.local(id, .detail)
+        XCTAssertEqual(detail.map(\.label), ["Clarity", "Texture", "Dehaze", "Sharpen"])
+        for t in detail.prefix(3) { XCTAssertEqual(t.range, -1...1) }
+        XCTAssertEqual(detail[3].range, 0...1)
+        XCTAssertTrue(Tool.local(id, .curve).isEmpty)
+        XCTAssertEqual(LocalSection.allCases.map(\.title), ["Light", "Colour", "Curve", "Detail"])
+        XCTAssertTrue(Tool.tools(.masks).isEmpty)
+
+        let every = MaskKind.allCases.flatMap { Tool.selection(id, $0) } + LocalSection.allCases.flatMap { Tool.local(id, $0) }
+        for t in every { XCTAssertTrue(t.range.contains(Recipe.neutral[keyPath: t.key]), t.label) }
+    }
+
+    @MainActor func testHugeMaskValuesReadOut() {
+        let id = UUID()
+        var m = Mask(id: id, kind: .colour)
+        m.local.exposure = 1e300; m.hue = -1e9; m.amount = .nan
+        var r = Recipe.neutral; r.masks = [m]
+        let exposure = Tool.local(id, .light)[0], c = Tool.selection(id, .colour)
+        XCTAssertEqual(Tool.readout(r[keyPath: exposure.key], exposure), "+3.00")
+        XCTAssertEqual(Tool.readout(r[keyPath: c[0].key], c[0]), "0°")
+        XCTAssertEqual(Tool.readout(r[keyPath: c[3].key], c[3]), "0%")
+        for t in c + LocalSection.allCases.flatMap({ Tool.local(id, $0) }) { _ = Tool.readout(.nan, t); _ = Tool.readout(-.infinity, t) }
+    }
+
+    @MainActor func testMaskTitlesCountFromOne() {
+        var r = Recipe.neutral
+        r.masks = [Mask(kind: .colour), Mask(kind: .brush)]
+        XCTAssertEqual(MaskPanel.title(r, r.masks[0].id), "Colour 1")
+        XCTAssertEqual(MaskPanel.title(r, r.masks[1].id), "Brush 2")
+        XCTAssertEqual(MaskPanel.addHint(count: 7), "")
+    }
+
+    func testCanvasPointsMapToTheSource() throws {
+        let full = CGSize(width: 4000, height: 3000)
+        func at(_ x: CGFloat, _ y: CGFloat, _ picture: CGSize, _ crop: Crop) throws -> SIMD2<Double> {
+            try XCTUnwrap(BrushMath.point(CGPoint(x: x, y: y), in: picture, crop: crop, fullSize: full))
+        }
+        let wide = CGSize(width: 400, height: 300), tall = CGSize(width: 300, height: 400)
+        let centre = try at(200, 150, wide, Crop())
+        XCTAssertEqual(centre.x, 0.5, accuracy: 1e-6); XCTAssertEqual(centre.y, 0.5, accuracy: 1e-6)
+        let origin = try at(0, 0, wide, Crop())
+        XCTAssertEqual(origin.x, 0, accuracy: 1e-6); XCTAssertEqual(origin.y, 0, accuracy: 1e-6)
+        let turned = try at(300, 0, tall, Crop(quarterTurns: 1))          // the top-right of the turned picture
+        XCTAssertEqual(turned.x, 0, accuracy: 1e-3); XCTAssertEqual(turned.y, 0, accuracy: 1e-3)
+        let flipped = try at(0, 0, wide, Crop(flipped: true))
+        XCTAssertEqual(flipped.x, 1, accuracy: 1e-6); XCTAssertEqual(flipped.y, 0, accuracy: 1e-6)
+        var tilted = Crop(); tilted.straighten = 10
+        let box = CropGeometry(crop: tilted, fullSize: full).uncropped().outputSize
+        let corner = try at(0, 0, CGSize(width: box.width / 10, height: box.height / 10), tilted)
+        XCTAssertTrue(corner.x < 0 || corner.x > 1 || corner.y < 0 || corner.y > 1, "\(corner)")   // the raster clips it
+        XCTAssertNil(BrushMath.point(.zero, in: .zero, crop: Crop(), fullSize: full))
+        XCTAssertNil(BrushMath.point(CGPoint(x: CGFloat.nan, y: 0), in: wide, crop: Crop(), fullSize: full))
+    }
+
+    func testStrokesAreSpacedAndCapped() {
+        let s = BrushStroke(points: [0.5, 0.5], radius: 0.05)
+        XCTAssertNil(BrushMath.adding([0.501, 0.5], to: s))
+        XCTAssertEqual(BrushMath.adding([0.52, 0.5], to: s)?.points, [0.5, 0.5, 0.52, 0.5])
+        // On a 4:3 picture a step down the short side is shorter in long-edge units: 0.015 of the height is 0.01125.
+        XCTAssertNil(BrushMath.adding([0.5, 0.515], to: s, fullSize: CGSize(width: 4000, height: 3000)))
+        let full = BrushStroke(points: (0..<4096).flatMap { [Double($0) / 4096, 0] }, radius: 0.05)
+        XCTAssertNil(BrushMath.adding([0.5, 0.9], to: full))
+    }
+
+    func testBrushRadiusFollowsSize() {
+        XCTAssertEqual(BrushSettings().radius, 0.01 + 0.24 * 0.3, accuracy: 1e-12)
+        XCTAssertEqual(BrushSettings(), BrushSettings(size: 0.3, feather: 0.5, flow: 1, erase: false))
     }
 }

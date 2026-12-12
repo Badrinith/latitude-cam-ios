@@ -170,7 +170,7 @@ Twelve groups in a sideways-scrolling row, the picture above, the active group's
 | Detail | Sharpen, clarity, texture, dehaze, noise reduction, colour noise |
 | Optics | Lens correction, fringe removal, distortion, vignette, vignette midpoint |
 | Crop | Original, square, 2:3, 4:5, 9:16; straighten; flip; rotate; perspective |
-| Masks | By brightness, colour, depth, subject, brush. Any tool can be applied inside a mask |
+| Masks | By brightness, colour, depth, subject, brush. The local tools apply inside a mask (below) |
 | Effects | Light leak, dust and scratches, film border, date stamp, glow |
 | Retouch | Heal, clone, dust removal, brush size |
 
@@ -182,6 +182,7 @@ Behaviour:
 - The picture keeps its 4:3 shape on screen. Crop is shown as a window over the dimmed picture and is applied only at export.
 - Each tool is a sheet of glass over the picture. A sheet opened from another sits in front of it, and a swipe down goes back.
 - Hue, saturation and brightness edits in Mixer are done in a perceptual space (OKLCH), so changing a colour's hue does not change its brightness **[call]**.
+- Inside a mask the local tools work: Light, Colour, Curve, and Detail's clarity, texture, dehaze and sharpen. Film, Crop, Effects, Optics, Mixer, Grade, noise reduction and grain stay whole-picture **[decided, owner 2026-12-12]**.
 - Subject masks and automatic dust removal use Apple's on-device recognition and are labelled as such in the app. Nothing generative is used **[decided]**.
 - The editor also opens pictures from the Photos library and RAW files from other cameras. They get every tool, but not the full negative, and the app says so **[decided]**.
 
@@ -251,7 +252,7 @@ This is several projects. Proposed order, each with its own plan **[call]**:
 4. Library: roll, negative screen, export, first run, settings. Built first in part (owner, 2026-12-03): 4A the gallery and settings, `docs/superpowers/plans/2026-12-03-latitude-2-phase-4a-gallery-settings.md`; 4B the negative, export, the roll's keys and first run, `docs/superpowers/plans/2026-12-04-latitude-2-phase-4b-negative-export-first-run.md`.
 5. Colour measurement and the first calibrated phones.
 6. Editor, second half: Mixer, Grade, Detail, Optics, Crop, Effects. Split (builder's call), each plan finishing whole groups: 6A Mixer and Grade, `docs/superpowers/plans/2026-12-04-latitude-2-phase-6a-mixer-grade.md`; 6B Detail and Optics, `docs/superpowers/plans/2026-12-04-latitude-2-phase-6b-detail-optics.md`; 6C Crop, `docs/superpowers/plans/2026-12-05-latitude-2-phase-6c-crop.md`; 6D Effects, `docs/superpowers/plans/2026-12-05-latitude-2-phase-6d-effects.md`.
-7. Masks and Retouch.
+7. Masks and Retouch. Split (builder's call): 7A masks by brightness, colour and brush, `docs/superpowers/plans/2026-12-12-latitude-2-phase-7a-masks.md`; 7B subject and depth masks, using Apple's on-device recognition and labelled in the app, with depth saved at the shutter; 7C Retouch (heal, clone, dust removal, brush size), nothing generative.
 8. HDR develop and export.
 9. Film stage B.
 10. Opening photos not shot in Latitude: an import screen and a second input path into the renderer.

@@ -53,29 +53,35 @@ actor FrameImages {
         // already stored (resume() would re-send every photo to Photos).
         // A grade with no wheel amount above 0 is the picture without it (a leftover hue or a balance moves nothing), so it
         // drops to format 3 like the renderer drops it: same picture, same digest. Neutral effects drop first, to format 6; then a
-        // neutral crop, to format 5; then detail and optics, to format 4.
+        // neutral crop, to format 5; then detail and optics, to format 4. Neutral masks drop before all of them, to format 7.
+        let noMasks = r.masks.allSatisfy(\.isNeutral)
         let noEffects = r.effects.isNeutral
         let noCrop = noEffects && r.crop.isNeutral
         let noDetailOptics = noCrop && r.detail.isNeutral && r.optics.isNeutral
         let noMixerGrade = noDetailOptics && r.mixer.isNeutral && r.grade.isNeutral
         let noFilmExtras = noMixerGrade && r.film.fade == 0 && r.film.push == 0
-        if noEffects, let old = oldest(bytes, dropCrop: noCrop, dropDetailOptics: noDetailOptics, dropMixerGrade: noMixerGrade, dropFilmExtras: noFilmExtras) {
+        if noMasks, let old = oldest(bytes, dropEffects: noEffects, dropCrop: noCrop, dropDetailOptics: noDetailOptics, dropMixerGrade: noMixerGrade, dropFilmExtras: noFilmExtras) {
             bytes = old
         }
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(format: "%016llx", h)
     }
-    /// Format 7's bytes as format 6 wrote them (no `effects`, version 6); with `dropCrop` as format 5 wrote them (no `crop`, version
+    /// Format 8's bytes as format 7 wrote them (no `masks`, version 7); with `dropEffects` as format 6 wrote them (no `effects`,
+    /// version 6); with `dropCrop` as format 5 wrote them (no `crop`, version
     /// 5); with `dropDetailOptics` as format 4 wrote them (no `detail`
     /// or `optics`, version 4); with `dropMixerGrade` as format 3 wrote them (no `mixer` or `grade`, version 3); and with
     /// `dropFilmExtras` as format 2 wrote them (no film `fade` or `push`, version 2).
     /// Keys stay sorted. Each step applies only when the ones before it did.
-    private static func oldest(_ bytes: Data, dropCrop: Bool, dropDetailOptics: Bool, dropMixerGrade: Bool, dropFilmExtras: Bool) -> Data? {
+    private static func oldest(_ bytes: Data, dropEffects: Bool, dropCrop: Bool, dropDetailOptics: Bool, dropMixerGrade: Bool, dropFilmExtras: Bool) -> Data? {
         guard case .object(var r)? = try? JSONDecoder().decode(JSONValue.self, from: bytes),
               case .object(var film)? = r["film"], case .number(let version)? = r["version"] else { return nil }
-        r["effects"] = nil
-        var v = version == 7 ? 6 : version
+        r["masks"] = nil
+        var v = version == 8 ? 7 : version
+        if dropEffects {
+            r["effects"] = nil
+            if v == 7 { v = 6 }
+        }
         if dropCrop {
             r["crop"] = nil
             if v == 6 { v = 5 }

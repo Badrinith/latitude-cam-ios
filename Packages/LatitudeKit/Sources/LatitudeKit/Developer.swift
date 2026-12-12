@@ -107,13 +107,16 @@ public struct Developer: Sendable {
     /// As `render`, encoded into `target` (any size) on the caller's command buffer; the caller commits and presents.
     /// `crop: false` is the editor's canvas: turned, flipped, straightened and in perspective, but the whole box, not the crop.
     /// The effects and the vignette then sit on the crop window, so the canvas shows them where the export has them.
-    public func encode(_ open: OpenNegative, recipe: Recipe, into target: MTLTexture, on commandBuffer: MTLCommandBuffer, crop: Bool = true) throws {
+    /// `showMask`: the mask, by id, the canvas tints red where it selects; never saved or exported.
+    public func encode(_ open: OpenNegative, recipe: Recipe, into target: MTLTexture, on commandBuffer: MTLCommandBuffer, crop: Bool = true,
+                       showMask: UUID? = nil) throws {
         let g = CropGeometry(crop: recipe.crop, fullSize: open.image.fullSize), box = g.uncropped()
         let r = g.crop.rect, size = box.outputSize      // the crop as rendered: clamped and kept inside the source
         let window = CGRect(x: r.minX * size.width, y: r.minY * size.height, width: r.width * size.width, height: r.height * size.height)
         try graph.encode(open.image.texture, fullSize: open.image.fullSize, recipe: recipe, asShot: open.asShot,
                          into: target, on: commandBuffer, seed: open.seed, geometry: crop ? g : box,
-                         stamp: open.stamp, picture: crop ? nil : window)
+                         stamp: open.stamp, picture: crop ? nil : window,
+                         showMask: showMask.flatMap { id in recipe.masks.firstIndex { $0.id == id } })
     }
 
     /// The grain seed for a negative: it depends only on the id (FNV-1a of its bytes), so a photograph keeps its grain

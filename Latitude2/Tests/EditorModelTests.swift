@@ -220,4 +220,179 @@ import LatitudeKit
         m.pick(.stock(id: "harvest-200"))
         XCTAssertEqual(m.recipe.film.grainSize, 0.4)
     }
+
+    // MARK: Masks
+
+    func testAddDeleteAndUndo() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.colour))
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .colour)])
+        m.undo(); XCTAssertTrue(m.recipe.masks.isEmpty); XCTAssertFalse(m.canUndo)
+        m.redo(); XCTAssertEqual(m.recipe.masks.map(\.id), [id])
+        m.deleteMask(id)
+        XCTAssertTrue(m.recipe.masks.isEmpty)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .colour)])
+    }
+
+    func testAddStopsAtEight() throws {
+        let (m, _) = try make()
+        for _ in 0..<8 { XCTAssertNotNil(m.addMask(.brush)) }
+        let before = m.recipe
+        XCTAssertNil(m.addMask(.brush))
+        XCTAssertEqual(m.recipe, before)
+        XCTAssertEqual(MaskPanel.addHint(count: 8), "Eight masks is the most. Delete one to add another.")
+    }
+
+    // Ruling 1: deleting ends the drag first, so the drag and the delete are two undo steps.
+    func testDeletingTheChosenMaskMidDragIsSafe() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brightness))
+        let key = \Recipe.[mask: id].local.exposure
+        m.beginGesture()
+        m.change { $0[keyPath: key] = 1 }
+        m.deleteMask(id)
+        m.change { $0[keyPath: key] = 2 }
+        m.endGesture()
+        XCTAssertTrue(m.recipe.masks.isEmpty)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks.map(\.id), [id]); XCTAssertEqual(m.recipe[mask: id].local.exposure, 1)
+        m.undo()
+        XCTAssertEqual(m.recipe[mask: id].local.exposure, 0); XCTAssertEqual(m.recipe.masks.count, 1)
+    }
+
+    func testResetToolOnAMaskSliderIsZero() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.colour))
+        m.change { $0[mask: id].local.contrast = 0.4 }
+        m.resetTool(\.[mask: id].local.contrast)
+        XCTAssertEqual(m.recipe[mask: id].local.contrast, 0)
+        XCTAssertEqual(m.recipe.masks.map(\.id), [id])
+    }
+
+    func testPasteCarriesToneMasksButNotBrushes() throws {
+        var look = Recipe.neutral
+        let bright = Mask(kind: .brightness), brush = Mask(kind: .brush)
+        look.masks = [bright, brush]
+        let (a, d) = try make(look)
+        a.copy()
+        var frame = Recipe.neutral
+        let own = Mask(kind: .brush), colour = Mask(kind: .colour)
+        frame.masks = [own, colour]
+        frame.crop.aspect = .square
+        let (b, _) = try make(frame, on: d)
+        b.paste()
+        XCTAssertEqual(Set(b.recipe.masks.map(\.id)), [bright.id, own.id])
+        XCTAssertEqual(b.recipe.crop, frame.crop)
+        let (c, _) = try make(frame, on: d)
+        c.apply(NamedRecipe(name: "Look", recipe: look))
+        XCTAssertEqual(Set(c.recipe.masks.map(\.id)), [bright.id, own.id])
+        XCTAssertEqual(c.recipe.crop, frame.crop)
+    }
+
+    func testALookNeverPushesTheFramesBrushesPastTheLimit() throws {
+        var look = Recipe.neutral
+        look.masks = (0..<Mask.limit).map { Mask(kind: $0.isMultiple(of: 2) ? .brightness : .colour) }
+        let (a, d) = try make(look)
+        a.copy()
+        var frame = Recipe.neutral
+        frame.masks = [Mask(kind: .brush), Mask(kind: .colour), Mask(kind: .brush), Mask(kind: .brush)]
+        let brushes = frame.masks.filter { $0.kind == .brush }.map(\.id)
+        let expected = brushes + look.masks.prefix(Mask.limit - 3).map(\.id)
+        let (b, _) = try make(frame, on: d)
+        b.paste()
+        XCTAssertEqual(b.recipe.masks.map(\.id), expected)
+        let (c, _) = try make(frame, on: d)
+        c.apply(NamedRecipe(name: "Look", recipe: look))
+        XCTAssertEqual(c.recipe.masks.map(\.id), expected)
+    }
+
+    func testResetInMasksResetsTheLook() throws {
+        var r = Recipe.neutral
+        r.masks = [Mask(kind: .brightness), Mask(kind: .brush)]
+        let (m, _) = try make(r)
+        m.reset()
+        XCTAssertEqual(m.recipe, m.unedited)
+        XCTAssertEqual(m.recipe.masks, [])
+    }
+
+    // Ruling 6: a mask that changes something, then compare shows the unmasked base.
+    func testCompareShowsNoMasks() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brightness))
+        m.change { $0[mask: id].local.exposure = 1 }
+        m.comparing = true
+        XCTAssertTrue(m.shown.masks.isEmpty)
+        XCTAssertEqual(m.shown, m.unedited)
+    }
+
+    func testOneStrokeIsOneUndoStep() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        let brush = BrushSettings()
+        m.beginGesture()
+        m.change { $0[mask: id].strokes.append(BrushStroke(points: [0.1, 0.1], radius: brush.radius, feather: brush.feather, flow: brush.flow)) }
+        for k in 1...20 {
+            let s = try XCTUnwrap(BrushMath.adding([0.1 + 0.03 * Double(k), 0.1], to: m.recipe[mask: id].strokes[0]))
+            m.change { $0[mask: id].strokes[0] = s }
+        }
+        m.endGesture()
+        XCTAssertEqual(m.recipe[mask: id].strokes.first?.points.count, 42)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
+    }
+
+    func testClearRemovesEveryStroke() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        m.change {
+            $0[mask: id].strokes = [BrushStroke(points: [0.1, 0.1]), BrushStroke(points: [0.2, 0.2], erase: true)]
+            $0[mask: id].invert = true; $0[mask: id].amount = 0.6; $0[mask: id].local.exposure = 1
+        }
+        let before = m.recipe
+        m.clearStrokes(id)
+        var cleared = before; cleared[mask: id].strokes = []
+        XCTAssertEqual(m.recipe, cleared)
+        m.undo()
+        XCTAssertEqual(m.recipe, before)
+    }
+
+    /// A touch the system cancels still lifts (the pad's gesture state resets): the next touch is a new stroke and its own step.
+    func testACancelledTouchEndsItsStroke() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        var pad = BrushStroking()
+        pad.touch([0.1, 0.1], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.touch([0.2, 0.1], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.lift(m)                                                     // cancelled
+        XCTAssertFalse(m.gesturing)
+        let first = m.recipe
+        pad.touch([0.5, 0.5], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.touch([0.6, 0.5], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.lift(m)
+        XCTAssertEqual(m.recipe[mask: id].strokes.map(\.points), [[0.1, 0.1, 0.2, 0.1], [0.5, 0.5, 0.6, 0.5]])
+        m.undo()
+        XCTAssertEqual(m.recipe, first)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
+    }
+
+    /// The pad lifts on both `onEnded` and its gesture state's reset: the second lift changes nothing, not even a later drag.
+    func testLiftingTwiceIsHarmless() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        var pad = BrushStroking()
+        pad.touch([0.1, 0.1], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.lift(m)
+        let painted = m.recipe
+        m.beginGesture()                                                // a slider drag begins between the two lifts
+        m.change { $0.exposure = 0.5 }
+        pad.lift(m)
+        XCTAssertTrue(m.gesturing, "the second lift leaves the drag alone")
+        m.endGesture()
+        m.undo()
+        XCTAssertEqual(m.recipe, painted)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
+    }
 }

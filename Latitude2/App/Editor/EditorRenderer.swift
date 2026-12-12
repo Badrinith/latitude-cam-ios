@@ -23,8 +23,10 @@ import QuartzCore
     @ObservationIgnored private var layer: CAMetalLayer?
     /// Test hook: the picture drawn with no layer attached.
     @ObservationIgnored private(set) var offscreen: MTLTexture?
-    @ObservationIgnored private var waiting: Recipe?       // shown, not yet started
-    @ObservationIgnored private var current: Recipe?       // the newest shown: what the picture must end on
+    /// A recipe and the mask tinted over it (never saved or exported).
+    private struct Shown { var recipe: Recipe; var mask: UUID? }
+    @ObservationIgnored private var waiting: Shown?        // shown, not yet started
+    @ObservationIgnored private var current: Shown?        // the newest shown: what the picture must end on
     @ObservationIgnored private var inFlight = false
     @ObservationIgnored private var retryPending = false
     @ObservationIgnored private var retries = 0            // since the last render started; bounded so a dead layer stops trying
@@ -101,11 +103,11 @@ import QuartzCore
     /// offscreen until a layer is attached.
     func detach(_ layer: CAMetalLayer) { if self.layer === layer { self.layer = nil } }
 
-    /// Latest wins: replaces any recipe still waiting.
+    /// Latest wins: replaces any recipe still waiting. `mask`: the mask, by id, tinted red where it selects.
     /// A change of `optics.lensCorrection` reopens the negative, as the decode is where it is applied; the recipes shown carry over.
-    func show(_ recipe: Recipe) {
-        waiting = recipe
-        current = recipe
+    func show(_ recipe: Recipe, mask: UUID? = nil) {
+        waiting = Shown(recipe: recipe, mask: mask)
+        current = waiting
         retries = 0
         if var s = source, s.lens != recipe.optics.lensCorrection {
             s.lens = recipe.optics.lensCorrection; source = s     // at once: a second change before the task runs must not reopen twice
@@ -162,11 +164,11 @@ import QuartzCore
 
     private func drawNext() {
         guard !inFlight, !retryPending else { return }
-        guard let negative, let recipe = waiting else { return settle() }
-        guard let target = nextTarget(for: negative, recipe: recipe) else { return retryLater() }
+        guard let negative, let shown = waiting else { return settle() }
+        guard let target = nextTarget(for: negative, recipe: shown.recipe) else { return retryLater() }
         guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
         do {
-            try developer.encode(negative, recipe: recipe, into: target.texture, on: cb, crop: false)
+            try developer.encode(negative, recipe: shown.recipe, into: target.texture, on: cb, crop: false, showMask: shown.mask)
         } catch {
             log.error("editor could not draw: \(error, privacy: .public)")
             waiting = nil
@@ -179,20 +181,20 @@ import QuartzCore
         let mine = generation
         cb.addCompletedHandler { @Sendable [weak self] cb in
             let ok = cb.status == .completed
-            Task { @MainActor in self?.finished(recipe, ok: ok, generation: mine) }
+            Task { @MainActor in self?.finished(shown, ok: ok, generation: mine) }
         }
         cb.commit()
     }
 
-    private func finished(_ recipe: Recipe, ok: Bool, generation: Int) {
+    private func finished(_ shown: Shown, ok: Bool, generation: Int) {
         inFlight = false
         if ok {
             retries = 0
-            if generation == self.generation { lastDrawn = recipe }
+            if generation == self.generation { lastDrawn = shown.recipe }
         } else {
             log.error("editor GPU work failed")
             // Try again, unless something newer waits or the failures go on.
-            if generation == self.generation, waiting == nil, retries < Self.retryLimit { retries += 1; waiting = recipe }
+            if generation == self.generation, waiting == nil, retries < Self.retryLimit { retries += 1; waiting = shown }
         }
         drawNext()
     }

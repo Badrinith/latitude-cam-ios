@@ -18,6 +18,7 @@ public final class GPU: Sendable {
     /// Developing and exporting stills, so a 48 MP develop never makes a viewfinder frame wait behind its tiles.
     public let developQueue: MTLCommandQueue
     private let largestEdge = Mutex(0)
+    private let made = Mutex(0)
 
     private init?(device: MTLDevice) {
         guard let queue = device.makeCommandQueue(), let developQueue = device.makeCommandQueue() else { return nil }
@@ -29,6 +30,7 @@ public final class GPU: Sendable {
     /// rgba16Float, shared storage (free on unified memory, and lets the CPU fill and read it), shader read and write, render target.
     public func texture(width: Int, height: Int) throws -> MTLTexture {
         largestEdge.withLock { $0 = max($0, width, height) }
+        made.withLock { $0 += width * height * 8 }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
         d.usage = [.shaderRead, .shaderWrite, .renderTarget]
         d.storageMode = .shared
@@ -40,6 +42,11 @@ public final class GPU: Sendable {
     var largestEdgeRequested: Int { largestEdge.withLock { $0 } }
 
     func resetLargestEdge() { largestEdge.withLock { $0 = 0 } }
+
+    /// Test hook: bytes of working texture made since the last reset.
+    var bytesMade: Int { made.withLock { $0 } }
+
+    func resetBytesMade() { made.withLock { $0 = 0 } }
 
     /// RGBA, row-major, top row first. The texture must be CPU-readable, as every `texture(width:height:)` is.
     public func read(_ texture: MTLTexture) -> [Float] {
