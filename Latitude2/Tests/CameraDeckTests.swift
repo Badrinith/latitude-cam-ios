@@ -28,6 +28,12 @@ import LatitudeKit
         XCTAssertTrue(CameraDesign.shownStays(was: .pop, now: .pop, shown: .pop))
     }
 
+    /// A design's picture focuses on a tap and has no sideways swipe: Classic's swipe changes film unlabelled, round the list, and
+    /// starts a new roll mid-roll, which only Classic's film rail explains.
+    func testADesignsPictureHasNoFilmSwipe() {
+        XCTAssertNil(CameraScreen.designFocus(feed: nil, lensTurns: 0).swipe)
+    }
+
     func testDesignShutterFiresOnLiftAndCancelsOnDisappear() {
         let (m, spy, _) = model()
         m.onFire = { .saved(frame: 1) }

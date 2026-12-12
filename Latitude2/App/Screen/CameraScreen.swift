@@ -460,7 +460,7 @@ struct CameraScreen: View {
             if let controls {
                 let deck = CameraDeck(
                     picture: AnyView(ViewfinderView(renderer: renderer, source: tap)
-                        .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns, swipe: swipeAcross) }),
+                        .overlay { Self.designFocus(feed: source as? CameraFeed, lensTurns: lensTurns) }),
                     controls: controls, capture: capture, film: loadedStock, size: size, safe: safe, hand: hand,
                     openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
                     onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 },
@@ -479,6 +479,10 @@ struct CameraScreen: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
         .onChange(of: controls?.shots) { winder?.fired() }   // a shot leaves Loaded's lever to be wound
     }
+
+    /// A design's focus tap, without Classic's sideways film swipe: no design shows the rail that explains it, and it would start a
+    /// new roll mid-roll. Each design changes film with its own control.
+    static func designFocus(feed: CameraFeed?, lensTurns: Int) -> FocusTap { FocusTap(feed: feed, lensTurns: lensTurns) }
 
     /// A design's lens step: every lens in the lens wheel's order (the front camera, then the back by zoom), round the list.
     private func stepLens(_ by: Int) {
