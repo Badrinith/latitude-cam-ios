@@ -13,7 +13,8 @@ struct DropScreen: View {
     @State private var downAt: Date?                   // the touch's landing, while one is down
     @State private var holdTask: Task<Void, Never>?
     @State private var track: DropTrack?               // the band is open
-    @State private var along: CGFloat = 0              // the knob's place on the arc
+    @State private var applied = 0                     // stops the value really moved since counting began: where the knob is
+    @State private var left = false                    // this touch has been out of the still radius
     @State private var setting: DropSetting = .ev
     @State private var press: ShutterPress
     @GestureState private var touching = false
@@ -30,9 +31,10 @@ struct DropScreen: View {
         let l = DropLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, place: place)
         let pro = deck.controls.isPro, settings = DropBand.settings(pro: pro)
         let home = CGPoint(x: l.bead.midX, y: l.bead.midY)
-        let shown = DropLayout.clamp(CGPoint(x: home.x + drift.width, y: home.y + drift.height), size: deck.size, safe: deck.safe)
+        let shown = DropLayout.clamp(CGPoint(x: home.x + drift.width, y: home.y + drift.height), size: deck.size, safe: deck.safe, hand: deck.hand)
         let bead = CGRect(x: shown.x - l.bead.width / 2, y: shown.y - l.bead.height / 2, width: l.bead.width, height: l.bead.height)
-        let band = DropBand.resolve(centre: home, size: deck.size, safe: deck.safe, hand: deck.hand, count: settings.count)
+        let band = DropBand.at(track?.anchor ?? home, hand: deck.hand, count: settings.count)
+        let along = knobAlong
         ZStack(alignment: .topLeading) {
             deck.picture.frame(width: deck.size.width, height: deck.size.height)
 
@@ -90,6 +92,7 @@ struct DropScreen: View {
         }
         .foregroundStyle(.white)
         .frame(width: deck.size.width, height: deck.size.height, alignment: .topLeading)
+        .coordinateSpace(.named(Self.space))
         .onChange(of: touching) { _, now in if !now { letGo() } }   // the system took the touch
         .onDisappear { letGo() }
         #if DEBUG
@@ -101,6 +104,10 @@ struct DropScreen: View {
     private var morphs: Bool { !reduceMotion && !reduceTransparency }
     private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.82) }
     private var ruled: DropSetting { DropBand.ruled(setting, pro: deck.controls.isPro) }
+    /// The knob: where counting began, moved by the stops the value really took, so at a wall the knob stops with the value.
+    private var knobAlong: CGFloat { (track?.base ?? 0) + CGFloat(applied) * DropBand.pitch }
+    /// The screen's own space: the band is drawn in it and the finger measured in it.
+    private static let space = "drop"
 
     #if DEBUG
     /// LAT2_DROP_BAND=1 (a launch argument or in the environment) opens the band at launch, for screenshots.
@@ -113,8 +120,8 @@ struct DropScreen: View {
     // MARK: - The touch
 
     private func touch(_ l: DropLayout) -> some Gesture {
-        // Global: a stable space, so the arc measured never moves as the bead or the band redraws.
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+        // The screen's space: it does not move as the bead or the band redraws, and the band is drawn in it.
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .updating($touching) { _, state, _ in state = true }
             .onChanged { g in changed(g) }
             .onEnded { g in ended(g, l) }
@@ -133,30 +140,36 @@ struct DropScreen: View {
             }
         }
         if var t = track {
-            let (step, pick) = t.update(g.location, count: DropBand.settings(pro: deck.controls.isPro).count)
+            let (step, pick, rebased) = t.update(g.location, count: DropBand.settings(pro: deck.controls.isPro).count)
             track = t
-            along = t.along(g.location)
+            if rebased { applied = 0 }
             if let pick { choose(pick) }
-            if step != 0 { set(step) }
+            if step != 0 { applied += set(step) }
         } else if !DropGesture.isStill(g.translation) {
             holdTask?.cancel(); holdTask = nil
+            left = true
             drift = g.translation
         }
     }
 
     private func ended(_ g: DragGesture.Value, _ l: DropLayout) {
         holdTask?.cancel(); holdTask = nil
-        let at = downAt ?? g.time
-        downAt = nil
-        if track != nil { return close() }
-        switch DropGesture.classify(duration: g.time.timeIntervalSince(at), translation: g.translation, velocity: g.velocity) {
+        let at = downAt ?? g.time, wandered = left, duration = g.time.timeIntervalSince(at)
+        downAt = nil; left = false
+        if let t = track {
+            close()
+            // Lifted by the tap's limit, as the hold was firing and before it did anything: the lift wins, and it shoots.
+            if !t.acted, duration <= DropGesture.quick, DropGesture.isStill(g.translation) { shoot() }
+            return
+        }
+        switch DropGesture.classify(duration: duration, translation: g.translation, velocity: g.velocity, left: wandered) {
         case .tap: shoot()
         case .hold: break                                    // lifted as the band was opening: nothing
         case .flick(let way):
             withAnimation(motion) { drift = .zero }
             flick(way)
         case .move:
-            let c = DropLayout.clamp(CGPoint(x: l.bead.midX + g.translation.width, y: l.bead.midY + g.translation.height), size: deck.size, safe: deck.safe)
+            let c = DropLayout.clamp(CGPoint(x: l.bead.midX + g.translation.width, y: l.bead.midY + g.translation.height), size: deck.size, safe: deck.safe, hand: deck.hand)
             let kept = DropLayout.fraction(c, size: deck.size)
             Preferences.dropPlace = kept
             var still = Transaction(); still.disablesAnimations = true
@@ -167,7 +180,7 @@ struct DropScreen: View {
     /// The touch ended without a lift the gesture saw (the system took it, or the screen went): the band closes, the bead goes home.
     private func letGo() {
         holdTask?.cancel(); holdTask = nil
-        downAt = nil
+        downAt = nil; left = false
         press.cancel()
         if track != nil { close() }
         if drift != .zero { withAnimation(motion) { drift = .zero } }
@@ -189,18 +202,20 @@ struct DropScreen: View {
 
     // MARK: - The band
 
-    private func open(at start: CGPoint) {
+    /// The band opens round the thumb at `finger` (the screen's space), its knob under it.
+    private func open(at finger: CGPoint) {
         let c = deck.controls
         setting = DropBand.ruled(setting, pro: c.isPro)
+        let band = DropBand.resolve(centre: finger, size: deck.size, safe: deck.safe, hand: deck.hand, count: DropBand.slots)
         c.press()
         withAnimation(motion) {
-            track = DropTrack(start: start, hand: deck.hand, picked: DropBand.index(of: setting, pro: c.isPro))
-            along = 0
+            track = DropTrack(anchor: band.anchor, hand: deck.hand, finger: finger, picked: DropBand.index(of: setting, pro: c.isPro))
+            applied = 0
         }
     }
 
     private func close() {
-        withAnimation(motion) { track = nil; along = 0 }
+        withAnimation(motion) { track = nil; applied = 0 }
     }
 
     /// Bead `i` picked: it lights, as the keys of the other designs do.
@@ -214,12 +229,23 @@ struct DropScreen: View {
         }
     }
 
-    /// `by` stops of the setting, read from Pro each time: Pro going off while the band is open leaves EV.
-    private func set(_ by: Int) {
-        let c = deck.controls
-        switch ruled {
+    /// `by` stops of the setting, read from Pro each time: Pro going off while the band is open leaves EV. Returns the stops the
+    /// value really moved, signed as `by`: fewer at a wall.
+    private func set(_ by: Int) -> Int {
+        let c = deck.controls, s = ruled
+        let before = Self.position(s, c)
+        switch s {
         case .ev: c.nudgeBias(by)
         case .key(let k): if c.dial.lit != k { c.light(k) }; c.step(by)
+        }
+        return by.signum() * min(abs(Self.position(s, c) - before), abs(by))
+    }
+
+    /// Where a setting's value is along its ladder: EV in thirds, a key by its stop.
+    private static func position(_ s: DropSetting, _ c: ControlsModel) -> Int {
+        switch s {
+        case .ev: Int((c.bias * 3).rounded())
+        case .key(let k): c.dial.index[k] ?? 0
         }
     }
 

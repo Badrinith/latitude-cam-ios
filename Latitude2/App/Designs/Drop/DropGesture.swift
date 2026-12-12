@@ -16,10 +16,10 @@ enum DropGesture {
     /// Still: moved under `still` from where it landed.
     static func isStill(_ t: CGSize) -> Bool { hypot(t.width, t.height) < still }
 
-    /// A tap: lifted by `quick`, still. A hold: still past `quick`. A flick: lifted by `quick`, at least `flickDistance` and `flickSpeed`,
+    /// A tap: lifted by `quick`, still, and never `left` the still radius on the way. A hold: still past `quick`. A flick: lifted by `quick`, at least `flickDistance` and `flickSpeed`,
     /// its way the larger axis of the movement. Anything else moves the bead, so a slow press that drifts never shoots.
-    static func classify(duration: TimeInterval, translation t: CGSize, velocity v: CGSize) -> Kind {
-        if isStill(t) { return duration <= quick ? .tap : .hold }
+    static func classify(duration: TimeInterval, translation t: CGSize, velocity v: CGSize, left: Bool = false) -> Kind {
+        if isStill(t) { return left ? .move : duration <= quick ? .tap : .hold }   // out and back: the bead moved, so no shot
         guard duration <= quick, hypot(t.width, t.height) >= flickDistance, hypot(v.width, v.height) >= flickSpeed else { return .move }
         return .flick(abs(t.width) > abs(t.height) ? (t.width > 0 ? .right : .left) : (t.height < 0 ? .up : .down))
     }

@@ -79,6 +79,7 @@ final class DropLayoutTests: XCTestCase {
                         let b = DropBand.resolve(centre: CGPoint(x: l.bead.midX, y: l.bead.midY), size: size, safe: phone.safe, hand: hand, count: count)
                         let tag = "\(phone.name) \(hand) \(String(describing: place)) \(count)"
                         XCTAssertEqual(b.beads.count, count, tag)
+                        XCTAssertEqual(b.anchor, CGPoint(x: l.bead.midX, y: l.bead.midY), "\(tag): no shift, the knob is the bead")
                         XCTAssertTrue(safe.contains(b.frame), "\(tag) \(b.frame) outside \(safe)")
                         XCTAssertFalse(b.frame.intersects(l.settings) || b.frame.intersects(l.pro), tag)
                         for s in [-DropBand.reach, 0, DropBand.reach] { XCTAssertTrue(safe.contains(b.knob(along: s)), tag) }
@@ -117,33 +118,75 @@ final class DropLayoutTests: XCTestCase {
         for (a, b) in zip(l.beads, r.beads) { XCTAssertEqual(a.midX, phone.size.width - b.midX, accuracy: 0.001) }
     }
 
-    /// Sliding along the arc sets a stop every 16 pt of arc, up for more; inward past the threshold picks the nearest bead, and back
-    /// out the count starts again from there. Measured in a stable space from where the hold began.
+    /// Sliding along the arc sets a stop every 16 pt of arc, right for more, held to the arc's ends; inward past the threshold picks the
+    /// nearest bead, and back out the count starts again from there. Opening sets nothing.
     func testTheTrackSetsAndPicks() {
         for hand in [Hand.right, .left] {
-            let start = CGPoint(x: 250, y: 600)
-            var t = DropTrack(start: start, hand: hand, picked: 1)
-            func at(_ s: CGFloat, in depth: CGFloat = 0) -> CGPoint { DropBand.point(from: start, hand: hand, along: s, depth: depth) }
+            let anchor = CGPoint(x: 220, y: 600)
+            var t = DropTrack(anchor: anchor, hand: hand, finger: anchor, picked: 1)
+            func at(_ s: CGFloat, in depth: CGFloat = 0) -> CGPoint { DropBand.point(from: anchor, hand: hand, along: s, depth: depth) }
+            XCTAssertFalse(t.acted)
             XCTAssertEqual(t.update(at(15), count: 5).step, 0, "\(hand)")
+            XCTAssertFalse(t.acted)
             XCTAssertEqual(t.update(at(16.5), count: 5).step, 1, "\(hand)")
+            XCTAssertTrue(t.acted)
             XCTAssertEqual(t.update(at(50), count: 5).step, 2, "\(hand)")
             XCTAssertEqual(t.update(at(-20), count: 5).step, -4, "\(hand)")
-            XCTAssertLessThan(at(16).y, start.y, "\(hand): more is up")
-            // Inward over the beads: the nearest is picked once; no stops while there.
-            let firstBead = DropBand.offset(0, count: 5) * DropBand.radius
-            var r = t.update(at(firstBead, in: DropBand.inward + 1), count: 5)
+            XCTAssertEqual(t.update(at(500), count: 5).step, 7, "\(hand): held to the arc's end, six stops")
+            XCTAssertEqual(t.update(at(300), count: 5).step, 0, "\(hand): past the end, nothing more")
+            XCTAssertLessThan(at(16).y, anchor.y, "\(hand): more is up the arc")
+            // Inward: the nearest bead is picked once; no stops while there.
+            var r = t.update(at(DropBand.offset(0, count: 5) * DropBand.radius, in: DropBand.inward + 1), count: 5)
             XCTAssertEqual(r.step, 0); XCTAssertEqual(r.pick, 0)
-            r = t.update(at(firstBead + 3, in: DropBand.inward + 20), count: 5)
-            XCTAssertNil(r.pick)
+            XCTAssertNil(t.update(at(DropBand.offset(0, count: 5) * DropBand.radius + 3, in: DropBand.inward + 20), count: 5).pick)
             XCTAssertEqual(t.update(at(0, in: DropBand.inward + 10), count: 5).pick, 2)
-            XCTAssertEqual(t.update(at(500, in: DropBand.inward + 10), count: 5).pick, 4)   // past the last: the last
             // Back out: counting starts where it came out.
-            XCTAssertEqual(t.update(at(10), count: 5).step, 0)
+            r = t.update(at(10), count: 5)
+            XCTAssertEqual(r.step, 0); XCTAssertTrue(r.rebased)
             XCTAssertEqual(t.update(at(26.5), count: 5).step, 1)
+            // A finger off the knob as the band opens (it was held on screen): counting starts where the finger is.
+            var off = DropTrack(anchor: anchor, hand: hand, finger: at(40), picked: 0)
+            XCTAssertEqual(off.update(at(40), count: 1).step, 0)
+            XCTAssertEqual(off.update(at(56.5), count: 1).step, 1)
             // Auto has one bead: inward picks nothing new.
-            var auto = DropTrack(start: start, hand: hand, picked: 0)
+            var auto = DropTrack(anchor: anchor, hand: hand, finger: anchor, picked: 0)
             XCTAssertNil(auto.update(at(60, in: 80), count: 1).pick)
             XCTAssertEqual(auto.picked, 0)
+        }
+    }
+
+    /// The band opens with its knob under the thumb wherever the bead may be, and a thumb put on any bead it draws picks that bead
+    /// without setting a stop: straight on, or slid in from the knob and round the inner arc.
+    func testAFingerOnADrawnBeadPicksIt() {
+        for phone in PopLayoutTests.phones {
+            for hand in [Hand.right, .left] {
+                for place in [nil, CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 0.5)] {
+                    let l = DropLayout.resolve(size: phone.size, safe: phone.safe, hand: hand, place: place)
+                    let finger = CGPoint(x: l.bead.midX + 3, y: l.bead.midY - 4)   // a thumb lands a little off centre
+                    for count in [1, 5] {
+                        let tag = "\(phone.name) \(hand) \(String(describing: place)) \(count)"
+                        let band = DropBand.resolve(centre: finger, size: phone.size, safe: phone.safe, hand: hand, count: count)
+                        // Under the thumb; at the clamp's edge a thumb landed off the bead's centre may sit up to that far from it.
+                        XCTAssertLessThanOrEqual(hypot(band.anchor.x - finger.x, band.anchor.y - finger.y), 5.001, tag)
+                        for (i, bead) in band.beads.enumerated() {
+                            let first = (i + 1) % count
+                            var t = DropTrack(anchor: band.anchor, hand: hand, finger: finger, picked: first)
+                            let r = t.update(CGPoint(x: bead.midX, y: bead.midY), count: count)
+                            XCTAssertEqual(r.step, 0, "\(tag) bead \(i)")
+                            XCTAssertEqual(t.picked, i, "\(tag) bead \(i)")
+                            if count > 1 { XCTAssertEqual(r.pick, i, "\(tag) bead \(i)") }
+                            // Slid: straight in from the knob to the beads' arc, then round it to the bead. No stop on the way.
+                            var slid = DropTrack(anchor: band.anchor, hand: hand, finger: finger, picked: first)
+                            let s = DropBand.offset(i, count: count) * DropBand.radius
+                            var steps = 0
+                            for k in 0...20 { steps += slid.update(DropBand.point(from: band.anchor, hand: hand, along: 0, depth: DropBand.beadInset * CGFloat(k) / 20), count: count).step }
+                            for k in 0...20 { steps += slid.update(DropBand.point(from: band.anchor, hand: hand, along: s * CGFloat(k) / 20, depth: DropBand.beadInset), count: count).step }
+                            XCTAssertEqual(steps, 0, "\(tag) bead \(i)")
+                            XCTAssertEqual(slid.picked, i, "\(tag) bead \(i)")
+                        }
+                    }
+                }
+            }
         }
     }
 

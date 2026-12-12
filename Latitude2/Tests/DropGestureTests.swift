@@ -41,6 +41,13 @@ final class DropGestureTests: XCTestCase {
         XCTAssertEqual(kind(0.1, 40, -41, speed: 1200), .flick(.up))
     }
 
+    /// Out of the still radius and back before the lift: the bead moved, so it is not a tap.
+    func testOutAndBackIsNotATap() {
+        XCTAssertEqual(DropGesture.classify(duration: 0.3, translation: CGSize(width: 3, height: 2), velocity: .zero, left: true), .move)
+        XCTAssertEqual(DropGesture.classify(duration: 0.6, translation: .zero, velocity: .zero, left: true), .move)
+        XCTAssertEqual(DropGesture.classify(duration: 0.3, translation: CGSize(width: 3, height: 2), velocity: .zero, left: false), .tap)
+    }
+
     /// While the finger is down, 10 pt of movement ends any chance of a hold.
     func testMovingTenPointsEndsTheHold() {
         XCTAssertTrue(DropGesture.isStill(CGSize(width: 9.9, height: 0)))
