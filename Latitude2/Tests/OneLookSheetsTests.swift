@@ -35,6 +35,20 @@ import LatitudeKit
         XCTAssertEqual(RecipesSheet.caption(count: 1), "1 look · film and edits")
     }
 
+    func testAPreviewKeepsThisFramesCropAndSpotsNotTheRecipes() throws {
+        let d = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        let m = EditorModel(negative: n, darkroom: d)
+        m.change { $0.crop.turned = true }
+        m.addSpot(at: SIMD2(0.3, 0.3), radius: 0.02, kind: .heal, luma: nil, aspect: 1.5)
+        var saved = Recipe.neutral; saved.exposure = 0.5
+        saved.spots = [RetouchSpot(x: 0.8, y: 0.8, sx: 0.1, sy: 0.1, radius: 0.01)]
+        let shown = m.look(saved)
+        XCTAssertEqual(shown.spots, m.recipe.spots)
+        XCTAssertEqual(shown.crop, m.recipe.crop)
+        XCTAssertEqual(shown.exposure, 0.5)
+    }
+
     func testImportingARecipeSavesItUnderAFreeNameAndSaysSo() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

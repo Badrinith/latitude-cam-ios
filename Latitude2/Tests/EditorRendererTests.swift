@@ -54,6 +54,22 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertNil(r.lastDrawn)
     }
 
+    func testLumaIsMadeOncePerOpenAndNilBeforeOne() async throws {
+        let id = try await grey(), r = try renderer()
+        let none = await r.luma()
+        XCTAssertNil(none)
+        await r.open(id, source: .processed, longEdge: 256)
+        let a0 = await r.luma(), b0 = await r.luma()
+        let a = try XCTUnwrap(a0), b = try XCTUnwrap(b0)
+        XCTAssertEqual(a.values.count, a.width * a.height)
+        XCTAssertEqual(a.values.withUnsafeBufferPointer { $0.baseAddress }, b.values.withUnsafeBufferPointer { $0.baseAddress })   // the cached one
+        await r.open(id, source: .processed, longEdge: 256)
+        let c0 = await r.luma()
+        let c = try XCTUnwrap(c0)
+        XCTAssertNotEqual(a.values.withUnsafeBufferPointer { $0.baseAddress }, c.values.withUnsafeBufferPointer { $0.baseAddress })   // a fresh one
+        XCTAssertEqual(a.values, c.values)
+    }
+
     func testOpenGivesTheAsShotWhite() async throws {
         let id = try await grey(), r = try renderer()
         XCTAssertEqual(r.state, .opening)
@@ -161,6 +177,22 @@ final class EditorRendererTests: XCTestCase {
         await r.idle()
         XCTAssertEqual(r.opens, [true, false])
         XCTAssertEqual(r.lastDrawn, off)
+    }
+
+    /// Builder's call 12: a render with 45 spots completes (and logs its time once); the wall time is printed for the owner's check.
+    func testFortyFiveSpotsRenderInTheEditor() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 1024)
+        var recipe = exposure(0.2)
+        recipe.spots = (0..<45).map { i in
+            RetouchSpot(kind: i % 2 == 0 ? .heal : .clone, x: 0.1 + 0.018 * Double(i), y: 0.2 + 0.01 * Double(i % 30), sx: 0.5, sy: 0.8, radius: 0.02)
+        }
+        let t = ContinuousClock.now
+        r.show(recipe); await r.idle()
+        let took = t.duration(to: .now)
+        print("RETOUCH40 45 spots, 1024 px editor render: \(took)")
+        XCTAssertEqual(r.lastDrawn, recipe)
+        XCTAssertLessThan(took, .seconds(5))
     }
 
     func testExposureChangesTheOffscreenPicture() async throws {

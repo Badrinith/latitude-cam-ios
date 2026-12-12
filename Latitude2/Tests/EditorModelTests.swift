@@ -290,6 +290,21 @@ import LatitudeKit
         XCTAssertEqual(c.recipe.crop, frame.crop)
     }
 
+    func testPasteKeepsTheFramesSpots() throws {
+        var look = Recipe.neutral
+        look.spots = [RetouchSpot(x: 0.1)]
+        let (a, d) = try make(look)
+        a.copy()
+        var frame = Recipe.neutral
+        frame.spots = [RetouchSpot(x: 0.2), RetouchSpot(kind: .clone, x: 0.3)]
+        let (b, _) = try make(frame, on: d)
+        b.paste()
+        XCTAssertEqual(b.recipe.spots, frame.spots)
+        let (c, _) = try make(frame, on: d)
+        c.apply(NamedRecipe(name: "Look", recipe: look))
+        XCTAssertEqual(c.recipe.spots, frame.spots)
+    }
+
     func testPasteCarriesSubjectAndDepth() throws {
         var look = Recipe.neutral
         let subject = Mask(kind: .subject), depth = Mask.newDepth(), brush = Mask(kind: .brush)

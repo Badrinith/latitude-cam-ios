@@ -18,12 +18,12 @@ public enum MaskKind: String, CaseIterable, Sendable {
 }
 
 /// A non-finite value reads as `fallback`; a finite one is held inside `range`.
-private func fit(_ v: Double, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
+func fit(_ v: Double, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
     v.isFinite ? min(max(v, range.lowerBound), range.upperBound) : fallback
 }
 
 /// Removes a number from `rest`: `fallback` when the key is missing, nil when it is there but not a number.
-private func number(_ key: String, _ fallback: Double, from rest: inout [String: JSONValue]) -> Double? {
+func number(_ key: String, _ fallback: Double, from rest: inout [String: JSONValue]) -> Double? {
     rest[key] == nil ? fallback : take(key, from: &rest)
 }
 

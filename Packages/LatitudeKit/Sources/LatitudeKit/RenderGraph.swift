@@ -82,6 +82,7 @@ public struct RenderGraph: Sendable {
     private let pipeline: MTLComputePipelineState
     private let spatialPass: SpatialPass
     private let maskRaster: MaskRaster
+    private let retouchPass: RetouchPass
     /// A 1 x 1 texture of zeros, bound where no brush is. Made once: the viewfinder encodes several times a frame.
     nonisolated(unsafe) private let empty: MTLTexture     // MTLTexture is not Sendable; this one is never written after init
 
@@ -96,6 +97,7 @@ public struct RenderGraph: Sendable {
         self.pipeline = try gpu.device.makeComputePipelineState(function: function)
         self.spatialPass = try SpatialPass(gpu: gpu)
         self.maskRaster = try MaskRaster(gpu: gpu)
+        self.retouchPass = try RetouchPass(gpu: gpu)
         self.empty = try Self.zeroTexture(gpu)
     }
 
@@ -106,16 +108,18 @@ public struct RenderGraph: Sendable {
     /// Nil, or a neutral crop, renders as before crops existed.
     public func render(_ image: LinearImage, recipe: Recipe, asShot: WhitePoint = .d65, display: Display = .sdr,
                        frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil,
-                       geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none) throws -> MTLTexture {
+                       geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none,
+                       patches: PatchReader? = nil) throws -> MTLTexture {
         try render(image, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot, display: display,
                    frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame, geometry: geometry,
-                   stamp: stamp, picture: picture, showMask: showMask, mattes: mattes)
+                   stamp: stamp, picture: picture, showMask: showMask, mattes: mattes, patches: patches)
     }
 
     /// As above, with the stock given directly instead of found by the recipe's stock id (tests use stocks not in the list).
     func render(_ image: LinearImage, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, display: Display = .sdr,
                 frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0, spatial: Bool = true, sourceFrame: CGRect? = nil,
-                geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none) throws -> MTLTexture {
+                geometry: CropGeometry? = nil, stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none,
+                patches: PatchReader? = nil) throws -> MTLTexture {
         let g = spatial ? SpatialPass.cropping(geometry) : nil
         let whole = CGRect(origin: .zero, size: image.fullSize), shown = frame ?? CGRect(origin: .zero, size: g?.outputSize ?? image.fullSize)
         let (w, h) = spatial && SpatialPass.needed(recipe, geometry: g)
@@ -123,7 +127,7 @@ public struct RenderGraph: Sendable {
         let output = try gpu.texture(width: w, height: h)
         guard let cb = gpu.developQueue.makeCommandBuffer() else { throw RenderGraphError.couldNotStart }
         try encode(image.texture, fullSize: image.fullSize, recipe: recipe, stock: stock, asShot: asShot, into: output, on: cb, frame: frame, grain: grain, seed: seed,
-                   spatial: spatial, sourceFrame: sourceFrame, geometry: g, stamp: stamp, picture: picture, showMask: showMask, mattes: mattes)
+                   spatial: spatial, sourceFrame: sourceFrame, geometry: g, stamp: stamp, picture: picture, showMask: showMask, mattes: mattes, patches: patches)
         cb.commit()
         cb.waitUntilCompleted()
         if let error = cb.error { throw error }
@@ -142,16 +146,18 @@ public struct RenderGraph: Sendable {
     public func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, asShot: WhitePoint = .d65, into target: MTLTexture,
                        on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
                        spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil,
-                       stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none) throws {
+                       stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none,
+                       patches: PatchReader? = nil) throws {
         try encode(source, fullSize: fullSize, recipe: recipe, stock: FilmStock.stock(id: recipe.film.stockID), asShot: asShot,
                    into: target, on: commandBuffer, frame: frame, grain: grain, seed: seed, spatial: spatial, sourceFrame: sourceFrame,
-                   geometry: geometry, stamp: stamp, picture: picture, showMask: showMask, mattes: mattes)
+                   geometry: geometry, stamp: stamp, picture: picture, showMask: showMask, mattes: mattes, patches: patches)
     }
 
     func encode(_ source: MTLTexture, fullSize: CGSize, recipe: Recipe, stock: FilmStock, asShot: WhitePoint = .d65, into target: MTLTexture,
                 on commandBuffer: MTLCommandBuffer, frame: CGRect? = nil, grain: Bool = true, seed: UInt32 = 0,
                 spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil,
-                stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none) throws {
+                stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none,
+                patches: PatchReader? = nil) throws {
         let g = spatial ? SpatialPass.cropping(geometry) : nil
         let sourceSize = fullSize
         let fullSize = g?.outputSize ?? sourceSize      // from here on, the output's size: grain, vignette and `frame` follow it
@@ -207,9 +213,11 @@ public struct RenderGraph: Sendable {
             stamp: effects.dateStamp ? stamp.map { SIMD4(Int32($0.day), Int32($0.month), Int32($0.year), 1) } ?? .zero : .zero) }
         var params = developParams(recipe)
 
+        // Spots first, on the linear source: everything after sees the retouched picture.
+        let raw = try retouchPass.encode(recipe.clamped().spots, source: source, sourceFrame: sourceFrame, fullSize: sourceSize,
+                                         patches: patches, on: commandBuffer)
         // The pre-pass writes the frame, at the source's scale; the command buffer keeps that texture alive until it completes.
         // The base's runs only when its own recipe needs one; a mask with Detail gets its own below.
-        let raw = source
         // One set of working textures for every pre-pass here, so each Detail mask adds only its own result.
         let scratch = SpatialPass.Scratch(gpu: gpu)
         func prePass(_ r: Recipe) throws -> MTLTexture {
@@ -324,7 +332,8 @@ public struct RenderGraph: Sendable {
                 let part = try crop(image.texture, to: MTLRegionMake2D(Int(source.minX), Int(source.minY), Int(source.width), Int(source.height)))
                 let rendered = try render(LinearImage(texture: part, fullSize: full), recipe: recipe, asShot: asShot, frame: frame,
                                           grain: grain, seed: seed, sourceFrame: inFull(source), geometry: g,
-                                          stamp: stamp, picture: picture ?? CGRect(origin: .zero, size: out), showMask: showMask, mattes: mattes)
+                                          stamp: stamp, picture: picture ?? CGRect(origin: .zero, size: out), showMask: showMask, mattes: mattes,
+                                          patches: { _ in (image.texture, .zero) })      // a spot's source may lie in another tile
                 guard let cb = gpu.developQueue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { throw RenderGraphError.couldNotStart }
                 blit.copy(from: rendered, sourceSlice: 0, sourceLevel: 0,
                           sourceOrigin: MTLOrigin(x: Int(region.minX - outer.minX), y: Int(region.minY - outer.minY), z: 0),

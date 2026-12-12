@@ -11,7 +11,10 @@ import LatitudeKit
     let opened: Recipe
     /// Neutral, but the frame keeps its stock and any tools a newer build wrote.
     let unedited: Recipe
-    private(set) var recipe: Recipe
+    private(set) var recipe: Recipe {
+        // A selection never outlives its spot, so a redo or an undone reset cannot bring it back selected.
+        didSet { if let id = selectedSpotID, !recipe.spots.contains(where: { $0.id == id }) { selectedSpotID = nil } }
+    }
     var comparing = false
     private var undoStack: [Recipe] = []
     private var redoStack: [Recipe] = []
@@ -132,12 +135,12 @@ import LatitudeKit
     func paste() { endGesture(); if let r = darkroom.copied { set(look(r)) } }
     func apply(_ named: NamedRecipe) { endGesture(); set(look(named.recipe)) }
 
-    /// `r` as a look for this frame. A crop and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
+    /// `r` as a look for this frame. A crop, retouch spots and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
     /// its own; the look's other masks (brightness, colour, subject, depth) replace the frame's. The frame's brushes come first, and only as many of
     /// the look's masks follow as keep the total at `Mask.limit`, so the frame's own masks still render.
-    private func look(_ r: Recipe) -> Recipe {
+    func look(_ r: Recipe) -> Recipe {
         var r = r
-        r.crop = recipe.crop
+        r.crop = recipe.crop; r.spots = recipe.spots
         let brushes = recipe.masks.filter { !$0.kind.carriesWithLook }
         r.masks = brushes + r.masks.filter { $0.kind.carriesWithLook }.prefix(max(0, Mask.limit - brushes.count))
         return r
@@ -164,6 +167,65 @@ import LatitudeKit
     func clearStrokes(_ id: UUID) {
         endGesture()
         change { $0[mask: id].strokes = [] }
+    }
+
+    // MARK: Retouch
+
+    /// The spot the panel and the pad act on. Spot ids belong to the session, so it is read through `selectedSpot`, which is nil once the recipe lost it.
+    var selectedSpotID: UUID?
+    var selectedSpot: RetouchSpot? { selectedSpotID.flatMap { id in recipe.spots.first { $0.id == id } } }
+
+    /// A spot at `centre` (normalised) as one undo step, selected; nil once the recipe holds `RetouchSpot.limit`. The source is the
+    /// finder's pick, or with no `luma` 3R to the right (to the left if that is outside). `aspect` (width / height) turns R into x units then.
+    @discardableResult func addSpot(at centre: SIMD2<Double>, radius: Double, kind: SpotKind, luma: LumaImage?, aspect: Double) -> UUID? {
+        guard recipe.spots.count < RetouchSpot.limit else { return nil }
+        let source: SIMD2<Double>
+        if let luma {
+            source = RetouchFinder.source(for: centre, radius: radius, in: luma)
+        } else {
+            let dx = 3 * radius / min(max(aspect, 1e-6), 1)
+            source = SIMD2(centre.x + dx <= 1 ? centre.x + dx : centre.x - dx, centre.y)
+        }
+        guard let spot = RetouchSpot(kind: kind, x: centre.x, y: centre.y, sx: source.x, sy: source.y, radius: radius).clamped() else { return nil }
+        endGesture()
+        change { $0.spots.append(spot) }
+        selectedSpotID = spot.id
+        return spot.id
+    }
+
+    /// Dust found (x, y, radius) as heal spots, one undo step: those not already inside a spot's destination, up to the cap. Returns how many.
+    @discardableResult func addSpots(_ found: [SIMD3<Double>], in luma: LumaImage) -> Int {
+        let w = Double(luma.width), h = Double(luma.height), long = max(w, h)
+        var spots = recipe.spots, added = 0
+        for f in found where spots.count < RetouchSpot.limit {
+            let covered = spots.contains { hypot((f.x - $0.x) * w, (f.y - $0.y) * h) < $0.radius * long }
+            let s = RetouchFinder.source(for: SIMD2(f.x, f.y), radius: f.z, in: luma)
+            guard !covered, let spot = RetouchSpot(kind: .heal, x: f.x, y: f.y, sx: s.x, sy: s.y, radius: f.z).clamped() else { continue }
+            spots.append(spot); added += 1
+        }
+        guard added > 0 else { return 0 }
+        endGesture()
+        change { $0.spots = spots }
+        return added
+    }
+
+    /// Finds dust in `luma` and adds it. The search is slow in a debug build: the editor runs `RetouchFinder.dust` off the main actor and calls `addSpots`.
+    func findDust(luma: LumaImage) -> Int { addSpots(RetouchFinder.dust(in: luma), in: luma) }
+
+    /// Ends any drag first, then removes the spot as one undo step.
+    func deleteSpot(_ id: UUID) {
+        endGesture()
+        change { $0.spots.removeAll { $0.id == id } }
+        if selectedSpotID == id { selectedSpotID = nil }
+    }
+
+    /// Edits one spot, kept in range; a change of nothing records nothing.
+    func setSpot(_ id: UUID, _ edit: (inout RetouchSpot) -> Void) {
+        guard let i = recipe.spots.firstIndex(where: { $0.id == id }) else { return }
+        var s = recipe.spots[i]
+        edit(&s)
+        guard let s = s.clamped(), s != recipe.spots[i] else { return }
+        change { $0.spots[i] = s }
     }
 
     // MARK: Crop. `fullSize` is the upright picture's, in pixels.

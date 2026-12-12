@@ -196,11 +196,11 @@ struct RecipesSheet: View {
         .contextMenu { if shown != .builtIn { Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) } } }
         .selectedPlate(on, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
-    /// This frame in each listed look, with the frame's own crop as putting the look on keeps it.
+    /// This frame in each listed look, as putting the look on keeps the frame's own crop, spots and brushes.
     private func render() async {
         guard ready, let preview else { return }
         let list = listed
-        let images = await preview(list.map { var r = $0.recipe; r.crop = model.recipe.crop; return r })
+        let images = await preview(list.map { model.look($0.recipe) })
         guard !Task.isCancelled else { return }
         previews = Dictionary(zip(list.map(\.id), images).compactMap { id, i in i.map { (id, $0) } }) { a, _ in a }
     }
