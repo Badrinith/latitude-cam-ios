@@ -34,6 +34,17 @@ import LatitudeKit
         XCTAssertNil(CameraScreen.designFocus(feed: nil, lensTurns: 0).swipe)
     }
 
+    /// Only Classic reads a grey card from a held shutter: in Pop or Loaded, Pro with WB lit, a 0.8 s hold must still take the photo.
+    func testOnlyClassicReadsAGreyCard() throws {
+        let renderer = try ViewfinderRenderer(gpu: try GPU.shared())
+        for d in CameraDesign.offered {
+            let (m, _, _) = model()
+            m.isPro = true; m.light(.whiteBalance)
+            m.greyCardSample = CameraScreen.greyCardSample(shown: d, renderer: renderer)
+            XCTAssertEqual(m.canSetWhiteFromGreyCard, d == .classic, "\(d)")
+        }
+    }
+
     func testDesignShutterFiresOnLiftAndCancelsOnDisappear() {
         let (m, spy, _) = model()
         m.onFire = { .saved(frame: 1) }

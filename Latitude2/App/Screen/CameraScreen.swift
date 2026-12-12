@@ -330,10 +330,15 @@ struct CameraScreen: View {
         status = tap.status
     }
 
+    /// Classic's grey card: a held shutter in Pro with WB lit reads the centre. The designs teach no such hold, so there it shoots.
+    static func greyCardSample(shown: CameraDesign, renderer: ViewfinderRenderer) -> (() -> (centre: SIMD3<Double>, at: Double)?)? {
+        shown == .classic ? { [renderer] in renderer.centreSample } : nil
+    }
+
     /// Joins the lens to the capture model. Before it exists the lens refuses with "Getting ready.", or says the store could not be opened.
     private func wire() {
         guard let controls else { return }
-        controls.greyCardSample = { [renderer] in renderer.centreSample }
+        controls.greyCardSample = Self.greyCardSample(shown: shownDesign, renderer: renderer)
         controls.announce = { AccessibilityNotification.Announcement($0).post() }
         guard let capture else {
             let refusal = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
