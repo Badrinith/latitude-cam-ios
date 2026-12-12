@@ -190,7 +190,7 @@ final class ViewfinderRendererTests: XCTestCase {
         let layer = CALayer()   // the feed holds it weakly: this local keeps it alive to the end of the test
         layer.bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
         tap.attach(previewLayer: layer)
-        tap.onShape = { wide in XCTAssertTrue(wide); told.fulfill() }   // once: the shape never changes after
+        tap.onShape = { size in XCTAssertEqual(size, CGSize(width: 128, height: 96)); told.fulfill() }   // once: the size never changes after
         tap.onFrame = { f in XCTAssertEqual(f.size, CGSize(width: 128, height: 96)); wideFrame.fulfill() }
         tap.start()
         await fulfillment(of: [wideFrame, told], timeout: 3)
