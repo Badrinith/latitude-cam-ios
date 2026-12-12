@@ -60,10 +60,12 @@ public struct MatteMaker: Sendable {
         catch { Self.log.error("depth matte failed: \(error, privacy: .public)"); return nil }
     }
 
-    /// The subject matte: the finder is given the negative's neutral develop (`Recipe.neutral`, no grain) from its best layer,
+    /// The subject matte: the finder is given the negative's neutral develop (`Recipe.neutral`, no grain) from the layer it develops from,
     /// upright and uncropped, `subjectEdge` on its long side, whatever the frame's own recipe. Nil when no subject is found.
     public func subject(for negative: Negative) async throws -> MTLTexture? {
-        let input = try await subjectInput(for: negative), start = ContinuousClock.now
+        let input = try await subjectInput(for: negative)
+        try Task.checkCancellation()
+        let start = ContinuousClock.now
         let found = try await finder.matte(of: input)
         let ms = (ContinuousClock.now - start) / .milliseconds(1)
         Self.log.notice("Vision subject matte took \(ms, format: .fixed(precision: 0), privacy: .public) ms, \(found == nil ? "nothing found" : "found", privacy: .public)")
@@ -72,7 +74,7 @@ public struct MatteMaker: Sendable {
     }
 
     private func subjectInput(for n: Negative) async throws -> CGImage {
-        let open = try await developer.open(n.id, source: .best(for: n), longEdge: Self.subjectEdge, lensCorrection: Recipe.neutral.optics.lensCorrection)
+        let open = try await developer.open(n.id, source: .chosen(for: n), longEdge: Self.subjectEdge, lensCorrection: Recipe.neutral.optics.lensCorrection)
         let rendered = try developer.render(open, recipe: .neutral, grain: false)
         // The texture holds display-encoded P3: Core Image must neither convert nor re-encode it. Its rows run top first, Core Image's bottom first.
         guard let space = CGColorSpace(name: CGColorSpace.displayP3), let ci = CIImage(mtlTexture: rendered, options: [.colorSpace: space]),
@@ -95,8 +97,8 @@ public struct MatteMaker: Sendable {
             let depth = try AVDepthData(fromDictionaryRepresentation: info)
             (w, h, values) = Self.floats(depth.converting(toDepthDataType: kCVPixelFormatType_DisparityFloat32).applyingExifOrientation(orientation).depthDataMap)
         } else if let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.bitsPerComponent == 32, image.bitsPerPixel == 32,
-                  image.bitmapInfo.contains(.floatComponents), let data = image.dataProvider?.data as Data? {
-            // Read as stored, not drawn: drawing would colour-match and could clamp the disparity.
+                  image.bitmapInfo.contains(.floatComponents), image.byteOrderInfo == .order32Little, let data = image.dataProvider?.data as Data? {
+            // Read as stored, not drawn: drawing would colour-match and could clamp the disparity. Little-endian only, as DepthFile writes.
             (w, h) = (image.width, image.height)
             values = data.withUnsafeBytes { raw in
                 (0..<h).flatMap { y in (0..<w).map { x in raw.loadUnaligned(fromByteOffset: y * image.bytesPerRow + x * 4, as: Float.self) } }

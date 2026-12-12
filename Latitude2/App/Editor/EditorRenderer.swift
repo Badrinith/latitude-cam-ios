@@ -48,14 +48,15 @@ import QuartzCore
     @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "editor")
 
-    enum Subject: Equatable { case finding, ready, none }
-    /// The subject matte: being found, found, or none (none found, or not looked for yet).
-    private(set) var subject = Subject.none
+    enum Subject: Equatable { case notAsked, finding, ready, none }
+    /// The subject matte: not asked for (no Subject mask yet), being found, found, or none found.
+    private(set) var subject = Subject.notAsked
     /// The frame has a depth matte.
     private(set) var hasDepth = false
     /// The frame's mattes, made once per editor session by `findMattes` and read by every render.
     @ObservationIgnored private(set) var mattes = MaskMattes.none
-    @ObservationIgnored private var mattesFor: UUID?
+    @ObservationIgnored private var depthFor: UUID?            // the frame the mattes belong to
+    @ObservationIgnored private var subjectFor: UUID?          // set while its subject is found, and after
 
     init(developer: Developer, gpu: GPU) {
         self.developer = developer
@@ -126,18 +127,24 @@ import QuartzCore
         drawNext()
     }
 
-    /// Makes the frame's mattes, once per session: depth first (a file read), then the subject (Vision), both off the main actor.
-    /// The picture is drawn without them meanwhile, so no other mask waits; each one redraws it when it arrives.
-    func findMattes(for negative: Negative, with maker: MatteMaker) async {
-        guard mattesFor != negative.id else { return }
-        mattesFor = negative.id
-        mattes = .none; hasDepth = false; subject = .finding
-        let depth = await maker.mattes(for: negative, recipe: Self.reading(.depth)).depth
-        guard mattesFor == negative.id else { return }
-        mattes.depth = depth; hasDepth = depth != nil
-        redraw()
+    /// Makes the frame's mattes, each once per session, off the main actor, redrawing the picture as each arrives (nothing waits
+    /// for them). Depth always (a file read; `hasDepth` drives the panel). The subject (a decode and Vision) only once `recipe`
+    /// has a Subject mask: call again when one appears. Cancelled before it finishes, the subject is left to be asked for again.
+    func findMattes(for negative: Negative, recipe: Recipe, with maker: MatteMaker) async {
+        if depthFor != negative.id {
+            depthFor = negative.id; subjectFor = nil
+            mattes = .none; hasDepth = false; subject = .notAsked
+            let depth = await maker.mattes(for: negative, recipe: Self.reading(.depth)).depth
+            guard depthFor == negative.id else { return }
+            mattes.depth = depth; hasDepth = depth != nil
+            redraw()
+        }
+        guard recipe.masks.contains(where: { $0.kind == .subject }), subjectFor != negative.id else { return }
+        subjectFor = negative.id
+        subject = .finding
         let found = await maker.mattes(for: negative, recipe: Self.reading(.subject)).subject
-        guard mattesFor == negative.id else { return }
+        guard depthFor == negative.id, subjectFor == negative.id else { return }
+        if Task.isCancelled { subjectFor = nil; subject = .notAsked; return }
         mattes.subject = found; subject = found == nil ? .none : .ready
         redraw()
     }

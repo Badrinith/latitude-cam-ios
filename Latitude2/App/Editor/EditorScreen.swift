@@ -105,6 +105,11 @@ struct EditorScreen: View {
         .task(id: longEdge) { await open() }
         .onChange(of: model.shown) { show() }
         .onChange(of: overlaid) { show() }
+        // A Subject mask added (the Add key, a paste, a look) asks for the subject matte; it is found once per session.
+        .onChange(of: model.recipe.masks.contains { $0.kind == .subject }) { _, wanted in
+            guard wanted, opened, let renderer else { return }
+            Task { await renderer.findMattes(for: negative, recipe: model.recipe, with: darkroom.matteMaker) }
+        }
         .onChange(of: renderer?.reopenedSize) { _, s in if let s { aspect = s.width / s.height } }
         .task(id: thumbnailKey) { await renderThumbnails() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -137,7 +142,7 @@ struct EditorScreen: View {
         }
         show()
         await renderer.open(negative.id, source: source, longEdge: longEdge, lensCorrection: model.shown.optics.lensCorrection)
-        await renderer.findMattes(for: negative, with: darkroom.matteMaker)     // after the first picture: Vision never holds it up
+        await renderer.findMattes(for: negative, recipe: model.recipe, with: darkroom.matteMaker)   // after the first picture: Vision never holds it up
     }
 
     /// The chosen mask in the Masks group, when it is a brush.

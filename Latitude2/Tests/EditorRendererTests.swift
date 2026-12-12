@@ -284,18 +284,34 @@ extension EditorRendererTests {
         let maker = MatteMaker(gpu: gpu, store: store, developer: developer, finder: finder)
         var mask = Mask(kind: .subject); mask.local.exposure = 1
         var recipe = Recipe.neutral; recipe.masks = [mask]
-        XCTAssertEqual(r.subject, .none)
+        XCTAssertEqual(r.subject, .notAsked)
         r.show(recipe)
         await r.open(id, source: .processed, longEdge: 64); await r.idle()
         let before = gpu.read(try XCTUnwrap(r.offscreen)), renders = r.renders
         XCTAssertEqual(r.lastDrawn, recipe, "drawn before the subject is found")
         let negative = try await store.negative(id)
-        await r.findMattes(for: negative, with: maker); await r.idle()
+        await r.findMattes(for: negative, recipe: recipe, with: maker); await r.idle()
         XCTAssertEqual(r.subject, .ready); XCTAssertFalse(r.hasDepth)
         XCTAssertNotNil(r.mattes.subject); XCTAssertNil(r.mattes.depth)
         XCTAssertGreaterThan(r.renders, renders)
         XCTAssertNotEqual(gpu.read(try XCTUnwrap(r.offscreen)), before, "the Subject mask now selects the picture")
-        await r.findMattes(for: negative, with: maker)
+        await r.findMattes(for: negative, recipe: recipe, with: maker)
         XCTAssertEqual(finder.calls, 1, "once per editor session")
+    }
+
+    /// Vision runs only once a Subject mask asks for it: opening a frame without one never calls the finder.
+    func testTheSubjectWaitsForASubjectMask() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared(), finder = SubjectFinderFake()
+        let maker = MatteMaker(gpu: gpu, store: store, developer: developer, finder: finder), negative = try await store.negative(id)
+        var recipe = Recipe.neutral; recipe.masks = [Mask(kind: .brightness), Mask(kind: .depth)]
+        await r.open(id, source: .processed, longEdge: 64)
+        await r.findMattes(for: negative, recipe: recipe, with: maker); await r.idle()
+        XCTAssertEqual(finder.calls, 0)
+        XCTAssertEqual(r.subject, .notAsked, "not finding: nothing asked for it")
+        XCTAssertNil(r.mattes.subject)
+        recipe.masks.append(Mask(kind: .subject))
+        await r.findMattes(for: negative, recipe: recipe, with: maker); await r.idle()
+        XCTAssertEqual(finder.calls, 1)
+        XCTAssertEqual(r.subject, .ready)
     }
 }

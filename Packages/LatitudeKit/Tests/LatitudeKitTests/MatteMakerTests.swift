@@ -138,6 +138,27 @@ final class MatteMakerTests: XCTestCase {
         } }
     }
 
+    /// The finder sees the picture the right way up: a source bright on top gives a matte bright on top.
+    func testSubjectInputIsUpright() async throws {
+        let store = try NegativeStore(root: try temporaryDirectory())
+        let m = try maker(FakeFinder { $0 }, store: store)        // the input's own brightness, as the matte
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!, w = 640, h = 480
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.setFillColor(gray: 0.05, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(gray: 0.95, alpha: 1); ctx.fill(CGRect(x: 0, y: h / 2, width: w, height: h / 2))     // the top half: y runs up
+        let url = try temporaryDirectory().appendingPathComponent("top.heic")
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: url])
+        let found = try await m.subject(for: try await store.negative(n.id)), t = try XCTUnwrap(found), v = values(t)
+        let half = t.width * t.height / 2
+        let top = v[..<half].reduce(0, +) / Float(half), bottom = v[half...].reduce(0, +) / Float(half)
+        XCTAssertGreaterThan(top, bottom + 0.5, "top \(top), bottom \(bottom)")
+    }
+
     func testSubjectInputIsFixed() async throws {
         let store = try NegativeStore(root: try temporaryDirectory()), finder = FakeFinder { _ in nil }, m = try maker(finder, store: store)
         var cropped = Recipe.neutral; cropped.crop = Crop(aspect: .square, quarterTurns: 1, straighten: 4)
