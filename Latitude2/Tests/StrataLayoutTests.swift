@@ -98,7 +98,44 @@ final class StrataLayoutTests: XCTestCase {
             XCTAssertEqual(StrataScreen.ruled(pro: false, lit: .iso), .bias)
             XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .iso), .key(.iso))
             XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .focus), .key(.focus))
-            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .aperture), .key(.shutter))
+            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .aperture), .bias)   // no key of the four shows lit for one lit elsewhere
         }
+    }
+
+    /// One touch on the film row loads at most one film: a swipe that starts on a neighbour is the swipe only.
+    func testOneTouchOnTheFilmRowStepsOnce() {
+        MainActor.assumeIsolated {
+            let w: CGFloat = 384
+            XCTAssertEqual(StrataScreen.filmTouch(CGSize(width: -60, height: 4), at: w - 30, width: w), 1)    // swipe left from "next"
+            XCTAssertEqual(StrataScreen.filmTouch(CGSize(width: 60, height: 4), at: w - 30, width: w), -1)    // swipe right from "next": previous only
+            XCTAssertEqual(StrataScreen.filmTouch(CGSize(width: 2, height: 2), at: w - 30, width: w), 1)      // tap on "next"
+            XCTAssertEqual(StrataScreen.filmTouch(CGSize(width: 0, height: 0), at: 20, width: w), -1)         // tap on "previous"
+            XCTAssertEqual(StrataScreen.filmTouch(CGSize(width: 0, height: 0), at: w / 2, width: w), 0)       // tap on the stock loaded
+            XCTAssertEqual(StrataScreen.filmTouch(CGSize(width: 25, height: 0), at: w - 30, width: w), 0)     // too far for a tap, too short for a swipe
+        }
+    }
+
+    /// One touch on an edge is a tap or a lift, never both.
+    func testOneTouchOnAnEdgeIsATapOrALift() {
+        MainActor.assumeIsolated {
+            XCTAssertEqual(StrataScreen.edgeTouch(CGSize(width: 2, height: -3)), .tap)
+            XCTAssertEqual(StrataScreen.edgeTouch(CGSize(width: 4, height: -60)), .lift)
+            XCTAssertNil(StrataScreen.edgeTouch(CGSize(width: 0, height: -20)))
+            XCTAssertNil(StrataScreen.edgeTouch(CGSize(width: 80, height: 0)))
+        }
+    }
+
+    /// Six lenses (the most a phone has: front, 0.5, 1, 2, 4, 8) keep full-size keys on the narrowest phone.
+    func testSixLensKeysFitTheNarrowestPhone() {
+        for phone in PopLayoutTests.phones {
+            let panel = StrataLayout.resolve(size: phone.size, safe: phone.safe, hand: .right, lifted: .glass).panel
+            XCTAssertGreaterThanOrEqual(StrataLayout.lensKeyWidth(panel: panel, count: 6), 44, phone.name)
+        }
+    }
+
+    /// The Light sheet's Pro and Auto keys sit on the thumb's side: leading for the left hand, trailing for the right.
+    func testProAndAutoMirrorForTheLeftHand() {
+        XCTAssertTrue(StrataLayout.modeKeysLead(.left))
+        XCTAssertFalse(StrataLayout.modeKeysLead(.right))
     }
 }

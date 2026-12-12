@@ -8,6 +8,7 @@ import SwiftUI
 struct StrataScreen: View {
     let deck: CameraDeck
     @State private var lifted: StrataSheet?
+    @State private var rowWidth: CGFloat = 0   // the film row's, for which neighbour a tap lands on
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What the Light sheet's ruler sets: exposure compensation in auto, a key in Pro.
@@ -53,11 +54,27 @@ struct StrataScreen: View {
     /// A swipe across the film row: left (more than 40 pt, more across than up) for the next stock, right for the one before.
     static func filmSwipe(_ t: CGSize) -> Int { abs(t.width) > 40 && abs(t.width) > abs(t.height) ? (t.width < 0 ? 1 : -1) : 0 }
 
-    /// The Light sheet's ruler: exposure compensation in auto; in Pro the lit key when it is one of the sheet's four, else the shutter.
+    /// What one touch on the film row does, decided once as it lifts: a swipe steps; a tap (under 10 pt) on a neighbour steps to it;
+    /// anything else nothing. One gesture for the whole row, so a touch never loads a film twice.
+    static func filmTouch(_ t: CGSize, at x: CGFloat, width: CGFloat) -> Int {
+        let swipe = filmSwipe(t)
+        if swipe != 0 { return swipe }
+        guard hypot(t.width, t.height) < 10 else { return 0 }
+        return x < neighbourWidth + 6 ? -1 : x > width - neighbourWidth - 6 ? 1 : 0
+    }
+
+    static let neighbourWidth: CGFloat = 70
+
+    enum EdgeTouch: Equatable { case tap, lift }
+
+    /// What one touch on an edge does, decided once as it lifts: a drag up lifts, a tap (under 10 pt) toggles, anything else nothing.
+    static func edgeTouch(_ t: CGSize) -> EdgeTouch? { liftsUp(t) ? .lift : hypot(t.width, t.height) < 10 ? .tap : nil }
+
+    /// The Light sheet's ruler: exposure compensation in auto; in Pro the lit key when it is one of the sheet's four, else compensation.
     /// Read from Pro each time, so Pro going off leaves no key behind.
     static func ruled(pro: Bool, lit: ControlKey) -> Ruled {
         guard pro else { return .bias }
-        return lightKeys.contains(lit) ? .key(lit) : .key(.shutter)
+        return lightKeys.contains(lit) ? .key(lit) : .bias   // a key lit elsewhere (aperture): none of the four shows lit
     }
 
     static let lightKeys: [ControlKey] = [.shutter, .iso, .whiteBalance, .focus]
@@ -103,11 +120,16 @@ struct StrataScreen: View {
         .background(.ultraThinMaterial, in: shape)
         .overlay(shape.strokeBorder(tint.opacity(up ? 0.95 : 0.45), lineWidth: up ? 1.5 : 1))
         .shadow(color: .black.opacity(up ? 0.45 : 0.2), radius: up ? 10 : 4, y: up ? 5 : 2)
-        .offset(y: up ? -6 : 0)
+        .offset(y: up && !reduceMotion ? -6 : 0)   // Reduce Motion: the edge only brightens
         .contentShape(.rect)
-        .onTapGesture { toggle(s) }
-        // Global: the edge rises as its sheet lifts, and a local translation would move with it.
-        .simultaneousGesture(DragGesture(minimumDistance: 12, coordinateSpace: .global).onEnded { g in if Self.liftsUp(g.translation) { lift(s) } })
+        // One gesture for tap and lift. Global: the edge rises as its sheet lifts, and a local translation would move with it.
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global).onEnded { g in
+            switch Self.edgeTouch(g.translation) {
+            case .lift: lift(s)
+            case .tap: toggle(s)
+            case nil: break
+            }
+        })
         .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(up ? [.isButton, .isSelected] : .isButton)
@@ -175,6 +197,8 @@ struct StrataScreen: View {
     /// Glass: a key for every lens, and focus: Pro's focus ladder on a ruler, or the camera's own focus in auto.
     private func glass(_ tint: Color) -> some View {
         let c = deck.controls, lenses = deck.lenses.isEmpty ? [deck.lens ?? Lens(id: "", zoom: 1)] : deck.lenses
+        let panel = StrataLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, lifted: .glass).panel
+        let width = StrataLayout.lensKeyWidth(panel: panel, count: lenses.count)
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
                 ForEach(lenses, id: \.self) { lens in
@@ -185,11 +209,11 @@ struct StrataScreen: View {
                             else { Text(lens.label).font(.system(size: 14, weight: .semibold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6) }
                         }
                         .foregroundStyle(on ? .black : .white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(width: width).frame(maxHeight: .infinity)
                         .background(on ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 12))
                         .contentShape(.rect)
                     }
-                    .buttonStyle(StrataPress { c.press() })
+                    .buttonStyle(StrataPress())   // the lens step plays its own detent
                     .accessibilityLabel(lens.spoken)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -235,8 +259,9 @@ struct StrataScreen: View {
                 neighbour(all.indices.contains(at + 1) ? all[at + 1] : nil, by: 1)
             }
             .contentShape(.rect)
-            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in
-                let by = Self.filmSwipe(g.translation)
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { rowWidth = $0 }
+            .gesture(DragGesture(minimumDistance: 0).onEnded { g in
+                let by = Self.filmTouch(g.translation, at: g.startLocation.x, width: rowWidth)
                 if by != 0 { deck.stepFilm(by) }
             })
             HStack {
@@ -257,18 +282,18 @@ struct StrataScreen: View {
     }
 
     /// A neighbouring stock, dim at the row's end; a tap loads it. Past the first or last there is none, and a tap is felt as the end.
+    /// Not a button: the row's one gesture reads a tap on it, so a swipe that starts here cannot load a film as well.
     private func neighbour(_ stock: FilmStock?, by: Int) -> some View {
-        Button { deck.stepFilm(by) } label: {
-            Text(stock?.name ?? "")
+        Text(stock?.name ?? "")
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
                 .padding(.horizontal, 4)
-                .frame(width: 70).frame(maxHeight: .infinity)
+                .frame(width: Self.neighbourWidth).frame(maxHeight: .infinity)
                 .background(.white.opacity(stock == nil ? 0.03 : 0.06), in: .rect(cornerRadius: 12))
-                .contentShape(.rect)
-        }
-        .buttonStyle(StrataPress())
-        .accessibilityLabel(by < 0 ? "Previous film" : "Next film")
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { deck.stepFilm(by) }
+                .accessibilityLabel(by < 0 ? "Previous film" : "Next film")
         .accessibilityValue(stock?.name ?? "none")
     }
 
@@ -277,10 +302,11 @@ struct StrataScreen: View {
         let c = deck.controls, ruled = Self.ruled(pro: c.isPro, lit: c.dial.lit)
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
+                if StrataLayout.modeKeysLead(deck.hand) { proKey(tint); autoKey }
                 if c.isPro {
                     ForEach(Self.lightKeys, id: \.self) { k in
                         let f = c.keys[k.rawValue], on = ruled == .key(k)
-                        Button { c.press(); if c.dial.lit != k { c.light(k) } } label: {
+                        Button { if c.dial.lit != k { c.light(k) } else { c.press() } } label: {   // one click: lighting plays its own
                             Text(LoadedScreen.printed(f).replacingOccurrences(of: "ISO ", with: ""))
                                 .font(.system(size: 13, weight: .semibold, design: .monospaced)).monospacedDigit()
                                 .lineLimit(1).minimumScaleFactor(0.55)
@@ -304,8 +330,7 @@ struct StrataScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
                         .accessibilityHidden(true)
                 }
-                proKey(tint)
-                autoKey
+                if !StrataLayout.modeKeysLead(deck.hand) { proKey(tint); autoKey }
             }
             .frame(height: 44)
             switch ruled {

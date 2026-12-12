@@ -36,6 +36,12 @@ struct StrataLayout: Equatable {
         return hand == .right ? l : l.mirrored(width: size.width)
     }
 
+    /// The Light sheet's Pro and Auto keys lead its row for the left hand, end it for the right: on the thumb's side.
+    static func modeKeysLead(_ hand: Hand) -> Bool { hand == .left }
+
+    /// One lens key's width, for `count` keys across the panel (12 pt padding each side, 6 pt between).
+    static func lensKeyWidth(panel: CGRect, count: Int) -> CGFloat { (panel.width - 24 - CGFloat(max(count - 1, 0)) * 6) / CGFloat(max(count, 1)) }
+
     private func mirrored(width: CGFloat) -> StrataLayout {
         func m(_ r: CGRect) -> CGRect { r == .zero ? r : CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
         return StrataLayout(picture: picture, shutter: m(shutter), gallery: m(gallery), settings: m(settings), edges: edges.map(m), panel: m(panel))
