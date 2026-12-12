@@ -265,6 +265,13 @@ final class FrameImagesTests: XCTestCase {
         var n = Recipe.neutral; n.masks = [Mask(kind: .subject), .newDepth()]
         XCTAssertEqual(FrameImages.digest(n), FrameImages.digest(.neutral), "neutral Subject and Depth masks change nothing")
     }
+    func testFormatNineLookKeepsItsDigest() {
+        var r = formatEightLook()
+        XCTAssertEqual(r.version, 10)
+        XCTAssertEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9", "no spots: 10 lowers to 9, then 8")
+        r.spots = [RetouchSpot()]
+        XCTAssertNotEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
+    }
     func testACropChangesTheDigest() {
         for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
             var r = Recipe.neutral; change(&r.crop)

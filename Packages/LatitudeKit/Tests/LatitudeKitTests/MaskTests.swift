@@ -5,7 +5,7 @@ import simd
 final class MaskTests: XCTestCase {
     private let film = #""film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4}"#
     private let id = "6F1C2A3B-0000-4000-8000-000000000001"
-    private func recipe(_ masks: String, version: Int = 9) throws -> Recipe {
+    private func recipe(_ masks: String, version: Int = 10) throws -> Recipe {
         try Recipe(data: Data(#"{"version":\#(version),\#(film),"exposure":0,"masks":\#(masks)}"#.utf8))
     }
     private func mask(_ fields: String) -> String { #"[{"id":"\#(id)","kind":"brush"\#(fields)}]"# }
@@ -26,8 +26,8 @@ final class MaskTests: XCTestCase {
     func testNoMasksRoundTrip() throws {
         XCTAssertTrue(Recipe.neutral.masks.isEmpty)
         XCTAssertTrue(try Recipe(data: Data(#"{"version":7,\#(film),"exposure":0}"#.utf8)).masks.isEmpty)
-        XCTAssertEqual(RecipeFormat.version, 9)
-        XCTAssertEqual(Recipe.neutral.version, 9)
+        XCTAssertEqual(RecipeFormat.version, 10)
+        XCTAssertEqual(Recipe.neutral.version, 10)
     }
 
     func testMasksRoundTrip() throws {
@@ -83,7 +83,7 @@ final class MaskTests: XCTestCase {
         ]
         for m in bad {
             XCTAssertThrowsError(try recipe(m), m) { XCTAssertEqual($0 as? RecipeError, .notARecipe) }
-            XCTAssertThrowsError(try recipe(m, version: 10), m) { XCTAssertEqual($0 as? RecipeError, .fromTheFuture(version: 10)) }
+            XCTAssertThrowsError(try recipe(m, version: 11), m) { XCTAssertEqual($0 as? RecipeError, .fromTheFuture(version: 11)) }
         }
     }
 

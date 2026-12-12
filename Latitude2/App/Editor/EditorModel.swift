@@ -132,12 +132,12 @@ import LatitudeKit
     func paste() { endGesture(); if let r = darkroom.copied { set(look(r)) } }
     func apply(_ named: NamedRecipe) { endGesture(); set(look(named.recipe)) }
 
-    /// `r` as a look for this frame. A crop and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
+    /// `r` as a look for this frame. A crop, retouch spots and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
     /// its own; the look's other masks (brightness, colour, subject, depth) replace the frame's. The frame's brushes come first, and only as many of
     /// the look's masks follow as keep the total at `Mask.limit`, so the frame's own masks still render.
     private func look(_ r: Recipe) -> Recipe {
         var r = r
-        r.crop = recipe.crop
+        r.crop = recipe.crop; r.spots = recipe.spots
         let brushes = recipe.masks.filter { !$0.kind.carriesWithLook }
         r.masks = brushes + r.masks.filter { $0.kind.carriesWithLook }.prefix(max(0, Mask.limit - brushes.count))
         return r

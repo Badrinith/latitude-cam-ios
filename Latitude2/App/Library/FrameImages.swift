@@ -51,6 +51,8 @@ actor FrameImages {
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
         guard var bytes = try? r.encoded() else { return nil }
+        // Format 10 only added retouch spots, so a look without one hashes as format 9 did, and then as below.
+        if r.spots.isEmpty { bytes = lowerVersion(bytes, from: 10, to: 9) ?? bytes }
         // Format 9 only added the Subject and Depth mask kinds, so a look without one hashes as format 8 did.
         // A neutral one changes nothing, as the renderer drops it, so it lowers too.
         if r.masks.allSatisfy({ ($0.kind != .subject && $0.kind != .depth) || $0.isNeutral }) { bytes = lowerVersion(bytes, from: 9, to: 8) ?? bytes }

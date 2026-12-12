@@ -168,6 +168,8 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var effects = Effects()
     // Format 8. A missing key reads as none.
     public var masks: [Mask] = []
+    // Format 10. A missing key reads as none.
+    public var spots: [RetouchSpot] = []
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -269,13 +271,23 @@ public struct Recipe: Codable, Equatable, Sendable {
                 }
             default: throw RecipeError.notARecipe
             }
+            var spots: [RetouchSpot] = []
+            switch rest.removeValue(forKey: "spots") {
+            case nil: break
+            case .array(let a)?:
+                for s in a {
+                    guard let spot = RetouchSpot(json: s) else { throw RecipeError.notARecipe }
+                    spots.append(spot)
+                }
+            default: throw RecipeError.notARecipe
+            }
             self.init(version: version, film: film, exposure: exposure, unknown: rest)
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
             self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
             self.detail = detail; self.optics = optics; self.crop = crop; self.effects = effects
-            self.masks = masks
+            self.masks = masks; self.spots = spots
         } catch {
             // A known field is missing or mistyped: say so as "future" only when the file is newer than this build.
             throw version > RecipeFormat.version ? RecipeError.fromTheFuture(version: version) : RecipeError.notARecipe
@@ -305,5 +317,6 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(crop, forKey: Key("crop"))
         try c.encode(effects, forKey: Key("effects"))
         try c.encode(masks, forKey: Key("masks"))
+        if !spots.isEmpty { try c.encode(spots, forKey: Key("spots")) }
     }
 }
