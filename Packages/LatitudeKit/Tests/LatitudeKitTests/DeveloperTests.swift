@@ -189,6 +189,51 @@ final class DeveloperTests: XCTestCase {
         let worst = zip(editor, export).map { abs($0 - $1) }.max() ?? 1
         XCTAssertLessThanOrEqual(worst, 1 / 1023)
     }
+    /// The date stamp reaches the picture from the negative's `shotAt` through every entry point: the preview (`open`), the export's
+    /// tiles (`session`) and a scaled copy.
+    func testTheStampPrintsTheNegativesDayEverywhere() async throws {
+        let w = 1500, h = 1500, cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(colorSpace: cs, components: [0.4, 0.4, 0.4, 1])!)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let url = try temporaryDirectory().appendingPathComponent("grey.tiff")
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.tiff.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        let shot = try XCTUnwrap(StampDate.gregorian.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 12)))
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: shot, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: url])
+        let dev = try Developer(gpu: gpu, store: store)
+        var r = Recipe.neutral; r.film.grain = 0; r.effects.dateStamp = true
+
+        /// Orange pixels in the bottom-right 40% x 15% of the picture, and none elsewhere. `t` sits at `at` in a picture `size` big.
+        func orange(_ t: MTLTexture, _ name: String, at: CGPoint = .zero, of size: CGSize? = nil) -> Int {
+            let px = gpu.read(t), tw = t.width, th = t.height, size = size ?? CGSize(width: tw, height: th)
+            var inside = 0, outside = 0
+            for y in 0..<th { for x in 0..<tw {
+                let i = (y * tw + x) * 4
+                guard px[i] - px[i + 2] > 0.1, px[i] > px[i + 1], px[i + 1] > px[i + 2] else { continue }
+                if Double(x) + at.x >= 0.6 * size.width && Double(y) + at.y >= 0.85 * size.height { inside += 1 } else { outside += 1 }
+            } }
+            XCTAssertEqual(outside, 0, name)
+            return inside
+        }
+        let preview = try await dev.preview(n.id, recipe: r, source: .processed, longEdge: 750)
+        XCTAssertGreaterThan(orange(preview, "preview"), 20, "preview")
+        let region = CGRect(x: 1024, y: 1024, width: 476, height: 476)
+        let tile = try await dev.session(n.id, recipe: r, source: .processed).tile(region)
+        XCTAssertGreaterThan(orange(tile, "export tile", at: region.origin, of: CGSize(width: w, height: h)), 20, "export tile")
+        let open = try await dev.open(n.id, source: .processed, longEdge: 1500)
+        XCTAssertEqual(open.stamp, StampDate(shot))
+        let cb = try XCTUnwrap(gpu.developQueue.makeCommandBuffer())
+        let small = try open.scaled(toLongEdge: 750, gpu: gpu, on: cb)
+        cb.commit(); await cb.completed()
+        XCTAssertEqual(small.stamp, open.stamp)
+        XCTAssertGreaterThan(orange(try dev.render(small, recipe: r), "scaled"), 20, "scaled")
+    }
+
     /// The recipe's lens-correction flag reaches the decoder from every entry point. The file is only opened, not judged.
     func testTheRecipesLensCorrectionFlagReachesTheDecoder() async throws {
         let (dev, _, id, _) = try await stored()

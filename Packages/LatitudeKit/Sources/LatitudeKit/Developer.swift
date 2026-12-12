@@ -30,6 +30,8 @@ public struct OpenNegative: @unchecked Sendable {     // LinearImage's texture i
     public let image: LinearImage
     public let asShot: WhitePoint
     public let seed: UInt32
+    /// The day the date stamp prints: the negative's `shotAt`. Nil prints none.
+    public var stamp: StampDate? = nil
 }
 
 extension OpenNegative {
@@ -40,7 +42,7 @@ extension OpenNegative {
         guard k < 1 else { return self }
         let small = try gpu.texture(width: max(1, Int((Double(w) * k).rounded())), height: max(1, Int((Double(h) * k).rounded())))
         MPSImageLanczosScale(device: gpu.device).encode(commandBuffer: commandBuffer, sourceTexture: image.texture, destinationTexture: small)
-        return OpenNegative(image: LinearImage(texture: small, fullSize: image.fullSize), asShot: asShot, seed: seed)
+        return OpenNegative(image: LinearImage(texture: small, fullSize: image.fullSize), asShot: asShot, seed: seed, stamp: stamp)
     }
 }
 
@@ -75,14 +77,15 @@ public struct Developer: Sendable {
     public func open(_ id: UUID, source: Source, longEdge: Int, lensCorrection: Bool = true) async throws -> OpenNegative {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
         let url = try await store.url(for: source.layer, of: id)
+        let stamp = StampDate(try await store.negative(id).shotAt)
         let options = RawDecoder.Options(longEdge: longEdge, lensCorrection: lensCorrection)
         // Core Image leaves ~27 MB per RAW until an autorelease pool drains, and async tasks never drain one.
         return try autoreleasepool {
             if let image = try decoder.processed(url) {
-                return OpenNegative(image: try decoder.decode(image, options), asShot: .d65, seed: Self.seed(for: id))
+                return OpenNegative(image: try decoder.decode(image, options), asShot: .d65, seed: Self.seed(for: id), stamp: stamp)
             }
             let f = try decoder.open(url, options)
-            return OpenNegative(image: try decoder.decode(f, options), asShot: decoder.asShot(f), seed: Self.seed(for: id))
+            return OpenNegative(image: try decoder.decode(f, options), asShot: decoder.asShot(f), seed: Self.seed(for: id), stamp: stamp)
         }
     }
 
@@ -95,17 +98,22 @@ public struct Developer: Sendable {
     public func render(_ open: OpenNegative, recipe: Recipe, grain: Bool = true) throws -> MTLTexture {
         let g = CropGeometry(crop: recipe.crop, fullSize: open.image.fullSize)
         if SpatialPass.needed(recipe), max(open.image.width, open.image.height) > Self.wholeFrameEdge {
-            return try graph.renderInTiles(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed, tile: Self.tileEdge, geometry: g)
+            return try graph.renderInTiles(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed, tile: Self.tileEdge, geometry: g,
+                                           stamp: open.stamp)
         }
-        return try graph.render(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed, geometry: g)
+        return try graph.render(open.image, recipe: recipe, asShot: open.asShot, grain: grain, seed: open.seed, geometry: g, stamp: open.stamp)
     }
 
     /// As `render`, encoded into `target` (any size) on the caller's command buffer; the caller commits and presents.
     /// `crop: false` is the editor's canvas: turned, flipped, straightened and in perspective, but the whole box, not the crop.
+    /// The effects and the vignette then sit on the crop window, so the canvas shows them where the export has them.
     public func encode(_ open: OpenNegative, recipe: Recipe, into target: MTLTexture, on commandBuffer: MTLCommandBuffer, crop: Bool = true) throws {
-        let g = CropGeometry(crop: recipe.crop, fullSize: open.image.fullSize)
+        let g = CropGeometry(crop: recipe.crop, fullSize: open.image.fullSize), box = g.uncropped()
+        let r = g.crop.rect, size = box.outputSize      // the crop as rendered: clamped and kept inside the source
+        let window = CGRect(x: r.minX * size.width, y: r.minY * size.height, width: r.width * size.width, height: r.height * size.height)
         try graph.encode(open.image.texture, fullSize: open.image.fullSize, recipe: recipe, asShot: open.asShot,
-                         into: target, on: commandBuffer, seed: open.seed, geometry: crop ? g : g.uncropped())
+                         into: target, on: commandBuffer, seed: open.seed, geometry: crop ? g : box,
+                         stamp: open.stamp, picture: crop ? nil : window)
     }
 
     /// The grain seed for a negative: it depends only on the id (FNV-1a of its bytes), so a photograph keeps its grain
@@ -126,15 +134,16 @@ public struct Developer: Sendable {
     /// `RawError.unreadable` for a blank one: only a whole frame can tell a corrupt file from an honestly black tile.
     func session(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, checkWholeFrame: Bool = false) async throws -> DevelopSession {
         let (url, recipe) = try await file(id, recipe, source)
+        let stamp = StampDate(try await store.negative(id).shotAt)
         return try autoreleasepool {
             if let image = try decoder.processed(url) {
                 if checkWholeFrame { _ = try decoder.decode(image, .init(longEdge: 256)) }
-                return DevelopSession(image: image, recipe: recipe, asShot: .d65, seed: Self.seed(for: id), decoder: decoder, graph: graph)
+                return DevelopSession(image: image, recipe: recipe, asShot: .d65, seed: Self.seed(for: id), stamp: stamp, decoder: decoder, graph: graph)
             }
             let f = try decoder.open(url, .init(lensCorrection: recipe.optics.lensCorrection))
             if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256)) }
             return DevelopSession(image: try decoder.upright(f), recipe: recipe, asShot: decoder.asShot(f), seed: Self.seed(for: id),
-                                  decoder: decoder, graph: graph)
+                                  stamp: stamp, decoder: decoder, graph: graph)
         }
     }
 
@@ -169,12 +178,13 @@ struct DevelopSession {
     private let recipe: Recipe
     private let asShot: WhitePoint          // from the same filter, so export gets the editor's white balance
     private let seed: UInt32
+    private let stamp: StampDate?
     private let decoder: RawDecoder
     private let graph: RenderGraph
     private let geometry: CropGeometry?     // nil for a neutral crop
 
-    fileprivate init(image: CIImage, recipe: Recipe, asShot: WhitePoint, seed: UInt32, decoder: RawDecoder, graph: RenderGraph) {
-        self.image = image; self.recipe = recipe; self.asShot = asShot; self.seed = seed; self.decoder = decoder; self.graph = graph
+    fileprivate init(image: CIImage, recipe: Recipe, asShot: WhitePoint, seed: UInt32, stamp: StampDate?, decoder: RawDecoder, graph: RenderGraph) {
+        self.image = image; self.recipe = recipe; self.asShot = asShot; self.seed = seed; self.stamp = stamp; self.decoder = decoder; self.graph = graph
         geometry = SpatialPass.cropping(CropGeometry(crop: recipe.crop, fullSize: image.extent.size))
     }
 
@@ -194,7 +204,7 @@ struct DevelopSession {
         let source = SpatialPass.sourceRect(for: outer, recipe: recipe, fullSize: fullSize, geometry: geometry)
         let rendered = try autoreleasepool {
             try graph.render(decoder.decode(image, region: source), recipe: recipe, asShot: asShot, frame: outer, seed: seed, sourceFrame: source,
-                             geometry: geometry)
+                             geometry: geometry, stamp: stamp)
         }
         guard pad > 0 else { return rendered }
         return try graph.crop(rendered, to: MTLRegionMake2D(Int(region.minX - outer.minX), Int(region.minY - outer.minY), Int(region.width), Int(region.height)))
