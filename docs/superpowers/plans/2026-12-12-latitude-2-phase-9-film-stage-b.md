@@ -51,7 +51,7 @@ Each call says what it costs if it is wrong.
    - Log exposure: `L = log10(max(E, 1e-6) / 0.18)`.
    - Density: `D_i = curve_i(L_i)`, where `curve_i` is the data sheet's density above base for layer i (R, G, B). It is resampled to 256 entries over L ∈ [−3, 2] with linear interpolation and clamped at the ends.
    - Dye: `D' = C · D`, with `C` rows summing to 1.
-   - Positive: `out_i = 0.18 · 10^(−(D'_i − G_i))`, where `G = C · curve(0)` is mid grey's own density, so mid grey prints 0.18 and neutral.
+   - Positive: `out_i = 0.18 · 10^(+(D'_i − G_i) / γ)`, where `G = C · curve(0)` is mid grey's own density and γ is the green curve's slope at L = 0. Negative density rises with exposure, so this prints a positive; dividing by γ gives contrast 1 at mid grey (a neutral print). Mid grey prints 0.18 and neutral. A model whose γ < 0.1 is invalid. (Corrected during the build: the first version printed a negative.)
    - Strength blends linearly: `mix(rgb, out, strength)`.
    - Cost if wrong: a looser model, measured honestly by the check.
 2. **`FilmModels.json`** is an array of `{ stockID, realName, cleared, dataSheet, curves: { r, g, b: [[logH, D], …] }, sensitivity: [9], dye: [9], meanDeltaE, worstDeltaE, shots, passed, fitted }`.
@@ -69,7 +69,7 @@ Each call says what it costs if it is wrong.
    - The TIFF is decoded through its embedded colour profile to linear light. An untagged TIFF is refused unless `--assume-linear` is given.
    - The base is the mean of `--base x,y,w,h` (the rebate, unexposed film), per channel.
    - Density above base: `D = −log10(max(scan / base, 1e-6))`.
-   - The positive for sampling and the overlay is `10^(−D)`. It is normalised on patch 22 to 0.18 per channel. This is the same grey-matched comparison as call 5.
+   - The positive for sampling and the overlay is `10^(+D / γ)`, with γ from call 1. It is normalised on patch 22 to 0.18 per channel. This is the same grey-matched comparison as call 5.
    - Chart finding, orientation, refusals and overlays reuse `ChartTool` on that positive.
 5. **The fit and the check.**
    - Inputs per stock: 3 or more frames of the chart, bracketed (−1, 0 and +1 stops as shot), and the data-sheet curves.
