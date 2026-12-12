@@ -11,6 +11,30 @@ import LatitudeKit
         return (m, spy, feels)
     }
 
+    /// The picture fits its frame's own shape inside a design's rect, centred, never stretched or cropped.
+    func testThePictureFitsTheFramesShapeCentredInTheDesignsRect() {
+        func near(_ a: CGRect, _ b: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(a.minX, b.minX, accuracy: 0.001, file: file, line: line); XCTAssertEqual(a.minY, b.minY, accuracy: 0.001, file: file, line: line)
+            XCTAssertEqual(a.width, b.width, accuracy: 0.001, file: file, line: line); XCTAssertEqual(a.height, b.height, accuracy: 0.001, file: file, line: line)
+        }
+        let tall = CGSize(width: 1440, height: 1920)   // 3:4 upright, the back camera's and the synthetic feed's
+        near(CameraDeck.fit(tall, in: CGSize(width: 300, height: 400)), CGRect(x: 0, y: 0, width: 300, height: 400))          // Pop: 3:4 already
+        near(CameraDeck.fit(tall, in: CGSize(width: 400, height: 600)), CGRect(x: 0, y: 33.333, width: 400, height: 533.333))  // Sheet: 2:3, bars above and below
+        near(CameraDeck.fit(tall, in: CGSize(width: 440, height: 956)), CGRect(x: 0, y: 184.667, width: 440, height: 586.667)) // Strata: the whole screen
+        near(CameraDeck.fit(CGSize(width: 1920, height: 1440), in: CGSize(width: 400, height: 600)), CGRect(x: 0, y: 150, width: 400, height: 300))  // a 4:3 wide frame
+        near(CameraDeck.fit(CGSize(width: 1080, height: 1920), in: CGSize(width: 400, height: 400)), CGRect(x: 87.5, y: 0, width: 225, height: 400)) // 9:16: bars at the sides
+        near(CameraDeck.fit(.zero, in: CGSize(width: 400, height: 600)), CGRect(x: 0, y: 0, width: 400, height: 600))        // no frame yet: the whole rect
+    }
+
+    /// A new aspect of the same orientation is fitted at once; a flip waits for the held size.
+    func testTheFitTakesASameOrientationSizeAtOnceAndHoldsAFlip() {
+        let tall = CGSize(width: 1440, height: 1920), tallNarrow = CGSize(width: 1080, height: 1920), wide = CGSize(width: 1920, height: 1440)
+        XCTAssertEqual(CameraDeck.fitSize(seen: tallNarrow, held: tall), tallNarrow)
+        XCTAssertEqual(CameraDeck.fitSize(seen: wide, held: tall), tall)
+        XCTAssertEqual(CameraDeck.fitSize(seen: nil, held: tall), tall)
+        XCTAssertNil(CameraDeck.fitSize(seen: nil, held: nil))
+    }
+
     func testShownFallsBackToClassicWhenWideFoldedOrHinged() {
         let fold = CGRect(x: 100, y: 0, width: 8, height: 400)
         XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: false, fold: nil, hinge: .none), .pop)

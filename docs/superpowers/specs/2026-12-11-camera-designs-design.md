@@ -129,3 +129,20 @@ approved this scope ("Yes, build it"). Boards: #4 Sheet, #3 Edge & Island, #5 St
   sheet with a short depth animation and puts its flat controls at the thumb: Glass = lens and focus, Film = film stock, Light =
   exposure (EV, or the Pro keys). Reduce Motion: plain tabs. **Deferred:** the 3D exploded view and tilt-to-choose film.
 - Each design: its own PR, simulator and unit tests, then the owner tries it on the phone.
+
+## Phase 3: no stretched pictures, Edge & Island out, Wellglass in (2026-12-12)
+
+The owner, after trying phase 2: "remove edge and island and replace with wellglass. also the frame seems stretched in some of
+the selfie camera. ensure it is original." Drop (#2) was proposed and waits for the owner's word.
+
+- **The picture is never stretched.** `ViewfinderView` stretches each frame to its own bounds; Classic sizes it to the frame's
+  shape, but the designs place it in rects of their own shape (Sheet 2:3, Strata and Edge full-bleed, and any rect when the front
+  camera's frames differ). Every design's picture shows the whole frame at its own aspect (fit, centred in the design's rect, no
+  crop), so what is seen is what is saved. Fixed once at the seam, for every design.
+- **Edge & Island is removed**, with the Camera Control set that only it used. A stored choice of Edge reads back as Classic.
+  Every design keeps today's single picker.
+- **Wellglass (#8)**, the waist-level finder: a hooded ground-glass finder seen from above, the picture mirror-reversed by default
+  (one tap to correct; never mirrored under Reduce Motion; the saved photo is never mirrored), a match-needle meter, a ruby window
+  with the frame number (tap: the film sheet), a lens turret, prints (tap: the gallery), a quiet shutter, and two edge wheels:
+  left focus (Pro) / AF, right exposure (EV in auto, the lit key in Pro). **Not built:** tilt-to-open (posture detection), the
+  square crop and twelve-frame rolls (they would change what is saved and the roll logic), equal-exposure pairs, the loupe.

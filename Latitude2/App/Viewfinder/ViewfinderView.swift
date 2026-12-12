@@ -3,7 +3,7 @@ import MetalKit
 import os
 import SwiftUI
 
-/// The Metal view. Sized by its parent to the layout's frame; it never crops or stretches because that frame has the picture's shape.
+/// The Metal view. Sized by its parent to a rect of the picture's shape (Classic's layout frame, a design's `CameraDeck.fit`), so it never crops or stretches.
 /// Its layer is the source's preview layer: the camera turns its frames to be level in it.
 struct ViewfinderView: UIViewRepresentable {
     let renderer: ViewfinderRenderer
