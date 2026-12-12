@@ -3,7 +3,7 @@ import LatitudeKit
 
 /// The looks the camera screen can wear. The owner picks one in Settings; the camera reads it when settings closes.
 enum CameraDesign: String, CaseIterable {
-    case classic, pop, loaded
+    case classic, pop, loaded, sheet
 
     var title: String { rawValue.capitalized }
 
@@ -13,6 +13,7 @@ enum CameraDesign: String, CaseIterable {
         case .classic: "The dial and keys you know."
         case .pop: "A chunky toy camera: three big keys and a flap of wheels."
         case .loaded: "A loaded camera back: wind on, count frames, read the edge print."
+        case .sheet: "The roll is the camera: the next empty frame is the shutter."
         }
     }
 
@@ -22,11 +23,12 @@ enum CameraDesign: String, CaseIterable {
         case .classic: line
         case .pop: line + " Tap LIGHT to open the wheels, then roll them."
         case .loaded: line + " Stroke the lever to wind on, or let it wind for you in Settings."
+        case .sheet: line + " Touch a setting under the frame to turn the strip into its ruler."
         }
     }
 
     /// The designs that are built; each later one is added here when it is drawn.
-    static var offered: [CameraDesign] { [.classic, .pop, .loaded] }
+    static var offered: [CameraDesign] { [.classic, .pop, .loaded, .sheet] }
 }
 
 extension CameraDesign {

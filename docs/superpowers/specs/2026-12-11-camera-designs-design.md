@@ -107,3 +107,25 @@ refusals and toasts (its own style, the same words as Classic).
 - Each new design shoots, changes film, lens and exposure, and opens gallery and settings, on the 18 Pro Max simulator and the phone.
 - The package and app test suites pass, with new layout tests per design.
 - Four pull requests: exposure compensation; the seam and picker (Classic only); Pop + Loaded; Bare.
+
+## Phase 2: Sheet, Edge & Island, Strata (2026-12-12)
+
+The owner tried Pop and Loaded on the phone and asked for these three next ("lets do edge island, strata, sheet next"), then
+approved this scope ("Yes, build it"). Boards: #4 Sheet, #3 Edge & Island, #5 Strata in `design/radical-1-5.html`. Every rule above
+(upright only, real film names, VoiceOver paths, no camera changes except the one named here) still holds.
+
+- **Sheet (#4), built first.** The live picture is the next empty frame at the head of the roll, 2:3, with a strip of the roll's
+  last frames under it; the empty frame is the shutter (same touch path as the lens). After a shot the strip advances one frame,
+  felt as a four-tick ratchet. The settings are printed under the frame (film, EV or the Pro keys, lens); touching one turns the
+  strip into its ruler, and dragging the ruler sets it. Every control sits in the bottom 260 pt. Pulling the strip down opens the
+  existing gallery (no new light table). Film stays per roll as now: a change mid-roll is refused or starts a roll by Classic's rules.
+- **Edge & Island (#3).** A drawn black island round the cutout, with shoulders: film on the left, frames left on the right. A
+  meter needle at the screen's edge beside the Camera Control. Changing a setting opens its reading out of the island. Tapping,
+  swiping or dragging on the island works with no button: tap cycles the key, horizontal drag sets it. Pulling the island down
+  opens a small menu: roll (film sheet), gallery, settings. **The one camera change:** while Edge & Island is shown, the Camera
+  Control offers its own set of pickers (exposure, shutter, ISO, focus, white balance with Pro on; exposure only with Pro off;
+  then film and lens), as many as the session allows. Every other design keeps today's single picker.
+- **Strata (#5), flat.** Three sheets (Glass, Film, Light), whose edges show at the foot. Tapping or lifting an edge raises that
+  sheet with a short depth animation and puts its flat controls at the thumb: Glass = lens and focus, Film = film stock, Light =
+  exposure (EV, or the Pro keys). Reduce Motion: plain tabs. **Deferred:** the 3D exploded view and tilt-to-choose film.
+- Each design: its own PR, simulator and unit tests, then the owner tries it on the phone.

@@ -57,7 +57,11 @@ import LatitudeKit
                               onSetPro: { _ in }, winder: d == .loaded ? Winder(auto: false) : nil)
         let flag = Flag()
         withObservationTracking {
-            _ = d == .pop ? AnyView(PopScreen(deck: deck).body) : AnyView(LoadedScreen(deck: deck).body)
+            _ = switch d {
+            case .pop: AnyView(PopScreen(deck: deck).body)
+            case .sheet: AnyView(SheetScreen(deck: deck).body)
+            default: AnyView(LoadedScreen(deck: deck).body)
+            }
         } onChange: { flag.up = true }
         change(m, spy)
         return flag.up
@@ -65,7 +69,7 @@ import LatitudeKit
 
     /// An exposure reading (about 10 a second on a phone) redraws only a design's small views, never the whole design.
     func testAReadingDoesNotRedrawAWholeDesign() {
-        for d in [CameraDesign.pop, .loaded] {
+        for d in [CameraDesign.pop, .loaded, .sheet] {
             for pro in [false, true] {   // Pro's keys show live values: Loaded's edge print reads them
                 XCTAssertFalse(redrawn(d, pro: pro) { _, spy in
                     spy.onReadback?(CameraReadback(shutter: 1.0 / 30, iso: 400, aperture: 1.78, lensPosition: 0.6, kelvin: 5200, meterOffset: 0.3, isLocked: false))
