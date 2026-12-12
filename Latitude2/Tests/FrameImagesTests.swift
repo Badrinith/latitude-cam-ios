@@ -212,6 +212,23 @@ final class FrameImagesTests: XCTestCase {
         r.masks[0].local.exposure = 0.3
         XCTAssertNotEqual(FrameImages.digest(r), CaptureModelTests.fnv(CaptureModelTests.formatSevenLeak))
     }
+    /// One brightness, one colour and one brush mask, each with local values; 4177998 hashed this look as c5fa4e89e8d3b1d9.
+    private func formatEightLook() -> Recipe {
+        var r = Recipe.neutral
+        var a = Mask(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, kind: .brightness); a.low = 0.4; a.local.exposure = 0.3
+        var b = Mask(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, kind: .colour); b.hue = 120; b.local.saturation = 0.2
+        var c = Mask(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, kind: .brush)
+        c.strokes = [BrushStroke(points: [0.2, 0.3, 0.5, 0.6])]; c.local.exposure = -0.2
+        r.masks = [a, b, c]
+        return r
+    }
+    func testFormatEightLookKeepsItsDigest() {
+        var r = formatEightLook()
+        XCTAssertEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
+        var s = Mask(kind: .subject); s.local.exposure = 0.2
+        r.masks.append(s)
+        XCTAssertNotEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
+    }
     func testACropChangesTheDigest() {
         for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {
             var r = Recipe.neutral; change(&r.crop)

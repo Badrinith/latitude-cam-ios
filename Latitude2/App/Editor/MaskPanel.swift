@@ -29,7 +29,7 @@ extension Tool {
             return [Tool(label: "Hue", key: \.[mask: id].hue, range: 0...360, step: 1, hint: "The colour the mask picks.", reads: .degrees),
                     Tool(label: "Range", key: \.[mask: id].range, range: 1...90, step: 1, hint: "How far from that colour the mask reaches.", reads: .degrees),
                     feather, amount]
-        case .brush:
+        case .brush, .subject, .depth:
             return [amount]
         }
     }
@@ -96,6 +96,8 @@ struct MaskPanel: View {
         case .brightness: "sun.max"
         case .colour: "paintpalette"
         case .brush: "paintbrush.pointed"
+        case .subject: "person.crop.rectangle"
+        case .depth: "square.3.layers.3d.down.right"
         }
     }
 
@@ -152,7 +154,7 @@ struct MaskPanel: View {
         let count = model.recipe.masks.count, full = count >= Mask.limit
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 0) {
-                ForEach(MaskKind.allCases, id: \.self) { k in
+                ForEach([MaskKind.brightness, .colour, .brush], id: \.self) { k in  // Task 5 adds Subject and Depth
                     LabelledGlyph(symbol: Self.symbol(k), title: k.title) {
                         if let id = model.addMask(k) { chosen = id; overlay = true }
                     }

@@ -49,6 +49,8 @@ actor FrameImages {
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
         guard var bytes = try? r.encoded() else { return nil }
+        // Format 9 only added the Subject and Depth mask kinds, so a look without one hashes as format 8 did.
+        if !r.masks.contains(where: { $0.kind == .subject || $0.kind == .depth }) { bytes = lowerVersion(bytes, from: 9, to: 8) ?? bytes }
         // A look an older format could hold hashes that format's bytes, so a format bump does not look like an edit to the digests
         // already stored (resume() would re-send every photo to Photos).
         // A grade with no wheel amount above 0 is the picture without it (a leftover hue or a balance moves nothing), so it
@@ -66,6 +68,12 @@ actor FrameImages {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(format: "%016llx", h)
+    }
+    private static func lowerVersion(_ bytes: Data, from: Double, to: Double) -> Data? {
+        guard case .object(var r)? = try? JSONDecoder().decode(JSONValue.self, from: bytes), case .number(from)? = r["version"] else { return nil }
+        r["version"] = .number(to)
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        return try? e.encode(JSONValue.object(r))
     }
     /// Format 8's bytes as format 7 wrote them (no `masks`, version 7); with `dropEffects` as format 6 wrote them (no `effects`,
     /// version 6); with `dropCrop` as format 5 wrote them (no `crop`, version

@@ -238,7 +238,7 @@ public struct RenderGraph: Sendable {
                 tone.curveOn = 1
                 rows += ToneCurve.composed(recipe.curve, then: m.local.curve)
             } else { rows += baseRows }
-            let kind: UInt32 = switch m.kind { case .brightness: 0; case .colour: 1; case .brush: 2 }
+            let kind: UInt32 = switch m.kind { case .brightness: 0; case .colour: 1; case .brush, .subject, .depth: 2 }  // shortcut: subject and depth render as an empty brush until Task 2
             masks.append(MaskParams(tone: tone, kind: kind, invert: m.invert ? 1 : 0, apply: apply ? 1 : 0, amount: Float(m.amount),
                                     low: Float(m.low), high: Float(m.high), feather: Float(m.feather),
                                     hue: Float(m.hue * .pi / 180), range: Float(m.range * .pi / 180)))
