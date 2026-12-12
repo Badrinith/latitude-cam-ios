@@ -4,12 +4,13 @@ import LatitudeKit
 /// Strata's three sheets, in the order light travels: the lens and focus, the film, the exposure.
 enum StrataSheet: CaseIterable { case glass, film, light }
 
-/// Where Strata's parts go on an upright phone, for the right hand; the left hand mirrors it. The picture fills the screen. At the foot
+/// Where Strata's parts go on an upright phone, for the right hand; the left hand mirrors it, but for settings and Pro, which are
+/// every design's (`CameraDesign.keys`), at the top. The picture fills the screen. At the foot
 /// the shutter sits on the hand's side, and beside it the edges of the three sheets: Glass, Film, Light, reading away from the hand.
 /// A lifted sheet's controls lie in the panel, the full width above the foot row and below the picture's centre; the gallery key sits
-/// just above the panel, settings at the top. y grows downward.
+/// just above the panel. y grows downward.
 struct StrataLayout: Equatable {
-    let picture, shutter, gallery, settings: CGRect
+    let picture, shutter, gallery, settings, pro: CGRect
     /// Glass, Film, Light, from the hand's side.
     let edges: [CGRect]
     /// Zero while every sheet is down.
@@ -30,28 +31,28 @@ struct StrataLayout: Equatable {
         let edges = (0..<3).map { i in CGRect(x: end - w - CGFloat(i) * (w + gap), y: foot - edgeHeight, width: w, height: edgeHeight) }
         let slot = CGRect(x: left, y: shutter.minY - 12 - panelHeight, width: right - left, height: panelHeight)
         let gallery = CGRect(x: left, y: slot.minY - 10 - 44, width: 52, height: 44)
-        let settings = CGRect(x: left, y: safe.top + 8, width: 44, height: 44)
-        let l = StrataLayout(picture: CGRect(origin: .zero, size: size), shutter: shutter, gallery: gallery, settings: settings,
+        let (settings, pro) = CameraDesign.keys(size: size, safe: safe)
+        let l = StrataLayout(picture: CGRect(origin: .zero, size: size), shutter: shutter, gallery: gallery, settings: settings, pro: pro,
                              edges: edges, panel: lifted == nil ? .zero : slot)
         return hand == .right ? l : l.mirrored(width: size.width)
     }
 
-    /// The Light sheet's Pro and Auto keys lead its row for the left hand, end it for the right: on the thumb's side.
+    /// The Light sheet's Auto key leads its row for the left hand, ends it for the right: on the thumb's side.
     static func modeKeysLead(_ hand: Hand) -> Bool { hand == .left }
 
-    /// The Light sheet's Pro and Auto keys' width: narrower beside five keys (aperture on a variable lens), so each key keeps 44 pt.
+    /// The Light sheet's Auto key's width: narrower beside five keys (aperture on a variable lens), so each key keeps 44 pt.
     static func modeKeyWidth(keys: Int) -> CGFloat { keys > 4 ? 44 : 52 }
 
-    /// Pro and Auto share the key row while every key there keeps 44 pt; otherwise (five keys on a narrow or zoomed screen) they move
-    /// down beside the ruler and the keys have the row to themselves.
+    /// Auto shares the key row while every key there keeps 44 pt; otherwise (five keys on a narrow or zoomed screen) it moves down
+    /// beside the ruler and the keys have the row to themselves.
     static func modeKeysInRow(panel: CGRect, count: Int) -> Bool {
-        (panel.width - 24 - 2 * modeKeyWidth(keys: count) - CGFloat(count + 1) * 6) / CGFloat(max(count, 1)) >= 44
+        (panel.width - 24 - modeKeyWidth(keys: count) - CGFloat(count) * 6) / CGFloat(max(count, 1)) >= 44
     }
 
-    /// One Light key's width, `count` of them across the panel (12 pt padding each side, 6 pt between), beside Pro and Auto when
-    /// they fit in the row.
+    /// One Light key's width, `count` of them across the panel (12 pt padding each side, 6 pt between), beside Auto when it fits in
+    /// the row.
     static func lightKeyWidth(panel: CGRect, count: Int) -> CGFloat {
-        let modes = modeKeysInRow(panel: panel, count: count) ? 2 * (modeKeyWidth(keys: count) + 6) : 0
+        let modes = modeKeysInRow(panel: panel, count: count) ? modeKeyWidth(keys: count) + 6 : 0
         return (panel.width - 24 - modes - CGFloat(max(count - 1, 0)) * 6) / CGFloat(max(count, 1))
     }
 
@@ -60,6 +61,6 @@ struct StrataLayout: Equatable {
 
     private func mirrored(width: CGFloat) -> StrataLayout {
         func m(_ r: CGRect) -> CGRect { r == .zero ? r : CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
-        return StrataLayout(picture: picture, shutter: m(shutter), gallery: m(gallery), settings: m(settings), edges: edges.map(m), panel: m(panel))
+        return StrataLayout(picture: picture, shutter: m(shutter), gallery: m(gallery), settings: settings, pro: pro, edges: edges.map(m), panel: m(panel))
     }
 }

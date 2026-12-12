@@ -61,7 +61,7 @@ struct RollsList: View {
     /// Camera on the left; Select (a lit Cancel while choosing) and Settings on the right. On the Duo the side strip takes them.
     private var rail: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: "camera", label: "Camera", hint: "Back to the camera.", action: onCamera)
+            BarGlyph(symbol: "chevron.left", label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
             if !model.rolls.isEmpty {
                 SelectKey(selecting: selecting, hint: "Choose rolls to export.") { selecting.toggle(); selected = [] }

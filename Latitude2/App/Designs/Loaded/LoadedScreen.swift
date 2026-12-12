@@ -18,10 +18,11 @@ struct LoadedScreen: View {
         ZStack(alignment: .topLeading) {
             leather(l)
             finder(l)
-            key(l.settings, label: "Settings", action: deck.openSettings) {
-                Image(systemName: "gearshape.fill").font(.system(size: 19, weight: .semibold))
+            SettingsKey(press: c.press, action: deck.openSettings).place(l.settings)
+            ProKey(on: c.isPro, press: c.press) {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2)) { deck.setPro(!c.isPro) }
             }
-            proSwitch.place(l.proSwitch)
+            .place(l.pro)
             lensKey.place(l.lens)
             memo.place(l.memo)
             counter.place(l.counter)
@@ -81,41 +82,6 @@ struct LoadedScreen: View {
     }
 
     // MARK: - The top plate
-
-    private func key<Label: View>(_ rect: CGRect, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
-        Button(action: action) { content() }
-            .buttonStyle(LoadedKey(shape: Circle()) { deck.controls.press() })
-            .accessibilityLabel(label)
-            .accessibilityShowsLargeContentViewer { Text(label) }
-            .place(rect)
-    }
-
-    /// Auto or Pro: a slide switch on the top plate.
-    private var proSwitch: some View {
-        let pro = deck.controls.isPro
-        return Button {
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2)) { deck.setPro(!pro) }
-        } label: {
-            ZStack(alignment: pro ? .trailing : .leading) {
-                HStack { Text("AUTO"); Spacer(); Text("PRO") }
-                    .font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(Color(hex: 0x8A877F))
-                    .padding(.horizontal, 10)
-                Text(pro ? "PRO" : "AUTO")
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(Loaded.ink)
-                    .frame(width: 50, height: 30)
-                    .background(pro ? Loaded.amber : Loaded.cream, in: .capsule)
-                    .padding(5)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .dynamicTypeSize(...DynamicTypeSize.large)
-        }
-        .buttonStyle(LoadedKey(shape: Capsule(), dark: true) { deck.controls.press() })
-        .accessibilityLabel("Pro controls")
-        .accessibilityValue(pro ? "on" : "off, automatic")
-        .accessibilityHint("Puts the manual controls on the edge print. Off, the camera sets exposure, focus and white balance itself.")
-        .accessibilityShowsLargeContentViewer { Text(pro ? "PRO" : "AUTO") }
-    }
 
     /// The lens in use; a tap turns to the next, round every lens and the front camera.
     private var lensKey: some View {

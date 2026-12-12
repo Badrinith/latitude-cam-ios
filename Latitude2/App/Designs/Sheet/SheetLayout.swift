@@ -1,9 +1,9 @@
 import CoreGraphics
 import LatitudeKit
 
-/// Where Sheet's parts go on an upright phone, for the right hand; the left hand mirrors it. At the top, settings and the roll's
-/// header line; then the picture (2:3, pushed up out of the thumb's way) with the gallery key in its foot corner; then the printed
-/// settings line ending in the lens and the Pro key; and at the foot the strip: the last three frames, then the empty frame, which is the
+/// Where Sheet's parts go on an upright phone, for the right hand; the left hand mirrors it, but for settings and Pro, which are every
+/// design's (`CameraDesign.keys`). At the top, settings, the roll's header line and Pro; then the picture (2:3, pushed up out of the
+/// thumb's way) with the gallery key in its foot corner; then the printed settings line ending in the lens; and at the foot the strip: the last three frames, then the empty frame, which is the
 /// shutter. While a setting's ruler is open it lies over the strip and the shutter shrinks into its end, under the AUTO key.
 /// y grows downward.
 struct SheetLayout: Equatable {
@@ -33,12 +33,11 @@ struct SheetLayout: Equatable {
             ruler = CGRect(x: left, y: strip.minY, width: shutter.minX - gap - left, height: stripHeight)
         }
         let line = strip.minY - gap - row
-        let pro = CGRect(x: right - 56, y: line, width: 56, height: row)
-        let lens = CGRect(x: pro.minX - 8 - 56, y: line, width: 56, height: row)
+        let lens = CGRect(x: right - 56, y: line, width: 56, height: row)
         let readout = CGRect(x: left, y: line, width: lens.minX - 8 - left, height: row)
-        let settings = CGRect(x: left, y: safe.top + 8, width: row, height: row)
-        let header = CGRect(x: settings.maxX + 8, y: settings.minY, width: right - settings.maxX - 8, height: row)
-        let top = header.maxY + 8, bottom = line - gap
+        let (settings, pro) = CameraDesign.keys(size: size, safe: safe)
+        let header = CGRect(x: settings.maxX + 8, y: settings.midY - row / 2, width: pro.minX - 8 - (settings.maxX + 8), height: row)
+        let top = settings.maxY + 8, bottom = line - gap
         let width = min(right - left, (bottom - top) * 2 / 3), height = width * 3 / 2
         let picture = CGRect(x: size.width / 2 - width / 2, y: bottom - height, width: width, height: height)
         let gallery = CGRect(x: picture.minX + 10, y: picture.maxY - 10 - row, width: 52, height: row)
@@ -49,7 +48,7 @@ struct SheetLayout: Equatable {
 
     private func mirrored(width: CGFloat) -> SheetLayout {
         func m(_ r: CGRect) -> CGRect { r == .zero ? r : CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
-        return SheetLayout(picture: m(picture), header: m(header), settings: m(settings), readout: m(readout), pro: m(pro), lens: m(lens),
+        return SheetLayout(picture: m(picture), header: m(header), settings: settings, readout: m(readout), pro: pro, lens: m(lens),
                            gallery: m(gallery), strip: m(strip), shutter: m(shutter), ruler: m(ruler), auto: m(auto), frames: frames.map(m))
     }
 }
