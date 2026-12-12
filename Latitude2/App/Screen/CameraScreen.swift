@@ -793,6 +793,11 @@ struct ReadingType {
     var height: CGFloat { rows == 1 ? max(30, (size * 1.3 + 12).rounded(.up)) : (2 * size * 1.3 + 22).rounded(.up) }
 }
 
+/// How far a vertical drag on the readout's EV item moves the bias: one third of a stop per 24 pt, up brighter, rounded toward zero.
+enum ReadoutBias {
+    static func thirds(forDrag dy: CGFloat) -> Int { Int(-dy / 24) }
+}
+
 /// The readout strip above the dial: shutter · aperture · ISO (a small amber A when the camera sets it) · white balance · EV in thirds,
 /// in SF Mono on a glass plate with a hairline edge. At AX3 the five wrap to two rows.
 private struct Readout: View {
@@ -800,6 +805,8 @@ private struct Readout: View {
     let lost: Double
     let match: Double?
     let type: ReadingType
+    /// Thirds already applied in the drag now under the finger, so each new third ticks once; resets if the drag is cancelled.
+    @GestureState private var dragThirds = 0
 
     var body: some View {
         let k = model.keys
@@ -814,7 +821,7 @@ private struct Readout: View {
             if type.rows > 1 {
                 VStack(spacing: 4) {
                     HStack(spacing: 16) { item(k[ControlKey.shutter.rawValue].value); item(k[ControlKey.aperture.rawValue].value); iso }
-                    HStack(spacing: 16) { item(ScreenText.kelvin(k[ControlKey.whiteBalance.rawValue].value)); item(model.ev) }
+                    HStack(spacing: 16) { item(ScreenText.kelvin(k[ControlKey.whiteBalance.rawValue].value)); evItem }
                 }
             } else {
                 HStack(spacing: 0) {
@@ -822,7 +829,7 @@ private struct Readout: View {
                     item(k[ControlKey.aperture.rawValue].value); Spacer(minLength: 6)
                     iso; Spacer(minLength: 6)
                     item(ScreenText.kelvin(k[ControlKey.whiteBalance.rawValue].value)); Spacer(minLength: 6)
-                    item(model.ev)
+                    evItem
                 }
             }
         }
@@ -838,19 +845,45 @@ private struct Readout: View {
         .accessibilityValue(spoken + ", " + ScreenText.reading(lost: lost)
                             + (match.map { String(format: ", Viewfinder matched the photo within delta E %.1f", $0) } ?? ""))
         .accessibilityShowsLargeContentViewer { Text(shown + (match.map { String(format: " · \u{394}E %.1f", $0) } ?? "")) }
+        .overlay(alignment: .trailing) {   // auto only: the EV item is its own element, beside the readout's summary
+            if !model.isPro {
+                Color.clear.frame(width: 64).allowsHitTesting(false)
+                    .accessibilityElement().accessibilityLabel("Exposure compensation").accessibilityValue(model.biasLabel)
+                    .accessibilityAdjustableAction { direction in
+                        switch direction { case .increment: model.nudgeBias(1); case .decrement: model.nudgeBias(-1); @unknown default: break }
+                    }
+            }
+        }
     }
+
+    /// The EV item: the meter's offset, or in auto the bias once it is set, which a vertical drag moves.
+    @ViewBuilder private var evItem: some View {
+        if model.isPro { item(model.ev) }
+        else {
+            item(evText)
+                .padding(14).contentShape(Rectangle()).padding(-14)   // a 44 pt touch target each way, same look
+                .gesture(DragGesture(minimumDistance: 6)
+                    .updating($dragThirds) { g, applied, _ in
+                        let now = ReadoutBias.thirds(forDrag: g.translation.height)
+                        if now != applied { model.nudgeBias(now - applied); applied = now }
+                    })
+        }
+    }
+
+    /// What the EV item reads: the bias once it is set in auto, otherwise the meter's offset.
+    private var evText: String { !model.isPro && model.bias != 0 ? model.biasLabel : model.ev }
 
     private func item(_ s: String) -> some View { ControlStyle.valueText(s, size: type.size, weight: .medium) }
 
     private var shown: String {
         let k = model.keys
-        return [k[0].value, k[2].value, "ISO " + k[1].value, ScreenText.kelvin(k[4].value), model.ev].joined(separator: " · ")
+        return [k[0].value, k[2].value, "ISO " + k[1].value, ScreenText.kelvin(k[4].value), evText].joined(separator: " · ")
     }
 
     private var spoken: String {
         let k = model.keys
         let iso = ControlStyle.spoken(k[1].value, iso: true) + (k[1].mark == .auto ? ", automatic" : "")
-        return [ControlStyle.spoken(k[0].value), ControlStyle.spoken(k[2].value), iso, ControlStyle.spoken(k[4].value), model.ev].joined(separator: ", ")
+        return [ControlStyle.spoken(k[0].value), ControlStyle.spoken(k[2].value), iso, ControlStyle.spoken(k[4].value), evText].joined(separator: ", ")
     }
 }
 

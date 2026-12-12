@@ -177,6 +177,8 @@ import LatitudeKit
         var onRefused: (@MainActor (ControlKey) -> Void)?
         var exposures: [ExposureCommand] = [], focuses: [Double?] = [], kelvins: [Double?] = [], tints: [Double] = [], measured: [SIMD3<Double>] = [], measureResult: (kelvin: Double, tint: Double)?
         func setExposure(_ command: ExposureCommand) { exposures.append(command) }
+        var biases: [Double] = []
+        func setBias(_ stops: Double) { biases.append(stops) }
         func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }
         func setWhiteBalance(kelvin: Double?, tint: Double) { kelvins.append(kelvin); tints.append(tint) }
         /// While true, `measureWhite` waits until the test calls `release`.
@@ -193,6 +195,33 @@ import LatitudeKit
     }
     private func reading(shutter: Double) -> CameraReadback {
         CameraReadback(shutter: shutter, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5500, meterOffset: 0, isLocked: false)
+    }
+    func testBiasStepsInThirdsAndStopsAtThree() {
+        let (m, spy, feels) = spied()
+        m.nudgeBias(1)
+        XCTAssertEqual(m.bias, 1.0 / 3, accuracy: 1e-9); XCTAssertEqual(spy.biases.last ?? 0, 1.0 / 3, accuracy: 1e-9)
+        XCTAssertEqual(feels.played, [.tick])
+        m.nudgeBias(20)
+        XCTAssertEqual(m.bias, 3); XCTAssertEqual(spy.biases.last, 3); XCTAssertEqual(feels.played.last, .wall)
+        m.nudgeBias(-30)
+        XCTAssertEqual(m.bias, -3); XCTAssertEqual(spy.biases.last, -3)
+    }
+    func testBiasLabel() {
+        let (m, _, _) = spied()
+        XCTAssertEqual(m.biasLabel, "0 EV")
+        m.nudgeBias(2); XCTAssertEqual(m.biasLabel, "+⅔ EV")
+        m.nudgeBias(1); XCTAssertEqual(m.biasLabel, "+1 EV")
+        m.nudgeBias(-8); XCTAssertEqual(m.biasLabel, "−1⅔ EV")
+        m.nudgeBias(-9); XCTAssertEqual(m.biasLabel, "−3 EV")
+        m.nudgeBias(17); XCTAssertEqual(m.biasLabel, "+2⅔ EV")
+    }
+    func testBiasSurvivesProToggleAndResetClearsIt() {
+        let (m, spy, _) = spied()
+        m.nudgeBias(3)
+        m.isPro = false; m.isPro = true
+        XCTAssertEqual(m.bias, 1)
+        m.resetToAutomatic()
+        XCTAssertEqual(m.bias, 0); XCTAssertEqual(spy.biases.last, 0)
     }
     func testTheSlowestStopIsSentAsTheLongExposureNotClamped() {
         let (m, spy, _) = spied(slowest: 1)

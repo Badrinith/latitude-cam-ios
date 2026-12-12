@@ -37,7 +37,7 @@ import Synchronization
     private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
                                                kelvin: SyntheticFeed.autoKelvin, meterOffset: 0, isLocked: false)
     private let refusesLockedISO: Bool
-    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false
+    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, bias = 0.0
     private var landing: Task<Void, Never>?   // the next readback; commands given before it lands land together, the latest of each
 
     private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
@@ -97,6 +97,7 @@ import Synchronization
         }
         exposure = command; land()
     }
+    func setBias(_ stops: Double) { guard stops.isFinite else { return }; bias = stops; land() }
     func setFocus(lensPosition: Double?) { guard lensPosition?.isFinite != false else { return }; focus = lensPosition; land() }
     func setWhiteBalance(kelvin: Double?, tint: Double) {
         guard kelvin.map({ $0.isFinite && $0 > 0 }) != false, tint.isFinite else { return }
@@ -148,7 +149,9 @@ import Synchronization
         r.kelvin = kelvin.map { min(max($0, limits.kelvinCoolest), limits.kelvinWarmest) } ?? Self.autoKelvin
         r.meterOffset = log2(r.shutter * r.iso / (Self.autoShutter * Self.autoISO))
         readback = r
-        let (stops, warmth) = (r.meterOffset, (r.kelvin - Self.autoKelvin) / (limits.kelvinWarmest - Self.autoKelvin))
+        // Automatic exposure aims off its meter by the bias, so the picture runs that much brighter; a set exposure ignores it.
+        let lift = if case .automatic = exposure { bias } else { 0.0 }
+        let (stops, warmth) = (r.meterOffset + lift, (r.kelvin - Self.autoKelvin) / (limits.kelvinWarmest - Self.autoKelvin))
         painter.sink.withLock { $0.stops = stops; $0.warmth = warmth }
         onReadback?(r)
     }

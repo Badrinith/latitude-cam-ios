@@ -28,6 +28,24 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         didSet { guard isPro != oldValue else { return }; Preferences.pro = isPro; send() }
     }
 
+    /// Exposure compensation in thirds of a stop, within ±3 EV. Kept whether or not Pro is on; only the reset clears it.
+    @ObservationIgnored private var biasThirds = 0 { didSet { send() } }
+    var bias: Double { Double(biasThirds) / 3 }
+    /// "0 EV", "+⅓ EV", "−1⅔ EV", "+3 EV".
+    var biasLabel: String {
+        let (whole, third) = (abs(biasThirds) / 3, abs(biasThirds) % 3)
+        let number = (whole == 0 && third != 0 ? "" : String(whole)) + ["", "⅓", "⅔"][third]
+        return biasThirds == 0 ? "0 EV" : (biasThirds < 0 ? "−" : "+") + number + " EV"
+    }
+    /// Moves the bias by `thirds` (negative for darker), a tick for each third it moves and a wall at ±3.
+    func nudgeBias(_ thirds: Int) {
+        let moved = min(max(biasThirds + thirds, -9), 9)
+        for _ in 0..<abs(moved - biasThirds) { feel.play(.tick) }
+        if moved != biasThirds + thirds { feel.play(.wall) }   // asked for more than is left
+        biasThirds = moved
+    }
+    @ObservationIgnored private var sentBias = 0.0
+
     private var limits: CameraLimits
     /// The tint a grey-card reading found; kept while the WB dial turns, cleared on AUTO.
     @ObservationIgnored var whiteTint = 0.0
@@ -249,6 +267,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// dropped, the lens rest's hold released. The lit key stays lit; Pro stays on. A light click, a toast, and VoiceOver hears it.
     func resetToAutomatic() {
         dial = DialModel(ladders: dial.ladders, lit: dial.lit)
+        biasThirds = 0
         restrict()
         greyCard = false; cardKelvin = nil; whiteTint = 0; cardRefusal = nil
         holdTask?.cancel(); holdFired = false
@@ -407,6 +426,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         if kelvin == nil { whiteTint = 0 }             // automatic has no tint to keep
         let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: kelvin, tint: whiteTint)
                            : Orders(exposure: .automatic, focus: nil, kelvin: nil, tint: 0)
+        if sentBias != bias { sentBias = bias; camera.setBias(bias) }
         let last = sent
         sent = orders
         if last?.exposure != orders.exposure { camera.setExposure(orders.exposure) }

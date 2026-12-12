@@ -17,6 +17,12 @@ final class CameraScreenTests: XCTestCase {
         for i in from...to { bins[i] = 1 / Float(to - from + 1) }
         return MeterReading(bins: bins, lost: lost, centre: nil)
     }
+    func testReadoutDragMapsToThirds() {
+        XCTAssertEqual(ReadoutBias.thirds(forDrag: -24), 1)
+        XCTAssertEqual(ReadoutBias.thirds(forDrag: -71), 2)
+        XCTAssertEqual(ReadoutBias.thirds(forDrag: 30), -1)
+        XCTAssertEqual(ReadoutBias.thirds(forDrag: 10), 0)
+    }
     func testTheMeterSaysWhatTheFilmLosesAndKeeps() {
         XCTAssertEqual(MeterView.words(scene(-6, 5), band: -5...4, film: "Gold 200"),
                        "Scene spans 11 stops. Gold 200 holds 9. 1 stop of highlights is outside the film and kept in the negative. So is 1 stop of shadows.")

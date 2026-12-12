@@ -35,6 +35,8 @@ struct CameraLimits: Sendable, Equatable {
     /// The camera would not take the value it was given for this key, and kept on as it was.
     var onRefused: (@MainActor (ControlKey) -> Void)? { get set }
     func setExposure(_ command: ExposureCommand)
+    /// Exposure compensation in stops, which automatic exposure aims off its meter by; manual exposure ignores it.
+    func setBias(_ stops: Double)
     func setFocus(lensPosition: Double?)          // nil is autofocus
     func setWhiteBalance(kelvin: Double?, tint: Double)   // nil kelvin is automatic and ignores tint
     /// Makes a held grey card neutral: locks the white balance to it and returns where that lands, or nil (changing nothing) when the
