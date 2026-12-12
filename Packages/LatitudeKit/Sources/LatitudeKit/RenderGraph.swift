@@ -54,7 +54,7 @@ private struct DevelopParams {
     var sourceSize = SIMD2<Float>.zero
     var maskCount: UInt32 = 0
     var showMask: Int32 = -1
-    var hdr: UInt32 = 0
+    var hdrStops: Float = 0       // stops of HDR headroom; 0 is SDR
 }
 
 /// The tone tools a mask can move. Must match LocalTone in Develop.metal, whose size is padded to 96.
@@ -265,7 +265,7 @@ public struct RenderGraph: Sendable {
             if spatial && apply && m.local.hasDetail { variants[masks.count - 1] = try prePass(recipe.applying(m, asShot: asShot)) }
         }
         params.maskCount = UInt32(masks.count)
-        params.hdr = display == .hdr ? 1 : 0
+        params.hdrStops = display == .hdr ? HDRGain.headroomStops : 0
         params.showMask = Int32(shown.flatMap { s in active.firstIndex { $0.index == s } } ?? -1)
         params.toSource = g?.homography ?? matrix_identity_float3x3
         params.sourceSize = SIMD2(Float(sourceSize.width), Float(sourceSize.height))

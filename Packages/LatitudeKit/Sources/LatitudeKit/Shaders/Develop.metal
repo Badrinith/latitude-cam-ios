@@ -55,7 +55,7 @@ struct DevelopParams {
     float2 sourceSize;     // the upright source's full size, which a brush is normalised to
     uint maskCount;        // at most 8
     int showMask;          // the mask tinted red, -1 for none
-    uint hdr;              // 1: alpha carries the HDR gain; 0: the source's alpha
+    float hdrStops;        // > 0: alpha carries the HDR gain, up to 2^hdrStops (HDRGain.headroomStops); 0: the source's alpha
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -239,11 +239,11 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         rgb = fromOKLab(p, lab);
     }
 
-    // The HDR gain, a copy of HDRGain.gain: 1 up to a stop over grey, rising to 4 a stop past this tone's white point.
+    // The HDR gain, a copy of HDRGain.gain: 1 up to a stop over grey, rising to 2^hdrStops a stop past this tone's white point.
     gain = 1.0;
-    if (p.hdr != 0) {
+    if (p.hdrStops > 0.0) {
         float gs = log2(max(dot(rgb, luma), 1e-6) / 0.18), sw = log2(tone.white / 0.18);
-        gain = exp2(2.0 * smoothstep(1.0, sw + 1.0, gs));
+        gain = exp2(p.hdrStops * smoothstep(1.0, sw + 1.0, gs));
     }
 
     // Stage 6. SDR display transform: a log-logistic S-curve, x^c / (x^c + k), scaled so the shoulder's white point lands on
@@ -378,7 +378,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             accGain += w * (maskGain - baseGain);
         }
         encoded = saturate(base + acc);
-        gain = clamp(baseGain + accGain, 1.0, 4.0);
+        gain = clamp(baseGain + accGain, 1.0, exp2(p.hdrStops));
     }
 
     // Effects follow the picture, as in developCore.
@@ -422,5 +422,5 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // The editor's overlay: the chosen mask's selection tinted red at half strength. Never saved or exported.
     if (p.showMask >= 0) encoded = mix(encoded, float3(1.0, 0.15, 0.1), 0.5 * shown);
 
-    target.write(float4(saturate(encoded), p.hdr != 0 ? gain : px.a), gid);
+    target.write(float4(saturate(encoded), p.hdrStops > 0.0 ? gain : px.a), gid);
 }

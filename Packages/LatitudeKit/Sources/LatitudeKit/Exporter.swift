@@ -164,26 +164,28 @@ public struct Exporter: Sendable {
 
     /// `image` as the base of a HEIF, with Core Image's ISO gain map from the HDR rendition `image` × gain, in linear light.
     private static func writeHDR(_ image: CGImage, gain: GainBuffer, properties: [CFString: Any], to url: URL) throws {
-        guard let p3 = CGColorSpace(name: CGColorSpace.displayP3), let linear = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
-        else { throw ExportError.couldNotWrite }
-        let sdr = CIImage(cgImage: image, options: [.properties: properties])
-        let data = try gain.cells.withUnsafeBytes { cells in try {
-            // No copy: Core Image reads the buffer only while this closure runs.
-            let bytes = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: cells.baseAddress!), count: cells.count, deallocator: .none)
-            let red = CIVector(x: 1, y: 0, z: 0, w: 0)
-            let map = CIImage(bitmapData: bytes, bytesPerRow: gain.width * 2, size: CGSize(width: gain.width, height: gain.height), format: .Rh, colorSpace: nil)
-                .applyingFilter("CIColorMatrix", parameters: ["inputRVector": red, "inputGVector": red, "inputBVector": red])
-                .samplingLinear()
-                .clampedToExtent()          // else linear sampling mixes clear into the outermost row and column
-                .transformed(by: CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(gain.width), y: CGFloat(image.height) / CGFloat(gain.height)))
-                .cropped(to: sdr.extent)
-            let hdr = map.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: sdr])
-                .settingContentHeadroom(exp2(HDRGain.headroomStops))
-            let context = CIContext(options: [.workingColorSpace: linear, .cacheIntermediates: false])
-            do { return try context.heif10Representation(of: sdr, colorSpace: p3, options: [.hdrImage: hdr]) }
-            catch { throw ExportError.couldNotWrite }
-        }() }
-        do { try data.write(to: url) } catch { throw ExportError.couldNotWrite }
+        try autoreleasepool {      // Core Image's temporaries go at the end of each file, not of a whole batch
+            guard let p3 = CGColorSpace(name: CGColorSpace.displayP3), let linear = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+            else { throw ExportError.couldNotWrite }
+            let sdr = CIImage(cgImage: image, options: [.properties: properties])
+            let data = try gain.cells.withUnsafeBytes { cells in try {
+                // No copy: Core Image reads the buffer only while this closure runs.
+                let bytes = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: cells.baseAddress!), count: cells.count, deallocator: .none)
+                let red = CIVector(x: 1, y: 0, z: 0, w: 0)
+                let map = CIImage(bitmapData: bytes, bytesPerRow: gain.width * 2, size: CGSize(width: gain.width, height: gain.height), format: .Rh, colorSpace: nil)
+                    .applyingFilter("CIColorMatrix", parameters: ["inputRVector": red, "inputGVector": red, "inputBVector": red])
+                    .samplingLinear()
+                    .clampedToExtent()          // else linear sampling mixes clear into the outermost row and column
+                    .transformed(by: CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(gain.width), y: CGFloat(image.height) / CGFloat(gain.height)))
+                    .cropped(to: sdr.extent)
+                let hdr = map.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: sdr])
+                    .settingContentHeadroom(exp2(HDRGain.headroomStops))
+                let context = CIContext(options: [.workingColorSpace: linear, .cacheIntermediates: false])
+                do { return try context.heif10Representation(of: sdr, colorSpace: p3, options: [.hdrImage: hdr]) }
+                catch { throw ExportError.couldNotWrite }
+            }() }
+            do { try data.write(to: url) } catch { throw ExportError.couldNotWrite }
+        }
     }
 
     private static let rgb16 = CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
@@ -262,14 +264,19 @@ public struct Exporter: Sendable {
                 copy(px, width: width, height: height, into: origin, bytesPerRow: bytesPerRow)   // clipped, as before
                 // Most tiles are wholly inside: two Accelerate passes say so, and the per-pixel loop below (slow in Debug) is skipped.
                 // The test is written so a NaN anywhere fails it and sends the tile through the loop.
-                var floats = [Float](repeating: 0, count: px.count), low: Float = 0, high: Float = 0
+                // RGB only: in `.hdr` alpha is the gain, up to 4, and would send every bright tile through the loop.
+                var floats = [Float](repeating: 0, count: px.count), inside = true
                 var src = vImage_Buffer(data: px.baseAddress, height: 1, width: vImagePixelCount(px.count), rowBytes: px.count * 2)
                 floats.withUnsafeMutableBufferPointer { f in
                     var dst = vImage_Buffer(data: f.baseAddress, height: 1, width: vImagePixelCount(px.count), rowBytes: px.count * 4)
                     vImageConvert_Planar16FtoPlanarF(&src, &dst, vImage_Flags(kvImageNoFlags))
-                    vDSP_minv(f.baseAddress!, 1, &low, vDSP_Length(f.count)); vDSP_maxv(f.baseAddress!, 1, &high, vDSP_Length(f.count))
+                    for c in 0..<3 {
+                        var low: Float = 0, high: Float = 0
+                        vDSP_minv(f.baseAddress! + c, 4, &low, vDSP_Length(f.count / 4)); vDSP_maxv(f.baseAddress! + c, 4, &high, vDSP_Length(f.count / 4))
+                        inside = inside && low >= encodedLow && high <= encodedHigh
+                    }
                 }
-                if low >= encodedLow && high <= encodedHigh { return 0 }
+                if inside { return 0 }
             }
             if space == .sRGB {
                 // Per row, in planes (r | g | b) so Accelerate does the arithmetic, which keeps this usable in a Debug build:
