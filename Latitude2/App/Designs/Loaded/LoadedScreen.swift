@@ -38,6 +38,7 @@ struct LoadedScreen: View {
         }
         .foregroundStyle(Loaded.cream)
         .frame(width: deck.size.width, height: deck.size.height, alignment: .topLeading)
+        .onChange(of: c.apertureVaries) { _, varies in if !varies, ruling == .key(.aperture) { ruling = nil } }   // a fixed lens: no aperture ruler
         .onChange(of: c.isPro) { close() }
     }
 
@@ -221,7 +222,7 @@ struct LoadedScreen: View {
             Text("▸" + String(format: "%02d", deck.capture?.frame ?? 0))
                 .frame(maxWidth: .infinity).accessibilityHidden(true)
             if c.isPro {
-                ForEach([ControlKey.shutter, .aperture, .iso, .whiteBalance, .focus], id: \.self) { k in
+                ForEach(c.proKeys([.shutter, .aperture, .iso, .whiteBalance, .focus]), id: \.self) { k in   // aperture only where it varies
                     let face = c.keys[k.rawValue]
                     printed(Self.printed(face), set: face.mark == .none || face.mark == .card, ruled: .key(k),
                             spoken: ControlStyle.fullName(face.name), spokenValue: Self.spoken(face)) { by in if c.dial.lit != k { c.light(k) }; c.step(by) }

@@ -729,6 +729,7 @@ struct DesignThumbnail: View {
             case .sheet: sheet
             case .strata: strata
             case .wellglass: wellglass
+            case .drop: drop
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -815,6 +816,20 @@ struct DesignThumbnail: View {
         }
         .padding(.top, 5)
         .background(Wellglass.body)
+    }
+
+    /// The picture to the edges, and one glass bead low on the right with its amber roll ring.
+    private var drop: some View {
+        ZStack(alignment: .bottomTrailing) {
+            picture
+            ZStack {
+                Circle().fill(.white.opacity(0.3)).overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 0.6))
+                Circle().trim(from: 0, to: 0.6).stroke(Color(hex: 0xFFB347), lineWidth: 1.2).rotationEffect(.degrees(-90)).padding(1.2)
+                Circle().fill(.white).padding(3.5)
+            }
+            .frame(width: 13, height: 13)
+            .padding(.trailing, 6).padding(.bottom, 12)
+        }
     }
 
     /// The picture to the edges, and at the foot three tinted sheet edges (Glass, Film, Light) beside the white shutter.

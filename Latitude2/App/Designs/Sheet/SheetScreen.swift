@@ -57,6 +57,7 @@ struct SheetScreen: View {
         .onChange(of: c.isPro) { _, pro in
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { ruling = Self.ruling(ruling, pro: pro) }
         }
+        .onChange(of: c.apertureVaries) { _, varies in if !varies, ruling == .key(.aperture) { ruling = nil } }   // a fixed lens: no aperture ruler
         .onChange(of: deck.capture?.roll?.id) { recent = [] }
         .onChange(of: deck.capture?.quick?.id) {
             guard let cap = deck.capture, let shot = cap.quick, shot.roll == cap.roll?.id else { return }
@@ -213,13 +214,16 @@ struct SheetScreen: View {
 
     // MARK: - The settings line
 
+    /// Pro's settings line, in print order; aperture only where the lens's varies (`ControlsModel.proKeys`).
+    static let proKeys: [ControlKey] = [.shutter, .aperture, .iso, .whiteBalance, .focus]
+
     /// One printed setting: what it reads, what it is called aloud, what its ruler sets and how it steps.
     private struct Entry: Identifiable {
         let id: String, printed: String, spoken: String, spokenValue: String, set: Bool, ruled: Ruled, step: (Int) -> Void
     }
 
-    /// Auto prints shutter, ISO and exposure compensation, and every one of them rules the compensation. Pro prints shutter, ISO,
-    /// white balance and focus, each ruling its own key.
+    /// Auto prints shutter, ISO and exposure compensation, and every one of them rules the compensation. Pro prints shutter, aperture
+    /// (where the lens's varies), ISO, white balance and focus, each ruling its own key.
     private var entries: [Entry] {
         let c = deck.controls
         func face(_ k: ControlKey) -> KeyFace { c.keys[k.rawValue] }
@@ -228,7 +232,7 @@ struct SheetScreen: View {
             return Entry(id: f.name, printed: LoadedScreen.printed(f), spoken: ControlStyle.fullName(f.name), spokenValue: LoadedScreen.spoken(f),
                          set: f.mark == .none || f.mark == .card, ruled: .key(k)) { by in if c.dial.lit != k { c.light(k) }; c.step(by) }
         }
-        if c.isPro { return [ControlKey.shutter, .iso, .whiteBalance, .focus].map(keyed) }
+        if c.isPro { return c.proKeys(Self.proKeys).map(keyed) }
         let bias: (Int) -> Void = { c.nudgeBias($0) }
         return [ControlKey.shutter, .iso].map { k in
             let f = face(k)

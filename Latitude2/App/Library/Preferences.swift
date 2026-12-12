@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import LatitudeKit
 
@@ -72,6 +73,14 @@ enum Preferences {
     static var mirror: Bool {
         get { defaults.object(forKey: "latitude2.mirror") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.mirror") }
+    }
+    /// Drop: where the bead was left, as a fraction of the screen (so it carries to another size); nil until it is moved. Clamped on use.
+    static var dropPlace: CGPoint? {
+        get {
+            guard let xy = defaults.array(forKey: "latitude2.dropPlace") as? [Double], xy.count == 2, xy.allSatisfy(\.isFinite) else { return nil }
+            return CGPoint(x: xy[0], y: xy[1])
+        }
+        set { defaults.set(newValue.map { [Double($0.x), Double($0.y)] }, forKey: "latitude2.dropPlace") }
     }
     /// A design's first-use hint has been shown.
     static func hintSeen(_ d: CameraDesign) -> Bool {

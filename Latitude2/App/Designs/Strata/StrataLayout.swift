@@ -39,6 +39,22 @@ struct StrataLayout: Equatable {
     /// The Light sheet's Pro and Auto keys lead its row for the left hand, end it for the right: on the thumb's side.
     static func modeKeysLead(_ hand: Hand) -> Bool { hand == .left }
 
+    /// The Light sheet's Pro and Auto keys' width: narrower beside five keys (aperture on a variable lens), so each key keeps 44 pt.
+    static func modeKeyWidth(keys: Int) -> CGFloat { keys > 4 ? 44 : 52 }
+
+    /// Pro and Auto share the key row while every key there keeps 44 pt; otherwise (five keys on a narrow or zoomed screen) they move
+    /// down beside the ruler and the keys have the row to themselves.
+    static func modeKeysInRow(panel: CGRect, count: Int) -> Bool {
+        (panel.width - 24 - 2 * modeKeyWidth(keys: count) - CGFloat(count + 1) * 6) / CGFloat(max(count, 1)) >= 44
+    }
+
+    /// One Light key's width, `count` of them across the panel (12 pt padding each side, 6 pt between), beside Pro and Auto when
+    /// they fit in the row.
+    static func lightKeyWidth(panel: CGRect, count: Int) -> CGFloat {
+        let modes = modeKeysInRow(panel: panel, count: count) ? 2 * (modeKeyWidth(keys: count) + 6) : 0
+        return (panel.width - 24 - modes - CGFloat(max(count - 1, 0)) * 6) / CGFloat(max(count, 1))
+    }
+
     /// One lens key's width, for `count` keys across the panel (12 pt padding each side, 6 pt between).
     static func lensKeyWidth(panel: CGRect, count: Int) -> CGFloat { (panel.width - 24 - CGFloat(max(count - 1, 0)) * 6) / CGFloat(max(count, 1)) }
 
