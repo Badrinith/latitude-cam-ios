@@ -75,7 +75,9 @@ struct BrushPad: View {
                     .onChanged { v in
                         guard let p = BrushMath.point(v.location, in: g.size, crop: model.recipe.crop, fullSize: fullSize) else { return }
                         stroking.touch(p, mask: id, brush: brush, fullSize: fullSize, model: model)
-                    })
+                    }
+                    // A touch-down and lift inside one screen update may never flip `touching`: lift here too (lifting is idempotent).
+                    .onEnded { _ in stroking.lift(model) })
         }
         .onChange(of: touching) { _, t in if !t { stroking.lift(model) } }
         .onDisappear { stroking.lift(model) }
