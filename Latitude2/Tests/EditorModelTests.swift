@@ -339,4 +339,24 @@ import LatitudeKit
         m.undo()
         XCTAssertEqual(m.recipe, before)
     }
+
+    /// A touch the system cancels still lifts (the pad's gesture state resets): the next touch is a new stroke and its own step.
+    func testACancelledTouchEndsItsStroke() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brush))
+        var pad = BrushStroking()
+        pad.touch([0.1, 0.1], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.touch([0.2, 0.1], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.lift(m)                                                     // cancelled
+        XCTAssertFalse(m.gesturing)
+        let first = m.recipe
+        pad.touch([0.5, 0.5], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.touch([0.6, 0.5], mask: id, brush: BrushSettings(), fullSize: CGSize(width: 1, height: 1), model: m)
+        pad.lift(m)
+        XCTAssertEqual(m.recipe[mask: id].strokes.map(\.points), [[0.1, 0.1, 0.2, 0.1], [0.5, 0.5, 0.6, 0.5]])
+        m.undo()
+        XCTAssertEqual(m.recipe, first)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .brush)])
+    }
 }

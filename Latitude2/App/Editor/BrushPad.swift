@@ -31,28 +31,13 @@ enum BrushMath {
     }
 }
 
-/// A clear pad over the picture that paints the chosen brush mask. One stroke, from touch-down to lift, is one undo step.
-struct BrushPad: View {
-    let model: EditorModel
-    let id: UUID
-    let brush: BrushSettings
-    let fullSize: CGSize
-    @State private var painting = false
+/// One touch's stroke on a brush mask: the first point begins a gesture and a stroke, later points extend it, and `lift`
+/// ends the gesture, so a stroke is one undo step and the next touch starts a new one.
+struct BrushStroking {
+    private(set) var painting = false
 
-    var body: some View {
-        GeometryReader { g in
-            Color.clear.contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { paint($0.location, in: g.size) }
-                    .onEnded { _ in finish() })
-        }
-        .onDisappear(perform: finish)
-        .accessibilityHidden(true)       // not offered under VoiceOver: the canvas's hint says so
-    }
-
-    private func paint(_ at: CGPoint, in size: CGSize) {
-        guard let p = BrushMath.point(at, in: size, crop: model.recipe.crop, fullSize: fullSize),
-              model.recipe.masks.contains(where: { $0.id == id }) else { return }
+    @MainActor mutating func touch(_ p: SIMD2<Double>, mask id: UUID, brush: BrushSettings, fullSize: CGSize, model: EditorModel) {
+        guard model.recipe.masks.contains(where: { $0.id == id }) else { return }
         if !painting {
             painting = true
             model.beginGesture()
@@ -65,9 +50,35 @@ struct BrushPad: View {
         }
     }
 
-    private func finish() {
+    @MainActor mutating func lift(_ model: EditorModel) {
         guard painting else { return }
         painting = false
         model.endGesture()
+    }
+}
+
+/// A clear pad over the picture that paints the chosen brush mask. One stroke, from touch-down to lift, is one undo step.
+struct BrushPad: View {
+    let model: EditorModel
+    let id: UUID
+    let brush: BrushSettings
+    let fullSize: CGSize
+    @State private var stroking = BrushStroking()
+    /// Resets on cancel as well as on lift (a call, Control Center), which `onEnded` does not see.
+    @GestureState private var touching = false
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .updating($touching) { _, t, _ in t = true }
+                    .onChanged { v in
+                        guard let p = BrushMath.point(v.location, in: g.size, crop: model.recipe.crop, fullSize: fullSize) else { return }
+                        stroking.touch(p, mask: id, brush: brush, fullSize: fullSize, model: model)
+                    })
+        }
+        .onChange(of: touching) { _, t in if !t { stroking.lift(model) } }
+        .onDisappear { stroking.lift(model) }
+        .accessibilityHidden(true)       // not offered under VoiceOver: the canvas's hint says so
     }
 }
