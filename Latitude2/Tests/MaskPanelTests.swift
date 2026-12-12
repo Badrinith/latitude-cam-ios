@@ -6,6 +6,25 @@ import LatitudeKit
 
 /// The Masks group as VoiceOver reads it: the panel hosted in a window and its accessibility tree walked.
 @MainActor final class MaskPanelTests: XCTestCase {
+    /// SwiftUI builds its accessibility tree only while an assistive client is on, so turn on automation (as KIF does)
+    /// rather than depend on VoiceOver or the Accessibility Inspector happening to be running.
+    private typealias SetAutomation = @convention(c) (Bool) -> Void
+    private static var automation: (set: SetAutomation, was: Bool)?
+
+    override class func setUp() {
+        super.setUp()
+        guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+              let set = dlsym(lib, "_AXSSetAutomationEnabled"), let get = dlsym(lib, "_AXSAutomationEnabled") else { return }
+        let setter = unsafeBitCast(set, to: SetAutomation.self)
+        automation = (setter, unsafeBitCast(get, to: (@convention(c) () -> Bool).self)())
+        setter(true)
+    }
+
+    override class func tearDown() {
+        if let a = automation { a.set(a.was) }
+        super.tearDown()
+    }
+
     private func model() throws -> EditorModel {
         let d = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
         let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
