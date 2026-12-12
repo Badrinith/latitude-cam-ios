@@ -50,6 +50,25 @@ struct DevelopParams {
     float dust;            // 0...1
     uint border;           // 0 none, 1 black, 2 white
     int4 stamp;            // day, month, two-digit year, on
+    // Masks, plan 7A.
+    float3x3 toSource;     // frame pixels to source pixels: the crop's homography, else the identity
+    float2 sourceSize;     // the upright source's full size, which a brush is normalised to
+    uint maskCount;        // at most 8
+    int showMask;          // the mask tinted red, -1 for none
+};
+
+// The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
+struct LocalTone {
+    float3x3 whiteBalance;
+    float exposure, white, toneContrast, highlights, shadows, blacks, saturation, vibrance;
+    uint curveOn;
+};
+
+// Must match MaskParams in RenderGraph.swift. kind: 0 brightness, 1 colour, 2 brush. hue and range in radians.
+struct MaskParams {
+    LocalTone tone;
+    uint kind, invert, apply;
+    float amount, low, high, feather, hue, range;
 };
 
 static float3 cbrtSigned(float3 v) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
@@ -119,31 +138,26 @@ static float stampText(float2 q, int4 date, float h) {
     return d;
 }
 
-kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
-                    texture2d<float, access::write> target [[texture(1)]],
-                    constant DevelopParams& p [[buffer(0)]],
-                    constant float4* curve [[buffer(1)]],
-                    constant float4* bands [[buffer(2)]],   // mixer: x centre in radians; y, z, w hue, saturation, brightness shifts
-                    uint2 gid [[thread_position_in_grid]]) {
-    if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
-    // Same size: read the pixel itself, so the result is exact. Otherwise sample smoothly at the target pixel's centre.
-    constexpr sampler smooth(coord::normalized, filter::linear, address::clamp_to_edge);
-    uint2 size = uint2(target.get_width(), target.get_height());
-    float4 px = all(size == uint2(source.get_width(), source.get_height()))
-        ? source.read(gid)
-        : source.sample(smooth, (float2(gid) + 0.5) / float2(size));
+constant float3 luma = float3(0.2290, 0.6917, 0.0793);   // Display P3 luminance weights
 
+// Same size: read the pixel itself, so the result is exact. Otherwise sample smoothly at the target pixel's centre.
+static float4 fetch(texture2d<float, access::sample> t, uint2 gid, uint2 size) {
+    constexpr sampler smooth(coord::normalized, filter::linear, address::clamp_to_edge);
+    return all(size == uint2(t.get_width(), t.get_height())) ? t.read(gid) : t.sample(smooth, (float2(gid) + 0.5) / float2(size));
+}
+
+// One development of a pixel, stage 3 to the Curve: the base with its own tone, and each mask's variant with the mask's.
+static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, constant float4* curve, constant float4* bands,
+                          float2 framePos) {
     // Stages in the order of spec section 8. Stages 1 and 2 (RAW to linear colour in the working space) are the decoder's work.
-    const float3 luma = float3(0.2290, 0.6917, 0.0793);   // Display P3 luminance weights
 
     // Stage 3. White balance, a chromatic adaptation from the as-shot white. Infinite light is capped first: inf * 0 is NaN.
-    float3 rgb = p.whiteBalance * clamp(px.rgb, -65504.0, 65504.0);
+    float3 rgb = tone.whiteBalance * clamp(px.rgb, -65504.0, 65504.0);
 
     // Stage 4a. Exposure.
-    rgb *= p.exposure;
+    rgb *= tone.exposure;
 
     // Optics: vignette, in stops by distance from the frame's centre (0 at the centre, 1 at a corner). Skipped at 0.
-    float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     if (p.vignette != 0.0) {
         float r = length(framePos - (p.picture.xy + 0.5 * p.picture.zw)) / (0.5 * length(p.picture.zw));
         float w = smoothstep(0.9 * p.vignetteMid, 1.0, r);
@@ -172,17 +186,17 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
 
     // Stage 5, Light: global per-pixel tone moves in stops, by the pixel's distance from mid grey in stops.
     float s = log2(max(dot(rgb, luma), 1e-6) / 0.18);
-    float stops = 1.5 * p.shadows * (1.0 - smoothstep(-4.0, 0.0, s)) + 1.5 * p.highlights * smoothstep(0.0, 3.0, s)
-                + 0.5 * p.toneContrast * s;
+    float stops = 1.5 * tone.shadows * (1.0 - smoothstep(-4.0, 0.0, s)) + 1.5 * tone.highlights * smoothstep(0.0, 3.0, s)
+                + 0.5 * tone.toneContrast * s;
     float lift = exp2(stops);
     rgb *= lift;
     scene *= lift;
 
     // Stage 5, Colour: saturation and vibrance in linear light around luminance. Skipped at zero so the result stays exact.
-    if (p.saturation != 0.0 || p.vibrance != 0.0) {
+    if (tone.saturation != 0.0 || tone.vibrance != 0.0) {
         float y = dot(rgb, luma), mx = max3(rgb.r, rgb.g, rgb.b);
         float chroma = (mx - min3(rgb.r, rgb.g, rgb.b)) / max(mx, 1e-6);
-        rgb = max(y + (rgb - y) * (1.0 + p.saturation) * (1.0 + p.vibrance * (1.0 - chroma)), 0.0);
+        rgb = max(y + (rgb - y) * (1.0 + tone.saturation) * (1.0 + tone.vibrance * (1.0 - chroma)), 0.0);
     }
     rgb = min(rgb, 65504.0);
 
@@ -228,7 +242,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     //    exactly 1 and k solved so mid grey stays mid grey. c > 1 gives a toe that sets real blacks and a slope above one
     //    through the mid tones; the old Reinhard shoulder (slope below one, no toe) left pictures grey and foggy.
     const float c = 1.5;
-    float a = pow(0.18, c), b = pow(p.white, c);
+    float a = pow(0.18, c), b = pow(tone.white, c);
     float k = 0.82 * a * b / (0.18 * b - a);
     float3 xc = pow(rgb, c);
     float3 d = xc / (xc + k) * ((b + k) / b);
@@ -240,7 +254,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     }
     if (p.fade != 0.0) d = d * (1.0 - 0.16 * p.fade) + 0.08 * p.fade;
     // Blacks: lift black to b, or press the toe down by b, keeping white at 1.
-    float bl = 0.04 * p.blacks;
+    float bl = 0.04 * tone.blacks;
     d = bl >= 0.0 ? bl + d * (1.0 - bl) : saturate((d + bl) / (1.0 + bl));
 
     // Effects follow the picture: in the editor that is the crop window, and the dimmed canvas outside it gets none.
@@ -281,7 +295,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
     // Curve: five-point tone curve on display values, all-channel first (already in the table), read with linear interpolation.
-    if (p.curveOn != 0) {
+    if (tone.curveOn != 0) {
         float3 pos = saturate(encoded) * 255.0;
         float3 lo = floor(pos), f = pos - lo;
         uint3 i0 = uint3(lo), i1 = min(i0 + 1, 255u);
@@ -289,6 +303,66 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                          mix(curve[i0.g].g, curve[i1.g].g, f.g),
                          mix(curve[i0.b].b, curve[i1.b].b, f.b));
     }
+    return encoded;
+}
+
+// How much a mask selects this pixel, 0...1, before its amount: measured on the base's display values, never another mask's.
+static float maskSelection(constant MaskParams& m, float3 base, texture2d<float, access::sample> brush, constant DevelopParams& p,
+                           float2 framePos) {
+    float w;
+    if (m.kind == 0) {
+        float y = dot(base, luma), f = max(0.5 * m.feather, 0.001);
+        w = smoothstep(m.low - f, m.low, y) * (1.0 - smoothstep(m.high, m.high + f, y));
+    } else if (m.kind == 1) {
+        float3 lin = select(pow((base + 0.055) / 1.055, 2.4), base / 12.92, base <= 0.04045);   // the inverse of srgbEncode
+        float3 lab = toOKLab(p, lin);
+        float d = fmod(abs(atan2(lab.z, lab.y) - m.hue), 2.0 * M_PI_F);
+        d = min(d, 2.0 * M_PI_F - d);
+        w = (1.0 - smoothstep(m.range * (1.0 - max(m.feather, 0.01)), m.range, d)) * smoothstep(0.0, 0.04, length(lab.yz));
+    } else {
+        // The stroke sits on the uncropped source: the pixel's source position, normalised. Outside the source it reads 0.
+        constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_zero);
+        float3 q = p.toSource * float3(framePos, 1.0);
+        w = brush.sample(s, q.xy / q.z / p.sourceSize).r;
+    }
+    return m.invert != 0 ? 1.0 - w : w;
+}
+
+kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
+                    texture2d<float, access::write> target [[texture(1)]],
+                    array<texture2d<float, access::sample>, 8> variants [[texture(2)]],   // each mask's source
+                    array<texture2d<float, access::sample>, 8> brushes [[texture(10)]],   // each brush mask's raster
+                    constant DevelopParams& p [[buffer(0)]],
+                    constant float4* curve [[buffer(1)]],
+                    constant float4* bands [[buffer(2)]],   // mixer: x centre in radians; y, z, w hue, saturation, brightness shifts
+                    constant MaskParams* masks [[buffer(3)]],
+                    constant float4* maskCurves [[buffer(4)]],   // 256 rows per mask
+                    uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
+    uint2 size = uint2(target.get_width(), target.get_height());
+    float4 px = fetch(source, gid, size);
+    float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
+    LocalTone baseTone = { p.whiteBalance, p.exposure, p.white, p.toneContrast, p.highlights, p.shadows, p.blacks, p.saturation,
+                           p.vibrance, p.curveOn };
+    float3 encoded = developCore(px, p, baseTone, curve, bands, framePos);
+
+    // Masks add: each moves the base towards its own development by its weight. A mask's core runs only where it selects.
+    float shown = 0.0;
+    if (p.maskCount > 0) {
+        float3 base = encoded, acc = 0.0;
+        for (uint i = 0; i < min(p.maskCount, 8u); i++) {
+            float selected = maskSelection(masks[i], base, brushes[i], p, framePos), w = selected * masks[i].amount;
+            if (int(i) == p.showMask) shown = selected;
+            if (masks[i].apply == 0 || w <= 0.0) continue;
+            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, framePos) - base);
+        }
+        encoded = saturate(base + acc);
+    }
+
+    // Effects follow the picture, as in developCore.
+    float2 inPic = framePos - p.picture.xy, u = inPic / p.picture.zw;
+    bool picture = all(u >= 0.0) && all(u <= 1.0);
+    float S = min(p.picture.z, p.picture.w), foot = max(p.step.x, p.step.y);
 
     // Date stamp: orange seven-segment digits with a soft glow in the picture's bottom-right corner, under the grain.
     if (picture && p.stamp.w != 0) {
@@ -322,6 +396,9 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
         }
         if (cover > 0.0) encoded = mix(encoded, float3(p.border == 1 ? 0.0 : 0.94), cover);
     }
+
+    // The editor's overlay: the chosen mask's selection tinted red at half strength. Never saved or exported.
+    if (p.showMask >= 0) encoded = mix(encoded, float3(1.0, 0.15, 0.1), 0.5 * shown);
 
     target.write(float4(saturate(encoded), px.a), gid);
 }
