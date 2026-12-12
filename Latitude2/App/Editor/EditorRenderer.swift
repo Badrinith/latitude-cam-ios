@@ -55,6 +55,7 @@ import QuartzCore
     private(set) var hasDepth = false
     /// The frame's mattes, made once per editor session by `findMattes` and read by every render.
     @ObservationIgnored private(set) var mattes = MaskMattes.none
+    @ObservationIgnored private var lumaTask: (generation: Int, task: Task<LumaImage?, Never>)?
     @ObservationIgnored private var depthFor: UUID?            // the frame the mattes belong to
     @ObservationIgnored private var subjectFor: UUID?          // set while its subject is found, and after
 
@@ -79,6 +80,7 @@ import QuartzCore
         opens.append(lensCorrection)
         state = .opening
         negative = nil
+        lumaTask = nil
         offscreen = nil
         lastDrawn = nil
         let result: Result<OpenNegative, Error>
@@ -147,6 +149,20 @@ import QuartzCore
         if Task.isCancelled { subjectFor = nil; subject = .notAsked; return }
         mattes.subject = found; subject = found == nil ? .none : .ready
         redraw()
+    }
+
+    /// The open negative as log-luminance for the retouch finders: made once per frame, off the main actor, and nil if the GPU read failed
+    /// (a failure is not kept, so the next ask tries again).
+    func luma() async -> LumaImage? {
+        guard let negative else { return nil }
+        let mine = generation
+        if let t = lumaTask, t.generation == mine { return await t.task.value }
+        let gpu = gpu
+        let task = Task.detached(priority: .userInitiated) { try? LumaImage.make(from: negative, gpu: gpu) }
+        lumaTask = (mine, task)
+        let image = await task.value
+        if image == nil, lumaTask?.generation == mine { lumaTask = nil }
+        return mine == generation ? image : nil
     }
 
     /// A recipe whose only mask reads `kind`'s matte: asks the matte maker for that one.

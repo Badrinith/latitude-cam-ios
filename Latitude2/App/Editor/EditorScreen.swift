@@ -15,6 +15,7 @@ struct EditorScreen: View {
     @State private var chosen: UUID?                 // the Masks panel's chosen mask; not saved
     @State private var overlay = true                // the chosen mask tinted red; not saved
     @State private var brush = BrushSettings()       // the Masks panel's brush; not saved
+    @State private var retouch = RetouchSettings()   // the Retouch panel's kind and size; not saved
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
@@ -359,6 +360,9 @@ struct EditorScreen: View {
                         if group == .effects { effectKeys }
                         if group == .masks {
                             MaskPanel(model: model, hasDepth: renderer?.hasDepth ?? false, subject: renderer?.subject ?? .notAsked, chosen: $chosen, overlay: $overlay, brush: $brush, slider: slider) { AnyView(curve($0).frame(height: 300)) }
+                        }
+                        if group == .retouch {
+                            RetouchPanel(model: model, settings: $retouch, luma: { [renderer] in await renderer?.luma() })
                         }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         // Crop shows Straighten, and the perspective pair once Perspective is on.
