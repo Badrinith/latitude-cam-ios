@@ -1,9 +1,11 @@
 import CoreGraphics
 import LatitudeKit
 
-/// Where Edge & Island's parts go on an upright phone, for the right hand; the left hand mirrors it. The picture fills the screen.
+/// Where Edge & Island's parts go on an upright phone. The left hand mirrors only the shutter and the lens at the foot: the island
+/// is symmetric about the cutout (film left, frames right for both hands), and the needle stays beside the Camera Control, which is
+/// on the right whatever the hand. The picture fills the screen.
 /// At the top a black island covers the Dynamic Island's cutout, with a shoulder either side (the film, the frames); opened, it grows
-/// down into the reading. The meter's needle sits at the hand's edge, at the Camera Control's height. At the foot, a quiet shutter
+/// down into the reading. The meter's needle sits on the right edge, at the Camera Control's height. At the foot, a quiet shutter
 /// and the lens. y grows downward.
 struct EdgeLayout: Equatable {
     let picture, island, filmShoulder, framesShoulder, needle, shutter, lens, menu: CGRect
@@ -41,7 +43,7 @@ struct EdgeLayout: Equatable {
 
     private func mirrored(width: CGFloat) -> EdgeLayout {
         func m(_ r: CGRect) -> CGRect { r == .zero ? r : CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
-        return EdgeLayout(picture: m(picture), island: m(island), filmShoulder: m(filmShoulder), framesShoulder: m(framesShoulder),
-                          needle: m(needle), shutter: m(shutter), lens: m(lens), menu: m(menu), reading: m(reading))
+        return EdgeLayout(picture: picture, island: island, filmShoulder: filmShoulder, framesShoulder: framesShoulder,
+                          needle: needle, shutter: m(shutter), lens: m(lens), menu: menu, reading: reading)
     }
 }

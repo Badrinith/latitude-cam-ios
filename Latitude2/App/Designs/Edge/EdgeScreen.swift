@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Edge & Island, "hands on the Camera Control, eyes on the island": the picture fills the screen, the Camera Control offers the set
 /// (Task 2), and the answer shows at the top, in a black island drawn round the Dynamic Island's cutout. The island's shoulders read
-/// the film and the frames; any change of setting opens it to the value, large, for 1.5 s. A needle at the hand's edge is the meter.
+/// the film and the frames; any change of setting opens it to the value, large, for 1.5 s. A needle on the right edge is the meter.
 /// On the island: a tap opens it (and in Pro steps to the next setting), a drag across sets it, a pull down opens the menu.
 struct EdgeScreen: View {
     let deck: CameraDeck
@@ -29,11 +29,13 @@ struct EdgeScreen: View {
                 .simultaneousGesture(TapGesture().onEnded { closeMenu() })
             SheetSlip(controls: c, ink: EdgeInk.accent, ground: .black)
                 .place(CGRect(x: EdgeLayout.margin, y: shape.maxY + 10, width: deck.size.width - 2 * EdgeLayout.margin, height: 64))
-            EdgeNeedle(controls: c, hand: deck.hand).place(l.needle)
+            EdgeNeedle(controls: c).place(l.needle)
             lensKey.place(l.lens)
-            EdgeShutter(controls: c).place(l.shutter)
+            EdgeShutter(controls: c)
+                .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in closeMenu() })   // a press closes the menu too
+                .place(l.shutter)
             EdgeIsland(controls: c, film: deck.liveFilm, frames: frames, keyed: keyed, open: open,
-                       filmFirst: l.filmShoulder.minX < l.island.minX, cutout: l.island.width,
+                       cutout: l.island.width,
                        step: step, tap: tapped, openMenu: openMenu)
                 .clipShape(.rect(cornerRadius: open ? 46 : l.island.height / 2))
                 .contentShape(.rect(cornerRadius: open ? 46 : l.island.height / 2))
@@ -52,6 +54,7 @@ struct EdgeScreen: View {
             show(.key(now.lit))
         }
         .onChange(of: c.isPro) { _, pro in keyed = Self.keyed(keyed, pro: pro) }
+        .onChange(of: drag.across == true) { _, dragging in if !dragging, open { closeLater() } }   // 1.5 s after the drag ends
         .onDisappear { closing?.cancel() }
         .statusBarHidden()   // the island's shoulders sit where the clock and signal would be
     }
@@ -68,11 +71,25 @@ struct EdgeScreen: View {
     /// Pro going off leaves no key behind: the island falls back to exposure compensation.
     static func keyed(_ k: Keyed, pro: Bool) -> Keyed { pro ? k : .bias }
 
+    /// What the needle reads, in stops (up is over), and its label. While exposure is automatic (auto, or Pro with shutter and ISO
+    /// both on auto) the camera's meter offset settles near 0 whatever the bias, so the needle shows the bias. Once shutter or ISO is
+    /// set, the meter offset says how far over or under the set exposure is.
+    static func needle(pro: Bool, exposureAuto: Bool, bias: Double, meter: Double?, ev: String) -> (stops: Double, label: String) {
+        if !pro || exposureAuto { return (bias, ControlsModel.biasNumber(Int((bias * 3).rounded()))) }
+        return (meter ?? 0, ev.replacingOccurrences(of: "EV ", with: ""))
+    }
+
     /// A pull down the island that opens the menu: more than 50 pt, more down than sideways.
     static func pullsMenu(_ t: CGSize) -> Bool { t.height > 50 && abs(t.width) < t.height }
 
     /// A drag across the island sets one stop (a third, for exposure compensation) every 20 pt; right is more.
     static func stops(across width: CGFloat) -> Int { Int(width / 20) }
+
+    /// The stops to set now, for a drag `width` across (in a space that does not move with the island) of which `moved` are set.
+    static func steps(across width: CGFloat, moved: Int) -> (step: Int, moved: Int) {
+        let now = stops(across: width)
+        return (now - moved, now)
+    }
 
     private func step(_ by: Int) {
         let c = deck.controls
@@ -83,12 +100,13 @@ struct EdgeScreen: View {
     }
 
     private var dragging: some Gesture {
-        DragGesture(minimumDistance: 8)
+        // Global: the island grows and moves under the finger as it opens, and a local translation would jump with it.
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($drag) { g, d, _ in
                 if d.across == nil { d.across = abs(g.translation.width) > abs(g.translation.height) }
                 guard d.across == true else { return }
-                let now = Self.stops(across: g.translation.width)
-                if now != d.moved { step(now - d.moved); d.moved = now }
+                let (by, moved) = Self.steps(across: g.translation.width, moved: d.moved)
+                if by != 0 { step(by); d.moved = moved }
             }
             .onEnded { g in if Self.pullsMenu(g.translation) { openMenu() } }
     }
@@ -103,11 +121,17 @@ struct EdgeScreen: View {
         show(k)
     }
 
-    /// Opens the island on `k` and closes it 1.5 s after the last change: one delayed task, replaced on each change.
+    /// Opens the island on `k` and closes it 1.5 s after the last change: one delayed task, replaced on each change. Held open
+    /// while a drag across it is under way.
     private func show(_ k: Keyed) {
         keyed = Self.keyed(k, pro: deck.controls.isPro)
         guard !menu else { return }
         setOpen(true)
+        closing?.cancel()
+        if drag.across != true { closeLater() }
+    }
+
+    private func closeLater() {
         closing?.cancel()
         closing = Task {
             try? await Task.sleep(for: .seconds(1.5))
@@ -222,7 +246,6 @@ private struct EdgeIsland: View {
     let frames: (number: String, word: String)?
     let keyed: EdgeScreen.Keyed
     let open: Bool
-    let filmFirst: Bool
     let cutout: CGFloat
     let step: (Int) -> Void
     let tap: () -> Void
@@ -263,9 +286,9 @@ private struct EdgeIsland: View {
         }
         .lineLimit(1).minimumScaleFactor(0.6)
         return HStack(spacing: 0) {
-            Group { if filmFirst { film } else { count } }.frame(maxWidth: .infinity)
+            film.frame(maxWidth: .infinity)
             Color.clear.frame(width: cutout)
-            Group { if filmFirst { count } else { film } }.frame(maxWidth: .infinity)
+            count.frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 10)
         .font(.system(size: 14, weight: .semibold))
@@ -312,32 +335,30 @@ private struct EdgeIsland: View {
     }
 }
 
-/// The meter at the hand's edge, beside the Camera Control: a black strip with a green tick, up for over. In auto it reads the
-/// exposure compensation; in Pro, how far the set exposure is from what the camera would choose. A meter, not a control.
+/// The meter on the right edge, beside the Camera Control (which is on the right whatever the hand): a black strip with a green
+/// tick, up for over. It reads `EdgeScreen.needle`. A meter, not a control.
 private struct EdgeNeedle: View {
     let controls: ControlsModel
-    let hand: Hand
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let c = controls
-        let stops = c.isPro ? (c.meterStops ?? 0) : c.bias
-        let label = c.isPro ? c.ev.replacingOccurrences(of: "EV ", with: "") : ControlsModel.biasNumber(Int((c.bias * 3).rounded()))
+        let (stops, label) = EdgeScreen.needle(pro: c.isPro, exposureAuto: c.dial.stop(for: .shutter).value == nil && c.dial.stop(for: .iso).value == nil,
+                                               bias: c.bias, meter: c.meterStops, ev: c.ev)
         GeometryReader { geo in
             let h = geo.size.height, y = h / 2 - CGFloat(min(max(stops, -3), 3)) / 3 * (h / 2 - 10)
             ZStack(alignment: .topLeading) {
-                UnevenRoundedRectangle(topLeadingRadius: hand == .right ? 4 : 0, bottomLeadingRadius: hand == .right ? 4 : 0,
-                                       bottomTrailingRadius: hand == .right ? 0 : 4, topTrailingRadius: hand == .right ? 0 : 4)
-                    .fill(.black)
+                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4).fill(.black)
                 Capsule().fill(EdgeInk.accent).shadow(color: EdgeInk.accent, radius: 5)
                     .frame(width: 4, height: 16).offset(x: (geo.size.width - 4) / 2, y: y - 8)
                 Text(label).font(.system(size: 10, weight: .semibold)).monospacedDigit().fixedSize()
                     .shadow(color: .black.opacity(0.6), radius: 2)
-                    .frame(width: 40, alignment: hand == .right ? .trailing : .leading)
-                    .offset(x: hand == .right ? -46 : geo.size.width + 6, y: y - 7)
+                    .frame(width: 40, alignment: .trailing)
+                    .offset(x: -46, y: y - 7)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.large)
-        .animation(.easeOut(duration: 0.15), value: stops)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: stops)
         .allowsHitTesting(false)
         .accessibilityHidden(true)   // the island speaks the value; the meter is the same reading
     }

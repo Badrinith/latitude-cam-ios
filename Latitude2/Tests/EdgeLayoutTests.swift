@@ -61,15 +61,19 @@ final class EdgeLayoutTests: XCTestCase {
                     }
                     XCTAssertGreaterThanOrEqual(l.menu.height, 4 * 44, tag)   // four rows: roll, gallery, settings, Pro
                     XCTAssertFalse(l.lens.intersects(l.shutter), tag)
-                    // The needle (a meter, not a touch target): a thin strip at the hand's edge, about 62% down.
+                    // The needle (a meter, not a touch target): a thin strip on the right edge, beside the Camera Control, about 62% down.
                     XCTAssertGreaterThanOrEqual(l.needle.minY, 60, tag)
                     XCTAssertEqual(l.needle.midY, size.height * 0.62, accuracy: 1, tag)
                     XCTAssertLessThanOrEqual(l.needle.width, 12, tag)
                 }
+                // The Camera Control is on the right whatever the hand: the needle stays there. The island keeps film left, frames right.
+                // Only the shutter and the lens at the foot mirror.
                 XCTAssertEqual(right.needle.maxX, size.width - phone.safe.right, phone.name)
-                XCTAssertEqual(left.needle.minX, phone.safe.left, phone.name)
+                XCTAssertEqual(left.needle.maxX, size.width - phone.safe.right, phone.name)
+                XCTAssertLessThan(left.filmShoulder.midX, left.framesShoulder.midX, phone.name)
                 for ((name, r), (_, m)) in zip(all(right), all(left)) {
-                    XCTAssertEqual(m.minX, r == .zero ? 0 : size.width - r.maxX, accuracy: 0.001, "\(phone.name) \(name) mirrors")
+                    let mirrors = name == "shutter" || name == "lens"
+                    XCTAssertEqual(m.minX, mirrors ? size.width - r.maxX : r.minX, accuracy: 0.001, "\(phone.name) \(name)")
                     XCTAssertEqual(m.minY, r.minY, accuracy: 0.001, "\(phone.name) \(name)")
                     XCTAssertEqual(m.size, r.size, "\(phone.name) \(name)")
                 }
@@ -106,6 +110,33 @@ final class EdgeLayoutTests: XCTestCase {
             XCTAssertEqual(EdgeScreen.stops(across: 19), 0)
             XCTAssertEqual(EdgeScreen.stops(across: 41), 2)
             XCTAssertEqual(EdgeScreen.stops(across: -20), -1)
+        }
+    }
+
+    /// A drag measured in a space that does not move with the island: one stop each 20 pt, the direction of the finger.
+    func testADragSetsOneStepPer20ptInItsOwnDirection() {
+        MainActor.assumeIsolated {
+            XCTAssertEqual(EdgeScreen.steps(across: 0, moved: 0).step, 0)
+            XCTAssertEqual(EdgeScreen.steps(across: -25, moved: 0).step, -1)    // 25 pt left from closed: darker, once
+            XCTAssertEqual(EdgeScreen.steps(across: -25, moved: -1).step, 0)    // held there: nothing more
+            XCTAssertEqual(EdgeScreen.steps(across: 25, moved: 0).step, 1)
+            XCTAssertEqual(EdgeScreen.steps(across: 61, moved: 1).step, 2)
+            XCTAssertEqual(EdgeScreen.steps(across: 61, moved: 1).moved, 3)
+            XCTAssertEqual(EdgeScreen.steps(across: 5, moved: 2).step, -2)      // back to the start
+        }
+    }
+
+    /// While exposure is automatic the needle reads the bias (the camera's offset settles near 0 whatever it is); with shutter or ISO
+    /// set it reads the meter's offset.
+    func testTheNeedleReadsTheBiasUntilExposureIsSet() {
+        MainActor.assumeIsolated {
+            let auto = EdgeScreen.needle(pro: false, exposureAuto: false, bias: 1, meter: 0.1, ev: "EV 0")
+            XCTAssertEqual(auto.stops, 1); XCTAssertEqual(auto.label, "+1")
+            let proAuto = EdgeScreen.needle(pro: true, exposureAuto: true, bias: 1, meter: 0, ev: "EV 0")
+            XCTAssertEqual(proAuto.stops, 1); XCTAssertEqual(proAuto.label, "+1")
+            let set = EdgeScreen.needle(pro: true, exposureAuto: false, bias: 1, meter: -2.0 / 3, ev: "EV \u{2212}⅔")
+            XCTAssertEqual(set.stops, -2.0 / 3, accuracy: 0.001); XCTAssertEqual(set.label, "\u{2212}⅔")
+            XCTAssertEqual(EdgeScreen.needle(pro: true, exposureAuto: false, bias: 0, meter: nil, ev: "EV —").stops, 0)
         }
     }
 }
