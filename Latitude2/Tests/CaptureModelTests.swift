@@ -104,7 +104,9 @@ enum ProcessedHEIF {
         m.keepDepth = false
         XCTAssertFalse(Preferences.keepDepth)
         m.keepDepth = true
-        XCTAssertEqual(camera.wanted, [false, true, false, true])
+        m.size = .full
+        m.size = .twelve
+        XCTAssertEqual(camera.wanted, [false, true, false, true, false, true])
         await m.start()
         _ = await m.fire()
         let kept = await m.darkroom.store.negatives(inRoll: try XCTUnwrap(m.roll).id)

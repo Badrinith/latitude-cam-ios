@@ -80,6 +80,9 @@ final class StillPlanTests: XCTestCase {
             let p = StillPlan.plan(f, .twelve, abilities: depth, depthWanted: true)
             XCTAssertTrue(p.depth, f.title); XCTAssertEqual(p.layers, [.processed, .depth], f.title)
             XCTAssertEqual(p.format, f)
+            // Depth only at 12 MP: a full-size request with depth can raise an exception Swift cannot catch.
+            let full = StillPlan.plan(f, .full, abilities: depth, depthWanted: true)
+            XCTAssertFalse(full.depth, f.title); XCTAssertEqual(full.layers, [.processed], f.title); XCTAssertTrue(full.full)
         }
         for f in [StillFormat.raw, .rawJPEG] {
             for size in [StillSize.twelve, .full] {
@@ -106,11 +109,12 @@ final class StillPlanTests: XCTestCase {
 /// The depth camera opens the 1× lens: it is wanted only there, with HEIF or JPEG and the switch on, and changes nothing the lens shows.
 final class DepthCameraTests: XCTestCase {
     func testDepthIsWantedOnlyForTheBackWideWithHEIFOrJPEG() {
-        XCTAssertTrue(DepthCamera.wanted(format: .heif, keep: true))
-        XCTAssertTrue(DepthCamera.wanted(format: .jpeg, keep: true))
-        XCTAssertFalse(DepthCamera.wanted(format: .raw, keep: true))
-        XCTAssertFalse(DepthCamera.wanted(format: .rawJPEG, keep: true))
-        XCTAssertFalse(DepthCamera.wanted(format: .heif, keep: false))
+        XCTAssertTrue(DepthCamera.wanted(format: .heif, size: .twelve, keep: true))
+        XCTAssertTrue(DepthCamera.wanted(format: .jpeg, size: .twelve, keep: true))
+        XCTAssertFalse(DepthCamera.wanted(format: .raw, size: .twelve, keep: true))
+        XCTAssertFalse(DepthCamera.wanted(format: .rawJPEG, size: .twelve, keep: true))
+        XCTAssertFalse(DepthCamera.wanted(format: .heif, size: .twelve, keep: false))
+        XCTAssertFalse(DepthCamera.wanted(format: .heif, size: .full, keep: true))      // full size stays on the wide, without depth
         XCTAssertTrue(DepthCamera.opens(type: .builtInWideAngleCamera, position: .back, crop: 1))
         XCTAssertFalse(DepthCamera.opens(type: .builtInWideAngleCamera, position: .back, crop: 2))    // the 2× crop
         XCTAssertFalse(DepthCamera.opens(type: .builtInWideAngleCamera, position: .front, crop: 1))   // the front camera
@@ -125,6 +129,16 @@ final class DepthCameraTests: XCTestCase {
         XCTAssertEqual(DepthCamera.lensName("Back Dual Wide Camera", constituents: [(.builtInUltraWideCamera, "Back Ultra Wide Camera"),
                                                                                    (.builtInWideAngleCamera, "Back Camera")]), "Back Camera")
         XCTAssertEqual(DepthCamera.lensName("Back Camera", constituents: []), "Back Camera")   // the plain wide names itself
+    }
+
+    /// On the depth camera the RAW and size abilities shown are the wide lens's own; only depth is the depth camera's.
+    func testTheDepthCameraReportsTheWidesAbilities() {
+        let wide = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48, depth: false, depthCamera: true)
+        let live = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12, depth: true, depthCamera: true)
+        XCTAssertEqual(DepthCamera.reported(live: live, wide: wide), StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48, depth: true, depthCamera: true))
+        XCTAssertEqual(DepthCamera.reported(live: wide, wide: nil), wide)   // on the plain camera: what it reports itself
+        // What Settings then says for RAW on the 1× lens is the wide's, not "This camera has no RAW".
+        XCTAssertNil(StillPlan.note(.raw, .twelve, abilities: DepthCamera.reported(live: live, wide: wide)))
     }
 
     /// The zoom on the depth camera that shows the wide's own field: the dual wide starts at its ultra wide.

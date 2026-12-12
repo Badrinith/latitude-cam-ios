@@ -28,7 +28,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
                                                           "The camera returned no photograph.", "The camera could not take the photograph."]
 
     var size: StillSize {
-        didSet { Preferences.size = size }
+        didSet { Preferences.size = size; askDepth() }
     }
     var format: StillFormat {
         didSet { Preferences.format = format; askDepth() }
@@ -118,7 +118,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// Tells the camera whether depth is wanted, so a change of format or of the switch opens the 1× lens again before the next shot.
-    private func askDepth() { camera.wantDepth(DepthCamera.wanted(format: format, keep: keepDepth)) }
+    private func askDepth() { camera.wantDepth(DepthCamera.wanted(format: format, size: size, keep: keepDepth)) }
 
     /// At launch: finish interrupted adds, find the current roll and its count, and queue every shot not yet in Photos again.
     func start() async {

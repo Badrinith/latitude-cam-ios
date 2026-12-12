@@ -22,7 +22,7 @@ struct StillPlan: Equatable, Sendable {
     var raw: Raw?
     var processed: Codec?     // nil: the RAW alone
     var full: Bool            // the largest dimensions; never for Bayer RAW, which is always the sensor's 12 MP
-    var depth = false         // depth beside the processed photo: never with a RAW, which Apple delivers no depth with
+    var depth = false         // depth beside the processed photo: never with a RAW, which Apple delivers no depth with, and only at 12 MP
 
     /// Bayer RAW is 12 MP and only at the sensor's own field (a zoomed Bayer request raises an exception Swift cannot catch);
     /// full resolution RAW is ProRAW. Where the kind asked for is missing the other is taken, and with neither the processed photo.
@@ -38,8 +38,9 @@ struct StillPlan: Equatable, Sendable {
         case .jpeg, .rawJPEG: .jpeg
         case .raw: raw == nil ? (hevc ? .hevc : .jpeg) : nil
         }
-        return StillPlan(raw: raw, processed: processed, full: size == .full && raw != .bayer,
-                         depth: processed != nil && raw == nil && depthWanted && a.depth)
+        let full = size == .full && raw != .bayer
+        // Depth only at 12 MP: a full-size request with depth can raise an exception Swift cannot catch.
+        return StillPlan(raw: raw, processed: processed, full: full, depth: processed != nil && raw == nil && !full && depthWanted && a.depth)
     }
 
     /// The format this plan really keeps, for the pill and the settings' summary.
