@@ -46,6 +46,7 @@ import QuartzCore
     @ObservationIgnored private(set) var reopening: Task<Void, Never>?
     private static let retryLimit = 60                     // × 16 ms: about a second
     @ObservationIgnored private var idlers: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var loggedSpotTime = false  // the 40-spot render time is logged once per session (builder's call 12)
     @ObservationIgnored private let log = Logger(subsystem: "com.latitude.cam.two", category: "editor")
 
     enum Subject: Equatable { case notAsked, finding, ready, none }
@@ -236,9 +237,16 @@ import QuartzCore
         inFlight = true
         renders += 1
         let mine = generation
+        let spots = shown.recipe.spots.count, timed = spots >= 40 && !loggedSpotTime
+        if timed { loggedSpotTime = true }
+        let began = ContinuousClock.now
         cb.addCompletedHandler { @Sendable [weak self] cb in
             let ok = cb.status == .completed
-            Task { @MainActor in self?.finished(shown, ok: ok, generation: mine) }
+            let took = began.duration(to: .now)
+            Task { @MainActor in
+                if timed, ok { self?.log.debug("editor drew \(spots, privacy: .public) spots in \(took.formatted(.units(allowed: [.milliseconds], fractionalPart: .show(length: 1))), privacy: .public)") }
+                self?.finished(shown, ok: ok, generation: mine)
+            }
         }
         cb.commit()
     }

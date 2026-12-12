@@ -83,6 +83,9 @@ public struct CropGeometry: Sendable {
     /// The source position an output position samples.
     public func source(ofOutput p: CGPoint) -> CGPoint { Self.apply(h, p) }
 
+    /// The output position a source position lands on: `source(ofOutput:)` inverted. Not finite where the map is degenerate.
+    public func output(ofSource p: CGPoint) -> CGPoint { Self.apply(h.inverse, p) }
+
     /// Output pixels to source pixels: q = H (p, 1), then divide by z.
     public var homography: simd_float3x3 {
         simd_float3x3(columns: (SIMD3<Float>(h.columns.0), SIMD3<Float>(h.columns.1), SIMD3<Float>(h.columns.2)))

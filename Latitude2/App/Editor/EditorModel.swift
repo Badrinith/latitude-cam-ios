@@ -177,7 +177,7 @@ import LatitudeKit
 
     /// A spot at `centre` (normalised) as one undo step, selected; nil once the recipe holds `RetouchSpot.limit`. The source is the
     /// finder's pick, or with no `luma` 3R to the right (to the left if that is outside). `aspect` (width / height) turns R into x units then.
-    @discardableResult func addSpot(at centre: SIMD2<Double>, radius: Double, kind: SpotKind, luma: LumaImage?, aspect: Double = 1) -> UUID? {
+    @discardableResult func addSpot(at centre: SIMD2<Double>, radius: Double, kind: SpotKind, luma: LumaImage?, aspect: Double) -> UUID? {
         guard recipe.spots.count < RetouchSpot.limit else { return nil }
         let source: SIMD2<Double>
         if let luma {

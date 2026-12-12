@@ -177,8 +177,8 @@ import LatitudeKit
 
     func testAt100SpotsFindDustIsOffAndSaysWhy() throws {
         let m = try model()
-        for i in 0..<100 { XCTAssertNotNil(m.addSpot(at: SIMD2(0.1 + 0.008 * Double(i), 0.5), radius: 0.01, kind: .heal, luma: nil)) }
-        XCTAssertNil(m.addSpot(at: SIMD2(0.5, 0.2), radius: 0.01, kind: .heal, luma: nil))
+        for i in 0..<100 { XCTAssertNotNil(m.addSpot(at: SIMD2(0.1 + 0.008 * Double(i), 0.5), radius: 0.01, kind: .heal, luma: nil, aspect: 1)) }
+        XCTAssertNil(m.addSpot(at: SIMD2(0.5, 0.2), radius: 0.01, kind: .heal, luma: nil, aspect: 1))
         XCTAssertEqual(m.recipe.spots.count, 100)
         XCTAssertEqual(m.addSpots([SIMD3(0.5, 0.2, 0.01)], in: flat()), 0)
         let all = elements(m)
@@ -191,21 +191,21 @@ import LatitudeKit
 
     func testAddSpotWithoutLumaPutsTheSourceThreeRadiiAside() throws {
         let m = try model()
-        let id = try XCTUnwrap(m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.02, kind: .clone, luma: nil))
+        let id = try XCTUnwrap(m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.02, kind: .clone, luma: nil, aspect: 1))
         var s = try XCTUnwrap(m.recipe.spots.first)
         XCTAssertEqual(s.id, id); XCTAssertEqual(s.kind, .clone)
         XCTAssertEqual(s.sx, 0.46, accuracy: 1e-9); XCTAssertEqual(s.sy, 0.5)
         XCTAssertEqual(m.selectedSpotID, id)
-        _ = m.addSpot(at: SIMD2(0.95, 0.5), radius: 0.02, kind: .heal, luma: nil)
+        _ = m.addSpot(at: SIMD2(0.95, 0.5), radius: 0.02, kind: .heal, luma: nil, aspect: 1)
         s = m.recipe.spots[1]
         XCTAssertEqual(s.sx, 0.89, accuracy: 1e-9)      // to the left: 3R to the right is outside
-        _ = m.addSpot(at: SIMD2(2, -1), radius: 5, kind: .heal, luma: nil)
+        _ = m.addSpot(at: SIMD2(2, -1), radius: 5, kind: .heal, luma: nil, aspect: 1)
         XCTAssertEqual(m.recipe.spots[2].x, 1); XCTAssertEqual(m.recipe.spots[2].radius, 0.1)
     }
 
     func testDeleteAndSwitchAreOneUndoStepEach() throws {
         let m = try model()
-        let id = try XCTUnwrap(m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.02, kind: .heal, luma: nil))
+        let id = try XCTUnwrap(m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.02, kind: .heal, luma: nil, aspect: 1))
         var all = elements(m)
         XCTAssertEqual(try find(all, "Switch to clone").hint, "Changes the selected spot.")
         XCTAssertTrue(try find(all, "Switch to clone").object.accessibilityActivate()); settle()
@@ -229,7 +229,7 @@ import LatitudeKit
 
     func testTheSelectionGoesWhenItsSpotDoes() throws {
         let m = try model()
-        _ = m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.02, kind: .heal, luma: nil)
+        _ = m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.02, kind: .heal, luma: nil, aspect: 1)
         XCTAssertNotNil(m.selectedSpot)
         m.undo()
         XCTAssertNil(m.selectedSpot)
@@ -253,7 +253,7 @@ import LatitudeKit
         XCTAssertEqual(try find(all, "Brush size").value, "2.2%")
         XCTAssertFalse(m.canUndo)                            // no spot selected: only the brush changes
 
-        _ = m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.05, kind: .heal, luma: nil)
+        _ = m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.05, kind: .heal, luma: nil, aspect: 1)
         all = elements(m, reusing: true)
         size = try find(all, "Brush size")
         XCTAssertEqual(size.value, "5.0%")                   // the selected spot's size
@@ -272,7 +272,7 @@ import LatitudeKit
 
     func testADragOnBrushSizeIsOneUndoStep() throws {
         let m = try model()
-        let id = try XCTUnwrap(m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.05, kind: .heal, luma: nil))
+        let id = try XCTUnwrap(m.addSpot(at: SIMD2(0.4, 0.5), radius: 0.05, kind: .heal, luma: nil, aspect: 1))
         m.beginGesture()
         for r in [0.04, 0.03, 0.02] { m.setSpot(id) { $0.radius = r } }
         m.endGesture()

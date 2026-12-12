@@ -16,6 +16,7 @@ struct EditorScreen: View {
     @State private var overlay = true                // the chosen mask tinted red; not saved
     @State private var brush = BrushSettings()       // the Masks panel's brush; not saved
     @State private var retouch = RetouchSettings()   // the Retouch panel's kind and size; not saved
+    @State private var luma: LumaImage?              // the Retouch pad's finder input, read when the group opens; not saved
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
@@ -113,6 +114,10 @@ struct EditorScreen: View {
         }
         .onChange(of: renderer?.reopenedSize) { _, s in if let s { aspect = s.width / s.height } }
         .task(id: thumbnailKey) { await renderThumbnails() }
+        // The finder's input: asked for when Retouch opens (cached by the renderer), so a tap never waits for it. A lens-correction reopen asks again.
+        .task(id: group == .retouch && asShot != nil ? model.recipe.optics.lensCorrection : nil) {
+            if group == .retouch, asShot != nil { luma = await renderer?.luma() }
+        }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", action: close)
         }
@@ -282,6 +287,10 @@ struct EditorScreen: View {
             // Painting needs a finger on the picture, so it is not offered under VoiceOver.
             if let id = brushMask, asShot != nil, renderer?.fullSize != nil, !model.comparing, !voiceOver, !saving {
                 BrushPad(model: model, id: id, brush: brush, fullSize: fullSize)
+            }
+            // Spots are placed by touch, and each is an accessibility element, so the pad stays under VoiceOver.
+            if group == .retouch, asShot != nil, renderer?.fullSize != nil, !model.comparing, !saving {
+                RetouchPad(model: model, settings: $retouch, fullSize: fullSize, luma: luma)
             }
             if failed {
                 Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)

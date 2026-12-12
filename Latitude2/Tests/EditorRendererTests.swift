@@ -179,6 +179,22 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertEqual(r.lastDrawn, off)
     }
 
+    /// Builder's call 12: a render with 45 spots completes (and logs its time once); the wall time is printed for the owner's check.
+    func testFortyFiveSpotsRenderInTheEditor() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 1024)
+        var recipe = exposure(0.2)
+        recipe.spots = (0..<45).map { i in
+            RetouchSpot(kind: i % 2 == 0 ? .heal : .clone, x: 0.1 + 0.018 * Double(i), y: 0.2 + 0.01 * Double(i % 30), sx: 0.5, sy: 0.8, radius: 0.02)
+        }
+        let t = ContinuousClock.now
+        r.show(recipe); await r.idle()
+        let took = t.duration(to: .now)
+        print("RETOUCH40 45 spots, 1024 px editor render: \(took)")
+        XCTAssertEqual(r.lastDrawn, recipe)
+        XCTAssertLessThan(took, .seconds(5))
+    }
+
     func testExposureChangesTheOffscreenPicture() async throws {
         let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
         await r.open(id, source: .processed, longEdge: 64)
