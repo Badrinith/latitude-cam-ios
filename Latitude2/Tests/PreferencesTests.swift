@@ -51,4 +51,31 @@ final class PreferencesTests: XCTestCase {
         Preferences.lens = "a lens this phone lacks"
         XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
     }
+    func testDesignDefaultsToClassicAndRoundTrips() {
+        XCTAssertEqual(Preferences.design, .classic)
+        for d in CameraDesign.offered {
+            Preferences.design = d; XCTAssertEqual(Preferences.design, d)
+            XCTAssertEqual(Preferences.defaults.string(forKey: "latitude2.design"), d.rawValue)
+        }
+    }
+    func testUnofferedDesignIsClassic() {
+        for d in CameraDesign.allCases where !CameraDesign.offered.contains(d) {
+            Preferences.defaults.set(d.rawValue, forKey: "latitude2.design")
+            XCTAssertEqual(Preferences.design, .classic)
+        }
+    }
+    func testUnknownDesignIsClassic() {
+        Preferences.defaults.set("zebra", forKey: "latitude2.design")
+        XCTAssertEqual(Preferences.design, .classic)
+    }
+    func testAutoWindOffByDefault() {
+        XCTAssertFalse(Preferences.autoWind)
+        Preferences.autoWind = true; XCTAssertTrue(Preferences.autoWind)
+    }
+    func testHintSeenOncePerDesign() {
+        XCTAssertFalse(Preferences.hintSeen(.pop))
+        Preferences.sawHint(.pop); Preferences.sawHint(.pop)
+        XCTAssertTrue(Preferences.hintSeen(.pop)); XCTAssertFalse(Preferences.hintSeen(.bare))
+        XCTAssertEqual(Preferences.defaults.stringArray(forKey: "latitude2.hints"), ["pop"])
+    }
 }

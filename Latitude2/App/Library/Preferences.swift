@@ -53,4 +53,23 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.firstRun") }
         set { defaults.set(newValue, forKey: "latitude2.firstRun") }
     }
+    /// The camera screen's design; Classic until another is chosen, or if the stored one is unknown or not built yet.
+    static var design: CameraDesign {
+        get { defaults.string(forKey: "latitude2.design").flatMap(CameraDesign.init(rawValue:)).flatMap { CameraDesign.offered.contains($0) ? $0 : nil } ?? .classic }
+        set { defaults.set(newValue.rawValue, forKey: "latitude2.design") }
+    }
+    /// Loaded: the film winds on by itself after each shot.
+    static var autoWind: Bool {
+        get { defaults.bool(forKey: "latitude2.autoWind") }
+        set { defaults.set(newValue, forKey: "latitude2.autoWind") }
+    }
+    /// A design's first-use hint has been shown.
+    static func hintSeen(_ d: CameraDesign) -> Bool {
+        (defaults.stringArray(forKey: "latitude2.hints") ?? []).contains(d.rawValue)
+    }
+    static func sawHint(_ d: CameraDesign) {
+        var seen = defaults.stringArray(forKey: "latitude2.hints") ?? []
+        if !seen.contains(d.rawValue) { seen.append(d.rawValue) }
+        defaults.set(seen, forKey: "latitude2.hints")
+    }
 }

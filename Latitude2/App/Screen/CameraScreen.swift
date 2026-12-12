@@ -109,6 +109,9 @@ struct CameraScreen: View {
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
     @State private var walk: Int?                     // the walkthrough's step while it is up
     @State private var walkWasPro = true              // Pro as it was before the walkthrough turned it on
+    @State private var design = Preferences.design    // the chosen look; read again when settings closes
+    @State private var shownDesign = Preferences.design   // what is drawn: the choice, or Classic where the choice does not fit
+    @State private var hintsDone: Set<CameraDesign> = []  // hints dismissed this run
 
     init(source: FrameSource, renderer: ViewfinderRenderer, capture: CaptureModel?, captureFailed: Bool = false,
          gallery: GalleryModel? = nil, images: FrameImages? = nil) {
@@ -134,11 +137,17 @@ struct CameraScreen: View {
                 let layout = CameraLayout.resolve(size: geo.size, safe: safe, fold: fold, cutouts: cutouts, pictureIsWide: pictureIsWide, hand: hand,
                                                   readingHeight: ReadingType(type).height, hinge: hinge)
                 if let tap {
-                    screen(layout, geo.size, tap, safe: safe, fold: fold, avoid: (fold.map { [$0] } ?? []) + cutouts)
+                    let shown = CameraDesign.shown(chosen: design, wide: layout.dial == .quarter, fold: fold, hinge: hinge)
+                    let avoid = (fold.map { [$0] } ?? []) + cutouts
+                    Group {
+                        if shown == .classic { screen(layout, geo.size, tap, safe: safe, fold: fold, avoid: avoid) }
+                        else { deckScreen(shown, layout, geo.size, tap, safe: safe, fold: fold, avoid: avoid) }
+                    }
                         .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
                         .animation(reduceMotion ? nil : .smooth, value: layout)
                         .onChange(of: layout.dial == .quarter, initial: true) { _, wide in panelled = wide }
+                        .onChange(of: shown, initial: true) { _, now in shownDesign = now }
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) fold \(String(describing: fold)) cutouts \(cutouts) picture wide \(String(describing: pictureIsWide))", initial: true) { _, inputs in
                             Self.log.notice("layout inputs: \(inputs, privacy: .public)")
@@ -247,6 +256,7 @@ struct CameraScreen: View {
     /// Settings may have asked for the tour again: it and the walkthrough are read afresh.
     private func reopen() {
         frontScreen = Preferences.frontScreen
+        design = Preferences.design
         firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
         guard !firstRun else { return }                   // the tour opens again; the camera starts when it closes
         startWalkthrough()
@@ -272,7 +282,7 @@ struct CameraScreen: View {
 
     /// The walkthrough of the buttons, once, after the tour: Pro goes on for it, so the dial, the keys and reset show, and back after.
     private func startWalkthrough() {
-        guard !firstRun, cover == nil, walk == nil, !Walkthrough.done, let controls else { return }
+        guard !firstRun, cover == nil, walk == nil, !Walkthrough.done, shownDesign == .classic, let controls else { return }
         walkWasPro = controls.isPro
         withAnimation(reduceMotion ? nil : .smooth) { controls.isPro = true; walk = 0 }
     }
@@ -411,6 +421,53 @@ struct CameraScreen: View {
         return true
     }
 
+    /// The quick preview: in the first free spot from the bottom, clear of the lens, the dial and every key, so it never blocks them.
+    @ViewBuilder private func quickPreview(_ layout: CameraLayout, _ size: CGSize, safe: Insets, fold: CGRect?, avoid: [CGRect]) -> some View {
+        if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid, fold: fold) {
+            QuickPreviewCard(shot: shot) { preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }
+                .frame(minWidth: 44, minHeight: 44)
+                .place(card)
+                .transition(reduceMotion ? .identity : .opacity)
+        }
+    }
+
+    /// A design other than Classic: its own drawing over the same picture and the same controls model, with the camera control
+    /// button, the quick preview and, the first time, its hint.
+    private func deckScreen(_ shown: CameraDesign, _ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, fold: CGRect?,
+                            avoid: [CGRect]) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let controls {
+                let deck = CameraDeck(
+                    picture: AnyView(ViewfinderView(renderer: renderer, source: tap)
+                        .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns, swipe: swipeAcross) }),
+                    controls: controls, capture: capture, film: loadedStock, size: size, safe: safe, hand: hand,
+                    openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
+                    onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 })
+                CameraDeck.view(for: shown, deck: deck)
+                CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
+            }
+            quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid)
+            if !hintsDone.contains(shown), !Preferences.hintSeen(shown) {
+                DesignHint(design: shown) { withAnimation(reduceMotion ? nil : .smooth) { _ = hintsDone.insert(shown) } }
+                    .frame(width: size.width, height: size.height)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
+    }
+
+    /// One lens either way along the back lenses (the front camera has its own switch); stops at the ends.
+    private func stepLens(_ by: Int) {
+        guard let camera = source as? LensCamera else { return }
+        let back = Lens.sorted(camera.lenses).filter { !$0.front }
+        guard let at = back.firstIndex(where: { $0 == camera.lens }) else { return }
+        let to = min(max(at + by, 0), back.count - 1)
+        guard to != at else { return }
+        controls?.detent()
+        camera.choose(back[to])
+        lensTurns += 1
+    }
+
     private func screen(_ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, fold: CGRect?, avoid: [CGRect]) -> some View {
         // Nearer layers shift more (TiltShift): 2 / 4 / 6 / 9 pt for readings / status / dial / lens at full tilt (0.09 pt a unit of depth);
         // the other touchable layers are held to 6 pt.
@@ -465,13 +522,7 @@ struct CameraScreen: View {
                 .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: (swipeFilm ?? loadedStock).id)
                 .place(layout.film.offsetBy(dx: 0, dy: Self.railDrop(layout, pro: controls?.isPro ?? false)))
                 .tilted(tilt, depth: 44, touchable: true)
-            // The quick preview: in the first free spot from the bottom, clear of the lens, the dial and every key, so it never blocks them.
-            if let shot = preview.shot, let card = QuickPreviewModel.place(layout: layout, size: size, safe: safe, avoid: avoid, fold: fold) {
-                QuickPreviewCard(shot: shot) { preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .place(card)
-                    .transition(reduceMotion ? .identity : .opacity)
-            }
+            quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid)
             // On a wide screen (the open Duo) the film sheet is a panel on the hand's side of the fold, with the tools, not a sheet
             // across the fold.
             if choosingFilm, layout.dial == .quarter, let capture {
