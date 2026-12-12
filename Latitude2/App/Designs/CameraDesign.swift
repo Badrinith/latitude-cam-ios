@@ -3,7 +3,7 @@ import LatitudeKit
 
 /// The looks the camera screen can wear. The owner picks one in Settings; the camera reads it when settings closes.
 enum CameraDesign: String, CaseIterable {
-    case classic, pop, loaded, sheet, strata, wellglass
+    case classic, pop, loaded, sheet, strata, wellglass, drop
 
     var title: String { rawValue.capitalized }
 
@@ -16,6 +16,7 @@ enum CameraDesign: String, CaseIterable {
         case .sheet: "The roll is the camera: the next empty frame is the shutter."
         case .strata: "Light, through glass, onto film: three sheets to lift."
         case .wellglass: "A waist-level finder: look down into the hood."
+        case .drop: "One glass drop under your thumb."
         }
     }
 
@@ -28,11 +29,12 @@ enum CameraDesign: String, CaseIterable {
         case .sheet: line + " Touch a setting under the frame to turn the strip into its ruler."
         case .strata: line + " Lift a sheet's edge at the foot to reach its controls."
         case .wellglass: line + " Roll the wheels at the edges to focus and set the light; tap MIRROR to turn the picture round."
+        case .drop: line + " Tap it to shoot, hold it to set the light, flick up for film, sideways for lenses, down for the gallery."
         }
     }
 
     /// The designs that are built; each later one is added here when it is drawn.
-    static var offered: [CameraDesign] { [.classic, .pop, .loaded, .sheet, .strata, .wellglass] }
+    static var offered: [CameraDesign] { [.classic, .pop, .loaded, .sheet, .strata, .wellglass, .drop] }
 }
 
 extension CameraDesign {

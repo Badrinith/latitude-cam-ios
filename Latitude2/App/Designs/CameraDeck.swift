@@ -66,6 +66,7 @@ import LatitudeKit
         case .sheet: SheetScreen(deck: deck)
         case .strata: StrataScreen(deck: deck)
         case .wellglass: WellglassScreen(deck: deck)
+        case .drop: DropScreen(deck: deck)
         case .classic: deck.picture
         }
     }
