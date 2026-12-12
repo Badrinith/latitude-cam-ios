@@ -54,19 +54,17 @@ kernel void retouchSpot(texture2d<float, access::read> src [[texture(0)]],
     float2 v = p.copyOrigin + float2(pix) + 0.5 - p.centre;
     float r = length(v), R = p.radius;
     if (r >= R) return;
+    float alpha = 1 - smoothstep(p.clone != 0 ? 0.7 * R : 0.85 * R, R, r);
+    if (alpha <= 0) return;                // nothing to add, and rho may round to 1 here
     float4 out = sampleAt(src, p.source + v - p.srcOrigin);
-    float alpha;
-    if (p.clone != 0) {
-        alpha = 1 - smoothstep(0.7 * R, R, r);
-    } else {
-        alpha = 1 - smoothstep(0.85 * R, R, r);
+    if (p.clone == 0) {
         float rho = r / R, phi = atan2(v.y, v.x);
         // Normalised by the weights' sum, not K: 32 angles alone ripple near the rim (Ruling 3).
         float4 c = 0;
         float sum = 0;
         for (uint k = 0; k < K; k++) {
             float a = phi - 2 * M_PI_F * float(k) / float(K);
-            float P = (1 - rho * rho) / (1 - 2 * rho * cos(a) + rho * rho);
+            float P = (1 - rho * rho) / ((1 - rho) * (1 - rho) + 2 * rho * (1 - cos(a)));   // no cancellation near the rim
             c += d[p.base + k] * P;
             sum += P;
         }

@@ -132,6 +132,50 @@ final class RetouchRenderTests: XCTestCase {
         XCTAssertLessThanOrEqual(maxDiff(developed, whole), 1e-3)
     }
 
+    func testHealIsFiniteAtTheRim() throws {
+        // An export-sized spot, centred on a pixel centre: rim pixels sit almost on boundary angles, with rho almost 1.
+        let w = 1600, h = 1200, img = try image(w, h, texture)
+        for (cx, cy) in [(800.5, 600.5), (400.0, 300.0), (1200.25, 700.75)] {
+            let spot = RetouchSpot(kind: .heal, x: cx / Double(w), y: cy / Double(h), sx: (cx - 300) / Double(w), sy: cy / Double(h), radius: 160.0 / Double(w))
+            let (_, out) = try retouch([spot], img)
+            XCTAssertEqual(out.filter { !$0.isFinite }.count, 0, "at \(cx), \(cy)")
+        }
+    }
+
+    func testSpotTilesEqualTheWholeFrameAtADecodedScale() throws {
+        // A picture opened at half size, as Developer.render tiles one larger than its whole-frame cap.
+        let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu)
+        let half = try image(800, 600) { x, y in texture(x / 2, y / 2) }
+        let img = LinearImage(texture: half.texture, fullSize: CGSize(width: 1600, height: 1200))
+        var r = Recipe.neutral; r.film.grain = 0.5
+        r.spots = [RetouchSpot(kind: .heal, x: 200 / 1600, y: 300 / 1200, sx: 1250 / 1600, sy: 300 / 1200, radius: 0.02),
+                   RetouchSpot(kind: .clone, x: 512 / 1600, y: 700 / 1200, sx: 650 / 1600, sy: 900 / 1200, radius: 0.02),
+                   RetouchSpot(kind: .heal, x: 10 / 1600, y: 1190 / 1200, sx: 150 / 1600, sy: 1050 / 1200, radius: 0.03)]
+        var plain = r; plain.spots = []
+        let whole = gpu.read(try graph.render(img, recipe: r, seed: 3))
+        XCTAssertGreaterThan(maxDiff(whole, gpu.read(try graph.render(img, recipe: plain, seed: 3))), 0.01, "the spots show")
+        let tiles = gpu.read(try graph.renderInTiles(img, recipe: r, asShot: .d65, grain: true, seed: 3, tile: 256))
+        XCTAssertLessThanOrEqual(maxDiff(tiles, whole), 1e-3)
+
+        // Turned and straightened. Unspotted, a crop at this scale already differs between tiles and whole by up to ~0.9/255,
+        // so this checks that the spots add nothing to that: (tiles - whole) with spots against the same without.
+        var crop = Crop(aspect: .fourFive, quarterTurns: 1, straighten: 3)
+        crop.rect = CropGeometry.centredRect(aspect: .fourFive, turned: false,
+                                             transformedSize: CropGeometry(crop: crop, fullSize: img.fullSize).transformedSize)
+        let g = CropGeometry(crop: crop, fullSize: img.fullSize)
+        r.crop = crop; plain.crop = crop
+        func both(_ recipe: Recipe) throws -> (whole: [Float], tiles: [Float]) {
+            let w = try graph.render(img, recipe: recipe, seed: 3, geometry: g)
+            let t = try graph.renderInTiles(img, recipe: recipe, asShot: .d65, grain: true, seed: 3, tile: 256, geometry: g)
+            XCTAssertGreaterThan(w.height, 256, "more than one row of tiles")
+            XCTAssertEqual(t.width, w.width); XCTAssertEqual(t.height, w.height)
+            return (gpu.read(w), gpu.read(t))
+        }
+        let spotted = try both(r), unspotted = try both(plain)
+        XCTAssertGreaterThan(maxDiff(spotted.whole, unspotted.whole), 0.01, "the spots show in the crop")
+        XCTAssertLessThanOrEqual(maxDiff(zip(spotted.tiles, spotted.whole).map { $0 - $1 }, zip(unspotted.tiles, unspotted.whole).map { $0 - $1 }), 1e-3)
+    }
+
     func testSpotOutsideTheFrameIsSkipped() throws {
         let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), img = try image(400, 200, texture)
         var r = Recipe.neutral
@@ -176,8 +220,11 @@ final class RetouchRenderTests: XCTestCase {
         return LinearImage(texture: t, fullSize: CGSize(width: w, height: h))
     }
 
-    private func maxDiff(_ a: [Float], _ b: [Float]) -> Float {
-        XCTAssertEqual(a.count, b.count)
+    private func maxDiff(_ a: [Float], _ b: [Float], file: StaticString = #filePath, line: UInt = #line) -> Float {
+        XCTAssertEqual(a.count, b.count, file: file, line: line)
+        // max() drops NaN, so a NaN would otherwise pass.
+        XCTAssertTrue(a.allSatisfy(\.isFinite), "first has NaN or inf", file: file, line: line)
+        XCTAssertTrue(b.allSatisfy(\.isFinite), "second has NaN or inf", file: file, line: line)
         return zip(a, b).map { abs($0 - $1) }.max() ?? 0
     }
 
