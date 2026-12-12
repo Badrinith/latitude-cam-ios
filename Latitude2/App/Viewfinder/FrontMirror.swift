@@ -34,7 +34,8 @@ final class FrontMirror: Sendable {
         guard fixing.withLock({ queued in defer { queued = true }; return !queued }) else { return }
         nonisolated(unsafe) let target = target
         DispatchQueue.main.async { [self] in
-            ScreenRange.apply(to: target, hdr: hdr, sdrFormat: .bgra8Unorm)
+            // A layer detached since (its view gone, or another attached) is left as its view set it.
+            if layer.withLockUnchecked({ $0 }) === target { ScreenRange.apply(to: target, hdr: hdr, sdrFormat: .bgra8Unorm) }
             fixing.withLock { $0 = false }
         }
     }
