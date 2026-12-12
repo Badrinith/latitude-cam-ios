@@ -21,6 +21,9 @@ public struct CameraProfile: Codable, Equatable, Sendable {
         self.meanDeltaE = meanDeltaE; self.worstDeltaE = worstDeltaE; self.shots = shots; self.fitted = fitted
     }
 
+    /// Nine finite entries, and a RAW kind: anything else is dropped on load, so `apply` can never trap on shipped data.
+    var isValid: Bool { matrix.count == 9 && matrix.allSatisfy(\.isFinite) && kind != .processed }
+
     /// `image` with the matrix multiplied in, in the working space of the decoder's context (linear Display P3).
     public func apply(to image: CIImage) -> CIImage {
         precondition(matrix.count == 9, "a profile matrix has 9 entries")
@@ -41,18 +44,20 @@ public enum CameraProfiles {
     public static let shipped: [CameraProfile] = {
         guard let url = Bundle.module.url(forResource: "CameraProfiles", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([CameraProfile].self, from: data)) ?? []
+        return ((try? JSONDecoder().decode([CameraProfile].self, from: data)) ?? []).filter(\.isValid)
     }()
 
     /// The profile whose model, lens and kind all match exactly; nil otherwise.
     public static func profile(model: String, lens: String, kind: Source, in list: [CameraProfile] = shipped) -> CameraProfile? {
-        list.first { $0.model == model && $0.lens == lens && $0.kind == kind }
+        guard kind != .processed else { return nil }      // the camera's own rendering is never profiled
+        return list.first { $0.model == model && $0.lens == lens && $0.kind == kind }
     }
 
     /// The profile for a stored RAW file, from its metadata alone (no pixels decoded). Nil for a processed file,
     /// a file with no model or lens, or no exact match.
-    public static func profile(for url: URL, in list: [CameraProfile] = shipped) -> CameraProfile? {
-        guard !list.isEmpty, !RawDecoder.isProcessed(url), let id = identity(of: url) else { return nil }
+    /// `kind` is the store's layer the file is kept as (the authority); nil falls back to the file's local-tone-map flag.
+    public static func profile(for url: URL, kind: Source? = nil, in list: [CameraProfile] = shipped) -> CameraProfile? {
+        guard !list.isEmpty, !RawDecoder.isProcessed(url), let id = identity(of: url, kind: kind) else { return nil }
         return profile(model: id.model, lens: id.lens, kind: id.kind, in: list)
     }
 
@@ -60,12 +65,15 @@ public enum CameraProfiles {
 
     /// Model and lens come from the file's TIFF and Exif properties; Bayer is told from ProRAW as the decoder does, by the
     /// local tone map.
-    static func identity(of url: URL) -> Identity? {
+    static func identity(of url: URL, kind: Source? = nil) -> Identity? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
               let f = CIRAWFilter(imageURL: url) else { return nil }
-        return identity(props, kind: f.isLocalToneMapSupported ? .proRAW : .sensorRAW)
+        return identity(props, kind: kind ?? guessedKind(of: f))
     }
+
+    /// The only heuristic: a ProRAW has a local tone map, a Bayer RAW does not. Used only when no store layer is known.
+    static func guessedKind(of f: CIRAWFilter) -> Source { f.isLocalToneMapSupported ? .proRAW : .sensorRAW }
 
     static func identity(_ props: [AnyHashable: Any], kind: Source) -> Identity? {
         let tiff = (props[kCGImagePropertyTIFFDictionary as String] ?? props[kCGImagePropertyTIFFDictionary]) as? [AnyHashable: Any]

@@ -17,6 +17,33 @@ final class CameraProfileTests: XCTestCase {
         XCTAssertEqual(CameraProfiles.shipped, [])
     }
 
+    func testMalformedShippedEntriesAreDropped() {
+        XCTAssertTrue(profile().isValid)
+        XCTAssertFalse(profile(matrix: [1, 0, 0, 0, 1, 0, 0, 0]).isValid)
+        XCTAssertFalse(profile(matrix: [1, 0, 0, 0, 1, 0, 0, 0, .nan]).isValid)
+        XCTAssertFalse(profile(matrix: [1, 0, 0, 0, 1, 0, 0, 0, .infinity]).isValid)
+        XCTAssertFalse(profile(kind: .processed).isValid)
+    }
+
+    /// The store's layer is the authority: a file given as .proRAW never gets a .sensorRAW profile, and the other way round.
+    func testTheStoresLayerDecidesTheKind() throws {
+        let u = try fixture("sensor.dng"), gpu = try GPU.shared()
+        let f = try RawDecoder(gpu: gpu, profiles: []).open(u)
+        let id = try XCTUnwrap(CameraProfiles.identity(f.properties, kind: .sensorRAW))
+        let bayer = profile(model: id.model, lens: id.lens, kind: .sensorRAW), pro = profile(model: id.model, lens: id.lens, kind: .proRAW)
+        XCTAssertNil(CameraProfiles.profile(for: u, kind: .proRAW, in: [bayer]))
+        XCTAssertEqual(CameraProfiles.profile(for: u, kind: .proRAW, in: [bayer, pro]), pro)
+        XCTAssertNil(CameraProfiles.profile(for: u, kind: .sensorRAW, in: [pro]))
+        XCTAssertNil(CameraProfiles.profile(for: u, kind: .processed, in: [bayer, pro]))
+        let d = RawDecoder(gpu: gpu, profiles: [bayer])
+        XCTAssertNil(d.profile(for: f, kind: .proRAW))
+        XCTAssertEqual(d.profile(for: f, kind: .sensorRAW), bayer)
+        XCTAssertNil(d.profile(for: f, kind: .processed))
+        // and through the decode: told it is a ProRAW, the Bayer profile does not touch the pixels
+        let plain = gpu.read(try RawDecoder(gpu: gpu, profiles: []).decode(u, .init(longEdge: 256, kind: .proRAW)).texture)
+        XCTAssertEqual(plain, gpu.read(try d.decode(u, .init(longEdge: 256, kind: .proRAW)).texture))
+    }
+
     func testProfileJSONRoundTripsWithTheKindSpelledAsTheSource() throws {
         let json = #"[{"model":"m","lens":"l","kind":"proRAW","matrix":[1,0,0,0,1,0,0,0,1],"meanDeltaE":1.8,"worstDeltaE":4.2,"shots":3,"fitted":"2026-12-12"}]"#
         let list = try JSONDecoder().decode([CameraProfile].self, from: Data(json.utf8))
