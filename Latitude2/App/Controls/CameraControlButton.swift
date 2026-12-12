@@ -62,21 +62,23 @@ extension ButtonLadder {
 
 /// Keeps the Camera Control button on the lit key, and makes its press do what lifting from the lens does.
 /// Takes no touches and shows nothing; on a phone without the button the feed adds no control.
-/// With `set` (and a deck), the button offers `buttonSet` instead: several pickers, one design's choice.
+/// Given a deck as `set`, the button offers `buttonSet` instead: several pickers, one design's choice. The set's film steps go
+/// through the deck, so the screen's refusals and the wall apply.
 struct CameraControlButton: View {
     let model: ControlsModel
     let feed: CameraFeed?
     @Binding var lensTurns: Int       // bumped whenever a lens is chosen, here or on the screen: the camera is not observable
-    var set = false
-    var deck: CameraDeck? = nil       // the set's film steps go through it, so the screen's refusals and the wall apply
+    var set: CameraDeck? = nil
+    @State private var filmSettle = FilmSettle()
 
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onChange(of: ladders, initial: true) { _, ladders in
-                if let deck, set {
-                    feed?.showOnButton(set: ladders.map { ($0, handler(for: $0.title, deck: deck)) })
+                if let deck = set {
+                    feed?.showOnButton(set: ladders.map { ($0, handler(for: $0.title, deck: deck)) },
+                                       onInactive: { [filmSettle] in filmSettle.flush() })
                 } else if let ladder = ladders.first {
                     feed?.showOnButton(ladder, onSelect: model.isPro ? Self.selecting(on: model) : zooming)
                 }
@@ -94,7 +96,7 @@ struct CameraControlButton: View {
 
     /// The set, or today's single ladder.
     private var ladders: [ButtonLadder] {
-        guard set, let deck else { return [ladder] }
+        guard let deck = set else { return [ladder] }
         _ = lensTurns
         return model.buttonSet(film: deck.film, lenses: feed?.lenses ?? [], lens: feed?.lens)
     }
@@ -115,11 +117,15 @@ struct CameraControlButton: View {
             model.nudgeBias(i - 9 - Int((model.bias * 3).rounded()))
         }
         case "Film":
-            let at = FilmStock.all.firstIndex { $0.id == deck.film.id } ?? 0, step = deck.stepFilm
-            return { i in step(i - at) }
+            // Only the stock the slide rests on loads: each load mid-roll would start a roll. The step is measured at load time.
+            return { [filmSettle] i in
+                filmSettle.report(i, live: { FilmStock.all.firstIndex { $0.id == deck.liveFilm.id } ?? 0 }, load: deck.stepFilm)
+            }
         case "Lens": return zooming
         default:
-            guard let key = ControlKey.allCases.first(where: { ControlsModel.title(of: $0).title == title }) else { return { _ in } }
+            guard let key = ControlKey.allCases.first(where: { ControlsModel.title(of: $0).title == title }) else {
+                assertionFailure("No handler for the \(title) picker"); return { _ in }
+            }
             return { [weak model] i in model?.light(key); model?.select(index: i) }
         }
     }
@@ -139,5 +145,33 @@ struct CameraControlButton: View {
     /// Weak: the feed keeps the callback, and the model keeps the feed.
     private static func selecting(on model: ControlsModel) -> @MainActor @Sendable (Int) -> Void {
         { [weak model] in model?.select(index: $0) }
+    }
+}
+
+/// A film slide on the Camera Control reports every stock it passes. Only the one it rests on (about 0.4 s without a report, or the
+/// overlay closing) is loaded, once, as a step from the film loaded at that moment, held within `FilmStock.all`.
+@MainActor final class FilmSettle {
+    private var pending: (target: Int, live: () -> Int, load: (Int) -> Void)?
+    private var wait: Task<Void, Never>?
+    private let quiet: Duration
+
+    init(quiet: Duration = .milliseconds(400)) { self.quiet = quiet }
+
+    func report(_ target: Int, live: @escaping () -> Int, load: @escaping (Int) -> Void) {
+        pending = (target, live, load)
+        wait?.cancel()
+        wait = Task { [weak self, quiet] in
+            try? await Task.sleep(for: quiet)
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    func flush() {
+        wait?.cancel(); wait = nil
+        guard let (target, live, load) = pending else { return }
+        pending = nil
+        let by = min(max(target, 0), FilmStock.all.count - 1) - live()
+        if by != 0 { load(by) }
     }
 }

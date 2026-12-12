@@ -46,3 +46,34 @@ import LatitudeKit
         XCTAssertEqual(film.labels, FilmStock.all.map(\.name)); XCTAssertEqual(film.selected, 4)
     }
 }
+
+@MainActor final class FilmSettleTests: XCTestCase {
+    func testASlideLoadsOnlyWhereItRests() async throws {
+        let settle = FilmSettle(quiet: .milliseconds(100))
+        var loads: [Int] = []
+        for i in [1, 2, 3] { settle.report(i, live: { 0 }, load: { loads.append($0) }) }
+        XCTAssertEqual(loads, [])
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(loads, [3])
+    }
+    func testTheOverlayClosingLoadsAtOnce() async throws {
+        let settle = FilmSettle(quiet: .seconds(10))
+        var loads: [Int] = []
+        settle.report(5, live: { 2 }, load: { loads.append($0) })
+        settle.flush()
+        XCTAssertEqual(loads, [3])
+        settle.flush(); XCTAssertEqual(loads, [3])   // nothing left to load
+    }
+    func testTheStepIsFromTheFilmLoadedNowAndStaysOnTheRoll() async throws {
+        let settle = FilmSettle(quiet: .seconds(10))
+        var loads: [Int] = [], live = 4
+        settle.report(4, live: { live }, load: { loads.append($0) }); settle.flush()
+        XCTAssertEqual(loads, [])                                  // already loaded
+        live = 2
+        settle.report(4, live: { live }, load: { loads.append($0) }); settle.flush()
+        XCTAssertEqual(loads, [2])
+        live = FilmStock.all.count - 1
+        settle.report(FilmStock.all.count + 3, live: { live }, load: { loads.append($0) }); settle.flush()
+        XCTAssertEqual(loads, [2])                                 // past the last stock: no wrap to the first
+    }
+}

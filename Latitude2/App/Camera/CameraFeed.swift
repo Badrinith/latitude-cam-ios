@@ -141,8 +141,9 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     }
 
     /// Puts several ladders on the Camera Control at once, in order and as many as it takes; a single ladder given again replaces them.
-    func showOnButton(set: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)]) {
-        pipeline.showOnButton(set: set)
+    /// `onInactive` runs, on the main actor, each time the button's overlay closes.
+    func showOnButton(set: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)], onInactive: @escaping @MainActor @Sendable () -> Void) {
+        pipeline.showOnButton(set: set, onInactive: onInactive)
     }
 
     func start() {
@@ -245,6 +246,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
     private var wantedSet: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)] = []   // a set the Camera Control should offer instead
     private var setPickers: [SetPicker] = []                                           // what it offers now
+    private var setInactive: (@MainActor @Sendable () -> Void)?                        // told when the overlay closes
+    private var controlsActive = false     // the overlay is open: a set is not rebuilt under the finger until it closes
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
@@ -297,13 +300,15 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         sessionQueue.async { [self] in
             button = (ladder, onSelect)
             wantedSet = []
+            setInactive = nil
             showButton()
         }
     }
 
-    func showOnButton(set: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)]) {
+    func showOnButton(set: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)], onInactive: @escaping @MainActor @Sendable () -> Void) {
         sessionQueue.async { [self] in
             wantedSet = set
+            setInactive = onInactive
             showButton()
         }
     }
@@ -466,6 +471,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             }
             return
         }
+        if controlsActive { return }   // held: the latest wanted set is built when the overlay closes
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         if let old = picker?.control { session.removeControl(old) }
@@ -496,10 +502,15 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     // The system's own overlay needs nothing from the screen.
-    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) { controlsActive = true }
     func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) {}
     func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) {}
-    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {}
+    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {
+        controlsActive = false
+        guard !wantedSet.isEmpty else { return }   // the single picker is never held
+        showButton()
+        if let setInactive { Task { @MainActor in setInactive() } }
+    }
 
     /// Horizon-level for the preview layer, at the rotation coordinator's angle.
     /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.
