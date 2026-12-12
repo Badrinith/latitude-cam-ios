@@ -146,3 +146,20 @@ the selfie camera. ensure it is original." Drop (#2) was proposed and waits for 
   with the frame number (tap: the film sheet), a lens turret, prints (tap: the gallery), a quiet shutter, and two edge wheels:
   left focus (Pro) / AF, right exposure (EV in auto, the lit key in Pro). **Not built:** tilt-to-open (posture detection), the
   square crop and twelve-frame rolls (they would change what is saved and the roll logic), equal-exposure pairs, the loupe.
+
+## Drop (2026-12-12)
+
+The owner approved Drop (board #2, "One object") as proposed: one Liquid Glass bead parked under the thumb over a full picture.
+The bead, the band and the film sheet are one glass morph (`GlassEffectContainer` + `glassEffectID`).
+
+- **Tap** (lift within 0.35 s, moved under 10 pt): shoots, on the lens path.
+- **Hold still 0.35 s**: the bead stretches into a band along the thumb's arc. Sliding along the arc sets the value; sliding
+  inward picks the setting (EV in auto; EV, shutter, ISO, focus, WB in Pro). Lift closes it.
+- **Flick** (fast, under 0.35 s): up opens the existing film sheet; sideways steps the lens (the multiplier flashes in the
+  bead); down opens the gallery.
+- **Slow drag**: moves the bead; its place is remembered across launches.
+- The ring round the bead fills as the roll goes. Settings and Pro sit in small glass corners.
+- Camera Control keeps the single picker. VoiceOver: a Shutter button and one adjustable element per setting. Reduce
+  Transparency: a solid dark disc with a white ring. Reduce Motion: no morph, a cross-fade.
+- **Not built:** the board's per-stock preview sheet (Drop uses the app's film sheet), a second drop on the Camera Control.
+- **Risk:** telling tap, hold, flick and drag apart; the thresholds are named constants, tuned on the device.
