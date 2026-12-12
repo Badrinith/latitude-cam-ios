@@ -9,6 +9,7 @@ struct SheetScreen: View {
     @State private var ruling: Ruled?
     @State private var recent: [Shot] = []     // the last three shots made on this roll while Sheet was up, oldest first
     @State private var slide: CGFloat = 0      // the strip's offset while it advances
+    @State private var ratchet: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What the ruler sets: exposure compensation in auto, a key in Pro.
@@ -19,10 +20,15 @@ struct SheetScreen: View {
         let l = SheetLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, rulerOpen: ruling != nil)
         let c = deck.controls
         ZStack(alignment: .topLeading) {
-            Sheet.ground.frame(width: deck.size.width, height: deck.size.height).accessibilityHidden(true)
+            // A tap outside the ruler closes it and still does what it touched: the ground, the picture (which focuses too) and
+            // every key close it on the way.
+            Sheet.ground.frame(width: deck.size.width, height: deck.size.height)
+                .contentShape(.rect).onTapGesture { close() }
+                .accessibilityHidden(true)
             deck.picture
                 .frame(width: l.picture.width, height: l.picture.height)
                 .clipShape(.rect(cornerRadius: 24))
+                .simultaneousGesture(TapGesture().onEnded { close() })
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.14), lineWidth: 1).allowsHitTesting(false))
                 .offset(x: l.picture.minX, y: l.picture.minY)
             key(l.settings, label: "Settings", action: deck.openSettings) {
@@ -32,33 +38,58 @@ struct SheetScreen: View {
             key(l.gallery, label: "Photos", action: deck.openGallery) {
                 Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .semibold))
             }
-            lensKey.place(l.lens)
             SheetSlip(controls: c).place(CGRect(x: l.picture.minX + 12, y: l.picture.minY + 12, width: l.picture.width - 24, height: 64))
-            if ruling != nil {   // a tap anywhere outside the ruler and the settings line closes the ruler
-                Color.clear.contentShape(.rect).onTapGesture { close() }
-                    .frame(width: deck.size.width, height: deck.size.height).accessibilityHidden(true)
-            }
             Leaf { readout.place(l.readout) }
+            lensKey.place(l.lens)
             proKey.place(l.pro)
             if let ruling {
                 Leaf { ruler(ruling).place(l.ruler) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 autoKey.place(l.auto)
             } else {
+                // Under the frames: a pull down from anywhere on the strip, gaps and an empty roll too.
+                Sheet.ground.contentShape(.rect).gesture(pull).place(l.strip).accessibilityHidden(true)
                 strip(l).transition(.opacity)
             }
-            SheetShutter(controls: c, frame: next, big: ruling == nil).place(l.shutter)
+            SheetShutter(controls: c, frame: next, big: ruling == nil)
+                .simultaneousGesture(pull, isEnabled: ruling == nil)   // a pull starting on it drags off it first: no shot
+                .place(l.shutter)
         }
         .foregroundStyle(Sheet.paper)
         .frame(width: deck.size.width, height: deck.size.height, alignment: .topLeading)
-        .onChange(of: c.isPro) { close() }
+        .onChange(of: c.isPro) { _, pro in
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { ruling = Self.ruling(ruling, pro: pro) }
+        }
         .onChange(of: deck.capture?.roll?.id) { recent = [] }
         .onChange(of: deck.capture?.quick?.id) {
             guard let cap = deck.capture, let shot = cap.quick, shot.roll == cap.roll?.id else { return }
             recent = Array((recent.filter { $0.frame != cap.frame } + [Shot(frame: cap.frame, preview: shot)]).suffix(3))
         }
         .onChange(of: deck.capture?.frame) { was, now in
-            if let was, let now, now == was + 1 { advance(by: l.frames[0].width + SheetLayout.gap) }
+            if Self.advances(from: was, to: now) { advance(by: l.frames[0].width + SheetLayout.gap) }
         }
+    }
+
+    /// What the ruler rules once Pro flips: a key's ruler falls back to exposure compensation when Pro goes off (no stale key);
+    /// the compensation ruler closes when Pro comes on, where the settings line no longer prints it.
+    static func ruling(_ r: Ruled?, pro: Bool) -> Ruled? {
+        switch r {
+        case .key: pro ? r : .bias
+        case .bias: pro ? nil : .bias
+        case nil: nil
+        }
+    }
+
+    /// The strip advances only when the roll moves on by one frame: not when a roll is counted or started, nor for a refused shot.
+    static func advances(from was: Int?, to now: Int?) -> Bool {
+        guard let was, let now else { return false }
+        return now == was + 1
+    }
+
+    /// A pull down the strip that opens the gallery: more than 60 pt, more down than sideways.
+    static func pullsToGallery(_ t: CGSize) -> Bool { t.height > 60 && abs(t.width) < t.height }
+
+    private var pull: some Gesture {
+        DragGesture(minimumDistance: 20).onEnded { g in if Self.pullsToGallery(g.translation) { deck.openGallery() } }
     }
 
     /// The next empty frame's number.
@@ -72,9 +103,11 @@ struct SheetScreen: View {
     private func advance(by pitch: CGFloat) {
         if !reduceMotion { slide = deck.hand == .right ? pitch : -pitch }
         let c = deck.controls
-        Task {
+        ratchet?.cancel()
+        ratchet = Task {
             for i in 0..<4 {
                 if i > 0 { try? await Task.sleep(for: .milliseconds(40)) }
+                guard !Task.isCancelled else { return }
                 c.detent()
                 if i == 0, !reduceMotion { withAnimation(.easeOut(duration: 0.14)) { slide = 0 } }
             }
@@ -87,7 +120,7 @@ struct SheetScreen: View {
     private var header: some View {
         let cap = deck.capture
         let number = cap?.roll?.frameLabel(next) ?? String(format: "%02d", next)
-        return Button(action: deck.openFilmSheet) {
+        return Button { close(); deck.openFilmSheet() } label: {
             HStack {
                 Text("ROLL · " + deck.film.name.uppercased()).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
@@ -113,24 +146,25 @@ struct SheetScreen: View {
     // MARK: - Keys
 
     private func key<Label: View>(_ rect: CGRect, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
-        Button(action: action) { content().frame(maxWidth: .infinity, maxHeight: .infinity).background(Sheet.glass, in: .capsule) }
+        Button { close(); action() } label: { content().frame(maxWidth: .infinity, maxHeight: .infinity).background(Sheet.glass, in: .capsule) }
             .buttonStyle(SheetPress { deck.controls.press() })
             .accessibilityLabel(label)
             .accessibilityShowsLargeContentViewer { Text(label) }
             .place(rect)
     }
 
-    /// The lens in use; a tap turns to the next, round every lens and the front camera.
+    /// The lens in use, printed last on the settings line; a tap turns to the next, round every lens and the front camera.
     private var lensKey: some View {
-        Button { deck.stepLens(1) } label: {
+        Button { close(); deck.stepLens(1) } label: {
             Group {
-                if deck.lens?.front == true { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 17, weight: .semibold)) }
-                else { Text(deck.lens?.label ?? "1×").font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6) }
+                if deck.lens?.front == true { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 16, weight: .semibold)) }
+                else { Text(deck.lens?.label ?? "1×").font(.system(size: 14, weight: .semibold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6) }
             }
             .foregroundStyle(Sheet.paper)
             .dynamicTypeSize(...DynamicTypeSize.large)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Sheet.glass, in: .capsule)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Sheet.paper.opacity(0.25), lineWidth: 1))
+            .contentShape(.rect)
         }
         .buttonStyle(SheetPress { deck.controls.press() })
         .accessibilityLabel("Lens")
@@ -262,9 +296,7 @@ struct SheetScreen: View {
             }
         }
         .offset(x: slide)
-        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { g in
-            if g.translation.height > 60, abs(g.translation.width) < g.translation.height { deck.openGallery() }
-        })
+        .simultaneousGesture(pull)
     }
 
     private func frame(_ number: Int) -> some View {

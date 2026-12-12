@@ -2,8 +2,8 @@ import CoreGraphics
 import LatitudeKit
 
 /// Where Sheet's parts go on an upright phone, for the right hand; the left hand mirrors it. At the top, settings and the roll's
-/// header line; then the picture (2:3, pushed up out of the thumb's way) with the gallery and lens keys in its foot corners; then
-/// the printed settings line with the Pro key; and at the foot the strip: the last three frames, then the empty frame, which is the
+/// header line; then the picture (2:3, pushed up out of the thumb's way) with the gallery key in its foot corner; then the printed
+/// settings line ending in the lens and the Pro key; and at the foot the strip: the last three frames, then the empty frame, which is the
 /// shutter. While a setting's ruler is open it lies over the strip and the shutter shrinks into its end, under the AUTO key.
 /// y grows downward.
 struct SheetLayout: Equatable {
@@ -34,15 +34,14 @@ struct SheetLayout: Equatable {
         }
         let line = strip.minY - gap - row
         let pro = CGRect(x: right - 56, y: line, width: 56, height: row)
-        let readout = CGRect(x: left, y: line, width: pro.minX - 8 - left, height: row)
+        let lens = CGRect(x: pro.minX - 8 - 56, y: line, width: 56, height: row)
+        let readout = CGRect(x: left, y: line, width: lens.minX - 8 - left, height: row)
         let settings = CGRect(x: left, y: safe.top + 8, width: row, height: row)
         let header = CGRect(x: settings.maxX + 8, y: settings.minY, width: right - settings.maxX - 8, height: row)
         let top = header.maxY + 8, bottom = line - gap
         let width = min(right - left, (bottom - top) * 2 / 3), height = width * 3 / 2
         let picture = CGRect(x: size.width / 2 - width / 2, y: bottom - height, width: width, height: height)
-        let keys = picture.maxY - 10 - row
-        let gallery = CGRect(x: picture.minX + 10, y: keys, width: 52, height: row)
-        let lens = CGRect(x: picture.maxX - 10 - 56, y: keys, width: 56, height: row)
+        let gallery = CGRect(x: picture.minX + 10, y: picture.maxY - 10 - row, width: 52, height: row)
         let l = SheetLayout(picture: picture, header: header, settings: settings, readout: readout, pro: pro, lens: lens, gallery: gallery,
                             strip: strip, shutter: shutter, ruler: ruler, auto: auto, frames: frames)
         return hand == .right ? l : l.mirrored(width: size.width)

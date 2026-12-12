@@ -51,6 +51,9 @@ final class SheetLayoutTests: XCTestCase {
                     }
                     XCTAssertFalse(l.readout.intersects(l.pro), tag)
                     XCTAssertFalse(l.lens.intersects(l.gallery), tag)
+                    // The lens is printed on the settings line, between the readout and the Pro key.
+                    XCTAssertEqual(l.lens.minY, l.readout.minY, tag)
+                    XCTAssertFalse(l.lens.intersects(l.readout) || l.lens.intersects(l.pro), tag)
                 }
                 // The shutter is on the hand's side.
                 XCTAssertGreaterThan(right.shutter.midX, phone.size.width / 2)
@@ -61,6 +64,37 @@ final class SheetLayoutTests: XCTestCase {
                     XCTAssertEqual(m.size, r.size, "\(phone.name) \(name)")
                 }
             }
+        }
+    }
+
+    func testProGoingOffTurnsAKeyRulerIntoTheEVRuler() {
+        MainActor.assumeIsolated {
+            XCTAssertEqual(SheetScreen.ruling(.key(.shutter), pro: false), .bias)
+            XCTAssertEqual(SheetScreen.ruling(.key(.iso), pro: true), .key(.iso))
+            XCTAssertNil(SheetScreen.ruling(.bias, pro: true))   // Pro's settings line prints no EV to rule
+            XCTAssertEqual(SheetScreen.ruling(.bias, pro: false), .bias)
+            XCTAssertNil(SheetScreen.ruling(nil, pro: false))
+        }
+    }
+
+    /// The strip moves on only when the roll does, one frame: not for a refused shot (the frame stays), a roll being counted or a new roll.
+    func testTheStripAdvancesOnlyOnTheNextFrame() {
+        MainActor.assumeIsolated {
+            XCTAssertTrue(SheetScreen.advances(from: 13, to: 14))
+            XCTAssertTrue(SheetScreen.advances(from: 0, to: 1))
+            XCTAssertFalse(SheetScreen.advances(from: 14, to: 14))   // refused: no frame used
+            XCTAssertFalse(SheetScreen.advances(from: 0, to: 14))    // the roll counted at start
+            XCTAssertFalse(SheetScreen.advances(from: 14, to: 0))    // a new roll
+            XCTAssertFalse(SheetScreen.advances(from: nil, to: 1))
+        }
+    }
+
+    func testAPullDownTheStripOpensTheGallery() {
+        MainActor.assumeIsolated {
+            XCTAssertTrue(SheetScreen.pullsToGallery(CGSize(width: 10, height: 80)))
+            XCTAssertFalse(SheetScreen.pullsToGallery(CGSize(width: 0, height: 50)))
+            XCTAssertFalse(SheetScreen.pullsToGallery(CGSize(width: 100, height: 70)))   // mostly sideways
+            XCTAssertFalse(SheetScreen.pullsToGallery(CGSize(width: 0, height: -80)))
         }
     }
 }
