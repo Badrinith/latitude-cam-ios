@@ -44,7 +44,7 @@ kernel void retouchRing(texture2d<float, access::read> dst [[texture(0)]],
     d[p.base + k] = sum / 3;
 }
 
-// The spot over the copy: src(p + offset), plus for heal the Poisson integral of d_k, blended in by alpha.
+// The spot over the copy: src(p + offset), plus for heal the normalised Poisson sum of d_k, blended in by alpha.
 kernel void retouchSpot(texture2d<float, access::read> src [[texture(0)]],
                         texture2d<float, access::read_write> copy [[texture(1)]],
                         constant SpotParams &p [[buffer(0)]],
@@ -61,12 +61,16 @@ kernel void retouchSpot(texture2d<float, access::read> src [[texture(0)]],
     } else {
         alpha = 1 - smoothstep(0.85 * R, R, r);
         float rho = r / R, phi = atan2(v.y, v.x);
+        // Normalised by the weights' sum, not K: 32 angles alone ripple near the rim (Ruling 3).
         float4 c = 0;
+        float sum = 0;
         for (uint k = 0; k < K; k++) {
             float a = phi - 2 * M_PI_F * float(k) / float(K);
-            c += d[p.base + k] * ((1 - rho * rho) / (1 - 2 * rho * cos(a) + rho * rho));
+            float P = (1 - rho * rho) / (1 - 2 * rho * cos(a) + rho * rho);
+            c += d[p.base + k] * P;
+            sum += P;
         }
-        out += c / float(K);
+        out += c / sum;
     }
     float4 cur = copy.read(uint2(pix));
     float4 blended = mix(cur, out, alpha);

@@ -63,6 +63,20 @@ final class RetouchRenderTests: XCTestCase {
         for c in 0..<3 { XCTAssertEqual(disc[c] / nd, ring[c] / nr, accuracy: 0.02 * ring[c] / nr, "channel \(c)") }
     }
 
+    func testHealIsFlatForAConstantRingDifference() throws {
+        // The right half is the left half moved 200 px, 0.05 darker: every d_k is 0.05, so heal must give back the destination.
+        let w = 400, h = 200, cx = 100.0, cy = 100.0, R = 20.0
+        let img = try image(w, h) { x, y in texture(x % 200 / 4, y / 4) + (x < 200 ? 0.05 : 0) }
+        let spot = RetouchSpot(kind: .heal, x: cx / Double(w), y: cy / Double(h), sx: (cx + 200) / Double(w), sy: cy / Double(h), radius: R / Double(w))
+        let (input, out) = try retouch([spot], img)
+        var worst: Float = 0
+        for y in 0..<h { for x in 0..<w where hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - cy) < R {
+            let i = (y * w + x) * 4
+            for c in 0..<3 { worst = max(worst, abs(out[i + c] - input[i + c]) / input[i + c]) }
+        } }
+        XCTAssertLessThan(worst, 0.005)
+    }
+
     func testCloneCopies() throws {
         let w = 400, h = 200, img = try image(w, h, texture)
         let spot = RetouchSpot(kind: .clone, x: 100.5 / Double(w), y: 80.5 / Double(h), sx: 300.5 / Double(w), sy: 120.5 / Double(h), radius: 12.0 / Double(w))
