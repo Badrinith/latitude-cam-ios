@@ -21,10 +21,10 @@ final class ChartToolTests: XCTestCase {
     }
 
     /// A dark frame with 24 coloured cells on mid grey, turned by `angle`; row 0 is the top of the picture.
-    private func chartImage(gain: Double = 0.7, shift: CGPoint = .zero, withChart: Bool = true) -> CIImage {
+    private func chartImage(gain: Double = 0.7, shift: CGPoint = .zero, withChart: Bool = true, extraTurn: Double = 0) -> CIImage {
         let colours = drawn(gain)
         var px = [Float](repeating: 0, count: w * h * 4)
-        let (c, s) = (cos(angle), sin(angle))
+        let (c, s) = (cos(angle + extraTurn), sin(angle + extraTurn))
         for y in 0..<h { for x in 0..<w {
             var rgb = SIMD3<Float>(repeating: 0.2)
             let dx = Double(x) + 0.5 - Double(w) / 2 - shift.x, dy = Double(y) + 0.5 - Double(h) / 2 - shift.y
@@ -79,12 +79,56 @@ final class ChartToolTests: XCTestCase {
         let src = try XCTUnwrap(CGImageSourceCreateWithURL(out as CFURL, nil))
         let png = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
         XCTAssertEqual(png.width, w); XCTAssertEqual(png.height, h)
-        // The first patch's outline is red: some pixel near its top-left corner differs from the plain picture.
-        let plain = try XCTUnwrap(ChartTool.display(a.image))
-        XCTAssertNotEqual(try bytes(png), try bytes(plain))
+        // The middle of patch 1's top edge is on its outline (red, 255/26/26 in Display P3): some pixel next to it is that colour.
+        XCTAssertEqual(png.bitsPerPixel, 32)
+        let data = try bytes(png), quad = ChartTool.cells(corners())[0]
+        let mx = Int((quad[0].x + quad[1].x) / 2), my = Int((quad[0].y + quad[1].y) / 2)
+        let hit = (-1...1).flatMap { dy in (-1...1).map { dx in (mx + dx, my + dy) } }.contains { x, y in
+            let i = y * png.bytesPerRow + x * 4
+            return data[i] > 200 && data[i + 1] < 100 && data[i + 2] < 100
+        }
+        XCTAssertTrue(hit, "the outline colour is on the outline")
     }
 
     private func bytes(_ image: CGImage) throws -> Data { try XCTUnwrap(image.dataProvider?.data) as Data }
+
+    func testAChartDrawnUpsideDownIsFoundInOrder() throws {
+        let dir = try temporaryDirectory()
+        let s = try ChartTool.measure(shot("a.dng", in: dir, image: chartImage(extraTurn: .pi)), corners: nil, detect: ChartTool.detectFrame, overlay: nil)
+        assertSamples(s)
+    }
+
+    func testGivenCornersMustBeClockwiseAndReadTheChartUpright() throws {
+        let dir = try temporaryDirectory(), file = dir.appendingPathComponent("CameraProfiles.json")
+        try ChartTool.encode([entry("iPhone A", "wide", .proRAW)]).write(to: file)
+        let before = try Data(contentsOf: file), k = corners()
+        let wrong = [("mirrored", [k[1], k[0], k[3], k[2]]), ("anticlockwise", [k[0], k[3], k[2], k[1]]), ("upside down", [k[2], k[3], k[0], k[1]])]
+        for (what, c) in wrong {
+            XCTAssertThrowsError(try ChartTool.run([dir.appendingPathComponent("1.dng")], corners: c, profiles: file,
+                                                   load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { _ in }), what) {
+                XCTAssertTrue($0.localizedDescription.contains("upside down or mirrored"), "\(what): \($0.localizedDescription)")
+            }
+            XCTAssertEqual(try Data(contentsOf: file), before, what)
+        }
+    }
+
+    func testTheSameFileTwiceIsRefused() throws {
+        let dir = try temporaryDirectory(), f = dir.appendingPathComponent("1.dng")
+        XCTAssertThrowsError(try ChartTool.run([f, f], profiles: dir.appendingPathComponent("p.json"), dryRun: true,
+                                               load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { _ in })) {
+            XCTAssertTrue($0.localizedDescription.contains("twice"))
+        }
+    }
+
+    func testTheRunPrintsTheOverlaysAndTheCheckLine() throws {
+        let dir = try temporaryDirectory(), f = dir.appendingPathComponent("1.dng"), p = dir.appendingPathComponent("new.json")
+        var lines: [String] = []
+        try ChartTool.run([f], profiles: p, load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { lines.append($0) })
+        let i = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("Mean ΔE") })
+        XCTAssertTrue(lines[i...].contains(ChartTool.overlayURL(for: f).path))
+        XCTAssertTrue(lines[i...].contains(ChartTool.checkOverlays))
+        XCTAssertTrue(lines.contains("Creating \(p.path)"))
+    }
 
     func testTheDecodedTextureIsTurnedUpright() throws {
         // Top-left quadrant red on dark; the decoder renders the texture top row first.

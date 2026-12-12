@@ -23,6 +23,9 @@ public enum ChartToolError: Error, LocalizedError, Equatable {
     case tooDark(file: String)
     case mixed(file: String, what: String)
     case badFit
+    case orientation(file: String)
+    case cannotWriteOverlay(path: String)
+    case duplicate(file: String)
     case unreadableProfiles(path: String)
 
     public var errorDescription: String? {
@@ -37,6 +40,9 @@ public enum ChartToolError: Error, LocalizedError, Equatable {
         case .clipped(let f, let p): "\(f): patch \(p) is clipped (a channel is at 98% of full scale or more). Lower the exposure and shoot again."
         case .tooDark(let f): "\(f): the grey patches 20 to 23 are black, so the shot cannot be neutralised."
         case .mixed(let f, let what): "\(f) differs from the first shot in \(what); one run measures one model, one lens and one kind of RAW."
+        case .orientation(let f): "\(f): The chart looks upside down or mirrored. Check --corners: clockwise from the brown patch's corner."
+        case .cannotWriteOverlay(let p): "The overlay picture \(p) could not be written."
+        case .duplicate(let f): "\(f) was given twice; each shot counts once."
         case .badFit: "The fit did not produce a usable matrix."
         case .unreadableProfiles(let p): "The profiles file at \(p) is not a readable profile list; it was left as it is."
         }
@@ -120,26 +126,56 @@ public enum ChartTool {
 
     /// Finds (or takes) the chart, writes the overlay, and returns the 24 mean samples.
     /// Everything that would trip a precondition in `ColourChart` is rejected here first.
+    ///
+    /// Vision labels a rectangle's corners by their position in the image (top-left is whatever corner is highest and leftmost),
+    /// not by the chart's own orientation, so a chart shot upside down or mirrored arrives with its corners in the wrong order and
+    /// would be read as 24 wrong patches. The grey row is the check: patches 19 to 24 must fall in luminance. A detected quad is
+    /// tried in its four orientations (as found, turned 180°, and the two mirrors) and the first that passes is kept.
+    /// Given `--corners` are trusted only if they run clockwise (y down) and pass the same check.
     public static func measure(_ shot: ChartShot, corners given: [CGPoint]?, detect: Detector, overlay: URL?) throws -> [SIMD3<Double>] {
         let name = shot.url.lastPathComponent
         let extent = shot.image.extent
         guard let picture = display(shot.image) else { throw ChartToolError.noChart(file: name) }
-        var corners = given
-        if corners == nil { corners = detect(picture) }
-        guard let corners else {
+        var found = given
+        if found == nil { found = detect(picture) }
+        guard let found else {
             if let overlay { try writeOverlay(picture, corners: nil, to: overlay) }
             throw ChartToolError.noChart(file: name)
         }
-        guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { throw ChartToolError.badCorners(file: name) }
-        if let overlay { try writeOverlay(picture, corners: corners, to: overlay) }
-        let inside = (corners + cells(corners).flatMap { $0 }).allSatisfy { (0...extent.width).contains($0.x) && (0...extent.height).contains($0.y) }
-        guard inside else { throw ChartToolError.outsideImage(file: name) }
-        let samples: [SIMD3<Double>]
-        do { samples = try ColourChart.sample(shot.image, corners: corners) } catch ChartError.clipped(let patch) {
-            throw ChartToolError.clipped(file: name, patch: patch)
-        } catch { throw ChartToolError.outsideImage(file: name) }
+        guard found.count == 4, found.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { throw ChartToolError.badCorners(file: name) }
+        let candidates = given != nil ? [found] : [[0, 1, 2, 3], [2, 3, 0, 1], [1, 0, 3, 2], [3, 2, 1, 0]].map { $0.map { found[$0] } }
+        func inside(_ c: [CGPoint]) -> Bool {
+            (c + cells(c).flatMap { $0 }).allSatisfy { (0...extent.width).contains($0.x) && (0...extent.height).contains($0.y) }
+        }
+        var chosen = candidates[0], result: [SIMD3<Double>]?, failure: Error = ChartToolError.orientation(file: name)
+        if given != nil && !isClockwise(found) {
+            // leave failure as the orientation error
+        } else if inside(candidates[0]) {
+            for c in candidates {
+                do {
+                    let s = try ColourChart.sample(shot.image, corners: c)
+                    if s.allSatisfy({ max($0.x, $0.y, $0.z) <= 1e-4 }) { failure = ChartToolError.tooDark(file: name); break }
+                    if greysFall(s) { chosen = c; result = s; break }
+                } catch ChartError.clipped(let patch) {
+                    if c == candidates[0] { failure = ChartToolError.clipped(file: name, patch: patch) }
+                } catch ChartError.corners { failure = ChartToolError.badCorners(file: name); break }
+            }
+        } else { failure = ChartToolError.outsideImage(file: name) }
+        if let overlay { try writeOverlay(picture, corners: chosen, to: overlay) }
+        guard let samples = result else { throw failure }
         guard (19...22).allSatisfy({ samples[$0].x > 1e-4 && samples[$0].y > 1e-4 && samples[$0].z > 1e-4 }) else { throw ChartToolError.tooDark(file: name) }
         return samples
+    }
+
+    /// Clockwise in y-down picture coordinates (a positive shoelace sum).
+    static func isClockwise(_ k: [CGPoint]) -> Bool {
+        (0..<4).reduce(0) { $0 + k[$1].x * k[($1 + 1) % 4].y - k[($1 + 1) % 4].x * k[$1].y } > 0
+    }
+
+    /// Patches 19 to 24 (white to black) fall in linear-P3 luminance, before any gain.
+    static func greysFall(_ s: [SIMD3<Double>]) -> Bool {
+        let y = s.map { 0.2126 * $0.x + 0.7152 * $0.y + 0.0722 * $0.z }
+        return (18..<23).allSatisfy { y[$0] > y[$0 + 1] }
     }
 
     // MARK: Overlay
@@ -152,8 +188,9 @@ public enum ChartTool {
     /// `picture` with the chart's frame and each sampled square outlined and numbered 1–24, as a PNG.
     static func writeOverlay(_ picture: CGImage, corners: [CGPoint]?, to url: URL) throws {
         let w = picture.width, h = picture.height
+        let failed = ChartToolError.cannotWriteOverlay(path: url.path)
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: displayP3,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw ChartToolError.badFit }
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw failed }
         ctx.draw(picture, in: CGRect(x: 0, y: 0, width: w, height: h))
         if let corners {
             func flip(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: Double(h) - p.y) }
@@ -176,9 +213,9 @@ public enum ChartTool {
             }
         }
         guard let out = ctx.makeImage(), let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
-        else { throw ChartToolError.badFit }
+        else { throw failed }
         CGImageDestinationAddImage(dest, out, nil)
-        guard CGImageDestinationFinalize(dest) else { throw ChartToolError.badFit }
+        guard CGImageDestinationFinalize(dest) else { throw failed }
     }
 
     /// `<dng>.chart.png`, beside the file.
@@ -208,6 +245,8 @@ public enum ChartTool {
 
     // MARK: The run
 
+    public static let checkOverlays = "Check every .chart.png before committing: patch 1 is the brown patch at the top left, and each outlined square sits inside its patch."
+
     /// Measures every shot, fits one matrix, prints the report and (unless `dryRun`) merges the entry into `profiles`.
     /// The file is written only after every shot has succeeded; any throw leaves it untouched.
     @discardableResult
@@ -216,6 +255,8 @@ public enum ChartTool {
                            detect: Detector = ChartTool.detectFrame, out: (String) -> Void = { print($0) }) throws -> CameraProfile {
         guard !files.isEmpty else { throw ChartToolError.noShots }
         guard kind != .processed else { throw ChartToolError.processedKind }
+        var seen = Set<String>()
+        for file in files where !seen.insert(file.standardizedFileURL.path).inserted { throw ChartToolError.duplicate(file: file.lastPathComponent) }
         var first: ChartShot?
         var samples: [[SIMD3<Double>]] = []
         for file in files {
@@ -240,8 +281,12 @@ public enum ChartTool {
                                     matrix: (0..<3).flatMap { r in (0..<3).map { c in m[c][r] } },
                                     meanDeltaE: fit.meanDeltaE, worstDeltaE: fit.worstDeltaE, shots: files.count, fitted: day(today))
         report(files.map(\.lastPathComponent), samples, fit).forEach(out)
+        out("")
+        files.forEach { out(overlayURL(for: $0).path) }
+        out(checkOverlays)
         guard !dryRun else { out("Dry run: \(profiles.lastPathComponent) not written."); return profile }
         var list: [CameraProfile] = []
+        if !FileManager.default.fileExists(atPath: profiles.path) { out("Creating \(profiles.path)") }
         if FileManager.default.fileExists(atPath: profiles.path) {
             guard let data = try? Data(contentsOf: profiles), let decoded = try? JSONDecoder().decode([CameraProfile].self, from: data)
             else { throw ChartToolError.unreadableProfiles(path: profiles.path) }
@@ -262,7 +307,7 @@ public enum ChartTool {
             let gain = ColourChart.neutralGain(shot)
             lines.append("")
             lines.append("\(names[s])")
-            lines.append(" #   reference L a b             measured L a b                ΔE")
+            lines.append(" #   reference L a b          measured (after grey gain)    ΔE")
             for p in 0..<24 {
                 let r = ColourChart.reference[p], m = ColourChart.lab(linearP3: fit.matrix * (gain * shot[p]))
                 lines.append((p + 1 < 10 ? " " : "") + "\(p + 1)   \(f(r.x)) \(f(r.y)) \(f(r.z))   \(f(m.x)) \(f(m.y)) \(f(m.z))   \(f(fit.perPatch[s][p], 6))")

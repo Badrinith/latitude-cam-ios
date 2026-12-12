@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import LatitudeKit
 
@@ -7,6 +8,7 @@ Usage: latitude-chart <dng>… [--kind sensorRAW|proRAW] [--corners x1,y1,x2,y2,
   --corners   the chart's four outer corners, clockwise from top-left, in pixels of the decoded image; skips detection
   --profiles  the profile list to update (default: Packages/LatitudeKit/Sources/LatitudeKit/CameraProfiles.json)
   --dry-run   print the report and write the overlays, but leave the profile list alone
+\(ChartTool.checkOverlays)
 """
 
 func fail(_ message: String) -> Never {
@@ -47,3 +49,4 @@ do {
 } catch {
     fail(error.localizedDescription)
 }
+#endif
