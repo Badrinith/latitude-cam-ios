@@ -66,6 +66,18 @@ enum ProcessedHEIF {
             return CapturedStill(files: [.sensorRAW: f], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
         }
     }
+    /// HEIF with depth: the photo and its depth file, as the camera feed hands them over; remembers what depth it was asked for.
+    @MainActor private final class DepthStub: StillCamera {
+        let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false, depth: true, depthCamera: true)
+        private(set) var wanted: [Bool] = []
+        func wantDepth(_ on: Bool) { wanted.append(on) }
+        func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
+            let dir = FileManager.default.temporaryDirectory
+            let depth = dir.appendingPathComponent("depth-\(UUID().uuidString).tiff")
+            try Data([0]).write(to: depth)
+            return CapturedStill(files: [.processed: try ProcessedHEIF.grey(120, in: dir), .depth: depth], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+        }
+    }
     /// RAW + JPEG: both files of one shot, as the camera feed hands them over.
     @MainActor private final class PairStub: StillCamera {
         let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false)
@@ -78,6 +90,30 @@ enum ProcessedHEIF {
             return CapturedStill(files: [.sensorRAW: raw, .processed: try ProcessedHEIF.grey(120, in: dir)], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
         }
     }
+    /// The camera is told whether depth is wanted: HEIF or JPEG with the switch on. A shot with depth is still a processed negative.
+    func testAShotWithDepthKeepsItBesideTheProcessedPhoto() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let camera = DepthStub()
+        let m = CaptureModel(camera: camera, darkroom: try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                                                    library: MemoryPhotoLibrary(access: .refused)),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
+        XCTAssertTrue(m.keepDepth)
+        XCTAssertEqual(camera.wanted, [false])       // RAW until changed
+        m.format = .heif
+        m.keepDepth = false
+        XCTAssertFalse(Preferences.keepDepth)
+        m.keepDepth = true
+        XCTAssertEqual(camera.wanted, [false, true, false, true])
+        await m.start()
+        _ = await m.fire()
+        let kept = await m.darkroom.store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept.map(\.layers), [[.processed, .depth]])
+        XCTAssertEqual(kept.map(\.processed), [true])
+        let depth = try await m.darkroom.store.url(for: .depth, of: kept[0].id)
+        XCTAssertEqual(depth.pathExtension, "tiff")
+    }
+
     func testARawAndJPEGShotKeepsBothLayersOnOneNegative() async throws {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }
         Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!

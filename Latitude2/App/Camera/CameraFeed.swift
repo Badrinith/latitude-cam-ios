@@ -98,6 +98,8 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         }
     }
 
+    func wantDepth(_ on: Bool) { pipeline.wantDepth(on) }
+
     /// Changes camera in the running session, on its queue; the manual orders are given again within the new camera's limits,
     /// which are reported, so the ladders follow them. The rotation is followed again for the new camera once it runs.
     func choose(_ lens: Lens) {
@@ -191,6 +193,31 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     }
 }
 
+/// Opening the 1× lens on a depth camera (plan 7B, call 1): the decisions, apart from AVFoundation's glue so they can be tested.
+enum DepthCamera {
+    /// HEIF or JPEG with Settings → Depth on: Apple delivers no depth in a request holding a RAW.
+    static func wanted(format: StillFormat, keep: Bool) -> Bool { keep && (format == .heif || format == .jpeg) }
+    /// Only the back wide at its own field: not its 2× crop, not the front camera, not another lens.
+    static func opens(type: AVCaptureDevice.DeviceType?, position: AVCaptureDevice.Position?, crop: Double) -> Bool {
+        type == .builtInWideAngleCamera && position == .back && crop == 1
+    }
+    /// The lens a frame names: the wide constituent's ("Back Camera"), never the depth camera's own.
+    static func lensName(_ own: String, constituents: [(AVCaptureDevice.DeviceType, String)]) -> String {
+        constituents.first { $0.0 == .builtInWideAngleCamera }?.1 ?? own
+    }
+    /// The zoom on a depth camera that shows the wide's own field, from its constituents (widest first) and switch-over factors:
+    /// the dual wide opens at its ultra wide, so the wide is at its first switch-over.
+    static func wideZoom(_ constituents: [AVCaptureDevice.DeviceType], switchOvers: [Double]) -> Double {
+        guard let i = constituents.firstIndex(of: .builtInWideAngleCamera), i > 0, i <= switchOvers.count else { return 1 }
+        return switchOvers[i - 1]
+    }
+    /// The cameras tried, in call 1's order.
+    static func candidates() -> [AVCaptureDevice] {
+        [AVCaptureDevice.DeviceType.builtInLiDARDepthCamera, .builtInDualWideCamera, .builtInDualCamera]
+            .compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }
+    }
+}
+
 /// The capture session and its sample-buffer delegate, kept off the main actor.
 // @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
@@ -227,6 +254,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var watches: [NSKeyValueObservation] = []
     private var subjectWatch: NSObjectProtocol?   // the current camera's scene-change notification
     private var wantedLens: String?               // the unique ID of the camera to run
+    private var depthWanted = false               // the next shots want depth: HEIF or JPEG, with Settings → Depth on
+    private var opened: (lens: String, depth: Bool)?   // the camera that `device` opens, and whether depth was wanted when it was opened
+    private var depthInUse = false                // `device` is a depth camera opening the 1× lens
+    private var zoomBase: CGFloat = 1             // the zoom on `device` that shows its lens's own field
+    private let hasDepthCamera = !DepthCamera.candidates().isEmpty
     private var heldAtTap = false       // a tap focused once and holds there until the scene changes
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
@@ -240,6 +272,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         (events, emit) = AsyncStream.makeStream()
         (reports, report) = AsyncStream.makeStream()
         super.init()
+        stillAbilities.withLock { $0.depthCamera = hasDepthCamera }
     }
 
     deinit {
@@ -293,33 +326,125 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     func use(_ id: String) {
         sessionQueue.async { [self] in
             wantedLens = id
-            let lens = Lens(id: id, zoom: 1)
-            if let device, device.uniqueID == lens.device { return crop(lens.crop, on: device) }   // the same camera: only its crop changes
-            guard let session, let new = AVCaptureDevice(uniqueID: lens.device), new != device else { return }
-            let input: AVCaptureDeviceInput
-            do { input = try AVCaptureDeviceInput(device: new) } catch {
-                return log.error("Camera input could not be created: \(error.localizedDescription, privacy: .public)")
+            reopen()
+        }
+    }
+
+    /// Depth wanted or not: the 1× lens opens again, on a depth camera or on its own, by the same path a lens change takes.
+    func wantDepth(_ on: Bool) {
+        sessionQueue.async { [self] in
+            guard on != depthWanted else { return }
+            depthWanted = on
+            reopen()
+        }
+    }
+
+    /// Session queue. Swaps the camera for the wanted lens into the session; when the open camera already serves it, only the crop changes.
+    /// The 1× lens opens on a depth camera when depth is wanted and one works; its lens id, zoom label and remembered choice stay the wide's.
+    private func reopen() {
+        guard let id = wantedLens else { return }
+        let lens = Lens(id: id, zoom: 1)
+        let own = AVCaptureDevice(uniqueID: lens.device)
+        let depth = depthWanted && DepthCamera.opens(type: own?.deviceType, position: own?.position, crop: lens.crop)
+        if let device, opened?.lens == lens.device, opened?.depth == depth { return crop(lens.crop, on: device) }   // only its crop changes
+        guard let session, let own, let new = open(own, depth: depth, in: session) else { return }   // no session yet: `configure` opens it
+        opened = (lens.device, depth)
+        device = new
+        heldAtTap = false
+        lockThirtyFramesASecond(new)
+        crop(lens.crop, on: new)
+        orient()
+        watch(new)
+        guard session.isRunning else { return configurePhoto() }   // `start` reads the limits and gives the orders again
+        readColour()
+        resume()
+        emit.yield(.started)   // the main actor follows the new camera's rotation
+    }
+
+    /// Session queue. Puts the camera that opens the lens into the session and returns it: the first depth camera that passes call 1's
+    /// checks where depth is wanted, otherwise the lens's own camera. Nil leaves the session's camera as it was.
+    private func open(_ own: AVCaptureDevice, depth: Bool, in session: AVCaptureSession) -> AVCaptureDevice? {
+        let before = session.inputs, was = (depthInUse, zoomBase)
+        depthInUse = false
+        zoomBase = 1
+        if depth {
+            for candidate in DepthCamera.candidates() {
+                guard attach(candidate, to: session) else { continue }
+                if let refusal = depthRefusal(candidate) {
+                    log.notice("Depth camera \(candidate.localizedName, privacy: .public) not taken: \(refusal, privacy: .public)")
+                    continue
+                }
+                holdOnWide(candidate)
+                depthInUse = true
+                let primary = candidate.activePrimaryConstituent?.localizedName ?? "own camera", zoom = Double(zoomBase)
+                let map = candidate.activeDepthDataFormat.map { CMVideoFormatDescriptionGetDimensions($0.formatDescription) }
+                let size = map.map { "\($0.width)×\($0.height)" } ?? "none"
+                log.notice("The 1× lens opens on \(candidate.localizedName, privacy: .public), on its \(primary, privacy: .public) at zoom \(zoom, privacy: .public), with depth \(size, privacy: .public)")
+                return candidate
             }
+            log.notice("No depth camera opens the 1× lens: the wide camera is used, without depth")
+        }
+        if attach(own, to: session) { return own }
+        if session.inputs != before {   // a depth camera tried last is still in: the camera that was running stays
             session.beginConfiguration()
-            let old = session.inputs
-            old.forEach(session.removeInput)
-            guard session.canAddInput(input) else {
-                old.filter(session.canAddInput).forEach(session.addInput)   // the camera that was running stays
-                session.commitConfiguration()
-                return log.error("The session would not take that camera")
-            }
-            session.addInput(input)
+            session.inputs.forEach(session.removeInput)
+            before.filter(session.canAddInput).forEach(session.addInput)
             session.commitConfiguration()
-            device = new
-            heldAtTap = false
-            lockThirtyFramesASecond(new)
-            crop(lens.crop, on: new)
-            orient()
-            watch(new)
-            guard session.isRunning else { return configurePhoto() }   // `start` reads the limits and gives the orders again
-            readColour()
-            resume()
-            emit.yield(.started)   // the main actor follows the new camera's rotation
+        }
+        (depthInUse, zoomBase) = was
+        return nil
+    }
+
+    /// Session queue. The camera as the session's one input, in its own configuration; false leaves the inputs as they were.
+    private func attach(_ camera: AVCaptureDevice, to session: AVCaptureSession) -> Bool {
+        if session.inputs.contains(where: { ($0 as? AVCaptureDeviceInput)?.device == camera }) { return true }
+        let input: AVCaptureDeviceInput
+        do { input = try AVCaptureDeviceInput(device: camera) } catch {
+            log.error("Camera input could not be created: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        let old = session.inputs
+        old.forEach(session.removeInput)
+        guard session.canAddInput(input) else {
+            old.filter(session.canAddInput).forEach(session.addInput)   // the camera that was running stays
+            log.error("The session would not take \(camera.localizedName, privacy: .public)")
+            return false
+        }
+        session.addInput(input)
+        return true
+    }
+
+    /// Why a depth camera in the session cannot open the 1× lens (call 1); nil when it can. Manual exposure and focus must keep working.
+    private func depthRefusal(_ camera: AVCaptureDevice) -> String? {
+        if camera.activeFormat.supportedDepthDataFormats.isEmpty { return "its format has no depth" }
+        if !camera.isExposureModeSupported(.custom) { return "it takes no set exposure" }
+        if !camera.isLockingFocusWithCustomLensPositionSupported { return "it takes no set focus" }
+        if photo?.isDepthDataDeliverySupported != true { return "the photo output delivers no depth with it" }
+        return nil
+    }
+
+    /// The depth camera held on its wide at the wide's own field, with the largest float depth its format offers.
+    private func holdOnWide(_ camera: AVCaptureDevice) {
+        let parts = camera.constituentDevices.sorted { $0.activeFormat.videoFieldOfView > $1.activeFormat.videoFieldOfView }   // widest first
+        zoomBase = CGFloat(DepthCamera.wideZoom(parts.map(\.deviceType), switchOvers: camera.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue)))
+        guard (try? camera.lockForConfiguration()) != nil else { return log.error("The depth camera could not be set up") }
+        defer { camera.unlockForConfiguration() }
+        camera.videoZoomFactor = min(max(zoomBase, 1), camera.activeFormat.videoMaxZoomFactor)
+        if camera.deviceType == .builtInDualWideCamera || camera.deviceType == .builtInDualCamera {
+            camera.setPrimaryConstituentDeviceSwitchingBehavior(.locked, restrictedSwitchingBehaviorConditions: [])
+        }
+        let floats: Set<FourCharCode> = [kCVPixelFormatType_DisparityFloat32, kCVPixelFormatType_DepthFloat32,
+                                         kCVPixelFormatType_DisparityFloat16, kCVPixelFormatType_DepthFloat16]
+        func size(_ f: AVCaptureDevice.Format) -> (Int32, Int32) {
+            let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+            let bits: Int32 = [kCVPixelFormatType_DisparityFloat32, kCVPixelFormatType_DepthFloat32].contains(CMFormatDescriptionGetMediaSubType(f.formatDescription)) ? 32 : 16
+            return (d.width * d.height, bits)
+        }
+        if let largest = camera.activeFormat.supportedDepthDataFormats
+            .filter({ floats.contains(CMFormatDescriptionGetMediaSubType($0.formatDescription)) }).max(by: { size($0) < size($1) }) {
+            camera.activeDepthDataFormat = largest
         }
     }
 
@@ -382,6 +507,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         showButton()
         observe(session)
         watch(camera)
+        opened = (camera.uniqueID, false)
+        depthInUse = false
+        zoomBase = 1
+        if depthWanted { reopen() }   // the 1× lens opens again on a depth camera, by the lens change's path
         return session
     }
 
@@ -451,13 +580,18 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// The quality ceiling is raised first: a shot that asks above it raises an exception Swift cannot catch.
-    /// The quick-shutter modes are off: a still here takes the time it needs. No depth in this plan.
+    /// The quick-shutter modes are off: a still here takes the time it needs. Depth is delivered only on a depth camera, and is
+    /// enabled here, after the output is added and before the session runs; ProRAW is off with it, since Apple gives no depth with a RAW.
     private func configurePhoto() {
-        guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false) } }
-        // A RAW the previous camera had may be gone: off first, so the output never holds a setting this camera cannot take.
+        guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false, depthCamera: hasDepthCamera) } }
+        // A RAW or depth the previous camera had may be gone: off first, so the output never holds a setting this camera cannot take.
+        // Depth is not turned off and on again when it stays: each enabling is a lengthy reconfiguration of the pipeline.
+        let depth = depthInUse && photo.isDepthDataDeliverySupported
+        if !depth { photo.isDepthDataDeliveryEnabled = false }
         photo.isAppleProRAWEnabled = false
         photo.maxPhotoQualityPrioritization = .quality
-        photo.isAppleProRAWEnabled = photo.isAppleProRAWSupported
+        photo.isAppleProRAWEnabled = photo.isAppleProRAWSupported && !depthInUse
+        if depth { photo.isDepthDataDeliveryEnabled = true }
         photo.isZeroShutterLagEnabled = false
         photo.isResponsiveCaptureEnabled = false
         photo.isFastCapturePrioritizationEnabled = false
@@ -466,7 +600,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         let abilities = StillAbilities(sensorRAW: photo.availableRawPhotoPixelFormatTypes.contains { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) },
                                        proRAW: photo.isAppleProRAWSupported,
-                                       fullMegapixels: Int((Double(photo.maxPhotoDimensions.width) * Double(photo.maxPhotoDimensions.height) / 1e6).rounded()))
+                                       fullMegapixels: Int((Double(photo.maxPhotoDimensions.width) * Double(photo.maxPhotoDimensions.height) / 1e6).rounded()),
+                                       depth: photo.isDepthDataDeliveryEnabled, depthCamera: hasDepthCamera)
         stillAbilities.withLock { $0 = abilities }
     }
 
@@ -485,7 +620,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// A lens that is a crop of its camera (the main's 2×, the telephoto's 8×) zooms the camera; any other sets it back to 1.
     private func crop(_ factor: Double, on camera: AVCaptureDevice) {
         guard (try? camera.lockForConfiguration()) != nil else { return log.error("The camera's zoom could not be set") }
-        camera.videoZoomFactor = min(max(CGFloat(factor), 1), camera.activeFormat.videoMaxZoomFactor)
+        camera.videoZoomFactor = min(max(CGFloat(factor) * zoomBase, 1), camera.activeFormat.videoMaxZoomFactor)   // zoomBase: the depth camera's wide
         camera.unlockForConfiguration()
     }
 
@@ -820,8 +955,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         if let session, session.isInterrupted { return done.resume(throwing: StillError.interrupted(interruption ?? "The camera is paused.")) }
         guard let session, session.isRunning, let device else { return done.resume(throwing: StillError.notReady) }
         guard let photo else { return done.resume(throwing: StillError.failed("The camera cannot take photographs.")) }
-        let plan = StillPlan.plan(format, size, abilities: stillAbilities.withLock { $0 },
-                                  hevc: photo.availablePhotoCodecTypes.contains(.hevc), zoomed: device.videoZoomFactor != 1)
+        var abilities = stillAbilities.withLock { $0 }
+        abilities.depth = photo.isDepthDataDeliveryEnabled   // as the output is now: a depth request it would not take raises an exception
+        let plan = StillPlan.plan(format, size, abilities: abilities, hevc: photo.availablePhotoCodecTypes.contains(.hevc),
+                                  zoomed: device.videoZoomFactor != zoomBase, depthWanted: depthWanted)
         let codec = plan.processed.map { [AVVideoCodecKey: $0 == .hevc ? AVVideoCodecType.hevc : .jpeg] }
         let settings: AVCapturePhotoSettings, raw: Layer?
         if let kind = plan.raw, let type = photo.availableRawPhotoPixelFormatTypes.first(where: { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) == (kind == .proRAW) }) {
@@ -834,7 +971,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             raw = nil
         }
         if raw != .sensorRAW { settings.maxPhotoDimensions = dimensions(full: plan.full, device: device, photo: photo) }   // a ProRAW shot is 12 MP without it
+        if plan.depth {
+            settings.isDepthDataDeliveryEnabled = true
+            settings.embedsDepthDataInPhoto = false   // depth lives in its own layer file only
+        }
         var paths: [Layer: String] = [:]
+        if plan.depth { paths[.depth] = "tiff" }
         if let raw { paths[raw] = "dng" }
         if raw == nil || codec != nil { paths[.processed] = plan.processed == .hevc ? "heic" : "jpg" }
         var files: [Layer: URL] = [:]
@@ -845,7 +987,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         // Horizon-level at the moment of the shot; the file carries it as its orientation tag.
         if let connection = photo.connection(with: .video) { turn(connection, to: angle ?? self.angle) }
         let known = StillDelegate.Known(shotAt: Date(), exposureSeconds: CMTimeGetSeconds(device.exposureDuration), iso: Double(device.iso),
-                                        fNumber: Double(device.lensAperture), lens: device.localizedName)
+                                        fNumber: Double(device.lensAperture),
+                                        lens: DepthCamera.lensName(device.localizedName, constituents: device.constituentDevices.map { ($0.deviceType, $0.localizedName) }))
         let id = settings.uniqueID
         let delegate = StillDelegate(files: files, known: known, log: log, done: done) { [self] in
             sessionQueue.async { self.stills[id] = nil }
@@ -907,7 +1050,7 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let layer = photo.isRawPhoto ? files.keys.first { $0 != .processed } : .processed
+        let layer = photo.isRawPhoto ? files.keys.first { $0 == .sensorRAW || $0 == .proRAW } : .processed
         guard let layer, let file = files[layer], written[layer] == nil else { return }   // one photograph per file
         if let error { return failure = stillError(error) }
         guard let data = photo.fileDataRepresentation() else { return failure = .failed("The camera returned no photograph.") }
@@ -917,6 +1060,19 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
         } catch {
             log.error("The photograph could not be written: \(error.localizedDescription, privacy: .public)")
             failure = .failed("The photograph could not be written.")
+        }
+        if layer == .processed, written[.processed] != nil, let depthFile = files[.depth] { keepDepth(photo, in: depthFile) }
+    }
+
+    /// The depth beside the processed photo, upright by the photo's own orientation tag. Any failure drops the layer, never the shot.
+    private func keepDepth(_ photo: AVCapturePhoto, in file: URL) {
+        guard let depth = photo.depthData else { return log.notice("The camera delivered no depth: the shot keeps none") }
+        let tag = (photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber).flatMap { CGImagePropertyOrientation(rawValue: $0.uint32Value) } ?? .up
+        do {
+            try DepthFile.write(depth, orientation: tag, to: file)
+            written[.depth] = written[.processed]
+        } catch {
+            log.error("The depth could not be written: \(error.localizedDescription, privacy: .public); the shot keeps none")
         }
     }
 

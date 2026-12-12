@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreImage
 import XCTest
 import LatitudeKit
@@ -72,6 +73,26 @@ final class StillPlanTests: XCTestCase {
         XCTAssertEqual(StillFormat.allCases.map(\.title), ["HEIF", "JPEG", "RAW", "RAW + JPEG"])
     }
 
+    /// Depth only with a processed photo and no RAW, only where the camera delivers it, and only with Settings → Depth on.
+    func testDepthPlan() {
+        let depth = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48, depth: true, depthCamera: true)
+        for f in [StillFormat.heif, .jpeg] {
+            let p = StillPlan.plan(f, .twelve, abilities: depth, depthWanted: true)
+            XCTAssertTrue(p.depth, f.title); XCTAssertEqual(p.layers, [.processed, .depth], f.title)
+            XCTAssertEqual(p.format, f)
+        }
+        for f in [StillFormat.raw, .rawJPEG] {
+            for size in [StillSize.twelve, .full] {
+                let p = StillPlan.plan(f, size, abilities: depth, depthWanted: true)
+                XCTAssertFalse(p.depth, f.title); XCTAssertFalse(p.layers.contains(.depth), f.title)
+            }
+        }
+        XCTAssertFalse(StillPlan.plan(.heif, .twelve, abilities: depth, depthWanted: false).depth)      // the switch is off
+        XCTAssertFalse(StillPlan.plan(.heif, .twelve, abilities: pro, depthWanted: true).depth)         // no depth from this camera
+        XCTAssertEqual(StillPlan.plan(.jpeg, .twelve, abilities: pro, depthWanted: true).layers, [.processed])
+        XCTAssertFalse(StillPlan.plan(.heif, .twelve, abilities: depth).depth)                          // not asked: none
+    }
+
     func testTheFootnoteSaysWhenAFallbackIsTaken() {
         XCTAssertNil(StillPlan.note(.raw, .twelve, abilities: pro))
         XCTAssertNil(StillPlan.note(.rawJPEG, .full, abilities: pro))
@@ -79,6 +100,39 @@ final class StillPlanTests: XCTestCase {
         XCTAssertEqual(StillPlan.note(.rawJPEG, .twelve, abilities: none), "This camera has no RAW: the JPEG alone is kept.")
         XCTAssertEqual(StillPlan.note(.raw, .full, abilities: bayerOnly), "Full resolution RAW needs ProRAW: RAW is kept at 12 MP.")
         XCTAssertEqual(StillPlan.note(.heif, .full, abilities: none), "This camera's largest is 12 MP.")
+    }
+}
+
+/// The depth camera opens the 1× lens: it is wanted only there, with HEIF or JPEG and the switch on, and changes nothing the lens shows.
+final class DepthCameraTests: XCTestCase {
+    func testDepthIsWantedOnlyForTheBackWideWithHEIFOrJPEG() {
+        XCTAssertTrue(DepthCamera.wanted(format: .heif, keep: true))
+        XCTAssertTrue(DepthCamera.wanted(format: .jpeg, keep: true))
+        XCTAssertFalse(DepthCamera.wanted(format: .raw, keep: true))
+        XCTAssertFalse(DepthCamera.wanted(format: .rawJPEG, keep: true))
+        XCTAssertFalse(DepthCamera.wanted(format: .heif, keep: false))
+        XCTAssertTrue(DepthCamera.opens(type: .builtInWideAngleCamera, position: .back, crop: 1))
+        XCTAssertFalse(DepthCamera.opens(type: .builtInWideAngleCamera, position: .back, crop: 2))    // the 2× crop
+        XCTAssertFalse(DepthCamera.opens(type: .builtInWideAngleCamera, position: .front, crop: 1))   // the front camera
+        XCTAssertFalse(DepthCamera.opens(type: .builtInUltraWideCamera, position: .back, crop: 1))
+        XCTAssertFalse(DepthCamera.opens(type: .builtInTelephotoCamera, position: .back, crop: 1))
+        XCTAssertFalse(DepthCamera.opens(type: nil, position: nil, crop: 1))
+    }
+
+    /// The frame's lens is the wide's ("Back Camera"), never the depth camera's own ("Back LiDAR Depth Camera").
+    func testDepthCameraKeepsTheLensName() {
+        XCTAssertEqual(DepthCamera.lensName("Back LiDAR Depth Camera", constituents: [(.builtInWideAngleCamera, "Back Camera")]), "Back Camera")
+        XCTAssertEqual(DepthCamera.lensName("Back Dual Wide Camera", constituents: [(.builtInUltraWideCamera, "Back Ultra Wide Camera"),
+                                                                                   (.builtInWideAngleCamera, "Back Camera")]), "Back Camera")
+        XCTAssertEqual(DepthCamera.lensName("Back Camera", constituents: []), "Back Camera")   // the plain wide names itself
+    }
+
+    /// The zoom on the depth camera that shows the wide's own field: the dual wide starts at its ultra wide.
+    func testTheDepthCameraOpensAtTheWidesField() {
+        XCTAssertEqual(DepthCamera.wideZoom([.builtInUltraWideCamera, .builtInWideAngleCamera], switchOvers: [2]), 2)
+        XCTAssertEqual(DepthCamera.wideZoom([.builtInWideAngleCamera, .builtInTelephotoCamera], switchOvers: [2]), 1)
+        XCTAssertEqual(DepthCamera.wideZoom([.builtInWideAngleCamera], switchOvers: []), 1)                 // the LiDAR depth camera
+        XCTAssertEqual(DepthCamera.wideZoom([.builtInUltraWideCamera, .builtInWideAngleCamera], switchOvers: []), 1)   // nothing to go on
     }
 }
 

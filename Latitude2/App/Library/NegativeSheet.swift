@@ -59,7 +59,10 @@ struct NegativeSheet: View {
         var plates = [image(.sensorRAW, "Sensor RAW", "Bayer DNG · 12 MP"),
                       image(.proRAW, "ProRAW 48 MP", "Linear DNG · merged by Apple")]
         if n.layers.contains(.processed) { plates.append(image(.processed, "Camera photo", "Processed by Apple")) }
-        plates += [Plate(layer: .depth, title: "Depth", kind: nil, bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
+        // Depth is never a frame's last layer: a picture always stays beside it.
+        let depth = n.layers.contains(.depth)
+        plates += [Plate(layer: .depth, title: "Depth", kind: "Disparity · 1× lens", bytes: depth ? bytes[.depth] : nil,
+                         note: depth ? nil : "Not recorded for this frame.", canSwitchOff: depth, present: depth),
                    Plate(layer: .gainMap, title: "HDR gain map", kind: nil, bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
                    Plate(layer: nil, title: "Recipe", kind: "The look, as text", bytes: nil, note: nil, canSwitchOff: false, present: true)]
         return plates

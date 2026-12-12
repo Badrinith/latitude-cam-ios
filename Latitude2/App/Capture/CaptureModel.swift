@@ -31,7 +31,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         didSet { Preferences.size = size }
     }
     var format: StillFormat {
-        didSet { Preferences.format = format }
+        didSet { Preferences.format = format; askDepth() }
+    }
+    var keepDepth: Bool {
+        didSet { Preferences.keepDepth = keepDepth; askDepth() }
     }
     private(set) var roll: Roll?
     private(set) var frame = 0
@@ -110,7 +113,12 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         size = Preferences.size
         format = Preferences.format
+        keepDepth = Preferences.keepDepth
+        askDepth()
     }
+
+    /// Tells the camera whether depth is wanted, so a change of format or of the switch opens the 1× lens again before the next shot.
+    private func askDepth() { camera.wantDepth(DepthCamera.wanted(format: format, keep: keepDepth)) }
 
     /// At launch: finish interrupted adds, find the current roll and its count, and queue every shot not yet in Photos again.
     func start() async {
@@ -183,7 +191,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             var recipe = Recipe.neutral
             recipe.film = .picking(FilmStock.stock(id: roll.stockID))
             var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: Set(still.files.keys),
-                         processed: still.files.keys.allSatisfy { $0 == .processed }, photosAssetID: nil)
+                         processed: Set(still.files.keys).isDisjoint(with: [.sensorRAW, .proRAW]), photosAssetID: nil)
             made.white = white
             n = made
             try await store.add(n, files: still.files, moving: true)

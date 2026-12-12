@@ -3,8 +3,9 @@ import LatitudeKit
 
 /// The resolution asked for: 12 MP, or the sensor's largest (48 MP on most recent iPhones).
 enum StillSize: Sendable, Equatable { case twelve, full }
-/// What the camera can keep. `fullMegapixels` is the largest the photo output offers.
-struct StillAbilities: Sendable, Equatable { var sensorRAW: Bool; var proRAW: Bool; var fullMegapixels = 12 }
+/// What the camera can keep. `fullMegapixels` is the largest the photo output offers. `depth`: the camera running now delivers depth;
+/// `depthCamera`: this phone has a camera that can open the 1× lens with depth.
+struct StillAbilities: Sendable, Equatable { var sensorRAW: Bool; var proRAW: Bool; var fullMegapixels = 12; var depth = false; var depthCamera = false }
 
 /// The files a shot is kept as.
 enum StillFormat: String, CaseIterable, Sendable {
@@ -21,10 +22,12 @@ struct StillPlan: Equatable, Sendable {
     var raw: Raw?
     var processed: Codec?     // nil: the RAW alone
     var full: Bool            // the largest dimensions; never for Bayer RAW, which is always the sensor's 12 MP
+    var depth = false         // depth beside the processed photo: never with a RAW, which Apple delivers no depth with
 
     /// Bayer RAW is 12 MP and only at the sensor's own field (a zoomed Bayer request raises an exception Swift cannot catch);
     /// full resolution RAW is ProRAW. Where the kind asked for is missing the other is taken, and with neither the processed photo.
-    static func plan(_ format: StillFormat, _ size: StillSize, abilities a: StillAbilities, hevc: Bool = true, zoomed: Bool = false) -> StillPlan {
+    static func plan(_ format: StillFormat, _ size: StillSize, abilities a: StillAbilities, hevc: Bool = true, zoomed: Bool = false,
+                     depthWanted: Bool = false) -> StillPlan {
         let bayer = a.sensorRAW && !zoomed
         var raw: Raw?
         if format == .raw || format == .rawJPEG {
@@ -35,7 +38,8 @@ struct StillPlan: Equatable, Sendable {
         case .jpeg, .rawJPEG: .jpeg
         case .raw: raw == nil ? (hevc ? .hevc : .jpeg) : nil
         }
-        return StillPlan(raw: raw, processed: processed, full: size == .full && raw != .bayer)
+        return StillPlan(raw: raw, processed: processed, full: size == .full && raw != .bayer,
+                         depth: processed != nil && raw == nil && depthWanted && a.depth)
     }
 
     /// The format this plan really keeps, for the pill and the settings' summary.
@@ -50,7 +54,7 @@ struct StillPlan: Equatable, Sendable {
 
     /// The layers the shot's negative keeps.
     var layers: [Layer] {
-        [raw.map { $0 == .bayer ? Layer.sensorRAW : .proRAW }, processed.map { _ in Layer.processed }].compactMap { $0 }
+        [raw.map { $0 == .bayer ? Layer.sensorRAW : .proRAW }, processed.map { _ in Layer.processed }, depth ? .depth : nil].compactMap { $0 }
     }
 
     /// The setting's footnote where this camera cannot keep what was asked; nil where it can.
@@ -68,7 +72,7 @@ struct StillPlan: Equatable, Sendable {
 
 /// What one shot produced: one file per layer (a RAW, the processed photo, or both). The files are temporary and owned by the caller.
 struct CapturedStill: Sendable {
-    var files: [Layer: URL]           // .sensorRAW or .proRAW, and/or .processed
+    var files: [Layer: URL]           // .sensorRAW or .proRAW, and/or .processed; .depth only when its file was written
     var metadata: CaptureMetadata
 }
 
@@ -79,6 +83,12 @@ enum StillError: Error, Equatable { case notReady, interrupted(String), failed(S
     var stillAbilities: StillAbilities { get }
     /// What the format asks for where the camera has it, otherwise its processed photograph. A second call waits for the first.
     func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill
+    /// Whether the next shots want depth (HEIF or JPEG, Settings → Depth on); the camera opens the 1× lens with depth where it can.
+    func wantDepth(_ on: Bool)
+}
+
+extension StillCamera {
+    func wantDepth(_ on: Bool) {}   // a camera without depth has nothing to open
 }
 
 extension CameraFeed: StillCamera {}

@@ -10,6 +10,8 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
         XCTAssertEqual(Preferences.size, .twelve)
         XCTAssertTrue(Preferences.quickPreview)
+        XCTAssertTrue(Preferences.keepDepth)
+        Preferences.keepDepth = false; XCTAssertFalse(Preferences.keepDepth)
     }
     func testRoundTrips() {
         Preferences.hand = .left; XCTAssertEqual(Preferences.hand, .left)
