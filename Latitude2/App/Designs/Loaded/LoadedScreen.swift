@@ -25,8 +25,7 @@ struct LoadedScreen: View {
             lensKey.place(l.lens)
             memo.place(l.memo)
             counter.place(l.counter)
-            // The bias is not observed (ControlsModel keeps it out of observation), so the edge print reads it again as Pop's flap does.
-            TimelineView(.periodic(from: .now, by: 1.0 / 8)) { _ in
+            Leaf {
                 ZStack(alignment: .topLeading) {
                     edgePrint.place(l.edgeLine)
                     if let ruling { ruler(ruling).place(l.ruler).transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)) }

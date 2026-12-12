@@ -31,8 +31,7 @@ struct PopScreen: View {
             PopShutter(controls: c).place(l.shutter)
             proKey.place(l.pro)
             if flapOpen {
-                // The bias is not observed (ControlsModel keeps it out of observation), so the flap reads it again as Classic's readout does.
-                TimelineView(.periodic(from: .now, by: 1.0 / 8)) { _ in flap(l) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                Leaf { flap(l) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             PopSticker(controls: c).place(CGRect(x: l.picture.minX + 12, y: l.picture.minY + 12, width: l.picture.width - 24, height: 64))
             printOut(l)

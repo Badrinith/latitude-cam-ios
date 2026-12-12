@@ -28,8 +28,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         didSet { guard isPro != oldValue else { return }; Preferences.pro = isPro; send() }
     }
 
-    /// Exposure compensation in thirds of a stop, within ±3 EV. Kept whether or not Pro is on; only the reset clears it.
-    @ObservationIgnored private var biasThirds = 0 { didSet { send() } }
+    /// Exposure compensation in thirds of a stop, within ±3 EV. Kept whether or not Pro is on; only the reset clears it. Observed, so
+    /// a design's wheel or edge print redraws when it moves.
+    private var biasThirds = 0 { didSet { send() } }
     var bias: Double { Double(biasThirds) / 3 }
     /// "0 EV", "+⅓ EV", "−1⅔ EV", "+3 EV".
     var biasLabel: String {
