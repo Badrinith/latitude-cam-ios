@@ -24,6 +24,13 @@ enum RetouchMath {
         return spot.radius * Double(max(fullSize.width, fullSize.height)) * Double(picture.width / max(out.width, 1))
     }
 
+    /// `part` of `spot` moved `steps` radii across the canvas (x right, y down, in points), as a normalised pre-crop position; nil without a picture.
+    static func moved(_ spot: RetouchSpot, _ part: Part, by steps: CGVector, in picture: CGSize, crop: Crop, fullSize: CGSize) -> SIMD2<Double>? {
+        guard let c = canvasPoint(part == .source ? SIMD2(spot.sx, spot.sy) : SIMD2(spot.x, spot.y), in: picture, crop: crop, fullSize: fullSize) else { return nil }
+        let r = CGFloat(radius(of: spot, in: picture, crop: crop, fullSize: fullSize))
+        return BrushMath.point(CGPoint(x: c.x + steps.dx * r, y: c.y + steps.dy * r), in: picture, crop: crop, fullSize: fullSize)
+    }
+
     /// The circle nearest `canvas` within its reach (at least `hitRadius`, or the disc's own radius). Of equal distances the later spot
     /// wins, and a spot's destination beats its source.
     static func hit(_ canvas: CGPoint, spots: [RetouchSpot], in picture: CGSize, crop: Crop, fullSize: CGSize) -> (id: UUID, part: Part)? {
@@ -138,8 +145,8 @@ struct RetouchPad: View {
                     .accessibilityElement()
                     .accessibilityLabel("Picture")
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("Double tap to heal a spot in the middle of the picture.")
-                    // VoiceOver cannot aim a touch: its default action adds a spot at the centre, selected, so the spot's own actions can move or delete it.
+                    .accessibilityHint("Double tap to \(settings.kind == .clone ? "clone" : "heal") a spot in the middle of the picture.")
+                    // VoiceOver cannot aim a touch: its default action adds a spot at the centre, selected, so the spot's own actions can move, switch or delete it.
                     .accessibilityAction {
                         guard let p = BrushMath.point(CGPoint(x: g.size.width / 2, y: g.size.height / 2), in: g.size, crop: crop, fullSize: fullSize) else { return }
                         model.addSpot(at: SIMD2(min(max(p.x, 0), 1), min(max(p.y, 0), 1)), radius: settings.radius, kind: settings.kind, luma: luma,
@@ -159,6 +166,7 @@ struct RetouchPad: View {
                             .accessibilityAddTraits(s.id == model.selectedSpotID ? [.isButton, .isSelected] : .isButton)
                             .accessibilityAction { model.selectedSpotID = s.id }
                             // VoiceOver lists custom actions last first.
+                            .modifier(MoveActions { part, steps in move(s.id, part, steps, g.size) })
                             .accessibilityAction(named: s.kind == .heal ? "Switch to clone" : "Switch to heal") {
                                 model.endGesture(); model.setSpot(s.id) { $0.kind = $0.kind == .heal ? .clone : .heal }
                             }
@@ -170,6 +178,14 @@ struct RetouchPad: View {
         }
         .onChange(of: down) { _, d in if !d { touching.cancel(model: model) } }
         .onDisappear { touching.cancel(model: model) }
+    }
+
+    /// One undo step: a circle of the spot moved a radius across the picture as seen, so up is up on screen however the picture is turned. The selection stays.
+    private func move(_ id: UUID, _ part: RetouchMath.Part, _ steps: CGVector, _ size: CGSize) {
+        guard let spot = model.recipe.spots.first(where: { $0.id == id }),
+              let q = RetouchMath.moved(spot, part, by: steps, in: size, crop: model.recipe.crop, fullSize: fullSize) else { return }
+        model.endGesture()
+        model.setSpot(id) { if part == .source { $0.sx = q.x; $0.sy = q.y } else { $0.x = q.x; $0.y = q.y } }
     }
 
     /// Destination solid, source dashed, a line between; the selected spot is brighter. A dark underlay keeps them readable on any picture.
@@ -186,5 +202,23 @@ struct RetouchPad: View {
             ctx.stroke(circle(d), with: .color(colour), lineWidth: w)
             ctx.stroke(circle(o), with: .color(colour), style: StrokeStyle(lineWidth: w, dash: [4, 3]))
         }
+    }
+}
+
+/// Move up, down, left and right for each circle of a spot, declared last first as VoiceOver lists them last first.
+private struct MoveActions: ViewModifier {
+    let move: (RetouchMath.Part, CGVector) -> Void
+
+    func body(content: Content) -> some View {
+        let dirs = [CGVector(dx: 0, dy: -1), CGVector(dx: 0, dy: 1), CGVector(dx: -1, dy: 0), CGVector(dx: 1, dy: 0)]    // up, down, left, right
+        return content
+            .accessibilityAction(named: "Move source right") { move(.source, dirs[3]) }
+            .accessibilityAction(named: "Move source left") { move(.source, dirs[2]) }
+            .accessibilityAction(named: "Move source down") { move(.source, dirs[1]) }
+            .accessibilityAction(named: "Move source up") { move(.source, dirs[0]) }
+            .accessibilityAction(named: "Move right") { move(.destination, dirs[3]) }
+            .accessibilityAction(named: "Move left") { move(.destination, dirs[2]) }
+            .accessibilityAction(named: "Move down") { move(.destination, dirs[1]) }
+            .accessibilityAction(named: "Move up") { move(.destination, dirs[0]) }
     }
 }

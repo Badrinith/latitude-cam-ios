@@ -156,17 +156,18 @@ import LatitudeKit
 
     private struct Host: View {
         let model: EditorModel
-        var body: some View { RetouchPad(model: model, settings: .constant(RetouchSettings()), fullSize: CGSize(width: 6000, height: 4000), luma: nil).frame(width: 300, height: 400) }
+        var kind: SpotKind = .heal
+        var body: some View { RetouchPad(model: model, settings: .constant(RetouchSettings(kind: kind)), fullSize: CGSize(width: 6000, height: 4000), luma: nil).frame(width: 300, height: 400) }
     }
 
     private struct Element { let label: String, hint: String, traits: UIAccessibilityTraits, frame: CGRect, object: NSObject }
 
     private var window: UIWindow?
 
-    private func elements(_ model: EditorModel) -> [Element] {
+    private func elements(_ model: EditorModel, kind: SpotKind = .heal) -> [Element] {
         window?.isHidden = true
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
-        window.rootViewController = UIHostingController(rootView: Host(model: model))
+        window.rootViewController = UIHostingController(rootView: Host(model: model, kind: kind))
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
@@ -211,8 +212,9 @@ import LatitudeKit
         XCTAssertTrue(clone.traits.contains(.selected)); XCTAssertFalse(heal.traits.contains(.selected))
         for e in [heal, clone] { XCTAssertGreaterThanOrEqual(e.frame.width, 44, e.label); XCTAssertGreaterThanOrEqual(e.frame.height, 44, e.label) }
         func names(_ e: Element) -> [String] { (e.object.accessibilityCustomActions ?? []).map(\.name) }
-        XCTAssertEqual(names(heal), ["Select", "Delete", "Switch to clone"])
-        XCTAssertEqual(names(clone), ["Select", "Delete", "Switch to heal"])
+        let moves = ["Move up", "Move down", "Move left", "Move right", "Move source up", "Move source down", "Move source left", "Move source right"]
+        XCTAssertEqual(names(heal), ["Select", "Delete", "Switch to clone"] + moves)
+        XCTAssertEqual(names(clone), ["Select", "Delete", "Switch to heal"] + moves)
         let id = m.recipe.spots[0].id
         _ = try XCTUnwrap(heal.object.accessibilityCustomActions?.first { $0.name == "Select" }).actionHandler?(UIAccessibilityCustomAction(name: "", actionHandler: { _ in true }))
         XCTAssertEqual(m.selectedSpotID, id)
@@ -220,5 +222,46 @@ import LatitudeKit
         XCTAssertEqual(m.recipe.spots[0].kind, .clone)
         _ = heal.object.accessibilityCustomActions?.first { $0.name == "Delete" }?.actionHandler?(UIAccessibilityCustomAction(name: "", actionHandler: { _ in true }))
         XCTAssertEqual(m.recipe.spots.count, 1)
+    }
+
+    func testMoveActionsMoveOneRadiusOnScreenAsOneUndoStep() throws {
+        let m = try model()
+        m.addSpot(at: SIMD2(0.5, 0.5), radius: 0.02, kind: .heal, luma: nil, aspect: 1.5)
+        let spot = m.recipe.spots[0]
+        m.selectedSpotID = spot.id
+        let e = try XCTUnwrap(elements(m).first { $0.label == "Heal spot 1 of 1" })
+        func run(_ n: String) { _ = e.object.accessibilityCustomActions?.first { $0.name == n }?.actionHandler?(UIAccessibilityCustomAction(name: "", actionHandler: { _ in true })) }
+        let r = RetouchMath.radius(of: spot, in: picture, crop: crop, fullSize: full)
+        let was = canvas(spot, .destination), src = canvas(spot, .source)
+        let before = m.recipe
+        run("Move right")
+        var now = try XCTUnwrap(m.recipe.spots.first)
+        XCTAssertEqual(canvas(now, .destination).x - was.x, r, accuracy: 1)
+        XCTAssertEqual(canvas(now, .destination).y, was.y, accuracy: 1)
+        XCTAssertEqual(canvas(now, .source).x, src.x, accuracy: 0.01)
+        XCTAssertEqual(m.selectedSpotID, spot.id)
+        m.undo()
+        XCTAssertEqual(m.recipe, before)
+        run("Move source up")
+        now = try XCTUnwrap(m.recipe.spots.first)
+        XCTAssertEqual(src.y - canvas(now, .source).y, r, accuracy: 1)
+        XCTAssertEqual(canvas(now, .destination).x, was.x, accuracy: 0.01)
+    }
+
+    func testAMoveAtTheEdgeClamps() throws {
+        let m = try model()
+        m.addSpot(at: SIMD2(0.999, 0.999), radius: 0.02, kind: .heal, luma: nil, aspect: 1.5)
+        let e = try XCTUnwrap(elements(m).first { $0.label == "Heal spot 1 of 1" })
+        for n in ["Move up", "Move down", "Move left", "Move right", "Move source up", "Move source down", "Move source left", "Move source right"] {
+            _ = e.object.accessibilityCustomActions?.first { $0.name == n }?.actionHandler?(UIAccessibilityCustomAction(name: "", actionHandler: { _ in true }))
+            let s = m.recipe.spots[0]
+            for v in [s.x, s.y, s.sx, s.sy] { XCTAssertTrue((0.0...1).contains(v), n) }
+        }
+    }
+
+    func testThePadHintFollowsTheKind() throws {
+        let m = try model()
+        XCTAssertEqual(try XCTUnwrap(elements(m, kind: .clone).first { $0.label == "Picture" }).hint, "Double tap to clone a spot in the middle of the picture.")
+        XCTAssertEqual(try XCTUnwrap(elements(m, kind: .heal).first { $0.label == "Picture" }).hint, "Double tap to heal a spot in the middle of the picture.")
     }
 }
