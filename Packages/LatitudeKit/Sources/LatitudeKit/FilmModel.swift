@@ -83,8 +83,17 @@ public enum FilmModels {
     public static let shipped: [FilmModel] = {
         guard let url = Bundle.module.url(forResource: "FilmModels", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
-        return ((try? JSONDecoder().decode([FilmModel].self, from: data)) ?? []).filter(isValid)
+        return load(data)
     }()
+
+    /// Valid models in a JSON array. Each element is decoded on its own, so one bad entry never drops the rest.
+    static func load(_ data: Data) -> [FilmModel] {
+        guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        return items.compactMap { item in
+            guard JSONSerialization.isValidJSONObject(item), let d = try? JSONSerialization.data(withJSONObject: item) else { return nil }
+            return try? JSONDecoder().decode(FilmModel.self, from: d)
+        }.filter(isValid)
+    }
 
     /// Usable: passed, a known stock, every number finite, nine entries in each matrix, and curves of 4 or more
     /// `[logH, D]` points with logH strictly increasing.
