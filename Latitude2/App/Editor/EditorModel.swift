@@ -11,7 +11,10 @@ import LatitudeKit
     let opened: Recipe
     /// Neutral, but the frame keeps its stock and any tools a newer build wrote.
     let unedited: Recipe
-    private(set) var recipe: Recipe
+    private(set) var recipe: Recipe {
+        // A selection never outlives its spot, so a redo or an undone reset cannot bring it back selected.
+        didSet { if let id = selectedSpotID, !recipe.spots.contains(where: { $0.id == id }) { selectedSpotID = nil } }
+    }
     var comparing = false
     private var undoStack: [Recipe] = []
     private var redoStack: [Recipe] = []

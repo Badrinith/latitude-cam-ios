@@ -54,6 +54,22 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertNil(r.lastDrawn)
     }
 
+    func testLumaIsMadeOncePerOpenAndNilBeforeOne() async throws {
+        let id = try await grey(), r = try renderer()
+        let none = await r.luma()
+        XCTAssertNil(none)
+        await r.open(id, source: .processed, longEdge: 256)
+        let a0 = await r.luma(), b0 = await r.luma()
+        let a = try XCTUnwrap(a0), b = try XCTUnwrap(b0)
+        XCTAssertEqual(a.values.count, a.width * a.height)
+        XCTAssertEqual(a.values.withUnsafeBufferPointer { $0.baseAddress }, b.values.withUnsafeBufferPointer { $0.baseAddress })   // the cached one
+        await r.open(id, source: .processed, longEdge: 256)
+        let c0 = await r.luma()
+        let c = try XCTUnwrap(c0)
+        XCTAssertNotEqual(a.values.withUnsafeBufferPointer { $0.baseAddress }, c.values.withUnsafeBufferPointer { $0.baseAddress })   // a fresh one
+        XCTAssertEqual(a.values, c.values)
+    }
+
     func testOpenGivesTheAsShotWhite() async throws {
         let id = try await grey(), r = try renderer()
         XCTAssertEqual(r.state, .opening)

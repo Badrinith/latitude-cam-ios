@@ -79,6 +79,13 @@ import LatitudeKit
 
     private func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Runs the main loop until `done` holds, up to a minute (the finders are slow in a debug build).
+    private func wait(_ done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(60)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        settle(0.1)
+    }
+
     private func find(_ all: [Element], _ label: String) throws -> Element { try XCTUnwrap(all.first { $0.label == label }, label) }
 
     /// The synthetic picture of `RetouchFinderTests`: a gentle gradient with dark specks multiplied in.
@@ -126,7 +133,7 @@ import LatitudeKit
         let m = try model()
         let all = elements(m, luma: three)
         XCTAssertTrue(try find(all, "Find dust").object.accessibilityActivate())
-        settle(30)
+        wait { m.recipe.spots.count == 3 }
         XCTAssertEqual(m.recipe.spots.count, 3)
         XCTAssertTrue(m.recipe.spots.allSatisfy { $0.kind == .heal })
         m.undo()
@@ -140,7 +147,7 @@ import LatitudeKit
         let m = try model()
         var all = elements(m, luma: three)
         XCTAssertTrue(try find(all, "Find dust").object.accessibilityActivate())
-        settle(30)
+        wait { m.recipe.spots.count == 3 }
         all = elements(m, reusing: true)
         XCTAssertNotNil(all.first { $0.label == "Found by measuring the picture. Nothing is generated." })
         XCTAssertNil(all.first { $0.label == "Tap the picture to heal a spot." })
@@ -151,7 +158,7 @@ import LatitudeKit
         let none = try model()
         all = elements(none, luma: flat())
         XCTAssertTrue(try find(all, "Find dust").object.accessibilityActivate())
-        settle(5)
+        wait { elements(none, reusing: true).contains { $0.label == "No dust found." } }
         all = elements(none, reusing: true)
         XCTAssertNotNil(all.first { $0.label == "No dust found." })
         XCTAssertTrue(none.recipe.spots.isEmpty)
@@ -227,9 +234,14 @@ import LatitudeKit
         m.undo()
         XCTAssertNil(m.selectedSpot)
         m.redo()
+        XCTAssertNil(m.selectedSpot)                       // the same spot is back, but not selected
+        m.selectedSpotID = m.recipe.spots[0].id
         XCTAssertNotNil(m.selectedSpot)
         m.reset()
-        XCTAssertNil(m.selectedSpot)
+        XCTAssertNil(m.selectedSpotID)
+        m.undo()                                           // undoing the reset
+        XCTAssertEqual(m.recipe.spots.count, 1)
+        XCTAssertNil(m.selectedSpotID)
     }
 
     func testBrushSizeResizesTheSelectedSpotAndResetsOnADoubleTap() throws {
