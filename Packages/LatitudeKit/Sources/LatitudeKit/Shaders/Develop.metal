@@ -55,6 +55,7 @@ struct DevelopParams {
     float2 sourceSize;     // the upright source's full size, which a brush is normalised to
     uint maskCount;        // at most 8
     int showMask;          // the mask tinted red, -1 for none
+    uint hdr;              // 1: alpha carries the HDR gain; 0: the source's alpha
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -148,7 +149,7 @@ static float4 fetch(texture2d<float, access::sample> t, uint2 gid, uint2 size) {
 
 // One development of a pixel, stage 3 to the Curve: the base with its own tone, and each mask's variant with the mask's.
 static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, constant float4* curve, constant float4* bands,
-                          float2 framePos) {
+                          float2 framePos, thread float& gain) {
     // Stages in the order of spec section 8. Stages 1 and 2 (RAW to linear colour in the working space) are the decoder's work.
 
     // Stage 3. White balance, a chromatic adaptation from the as-shot white. Infinite light is capped first: inf * 0 is NaN.
@@ -236,6 +237,13 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         float3 lab = toOKLab(p, rgb);
         lab.yz += wS * p.gradeShadows.xy + wM * p.gradeMidtones.xy + wH * p.gradeHighlights.xy;
         rgb = fromOKLab(p, lab);
+    }
+
+    // The HDR gain, a copy of HDRGain.gain: 1 up to a stop over grey, rising to 4 a stop past this tone's white point.
+    gain = 1.0;
+    if (p.hdr != 0) {
+        float gs = log2(max(dot(rgb, luma), 1e-6) / 0.18), sw = log2(tone.white / 0.18);
+        gain = exp2(2.0 * smoothstep(1.0, sw + 1.0, gs));
     }
 
     // Stage 6. SDR display transform: a log-logistic S-curve, x^c / (x^c + k), scaled so the shoulder's white point lands on
@@ -353,19 +361,24 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     LocalTone baseTone = { p.whiteBalance, p.exposure, p.white, p.toneContrast, p.highlights, p.shadows, p.blacks, p.saturation,
                            p.vibrance, p.curveOn };
-    float3 encoded = developCore(px, p, baseTone, curve, bands, framePos);
+    float gain;
+    float3 encoded = developCore(px, p, baseTone, curve, bands, framePos, gain);
 
     // Masks add: each moves the base towards its own development by its weight. A mask's core runs only where it selects.
     float shown = 0.0;
     if (p.maskCount > 0) {
         float3 base = encoded, acc = 0.0;
+        float baseGain = gain, accGain = 0.0;
         for (uint i = 0; i < min(p.maskCount, 8u); i++) {
             float selected = maskSelection(masks[i], base, brushes[i], p, framePos), w = selected * masks[i].amount;
             if (int(i) == p.showMask) shown = selected;
             if (masks[i].apply == 0 || w <= 0.0) continue;
-            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, framePos) - base);
+            float maskGain;
+            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, framePos, maskGain) - base);
+            accGain += w * (maskGain - baseGain);
         }
         encoded = saturate(base + acc);
+        gain = clamp(baseGain + accGain, 1.0, 4.0);
     }
 
     // Effects follow the picture, as in developCore.
@@ -403,11 +416,11 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             float e = min(min(inPic.x, p.picture.z - inPic.x), min(inPic.y, p.picture.w - inPic.y));
             cover = saturate((bw - e) / foot + 0.5);
         }
-        if (cover > 0.0) encoded = mix(encoded, float3(p.border == 1 ? 0.0 : 0.94), cover);
+        if (cover > 0.0) { encoded = mix(encoded, float3(p.border == 1 ? 0.0 : 0.94), cover); gain = mix(gain, 1.0, cover); }
     }
 
     // The editor's overlay: the chosen mask's selection tinted red at half strength. Never saved or exported.
     if (p.showMask >= 0) encoded = mix(encoded, float3(1.0, 0.15, 0.1), 0.5 * shown);
 
-    target.write(float4(saturate(encoded), px.a), gid);
+    target.write(float4(saturate(encoded), p.hdr != 0 ? gain : px.a), gid);
 }
