@@ -60,7 +60,11 @@ public struct FilmModel: Codable, Equatable, Sendable {
 
     /// The CPU reference of the develop kernel's film model, on linear P3 `rgb`. `strength` blends linearly.
     public func apply(_ rgb: SIMD3<Double>, strength: Double) -> SIMD3<Double> {
-        let t = table().map(Double.init)
+        apply(rgb, strength: strength, table: table().map(Double.init))
+    }
+
+    /// As above, with `table()` already built, so a caller evaluating many colours builds it once.
+    func apply(_ rgb: SIMD3<Double>, strength: Double, table t: [Double]) -> SIMD3<Double> {
         func density(_ ch: Int, _ l: Double) -> Double {
             let x = min(max((l - Self.tableMin) / (Self.tableMax - Self.tableMin), 0), 1) * Double(Self.tableSize - 1)
             let i = min(Int(x), Self.tableSize - 2), f = x - Double(i)
