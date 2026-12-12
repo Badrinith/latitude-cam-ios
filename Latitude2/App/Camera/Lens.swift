@@ -28,6 +28,12 @@ struct Lens: Hashable, Sendable {
         lenses.sorted { ($0.front ? 1 : 0, $0.zoom) < ($1.front ? 1 : 0, $1.zoom) }
     }
 
+    /// The lens wheel's order: the front camera, then the back by zoom.
+    static func wheel(_ lenses: [Lens]) -> [Lens] {
+        let s = sorted(lenses)
+        return s.filter(\.front) + s.filter { !$0.front }
+    }
+
     /// The next back lens, round the list; from the front camera, the wide (or the first back lens).
     static func nextBack(after lens: Lens?, in lenses: [Lens]) -> Lens? {
         let back = sorted(lenses).filter { !$0.front }

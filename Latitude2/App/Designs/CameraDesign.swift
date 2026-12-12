@@ -3,7 +3,7 @@ import LatitudeKit
 
 /// The looks the camera screen can wear. The owner picks one in Settings; the camera reads it when settings closes.
 enum CameraDesign: String, CaseIterable {
-    case classic, pop, loaded, sheet, edge
+    case classic, pop, loaded, sheet, edge, strata
 
     var title: String { self == .edge ? "Edge & Island" : rawValue.capitalized }
 
@@ -15,6 +15,7 @@ enum CameraDesign: String, CaseIterable {
         case .loaded: "A loaded camera back: wind on, count frames, read the edge print."
         case .sheet: "The roll is the camera: the next empty frame is the shutter."
         case .edge: "Hands on the Camera Control, eyes on the island."
+        case .strata: "Light, through glass, onto film: three sheets to lift."
         }
     }
 
@@ -26,11 +27,12 @@ enum CameraDesign: String, CaseIterable {
         case .loaded: line + " Stroke the lever to wind on, or let it wind for you in Settings."
         case .sheet: line + " Touch a setting under the frame to turn the strip into its ruler."
         case .edge: line + " Drag across the island to set it, tap it for the next setting in Pro, pull it down for the roll."
+        case .strata: line + " Lift a sheet's edge at the foot to reach its controls."
         }
     }
 
     /// The designs that are built; each later one is added here when it is drawn.
-    static var offered: [CameraDesign] { [.classic, .pop, .loaded, .sheet, .edge] }
+    static var offered: [CameraDesign] { [.classic, .pop, .loaded, .sheet, .edge, .strata] }
 }
 
 extension CameraDesign {

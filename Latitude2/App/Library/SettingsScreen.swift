@@ -705,6 +705,7 @@ struct DesignThumbnail: View {
             case .loaded: loaded
             case .sheet: sheet
             case .edge: edge
+            case .strata: strata
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -782,6 +783,20 @@ struct DesignThumbnail: View {
                 Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1).frame(width: 9, height: 9).padding(.bottom, 4)
             }
             Capsule().fill(EdgeInk.accent).frame(width: 2, height: 6).offset(y: 6).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    /// The picture to the edges, and at the foot three tinted sheet edges (Glass, Film, Light) beside the white shutter.
+    private var strata: some View {
+        ZStack(alignment: .bottom) {
+            picture
+            HStack(spacing: 1.5) {
+                ForEach([StrataSheet.light, .film, .glass], id: \.self) { s in
+                    RoundedRectangle(cornerRadius: 1.5).fill(StrataInk.tint(s).opacity(0.85)).frame(width: 6.5, height: 5)
+                }
+                Circle().fill(.white).frame(width: 8, height: 8).padding(.leading, 1)
+            }
+            .padding(.bottom, 4)
         }
     }
 

@@ -18,6 +18,7 @@ import LatitudeKit
     let onStepLens: (Int) -> Void
     let onSetPro: (Bool) -> Void
     var lens: Lens? = nil                 // the lens in use, read afresh whenever a lens is chosen
+    var lenses: [Lens] = []               // every lens, in the wheel's order (`Lens.wheel`)
     var preview: QuickPreviewModel? = nil // the last shot, for a design that draws its own quick preview
     var openShot: (CaptureModel.Preview) -> Void = { _ in }   // the gallery, on that shot
     var winder: Winder? = nil              // Loaded's wind lever, while Loaded is shown
@@ -34,6 +35,11 @@ import LatitudeKit
     var liveFilm: FilmStock { capture.map { FilmStock.stock(id: $0.roll?.stockID ?? CaptureModel.firstStock) } ?? film }
     /// A lens `by` places along every lens (the front camera first, then the back by zoom), round the list.
     func stepLens(_ by: Int) { onStepLens(by) }
+    /// `to`, as the lens step reaches it: the places between it and the lens in use, along the wheel.
+    func chooseLens(_ to: Lens) {
+        guard let at = lenses.firstIndex(where: { $0 == lens }), let there = lenses.firstIndex(of: to), there != at else { return }
+        stepLens(there - at)
+    }
     func setPro(_ on: Bool) { onSetPro(on) }
 
     /// A design's drawing. Classic is drawn by the screen itself; each later design adds its case here.
@@ -43,6 +49,7 @@ import LatitudeKit
         case .loaded: LoadedScreen(deck: deck)
         case .sheet: SheetScreen(deck: deck)
         case .edge: EdgeScreen(deck: deck)
+        case .strata: StrataScreen(deck: deck)
         case .classic: deck.picture
         }
     }

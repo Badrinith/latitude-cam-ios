@@ -384,11 +384,13 @@ private struct SheetShutter: View {
 }
 
 /// The strip turned ruler: ticks along it under a fixed orange needle, the value large in the middle. A drag steps once every 24 pt
-/// (left for more, as the ticks move under the needle); a tap on either half steps once; VoiceOver adjusts it.
-private struct SheetRuler: View {
+/// (left for more, as the ticks move under the needle); a tap on either half steps once; VoiceOver adjusts it. Strata's sheets use it in
+/// their own colours.
+struct SheetRuler: View {
     let value: String
     let spoken: String, spokenValue: String
     let close: () -> Void
+    var ink = Sheet.accent, ground = Sheet.ground, shade = Color(hex: 0x1A1512)
     let step: (Int) -> Void
     @GestureState private var moved = 0
     private let pitch: CGFloat = 24
@@ -396,7 +398,7 @@ private struct SheetRuler: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                LinearGradient(colors: [Sheet.ground, Color(hex: 0x1A1512), Color(hex: 0x1A1512), Sheet.ground], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [ground, shade, shade, ground], startPoint: .leading, endPoint: .trailing)
                 Canvas { context, s in
                     let shift = (CGFloat(moved) * pitch).truncatingRemainder(dividingBy: pitch * 3)
                     var x = s.width / 2 - shift - pitch * 3 * ceil(s.width / (pitch * 6)) - pitch * 3
@@ -408,7 +410,7 @@ private struct SheetRuler: View {
                         x += pitch; i += 1
                     }
                     context.stroke(Path { p in p.move(to: CGPoint(x: s.width / 2, y: 4)); p.addLine(to: CGPoint(x: s.width / 2, y: 46)) },
-                                   with: .color(Sheet.accent), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                                   with: .color(ink), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                 }
                 Text(value)
                     .font(.system(size: 34, weight: .semibold, design: .monospaced)).monospacedDigit()

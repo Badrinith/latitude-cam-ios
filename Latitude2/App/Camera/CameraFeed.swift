@@ -602,6 +602,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 let reason = Self.sentence(for: note)
                 sessionQueue.async {
                     self.interruption = reason
+                    self.controlsActive = false   // the overlay may go without saying so: a held set is built when the session resumes
                     self.emit.yield(.interrupted(reason))
                 }
             },
@@ -609,6 +610,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 guard let self else { return }
                 sessionQueue.async {
                     self.interruption = nil
+                    if !self.wantedSet.isEmpty { self.showButton() }   // a set held when the session was interrupted
                     self.emit.yield(.interruptionEnded)
                     self.resume()
                 }
