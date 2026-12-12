@@ -20,6 +20,7 @@ struct EditorScreen: View {
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
+    @State private var hdr = Preferences.hdrOnScreen           // read as the editor appears, as the camera reads it
     @State private var saving = false
     @State private var savedInLatitude = false       // the store has the edit: Back just closes, Photos may still be updating
     @State private var closed = false
@@ -276,7 +277,7 @@ struct EditorScreen: View {
         ZStack(alignment: .topLeading) {
             Color.black
             if let renderer {
-                EditorCanvas(renderer: renderer,
+                EditorCanvas(renderer: renderer, hdr: hdr,
                              hint: brushMask == nil ? "" : "Brush masks are painted by touch. Brightness and colour masks work with VoiceOver.")
             }
             // The window over the whole picture: handles in the Crop group, a thin line elsewhere. Compare shows no crop.

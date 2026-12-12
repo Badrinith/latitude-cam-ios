@@ -6,10 +6,11 @@ import SwiftUI
 /// The caller must give it the picture's aspect ratio: the render graph stretches to fill the drawable.
 struct EditorCanvas: UIViewRepresentable {
     let renderer: EditorRenderer
+    var hdr = false
     /// VoiceOver: what the picture cannot do (a brush mask is painted by touch).
     var hint = ""
 
-    init(renderer: EditorRenderer, hint: String = "") { self.renderer = renderer; self.hint = hint }
+    init(renderer: EditorRenderer, hdr: Bool = false, hint: String = "") { self.renderer = renderer; self.hdr = hdr; self.hint = hint }
 
     /// The drawable follows the bounds (MTKView resizes it only when `currentDrawable` is read, which this view never does);
     /// each new size hands the layer to the renderer again, which redraws the last picture at that size.
@@ -40,14 +41,18 @@ struct EditorCanvas: UIViewRepresentable {
         view.enableSetNeedsDisplay = false
         view.isOpaque = true
         view.autoResizeDrawable = false               // layoutSubviews alone sets the drawable's size
-        // Develop.metal writes Display P3 primaries with the sRGB transfer curve: that is the displayP3 colour space.
-        layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
+        ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .rgba16Float)
+        renderer.hdr = hdr
         view.renderer = renderer
         renderer.attach(layer)
         return view
     }
 
-    func updateUIView(_ view: MTKView, context: Context) { view.accessibilityHint = hint }
+    func updateUIView(_ view: MTKView, context: Context) {
+        view.accessibilityHint = hint
+        if let layer = view.layer as? CAMetalLayer, view.device != nil { ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .rgba16Float) }
+        renderer.hdr = hdr
+    }
 
     static func dismantleUIView(_ view: MTKView, coordinator: ()) {
         guard let layer = view.layer as? CAMetalLayer else { return }

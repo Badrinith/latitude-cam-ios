@@ -198,3 +198,63 @@ final class ViewfinderRendererTests: XCTestCase {
         withExtendedLifetime(layer) {}
     }
 }
+
+/// HDR on screen (8B): `.screen` into a float drawable when on, today's draw when off; zebras stay on the normal picture.
+extension ViewfinderRendererTests {
+    private func float(_ gpu: GPU) throws -> MTLTexture { try gpu.texture(width: 64, height: 48) }
+    private func drawn(_ r: ViewfinderRenderer, _ frame: CameraFrame, into t: MTLTexture) throws {
+        let done = expectation(description: "presented")
+        XCTAssertTrue(r.draw(frame, into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+    }
+    private func bytes(_ t: MTLTexture) -> [UInt8] {
+        var out = [UInt8](repeating: 0, count: t.width * t.height * 4)
+        t.getBytes(&out, bytesPerRow: t.width * 4, from: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0)
+        return out
+    }
+    private func decode(_ y: Float) -> Float { y <= 12.92 * 0.0031308 ? y / 12.92 : pow((y - 1) / 1.055 + 1, 2.4) }
+    private func plain() throws -> ViewfinderRenderer {
+        let r = try ViewfinderRenderer(gpu: try GPU.shared()); var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe; return r
+    }
+
+    func testViewfinderShowsHDR() throws {
+        let gpu = try GPU.shared(), r = try plain(), t = try float(gpu)
+        r.setHDR(true)
+        try drawn(r, try greyFrame(255), into: t)
+        XCTAssertGreaterThan(gpu.read(t).max() ?? 0, 1, "the highlights shine past SDR white")
+        try drawn(r, try greyFrame(119), into: t)
+        let lit = gpu.read(t)[((24 * 64) + 32) * 4 + 1]
+        r.setHDR(false)
+        try drawn(r, try greyFrame(119), into: t)
+        let sdr = gpu.read(t)[((24 * 64) + 32) * 4 + 1]
+        XCTAssertEqual(lit, decode(sdr), accuracy: 1e-2, "mid grey is the SDR picture, decoded")
+    }
+
+    func testViewfinderOffIsSDR() throws {
+        let gpu = try GPU.shared(), off = try plain(), today = try plain(), a = try target(gpu, 64, 48), b = try target(gpu, 64, 48)
+        off.setHDR(false)
+        try drawn(off, try greyFrame(200), into: a)
+        try drawn(today, try greyFrame(200), into: b)
+        XCTAssertEqual(bytes(a), bytes(b))
+    }
+
+    func testViewfinderFollowsTheSwitch() throws {
+        let gpu = try GPU.shared(), r = try plain(), today = try plain(), f = try float(gpu), a = try target(gpu, 64, 48), b = try target(gpu, 64, 48)
+        r.setHDR(true)
+        try drawn(r, try greyFrame(255), into: f)
+        XCTAssertGreaterThan(gpu.read(f).max() ?? 0, 1)
+        r.setHDR(false)
+        try drawn(r, try greyFrame(255), into: a)
+        try drawn(today, try greyFrame(255), into: b)
+        XCTAssertEqual(bytes(a), bytes(b), "switched off, the next frame is today's SDR draw")
+    }
+
+    func testZebrasStayUnlifted() throws {
+        let gpu = try GPU.shared(), r = try plain(), t = try float(gpu)
+        r.setHDR(true); r.zebra = true
+        try drawn(r, try greyFrame(255), into: t)
+        let px = gpu.read(t)
+        XCTAssertLessThanOrEqual(px.max() ?? 2, 1.0001, "zebra frames are not lifted")
+        XCTAssertGreaterThan(px[0], px[2] + 0.2, "a red stripe at (0, 0)")                            // RGBA
+        XCTAssertEqual(px[12 * 4], px[12 * 4 + 2], accuracy: 0.02, "between stripes stays white")
+    }
+}

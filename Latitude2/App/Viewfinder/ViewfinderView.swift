@@ -8,10 +8,12 @@ import SwiftUI
 struct ViewfinderView: UIViewRepresentable {
     let renderer: ViewfinderRenderer
     let source: FrameSource
+    let hdr: Bool
 
-    init(renderer: ViewfinderRenderer, source: FrameSource) {
+    init(renderer: ViewfinderRenderer, source: FrameSource, hdr: Bool = false) {
         self.renderer = renderer
         self.source = source
+        self.hdr = hdr
     }
 
     /// The token of the view that last took each live source's frames, so a view going away clears `onFrame` only if it is
@@ -57,8 +59,8 @@ struct ViewfinderView: UIViewRepresentable {
             Self.log.error("viewfinder's layer is not a CAMetalLayer; it will stay black")
             return view
         }
-        // Develop.metal writes Display P3 primaries with the sRGB transfer curve: that is the displayP3 colour space.
-        layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
+        ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .bgra8Unorm)
+        renderer.setHDR(hdr)
 
         nonisolated(unsafe) let drawingLayer = layer  // CAMetalLayer is not Sendable; only nextDrawable() is called off the main thread
         let renderer = renderer
@@ -73,7 +75,12 @@ struct ViewfinderView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: MTKView, context: Context) {}   // a changed source or renderer is ignored; the view keeps its first ones
+    /// A changed source or renderer is ignored; the view keeps its first ones. A changed `hdr` is applied to both.
+    func updateUIView(_ view: MTKView, context: Context) {
+        guard view.device != nil, let layer = view.layer as? CAMetalLayer else { return }
+        ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .bgra8Unorm)
+        renderer.setHDR(hdr)
+    }
 
     static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
         guard let source = coordinator.source, owners[ObjectIdentifier(source)] == coordinator.token else { return }

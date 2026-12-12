@@ -60,6 +60,9 @@ import QuartzCore
     @ObservationIgnored private var depthFor: UUID?            // the frame the mattes belong to
     @ObservationIgnored private var subjectFor: UUID?          // set while its subject is found, and after
 
+    /// Draws for an HDR layer (Display.screen) rather than SDR; a change redraws the picture.
+    @ObservationIgnored var hdr = false { didSet { if hdr != oldValue { redraw() } } }
+
     init(developer: Developer, gpu: GPU) {
         self.developer = developer
         self.gpu = gpu
@@ -226,7 +229,8 @@ import QuartzCore
         guard let target = nextTarget(for: negative, recipe: shown.recipe) else { return retryLater() }
         guard let cb = gpu.developQueue.makeCommandBuffer() else { return settle() }
         do {
-            try developer.encode(negative, recipe: shown.recipe, into: target.texture, on: cb, crop: false, showMask: shown.mask, mattes: mattes)
+            try developer.encode(negative, recipe: shown.recipe, into: target.texture, on: cb, crop: false, showMask: shown.mask, mattes: mattes,
+                                 display: hdr ? .screen : .sdr)
         } catch {
             log.error("editor could not draw: \(error, privacy: .public)")
             waiting = nil

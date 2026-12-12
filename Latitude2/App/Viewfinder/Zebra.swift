@@ -13,7 +13,8 @@ struct ZebraPass {
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Limits { float sensor; float white; float black; };   // stops from mid grey
+    struct Limits { float sensor; float white; float black; uint linear; };   // stops from mid grey; linear: an HDR layer's light
+    static float decode(float y) { return y <= 12.92 * 0.0031308 ? y / 12.92 : pow((y - 1.0) / 1.055 + 1.0, 2.4); }   // Develop.metal's srgbDecode
     kernel void zebra(texture2d<float, access::read> picture [[texture(0)]],
                       texture2d<float, access::sample> linear [[texture(1)]],
                       texture2d<float, access::write> screen [[texture(2)]],
@@ -33,6 +34,7 @@ struct ZebraPass {
             else if (stop >= limits.white) { if (up) c = mix(c, amber, 0.4); }
             else if (stop <= limits.black && dot) c = mix(c, amber, 0.4);
         }
+        if (limits.linear != 0) c = float3(decode(c.x), decode(c.y), decode(c.z));   // unlifted: the marks are on the normal picture
         screen.write(float4(c, 1.0), gid);
     }
     """
@@ -44,16 +46,17 @@ struct ZebraPass {
     }
 
     /// `picture`: the developed frame, the screen's size. `linear`: the frame it was developed from, any size. `band`: the film's latitude
-    /// and `sensor` the sensor's limit, in stops from mid grey. `screen`: the drawable. Encodes and returns; the caller commits.
+    /// and `sensor` the sensor's limit, in stops from mid grey. `screen`: the drawable. `linearLight`: it is an HDR layer, written in
+    /// linear light. Encodes and returns; the caller commits.
     func encode(_ picture: MTLTexture, linear: MTLTexture, band: ClosedRange<Double>, sensor: Double, into screen: MTLTexture,
-                on commandBuffer: MTLCommandBuffer) throws {
+                linearLight: Bool = false, on commandBuffer: MTLCommandBuffer) throws {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(picture, index: 0)
         encoder.setTexture(linear, index: 1)
         encoder.setTexture(screen, index: 2)
-        var limits = SIMD3<Float>(Float(sensor), Float(band.upperBound), Float(band.lowerBound))
-        encoder.setBytes(&limits, length: MemoryLayout<Float>.stride * 3, index: 0)
+        var limits = (Float(sensor), Float(band.upperBound), Float(band.lowerBound), UInt32(linearLight ? 1 : 0))
+        encoder.setBytes(&limits, length: 16, index: 0)
         encoder.dispatchThreads(MTLSize(width: screen.width, height: screen.height, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         encoder.endEncoding()

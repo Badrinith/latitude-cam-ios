@@ -347,3 +347,19 @@ extension EditorRendererTests {
         XCTAssertEqual(r.subject, .ready)
     }
 }
+
+/// HDR on screen (8B): `hdr` draws `.screen`, its highlights past 1; off draws as today.
+extension EditorRendererTests {
+    func testEditorShowsHDR() async throws {
+        let gpu = try GPU.shared()
+        let id = try await add(try ProcessedHEIF.grey(250, w: 640, h: 480, in: FileManager.default.temporaryDirectory))
+        let today = try renderer(), r = try renderer()
+        await today.open(id, source: .processed, longEdge: 64); today.show(.neutral); await today.idle()
+        await r.open(id, source: .processed, longEdge: 64); r.show(.neutral); await r.idle()
+        let sdr = gpu.read(try XCTUnwrap(today.offscreen))
+        r.hdr = true; await r.idle()
+        XCTAssertGreaterThan(gpu.read(try XCTUnwrap(r.offscreen)).max() ?? 0, 1, "setting hdr redraws, brighter than SDR white")
+        r.hdr = false; await r.idle()
+        XCTAssertEqual(gpu.read(try XCTUnwrap(r.offscreen)), sdr, "off draws exactly as today")
+    }
+}

@@ -14,7 +14,8 @@ final class FrontMirror: Sendable {
 
     /// Called from the GPU's completion of a viewfinder frame, before it is presented; does nothing with no front screen up.
     func copy(_ texture: MTLTexture) {
-        guard let target = layer.withLockUnchecked({ $0 }), let gpu = try? GPU.shared() else { return }
+        // A frame of the other format (the frame or two after HDR is switched) is skipped.
+        guard let target = layer.withLockUnchecked({ $0 }), target.pixelFormat == texture.pixelFormat, let gpu = try? GPU.shared() else { return }
         let size = CGSize(width: texture.width, height: texture.height)
         if target.drawableSize != size { target.drawableSize = size }
         guard let drawable = target.nextDrawable(), drawable.texture.width == texture.width, drawable.texture.height == texture.height,
@@ -28,6 +29,7 @@ final class FrontMirror: Sendable {
 
 /// The front screen's view: a Metal layer the mirror draws into, black until frames come.
 struct FrontMirrorView: UIViewRepresentable {
+    let hdr: Bool     // as the viewfinder's, so its frames copy as they are
     final class LayerView: UIView {
         override static var layerClass: AnyClass { CAMetalLayer.self }
     }
@@ -37,25 +39,27 @@ struct FrontMirrorView: UIViewRepresentable {
         view.backgroundColor = .black
         if let layer = view.layer as? CAMetalLayer, let gpu = try? GPU.shared() {
             layer.device = gpu.device
-            layer.pixelFormat = .bgra8Unorm
+            ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .bgra8Unorm)   // as the viewfinder's
             layer.framebufferOnly = false               // a blit writes it
-            layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)   // as the viewfinder's
             layer.contentsGravity = .resizeAspect
             FrontMirror.shared.attach(layer)
         }
         return view
     }
 
-    func updateUIView(_ view: LayerView, context: Context) {}
+    func updateUIView(_ view: LayerView, context: Context) {
+        guard let layer = view.layer as? CAMetalLayer, layer.device != nil else { return }
+        ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .bgra8Unorm)
+    }
 
     static func dismantleUIView(_ view: LayerView, coordinator: ()) { FrontMirror.shared.attach(nil) }
 }
 
 extension View {
-    /// Offers the front screen the viewfinder while the camera runs (iOS 27.1, a Duo open); `on` is the owner's setting.
-    @ViewBuilder func frontScreenMirror(_ on: Binding<Bool>) -> some View {
+    /// Offers the front screen the viewfinder while the camera runs (iOS 27.1, a Duo open); `on` is the owner's setting, `hdr` the viewfinder's.
+    @ViewBuilder func frontScreenMirror(_ on: Binding<Bool>, hdr: Bool) -> some View {
         if #available(iOS 27.1, *) {
-            sceneAccessory { CameraCaptureAccessory(isEnabled: on) { FrontMirrorView().ignoresSafeArea() } }
+            sceneAccessory { CameraCaptureAccessory(isEnabled: on) { FrontMirrorView(hdr: hdr).ignoresSafeArea() } }
         } else {
             self
         }

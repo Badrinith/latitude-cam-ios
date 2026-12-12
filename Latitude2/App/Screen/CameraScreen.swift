@@ -89,6 +89,7 @@ struct CameraScreen: View {
     @State private var lensTurns = 0                 // bumped by the camera switch, so the lens key shows the lens it chose
     @State private var hinge = Hinge.none            // the Duo's: open, the picture fills the screen; half open like a laptop, it splits at the fold
     @State private var frontScreen = Preferences.frontScreen
+    @State private var hdr = Preferences.hdrOnScreen          // the viewfinder and the front mirror in HDR
     @State private var meterHeld = false             // a finger pressing on the meter: the zebra shows
     @State private var zebraOff: Task<Void, Never>?  // hides the zebra a moment after the last adjustment
     @Environment(\.scenePhase) private var scenePhase
@@ -162,7 +163,7 @@ struct CameraScreen: View {
             .onChange(of: locked, initial: true) { _, _ in OrientationPolicy.refresh() }
         }
         .hingeState($hinge)
-        .frontScreenMirror($frontScreen)
+        .frontScreenMirror($frontScreen, hdr: hdr)
         .background(Color(hex: 0x05070A))   // the Liquid Glass background, round the picture
         .onAppear {
             guard tap == nil else { return }
@@ -258,6 +259,7 @@ struct CameraScreen: View {
     /// Settings may have asked for the tour again: it and the walkthrough are read afresh.
     private func reopen() {
         frontScreen = Preferences.frontScreen
+        hdr = Preferences.hdrOnScreen
         let was = design
         design = Preferences.design
         winder?.auto = Preferences.autoWind
@@ -474,7 +476,7 @@ struct CameraScreen: View {
                     picture: AnyView(GeometryReader { geo in
                         // Fitted to the frames' own shape in whatever rect the design gives it; 3:4 upright until the first frame.
                         let fitted = CameraDeck.fit(CameraDeck.fitSize(seen: shapeSeen, held: pictureSize) ?? CGSize(width: 3, height: 4), in: geo.size)
-                        ViewfinderView(renderer: renderer, source: tap)
+                        ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
                             .overlay { Self.designFocus(feed: source as? CameraFeed, lensTurns: lensTurns) }
                             .frame(width: fitted.width, height: fitted.height)
                             .position(x: fitted.midX, y: fitted.midY)
@@ -518,7 +520,7 @@ struct CameraScreen: View {
         // Nearer layers shift more (TiltShift): 2 / 4 / 6 / 9 pt for readings / status / dial / lens at full tilt (0.09 pt a unit of depth);
         // the other touchable layers are held to 6 pt.
         ZStack(alignment: .topLeading) {
-            ViewfinderView(renderer: renderer, source: tap)
+            ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
                 .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns, swipe: swipeAcross) }
                 .place(layout.frame)
                 .transaction { $0.animation = nil }   // the picture snaps to its new frame; a 3:4 to 4:3 tween would squash it
