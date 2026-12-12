@@ -23,6 +23,8 @@ struct ExportSheet: View {
     static func formatName(_ f: ExportFormat) -> String {
         switch f { case .jpeg: "JPEG"; case .heif10: "HEIF 10-bit"; case .tiff16: "TIFF 16-bit" }
     }
+    /// The format line: HDR's single format is a HEIF carrying the gain map.
+    static func formatLine(_ d: Destination, _ f: ExportFormat) -> String { d == .hdr ? "HEIF with HDR" : formatName(f) }
 
     /// "1 FRAME · ROLL 04 / 12", or the count alone for more than one.
     static func caption(roll: String, numbers: [Int]) -> String {
@@ -89,16 +91,14 @@ struct ExportSheet: View {
         .onChange(of: shared == nil && saved == nil) { _, closed in if closed { model.cleanUp() } }
     }
 
-    /// The four destinations as 52 pt capsule keys, the chosen one lit. HDR waits for HDR develop.
+    /// The four destinations as 52 pt capsule keys, the chosen one lit.
     private var destinations: some View {
         HStack(spacing: 6) {
             ForEach(Destination.allCases, id: \.self) { d in
-                let enabled = d.options != nil && !busy
                 CapsuleKey(title: Self.keyTitle(d), lit: d == model.destination, fill: true) { if d != model.destination { model.choose(d) } }
-                    .disabled(!enabled)
-                    .opacity(enabled || d == model.destination ? 1 : 0.4)
+                    .disabled(busy)
+                    .opacity(!busy || d == model.destination ? 1 : 0.4)
                     .accessibilityLabel(d.title)
-                    .accessibilityHint(d.options == nil ? "HDR export comes with HDR develop." : "")
             }
         }
     }
@@ -124,9 +124,9 @@ struct ExportSheet: View {
         VStack(spacing: 0) {
             Menu {
                 ForEach(model.destination.formats, id: \.self) { f in
-                    Button(Self.formatName(f)) { model.options.format = f }
+                    Button(Self.formatLine(model.destination, f)) { model.options.format = f }
                 }
-            } label: { row("Format", Self.formatName(model.options.format), menu: true) }
+            } label: { row("Format", Self.formatLine(model.destination, model.options.format), menu: true) }
                 .disabled(busy)
             hairline
             if model.destination == .web {
