@@ -60,7 +60,8 @@ public struct Developer: Sendable {
 
     /// For the screen: the long edge is at most `longEdge` points times the screen's scale. The picture is cropped (plan 6C's
     /// builder's call 1): a crop is decoded larger, so the cropped picture's long edge is `longEdge`, up to the full size.
-    public func preview(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, longEdge: Int) async throws -> MTLTexture {
+    /// `mattes`: the frame's Subject and Depth mattes (`MatteMaker`); `.none` reads them as empty.
+    public func preview(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, longEdge: Int, mattes: MaskMattes = .none) async throws -> MTLTexture {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // before the store is touched
         let recipe = if let recipe { recipe } else { try await store.negative(id).recipe }
         var edge = longEdge
@@ -70,7 +71,7 @@ public struct Developer: Sendable {
             edge = max(1, Int(min(long, (Double(longEdge) * long / Double(max(out.width, out.height))).rounded())))
         }
         let open = try await open(id, source: source, longEdge: edge, lensCorrection: recipe.optics.lensCorrection)
-        return try render(open, recipe: recipe)
+        return try render(open, recipe: recipe, mattes: mattes)
     }
 
     /// Decodes the negative once at the given long edge, with the white the camera measured, for many renders.

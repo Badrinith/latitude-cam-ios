@@ -142,6 +142,22 @@ final class FrameImagesTests: XCTestCase {
         let plain = await fi.image(id, recipe: .neutral, longEdge: 64), bright = await fi.image(id, recipe: warm(), longEdge: 64)
         XCTAssertGreaterThan(centre(try XCTUnwrap(bright)), centre(try XCTUnwrap(plain)) + 20)
     }
+    /// Plan 7B: the gallery and the viewer draw a Subject mask with its matte; a look without Subject or Depth masks never asks the finder.
+    func testASubjectMaskIsDrawnWithItsMatteAndOtherLooksNeverFindTheSubject() async throws {
+        let id = try await add(try grey(100)), finder = SubjectFinderFake()
+        let maker = MatteMaker(gpu: try GPU.shared(), store: store, developer: developer, finder: finder)
+        let fi = FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker)
+        var plain = Recipe.neutral; var b = Mask(kind: .brightness); b.local.exposure = 1; plain.masks = [b]
+        _ = await fi.image(id, recipe: plain, longEdge: 64)
+        XCTAssertEqual(finder.calls, 0, "no Subject mask, no Vision")
+        var look = Recipe.neutral; var s = Mask(kind: .subject); s.local.exposure = 1; look.masks = [s]
+        let found = await fi.image(id, recipe: look, longEdge: 64)
+        XCTAssertEqual(finder.calls, 1)
+        let empty = await FrameImages(developer: developer, store: store, cacheFolder: root.appendingPathComponent("empty")).image(id, recipe: look, longEdge: 64)
+        XCTAssertGreaterThan(centre(try XCTUnwrap(found)), centre(try XCTUnwrap(empty)) + 20, "the matte lifts the picture")
+        _ = await FrameImages(developer: developer, store: store, cacheFolder: cache, matteMaker: maker).image(id, recipe: look, longEdge: 64)
+        XCTAssertEqual(finder.calls, 1, "read back from disk, Vision does not run again")
+    }
     private func centre(_ img: CGImage) -> Double {
         var px = [UInt8](repeating: 0, count: 4)
         let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
@@ -228,6 +244,8 @@ final class FrameImagesTests: XCTestCase {
         var s = Mask(kind: .subject); s.local.exposure = 0.2
         r.masks.append(s)
         XCTAssertNotEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
+        var n = Recipe.neutral; n.masks = [Mask(kind: .subject), .newDepth()]
+        XCTAssertEqual(FrameImages.digest(n), FrameImages.digest(.neutral), "neutral Subject and Depth masks change nothing")
     }
     func testACropChangesTheDigest() {
         for change in [{ (c: inout Crop) in c.quarterTurns = 1 }, { $0.flipped = true }, { $0.straighten = 2 }, { $0.aspect = .square }] {

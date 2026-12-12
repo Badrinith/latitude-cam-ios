@@ -52,7 +52,7 @@ struct NegativeSheet: View {
             let here = n.layers.contains(layer)
             let last = here && images.count == 1
             return Plate(layer: layer, title: title, kind: kind, bytes: here ? bytes[layer] : nil,
-                         note: here ? (last ? "A frame keeps at least one layer." : nil) : "Not recorded for this frame.",
+                         note: here ? (last ? "A frame keeps at least one picture." : nil) : "Not recorded for this frame.",
                          canSwitchOff: here && !last, present: here)
         }
         let unrecorded = "Film-Prograph doesn't record this yet."

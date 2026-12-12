@@ -321,6 +321,9 @@ static float maskSelection(constant MaskParams& m, float3 base, texture2d<float,
         if (m.kind == 0) v = dot(base, luma);
         else {
             // A stroke or a matte sits on the uncropped source: the pixel's source position, normalised. Outside the source it reads 0.
+            // shortcut: mattes, like brush strokes, are read at the crop homography and do not follow the Distortion slider or lens
+            // correction being off, so a subject or depth edge can sit a little off with Distortion moved; upgrade by warping the
+            // matte lookup like the pre-pass's warp(H(p)).
             constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_zero);
             float3 q = p.toSource * float3(framePos, 1.0);
             v = brush.sample(s, q.xy / q.z / p.sourceSize).r;

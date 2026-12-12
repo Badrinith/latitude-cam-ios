@@ -96,7 +96,7 @@ struct MaskPanel: View {
         return title(r, m.id) + (m.kind == .brush ? ", \(n) stroke\(n == 1 ? "" : "s")" : "")
     }
 
-    static let noDepth = "This photo has no depth. Depth is saved with HEIF and JPEG shots on the 1× lens."
+    static let noDepth = "This photo has no depth. Depth is saved with 12 MP HEIF and JPEG shots on the 1× lens."
 
     static func addHint(count: Int) -> String { count >= Mask.limit ? "Eight masks is the most. Delete one to add another." : "" }
 
@@ -110,6 +110,15 @@ struct MaskPanel: View {
         }
     }
 
+    /// The line shown under a Subject mask while it is found or when nothing is; VoiceOver hears it when the search changes.
+    static func subjectLine(_ s: EditorRenderer.Subject) -> String? {
+        switch s {
+        case .finding: "Finding the subject…"
+        case .none: "No subject found."
+        case .notAsked, .ready: nil
+        }
+    }
+
     /// The chosen mask while the recipe still holds it (an undo or a reset may take it away).
     private var mask: Mask? { chosen.flatMap { id in model.recipe.masks.first { $0.id == id } } }
 
@@ -120,6 +129,11 @@ struct MaskPanel: View {
             if let m = mask { controls(m).id(m.id) }    // a drag held across a change of mask ends there
         }
         .padding(.top, 6)
+        .onChange(of: subject) { _, s in
+            if model.recipe.masks.contains(where: { $0.kind == .subject }), let line = Self.subjectLine(s) {
+                AccessibilityNotification.Announcement(line).post()
+            }
+        }
         .onChange(of: section) { model.endGesture() }
     }
 
@@ -188,8 +202,7 @@ struct MaskPanel: View {
     @ViewBuilder private func source(_ m: Mask) -> some View {
         if m.kind == .subject {
             note("Found by Apple's on-device recognition. Nothing is generated.")
-            if subject == .finding { note("Finding the subject…") }
-            if subject == .none { note("No subject found.") }
+            if let line = Self.subjectLine(subject) { note(line) }
         } else if m.kind == .depth {
             note("From the depth the camera saved.")
         }

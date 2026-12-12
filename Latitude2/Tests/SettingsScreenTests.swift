@@ -93,17 +93,21 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .twelve, abilities: front), "JPEG · 12 MP")
     }
 
-    /// Settings → Depth is greyed out with the reason: no depth camera first, then a format that keeps a RAW.
+    /// Settings → Depth is greyed out with the reason: no depth camera first, then a format that keeps a RAW, then full size.
     func testTheDepthSwitchSaysWhyItIsOff() {
         let phone = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48, depthCamera: true)
         XCTAssertEqual(SettingsScreen.depthTitle, "Depth")
-        XCTAssertNil(SettingsScreen.depthReason(.heif, abilities: phone))
-        XCTAssertNil(SettingsScreen.depthReason(.jpeg, abilities: phone))
-        XCTAssertEqual(SettingsScreen.depthReason(.raw, abilities: phone), "Depth is saved with HEIF and JPEG shots only.")
-        XCTAssertEqual(SettingsScreen.depthReason(.rawJPEG, abilities: phone), "Depth is saved with HEIF and JPEG shots only.")
+        XCTAssertNil(SettingsScreen.depthReason(.heif, .twelve, abilities: phone))
+        XCTAssertNil(SettingsScreen.depthReason(.jpeg, .twelve, abilities: phone))
+        XCTAssertEqual(SettingsScreen.depthReason(.raw, .twelve, abilities: phone), "Depth is saved with HEIF and JPEG shots only.")
+        XCTAssertEqual(SettingsScreen.depthReason(.rawJPEG, .twelve, abilities: phone), "Depth is saved with HEIF and JPEG shots only.")
         let none = StillAbilities(sensorRAW: true, proRAW: false)
-        XCTAssertEqual(SettingsScreen.depthReason(.heif, abilities: none), "This iPhone has no depth camera.")
-        XCTAssertEqual(SettingsScreen.depthReason(.raw, abilities: none), "This iPhone has no depth camera.")
+        XCTAssertEqual(SettingsScreen.depthReason(.heif, .twelve, abilities: none), "This iPhone has no depth camera.")
+        XCTAssertEqual(SettingsScreen.depthReason(.raw, .twelve, abilities: none), "This iPhone has no depth camera.")
+        XCTAssertEqual(SettingsScreen.depthReason(.heif, .full, abilities: phone), "Depth is saved with 12 MP shots only.")
+        XCTAssertEqual(SettingsScreen.depthReason(.jpeg, .full, abilities: phone), "Depth is saved with 12 MP shots only.")
+        XCTAssertEqual(SettingsScreen.depthReason(.raw, .full, abilities: phone), "Depth is saved with HEIF and JPEG shots only.")
+        XCTAssertEqual(SettingsScreen.depthReason(.heif, .full, abilities: none), "This iPhone has no depth camera.")
     }
 
     func testDeleteQuestionNamesTheRollAndItsFrames() {

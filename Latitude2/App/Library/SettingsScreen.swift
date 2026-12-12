@@ -123,9 +123,10 @@ struct SettingsScreen: View {
 
     static let depthTitle = "Depth"
     /// Why Settings → Depth is greyed out; nil where it can be used.
-    static func depthReason(_ format: StillFormat, abilities: StillAbilities) -> String? {
+    static func depthReason(_ format: StillFormat, _ size: StillSize, abilities: StillAbilities) -> String? {
         if !abilities.depthCamera { return "This iPhone has no depth camera." }
-        return format == .raw || format == .rawJPEG ? "Depth is saved with HEIF and JPEG shots only." : nil
+        if format == .raw || format == .rawJPEG { return "Depth is saved with HEIF and JPEG shots only." }
+        return size == .full ? "Depth is saved with 12 MP shots only." : nil      // StillPlan keeps no depth at full size
     }
     private var kept: String { Self.kept(chosenFormat, chosenSize, abilities: abilities) }
 
@@ -436,7 +437,7 @@ struct SettingsScreen: View {
 
     /// Beside the format: a greyed-out switch shows off and says why.
     @ViewBuilder private var depthSwitch: some View {
-        let reason = Self.depthReason(chosenFormat, abilities: abilities)
+        let reason = Self.depthReason(chosenFormat, chosenSize, abilities: abilities)
         SettingsGroup {
             Toggle(Self.depthTitle, isOn: Binding(get: { (capture?.keepDepth ?? keepDepth) && reason == nil }, set: { setKeepDepth($0) }))
                 .frame(minHeight: 52)

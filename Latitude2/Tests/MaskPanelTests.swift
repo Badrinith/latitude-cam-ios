@@ -151,7 +151,14 @@ import LatitudeKit
         }
     }
 
-    private let noDepth = "This photo has no depth. Depth is saved with HEIF and JPEG shots on the 1× lens."
+    /// VoiceOver hears the subject search's line when it changes to finding or none.
+    func testTheSubjectSearchHasALineToAnnounce() {
+        XCTAssertEqual(MaskPanel.subjectLine(.finding), "Finding the subject…")
+        XCTAssertEqual(MaskPanel.subjectLine(.none), "No subject found.")
+        XCTAssertNil(MaskPanel.subjectLine(.ready)); XCTAssertNil(MaskPanel.subjectLine(.notAsked))
+    }
+
+    private let noDepth = "This photo has no depth. Depth is saved with 12 MP HEIF and JPEG shots on the 1× lens."
 
     func testDepthIsOffWithTheReasonWhenTheFrameHasNoDepth() throws {
         let all = elements(try model(), chosen: nil, hasDepth: false)

@@ -15,8 +15,8 @@ import LatitudeKit
         XCTAssertEqual(plates.map(\.title), ["Sensor RAW", "ProRAW 48 MP", "Depth", "HDR gain map", "Recipe"])
         let raw = plates[0]
         XCTAssertTrue(raw.present); XCTAssertFalse(raw.canSwitchOff)
-        XCTAssertEqual(raw.note, "A frame keeps at least one layer."); XCTAssertEqual(raw.bytes, 25_000_000)
-        XCTAssertEqual(NegativeSheet.detail(raw), "Bayer DNG · 12 MP · 25 MB · A frame keeps at least one layer.")
+        XCTAssertEqual(raw.note, "A frame keeps at least one picture."); XCTAssertEqual(raw.bytes, 25_000_000)
+        XCTAssertEqual(NegativeSheet.detail(raw), "Bayer DNG · 12 MP · 25 MB · A frame keeps at least one picture.")
         XCTAssertFalse(plates[1].present); XCTAssertEqual(NegativeSheet.detail(plates[1]), "Not recorded for this frame.")
         XCTAssertFalse(plates[2].present); XCTAssertEqual(plates[2].note, "Not recorded for this frame.")   // depth: the camera records it now
         XCTAssertFalse(plates[2].canSwitchOff)
@@ -35,7 +35,7 @@ import LatitudeKit
         XCTAssertEqual(NegativeSheet.detail(depth), "Disparity · 1× lens · 12 KB")
         XCTAssertEqual(NegativeSheet.deleteTitle(depth), "Delete the Depth?")
         let photo = try plate("Camera photo", plates)
-        XCTAssertFalse(photo.canSwitchOff); XCTAssertEqual(photo.note, "A frame keeps at least one layer.")
+        XCTAssertFalse(photo.canSwitchOff); XCTAssertEqual(photo.note, "A frame keeps at least one picture.")
         XCTAssertEqual(try plate("HDR gain map", plates).note, "Film-Prograph doesn't record this yet.")
     }
 
