@@ -700,7 +700,6 @@ struct DesignThumbnail: View {
             case .classic: classic
             case .pop: pop
             case .loaded: loaded
-            case .bare: bare
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -766,10 +765,5 @@ struct DesignThumbnail: View {
         }
         .padding(3)
         .background(Loaded.ink)
-    }
-
-    /// The picture, edge to edge; a faint glass read-out is all that sits on it.
-    private var bare: some View {
-        picture.overlay(alignment: .bottom) { Capsule().fill(.white.opacity(0.35)).frame(width: 16, height: 4).padding(.bottom, 5) }
     }
 }

@@ -64,6 +64,11 @@ final class PreferencesTests: XCTestCase {
             XCTAssertEqual(Preferences.design, .classic)
         }
     }
+    /// Bare was offered and then dropped (2026-12-12): a phone that chose it opens on Classic.
+    func testDroppedBareDesignIsClassic() {
+        Preferences.defaults.set("bare", forKey: "latitude2.design")
+        XCTAssertEqual(Preferences.design, .classic)
+    }
     func testUnknownDesignIsClassic() {
         Preferences.defaults.set("zebra", forKey: "latitude2.design")
         XCTAssertEqual(Preferences.design, .classic)
@@ -75,7 +80,7 @@ final class PreferencesTests: XCTestCase {
     func testHintSeenOncePerDesign() {
         XCTAssertFalse(Preferences.hintSeen(.pop))
         Preferences.sawHint(.pop); Preferences.sawHint(.pop)
-        XCTAssertTrue(Preferences.hintSeen(.pop)); XCTAssertFalse(Preferences.hintSeen(.bare))
+        XCTAssertTrue(Preferences.hintSeen(.pop)); XCTAssertFalse(Preferences.hintSeen(.loaded))
         XCTAssertEqual(Preferences.defaults.stringArray(forKey: "latitude2.hints"), ["pop"])
     }
 }

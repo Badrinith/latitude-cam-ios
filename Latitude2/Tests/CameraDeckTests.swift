@@ -16,8 +16,8 @@ import LatitudeKit
         XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: false, fold: nil, hinge: .none), .pop)
         XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: true, fold: nil, hinge: .none), .classic)
         XCTAssertEqual(CameraDesign.shown(chosen: .loaded, wide: false, fold: fold, hinge: .none), .classic)
-        XCTAssertEqual(CameraDesign.shown(chosen: .bare, wide: false, fold: nil, hinge: .open), .classic)
-        XCTAssertEqual(CameraDesign.shown(chosen: .bare, wide: false, fold: nil, hinge: .halfOpen), .classic)
+        XCTAssertEqual(CameraDesign.shown(chosen: .loaded, wide: false, fold: nil, hinge: .open), .classic)
+        XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: false, fold: nil, hinge: .halfOpen), .classic)
     }
 
     func testTheWalkthroughWaitsForWhatIsDrawnToChange() {

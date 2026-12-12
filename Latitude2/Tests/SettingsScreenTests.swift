@@ -42,12 +42,12 @@ final class SettingsScreenTests: XCTestCase {
     func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
         XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
         XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
-        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded, .bare])
+        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded])
     }
 
     /// Every row of the picker draws its design small, and each design's first-use card names the gesture it turns on.
     @MainActor func testEachDesignHasAThumbnailAndAHintWithItsKeyGesture() throws {
-        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever", .bare: "drag"]
+        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever"]
         for d in CameraDesign.offered {
             let image = try XCTUnwrap(ImageRenderer(content: DesignThumbnail(design: d)).cgImage, "\(d)")
             XCTAssertEqual(CGSize(width: image.width, height: image.height), DesignThumbnail.size, "\(d)")
