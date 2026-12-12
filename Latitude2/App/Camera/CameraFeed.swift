@@ -271,6 +271,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             if session.isRunning {
                 restarting = false   // running again: the next runtime error may restart it
                 readColour()
+                if !wantedSet.isEmpty { showButton() }   // a set held when the session stopped
                 emit.yield(.started)
                 resume()
             }
@@ -291,6 +292,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         sessionQueue.async { [self] in
             wantsRunning = false
             restarting = false
+            controlsActive = false   // the overlay goes with the session: a held set is built at the next start
             session?.stopRunning()
             emit.yield(.stopped)
         }

@@ -478,7 +478,7 @@ struct CameraScreen: View {
                     lens: (source as? LensCamera)?.lens, preview: preview,
                     openShot: { shot in preview.dismiss(); open(.gallery(start: .frame(roll: shot.roll, frame: shot.id))) }, winder: winder)
                 CameraDeck.view(for: shown, deck: deck)
-                CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
+                CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns, set: shown == .edge ? deck : nil)
             }
             message.frame(width: size.width, height: size.height)
             if !hintsDone.contains(shown), !Preferences.hintSeen(shown) {

@@ -136,6 +136,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
     }
 
+    /// The meter's offset in stops (positive is over); nil until the camera reports.
+    var meterStops: Double? { readback?.meterOffset.isFinite == true ? readback?.meterOffset : nil }
+
     /// The meter's offset in thirds of a stop, as the readout shows it: "EV 0", "EV −⅓", "EV +1⅔"; "EV —" until the camera reports.
     var ev: String {
         guard let m = readback?.meterOffset, m.isFinite else { return "EV —" }

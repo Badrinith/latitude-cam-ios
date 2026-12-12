@@ -42,6 +42,7 @@ import LatitudeKit
         case .pop: PopScreen(deck: deck)
         case .loaded: LoadedScreen(deck: deck)
         case .sheet: SheetScreen(deck: deck)
+        case .edge: EdgeScreen(deck: deck)
         case .classic: deck.picture
         }
     }
