@@ -705,6 +705,7 @@ struct DesignThumbnail: View {
             case .loaded: loaded
             case .sheet: sheet
             case .strata: strata
+            case .wellglass: wellglass
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -770,6 +771,27 @@ struct DesignThumbnail: View {
         }
         .padding(3)
         .background(Loaded.ink)
+    }
+
+    /// Near-black body: the mirrored picture down in its hood between two knurled edge wheels, the cream meter and the ruby window.
+    private var wellglass: some View {
+        let knurl = RoundedRectangle(cornerRadius: 1.5).fill(Wellglass.knurl).frame(width: 3.5, height: 16)
+        return VStack(spacing: 3) {
+            HStack(spacing: 2) {
+                knurl
+                picture.scaleEffect(x: -1, y: 1).frame(width: 21, height: 28).clipShape(.rect(cornerRadius: 1))
+                    .padding(1.5).background(Wellglass.hood, in: .rect(cornerRadius: 2.5))
+                knurl
+            }
+            HStack(spacing: 2) {
+                Circle().fill(Wellglass.ruby).frame(width: 5)
+                RoundedRectangle(cornerRadius: 1.5).fill(Wellglass.cream).frame(width: 14, height: 5)
+                Circle().fill(Wellglass.cream.opacity(0.8)).frame(width: 5)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 5)
+        .background(Wellglass.body)
     }
 
     /// The picture to the edges, and at the foot three tinted sheet edges (Glass, Film, Light) beside the white shutter.

@@ -85,6 +85,7 @@ import LatitudeKit
             case .pop: AnyView(PopScreen(deck: deck).body)
             case .sheet: AnyView(SheetScreen(deck: deck).body)
             case .strata: AnyView(StrataScreen(deck: deck).body)
+            case .wellglass: AnyView(WellglassScreen(deck: deck).body)
             default: AnyView(LoadedScreen(deck: deck).body)
             }
         } onChange: { flag.up = true }
@@ -94,7 +95,7 @@ import LatitudeKit
 
     /// An exposure reading (about 10 a second on a phone) redraws only a design's small views, never the whole design.
     func testAReadingDoesNotRedrawAWholeDesign() {
-        for d in [CameraDesign.pop, .loaded, .sheet, .strata] {
+        for d in [CameraDesign.pop, .loaded, .sheet, .strata, .wellglass] {
             for pro in [false, true] {   // Pro's keys show live values: Loaded's edge print reads them
                 XCTAssertFalse(redrawn(d, pro: pro) { _, spy in
                     spy.onReadback?(CameraReadback(shutter: 1.0 / 30, iso: 400, aperture: 1.78, lensPosition: 0.6, kelvin: 5200, meterOffset: 0.3, isLocked: false))
