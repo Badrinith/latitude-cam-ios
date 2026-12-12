@@ -51,7 +51,10 @@ final class HDRScreenLayerTests: XCTestCase {
             for hdr in [first, !first] {
                 host.rootView = AnyView(VStack { ViewfinderView(renderer: renderer, source: feed, hdr: hdr); FrontMirrorView(hdr: hdr) })
                 window.layoutIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                let deadline = Date().addingTimeInterval(2)
+                while layers(window).count < 2 || layers(window)[0].pixelFormat != (hdr ? .rgba16Float : .bgra8Unorm), Date() < deadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                }
                 let found = layers(window)
                 XCTAssertEqual(found.count, 2)
                 guard found.count == 2 else { continue }
@@ -70,11 +73,14 @@ final class HDRScreenLayerTests: XCTestCase {
         l.drawableSize = CGSize(width: 8, height: 8)
         FrontMirror.shared.attach(l)
         defer { FrontMirror.shared.attach(nil) }
-        FrontMirror.shared.copy(try gpu.texture(width: 64, height: 48))   // rgba16Float into a bgra8Unorm layer
-        XCTAssertEqual(l.drawableSize, CGSize(width: 8, height: 8), "a frame of another format is skipped, the layer untouched")
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 64, height: 48, mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite]
-        FrontMirror.shared.copy(try XCTUnwrap(gpu.device.makeTexture(descriptor: d)))
+        let hdrFrame = try gpu.texture(width: 64, height: 48)
+        for _ in 0..<3 { FrontMirror.shared.copy(hdrFrame) }               // rgba16Float into a bgra8Unorm layer, a run of them
+        XCTAssertEqual(l.drawableSize, CGSize(width: 8, height: 8), "a frame of another format is skipped, nothing drawn")
+        let deadline = Date().addingTimeInterval(2)
+        while l.pixelFormat != .rgba16Float, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertEqual(l.pixelFormat, .rgba16Float, "after a main-queue turn the layer has the source's format")
+        XCTAssertEqual(l.preferredDynamicRange, .high)
+        FrontMirror.shared.copy(hdrFrame)
         XCTAssertEqual(l.drawableSize, CGSize(width: 64, height: 48), "a frame of its format is copied")
     }
 }

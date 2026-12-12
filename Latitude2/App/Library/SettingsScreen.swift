@@ -691,7 +691,6 @@ struct SettingsScreen: View {
     }
 }
 
-/// A plate of rows with hairlines between them, as the mockup's groups are.
 /// The Display and HDR page: the one switch, and what it does.
 struct DisplayPage: View {
     @Binding var on: Bool
@@ -711,6 +710,7 @@ struct DisplayPage: View {
     }
 }
 
+/// A plate of rows with hairlines between them, as the mockup's groups are.
 private struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
 

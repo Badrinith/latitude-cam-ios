@@ -9,21 +9,34 @@ import SwiftUI
 final class FrontMirror: Sendable {
     static let shared = FrontMirror()
     private let layer = OSAllocatedUnfairLock<CAMetalLayer?>(uncheckedState: nil)
+    private let fixing = OSAllocatedUnfairLock(initialState: false)   // a format fix is queued on main; later mismatches add none
 
     func attach(_ l: CAMetalLayer?) { nonisolated(unsafe) let l = l; layer.withLockUnchecked { $0 = l } }
 
     /// Called from the GPU's completion of a viewfinder frame, before it is presented; does nothing with no front screen up.
     func copy(_ texture: MTLTexture) {
-        // A frame of the other format (the frame or two after HDR is switched) is skipped.
-        guard let target = layer.withLockUnchecked({ $0 }), target.pixelFormat == texture.pixelFormat, let gpu = try? GPU.shared() else { return }
+        guard let target = layer.withLockUnchecked({ $0 }), let gpu = try? GPU.shared() else { return }
+        // A frame of the other format (HDR was switched) is skipped, and the layer is set to the viewfinder's range: the front
+        // screen's accessory may never update its view, which would leave it black.
+        guard target.pixelFormat == texture.pixelFormat else { return fix(target, hdr: texture.pixelFormat == .rgba16Float) }
         let size = CGSize(width: texture.width, height: texture.height)
         if target.drawableSize != size { target.drawableSize = size }
         guard let drawable = target.nextDrawable(), drawable.texture.width == texture.width, drawable.texture.height == texture.height,
+              drawable.texture.pixelFormat == texture.pixelFormat,   // updateUIView may have changed the format since the check above
               let cb = gpu.queue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { return }
         blit.copy(from: texture, to: drawable.texture)
         blit.endEncoding()
         cb.present(drawable)
         cb.commit()
+    }
+
+    private func fix(_ target: CAMetalLayer, hdr: Bool) {
+        guard fixing.withLock({ queued in defer { queued = true }; return !queued }) else { return }
+        nonisolated(unsafe) let target = target
+        DispatchQueue.main.async { [self] in
+            ScreenRange.apply(to: target, hdr: hdr, sdrFormat: .bgra8Unorm)
+            fixing.withLock { $0 = false }
+        }
     }
 }
 

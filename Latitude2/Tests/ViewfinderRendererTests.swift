@@ -246,6 +246,11 @@ extension ViewfinderRendererTests {
         try drawn(r, try greyFrame(255), into: a)
         try drawn(today, try greyFrame(255), into: b)
         XCTAssertEqual(bytes(a), bytes(b), "switched off, the next frame is today's SDR draw")
+        // A frame claimed under the old value draws once into the new format: both ways are harmless.
+        r.setHDR(true)
+        try drawn(r, try greyFrame(255), into: a)                             // hdr claim, bgra8 drawable
+        r.setHDR(false)
+        try drawn(r, try greyFrame(255), into: f)                             // sdr claim, rgba16Float drawable
     }
 
     func testZebrasStayUnlifted() throws {
@@ -256,5 +261,10 @@ extension ViewfinderRendererTests {
         XCTAssertLessThanOrEqual(px.max() ?? 2, 1.0001, "zebra frames are not lifted")
         XCTAssertGreaterThan(px[0], px[2] + 0.2, "a red stripe at (0, 0)")                            // RGBA
         XCTAssertEqual(px[12 * 4], px[12 * 4 + 2], accuracy: 0.02, "between stripes stays white")
+        try drawn(r, try greyFrame(119), into: t)                             // mid grey: no marks
+        let lit = gpu.read(t)[((24 * 64) + 32) * 4 + 1]
+        r.setHDR(false)
+        try drawn(r, try greyFrame(119), into: t)
+        XCTAssertEqual(lit, decode(gpu.read(t)[((24 * 64) + 32) * 4 + 1]), accuracy: 1e-2, "a zebra frame's mid tone is the SDR value, decoded")
     }
 }
