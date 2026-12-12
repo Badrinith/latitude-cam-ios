@@ -55,10 +55,17 @@ struct SpatialPass: Sendable {
     /// The glow's blur, in output pixels: fixed, so the glow amount never sizes a texture or the halo.
     static func glowSigma(edge: Double) -> Double { 0.015 * edge }
 
-    /// Whether the pre-pass runs: for Detail, fringe, distortion or glow, or for a crop that is not neutral (nil is none).
+    /// Whether the pre-pass runs: for Detail, fringe, distortion or glow, or for a crop that is not neutral (nil is none),
+    /// or for a rendered mask with Detail, whose variant has a pre-pass of its own.
     static func needed(_ r: Recipe, geometry: CropGeometry? = nil) -> Bool {
         let o = optics(r.optics)
         return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0 || r.effects.clamped().glow > 0 || cropping(geometry) != nil
+            || !detailMasks(r).isEmpty
+    }
+
+    /// The rendered masks (clamped) that move Detail: each one's variant develops from its own pre-pass.
+    static func detailMasks(_ r: Recipe) -> [Mask] {
+        r.renderedMasks.map(\.mask).filter(\.local.hasDetail)
     }
 
     /// The geometry when it changes the picture; nil for none or a neutral crop, which take the path they took before crops.
@@ -71,7 +78,13 @@ struct SpatialPass: Sendable {
     /// Glow blurs the Detail result, so its reach adds to theirs: 3 of its sigma, whatever its amount.
     /// `fullSize` is the output's size (the crop's, when there is one): the blurs run after the warp, on output pixels. The warp
     /// itself needs no halo, since each output pixel reads the source directly.
+    /// A mask with Detail pre-passes the base plus its deltas, so the halo is the largest of the base's and those.
     static func halo(_ r: Recipe, fullSize: CGSize) -> Int {
+        let masks = detailMasks(r)
+        if !masks.isEmpty {
+            var base = r; base.masks = []
+            return masks.map { halo(r.applying($0), fullSize: fullSize) }.reduce(halo(base, fullSize: fullSize), max)
+        }
         guard needed(r) else { return 0 }
         let edge = Double(max(fullSize.width, fullSize.height)), s = Params(r.detail).sigmas(edge: edge)
         return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4 + (optics(r.optics).fringe > 0 ? 7 : 0)

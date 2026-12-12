@@ -205,14 +205,17 @@ public struct RenderGraph: Sendable {
         var params = developParams(recipe)
 
         // The pre-pass writes the frame, at the source's scale; the command buffer keeps that texture alive until it completes.
-        var source = source
-        if spatial && SpatialPass.needed(recipe, geometry: g) {
-            let (w, h) = SpatialPass.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
+        // The base's runs only when its own recipe needs one; a mask with Detail gets its own below.
+        let raw = source
+        func prePass(_ r: Recipe) throws -> MTLTexture {
+            let (w, h) = SpatialPass.outputSize(source: raw, sourceFrame: sourceFrame, frame: frame)
             let detailed = try gpu.texture(width: w, height: h)
-            try spatialPass.encode(source, sourceFrame: sourceFrame, into: detailed, frame: frame, fullSize: sourceSize, recipe: recipe,
+            try spatialPass.encode(raw, sourceFrame: sourceFrame, into: detailed, frame: frame, fullSize: sourceSize, recipe: r,
                                    geometry: g, edge: Double(max(picture.width, picture.height)), on: commandBuffer)
-            source = detailed
+            return detailed
         }
+        var unmasked = recipe; unmasked.masks = []
+        let source = spatial && SpatialPass.needed(unmasked, geometry: g) ? try prePass(recipe) : raw
         // Masks: the rendered ones, and the shown one even when it changes nothing (apply 0), in recipe order, at most 8.
         let shown = showMask.flatMap { $0 >= 0 && $0 < min(recipe.masks.count, Mask.limit) ? $0 : nil }
         var active = recipe.renderedMasks.map { (index: $0.index, mask: $0.mask, apply: true) }
@@ -221,6 +224,7 @@ public struct RenderGraph: Sendable {
             active.sort { $0.index < $1.index }
         }
         var masks: [MaskParams] = [], rows: [SIMD4<Float>] = [], brushes: [MTLTexture?] = []
+        var variants = [MTLTexture?](repeating: source, count: Mask.limit)
         let baseRows = recipe.curve.isIdentity ? [SIMD4<Float>](repeating: .zero, count: 256) : ToneCurve.combined(recipe.curve)
         for (_, m, apply) in active {
             // A neutral shown mask is never developed, so `applying`, which clamps the base, never touches its tone.
@@ -234,6 +238,7 @@ public struct RenderGraph: Sendable {
                                     low: Float(m.low), high: Float(m.high), feather: Float(m.feather),
                                     hue: Float(m.hue * .pi / 180), range: Float(m.range * .pi / 180)))
             brushes.append(m.kind == .brush ? try maskRaster.encode(m.strokes, fullSize: sourceSize, on: commandBuffer) : nil)
+            if spatial && apply && m.local.hasDetail { variants[masks.count - 1] = try prePass(recipe.applying(m, asShot: asShot)) }
         }
         params.maskCount = UInt32(masks.count)
         params.showMask = Int32(shown.flatMap { s in active.firstIndex { $0.index == s } } ?? -1)
@@ -254,8 +259,6 @@ public struct RenderGraph: Sendable {
             return SIMD4(Float(b.hue * .pi / 180), tool(m.hue), tool(m.saturation), tool(m.brightness))
         }
         encoder.setBytes(&bands, length: bands.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
-        // Task 4 gives a mask with Detail its own pre-passed source; every variant reads the base's until then.
-        let variants = [MTLTexture?](repeating: source, count: Mask.limit)
         encoder.setTextures(variants, range: 2..<(2 + Mask.limit))
         if masks.isEmpty {
             // Skipped by the shader, so one unread entry each, as the curve.

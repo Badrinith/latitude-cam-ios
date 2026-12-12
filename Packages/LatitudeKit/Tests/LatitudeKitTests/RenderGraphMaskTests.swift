@@ -269,6 +269,85 @@ final class RenderGraphMaskTests: XCTestCase {
         return r
     }
 
+    // MARK: Detail inside a mask (Task 4)
+
+    func testDetailMaskSharpensOnlyInside() throws {
+        let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), img = try image(300, 200, pattern), w = 300, h = 200
+        var base = Recipe.neutral; base.film.grain = 0
+        var m = Mask(kind: .brush); m.local.clarity = 1; m.local.texture = 1
+        m.strokes = [BrushStroke(points: [0.1, 0.1, 0.1, 0.9], radius: 0.2, feather: 0)]
+        var on = base; on.masks = [m]
+        let none = gpu.read(try graph.render(img, recipe: base, seed: 3)), masked = gpu.read(try graph.render(img, recipe: on, seed: 3))
+        var inside: Float = 0, outside: Float = 0
+        for y in 0..<h { for x in 0..<w { for c in 0..<3 {
+            let i = (y * w + x) * 4 + c, d = abs(masked[i] - none[i])
+            if x < w / 6 { inside = max(inside, d) }
+            if x >= w / 2 { outside = max(outside, d) }
+        } } }
+        print("detail mask: largest change inside \(inside * 255)/255, outside \(outside * 255)/255")
+        XCTAssertGreaterThan(inside, 2.0 / 255)
+        XCTAssertLessThanOrEqual(outside, 1.0 / 255)
+    }
+
+    func testDetailMaskHaloIsBounded() {
+        let size = CGSize(width: 4000, height: 3000), edge = 4000.0
+        var base = Recipe.neutral; base.detail.sharpen = 0.5
+        func halo(_ clarity: Double) -> Int {
+            var m = Mask(kind: .brush); m.local.clarity = clarity
+            var r = base; r.masks = [m]
+            return SpatialPass.halo(r, fullSize: size)
+        }
+        XCTAssertEqual(halo(1e300), halo(1))
+        XCTAssertEqual(halo(.nan), SpatialPass.halo(base, fullSize: size))
+        XCTAssertGreaterThan(halo(1), SpatialPass.halo(base, fullSize: size))
+        for c in [1e300, .nan, 1, -.infinity] { XCTAssertLessThanOrEqual(halo(c), Int(ceil(0.03 * edge)) + 4 + 7, "\(c)") }
+    }
+
+    func testDetailMaskTilesMatchTheWholeFrame() async throws {
+        let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), img = try image(300, 200, pattern)
+        var crop = Crop(aspect: .fourFive, quarterTurns: 1, straighten: 3)
+        crop.rect = CropGeometry.centredRect(aspect: .fourFive, turned: false,
+                                             transformedSize: CropGeometry(crop: crop, fullSize: img.fullSize).transformedSize)
+        let g = CropGeometry(crop: crop, fullSize: img.fullSize)
+        var r = Recipe.neutral; r.crop = crop; r.film.grain = 0.5
+        r.effects = Effects(border: .white, dateStamp: true)
+        r.masks = threeMasks; r.masks[2].local.clarity = 0.5
+        let whole = try graph.render(img, recipe: r, seed: 3, geometry: g, stamp: day)
+        let tiles = try graph.renderInTiles(img, recipe: r, asShot: .d65, grain: true, seed: 3, tile: 128, geometry: g, stamp: day)
+        XCTAssertEqual(tiles.width, whole.width); XCTAssertEqual(tiles.height, whole.height)
+        XCTAssertGreaterThan(whole.height, 128, "more than one row of tiles"); XCTAssertNotEqual(whole.height % 128, 0, "a partial tile")
+        XCTAssertLessThanOrEqual(maxDiff(gpu.read(tiles), gpu.read(whole)), 2.0 / 255)
+
+        // Through the developer: the bottom-right partial tile matches the same pixels of the whole frame.
+        let (dev, id, url) = try await stored(width: 1300, height: 1100)
+        var brush = Mask(kind: .brush); brush.local.clarity = 0.5
+        brush.strokes = [BrushStroke(points: [0.8, 0.97, 0.99, 0.97], radius: 0.1)]
+        var recipe = Recipe.neutral; recipe.masks = [brush]
+        let session = try await dev.session(id, recipe: recipe, source: .processed)
+        let region = CGRect(x: 1024, y: 1024, width: 276, height: 76)
+        let tile = gpu.read(try session.tile(region))
+        let full = try graph.render(try RawDecoder(gpu: gpu).decode(url, region: CGRect(x: 0, y: 0, width: 1300, height: 1100)),
+                                    recipe: recipe, seed: Developer.seed(for: id))
+        let same = gpu.read(try graph.crop(full, to: MTLRegionMake2D(1024, 1024, 276, 76)))
+        var plain = recipe; plain.masks = []
+        let unmasked = gpu.read(try graph.crop(try graph.render(try RawDecoder(gpu: gpu).decode(url, region: CGRect(x: 0, y: 0, width: 1300, height: 1100)),
+                                                                recipe: plain, seed: Developer.seed(for: id)), to: MTLRegionMake2D(1024, 1024, 276, 76)))
+        XCTAssertGreaterThan(maxDiff(same, unmasked), 2.0 / 255, "the mask reaches the tile")
+        XCTAssertLessThanOrEqual(maxDiff(tile, same), 2.0 / 255)
+    }
+
+    func testAMaskWithoutDetailNeedsNoPrePass() {
+        var m = Mask(kind: .brush); m.local.exposure = 1
+        var r = Recipe.neutral; r.masks = [m]
+        XCTAssertFalse(SpatialPass.needed(r))
+        m.local.sharpen = 0.3; r.masks = [m]
+        XCTAssertTrue(SpatialPass.needed(r))
+    }
+
+    private func maxDiff(_ a: [Float], _ b: [Float]) -> Float {
+        a.count == b.count ? zip(a, b).map { abs($0 - $1) }.max() ?? 0 : .infinity
+    }
+
     /// A brightness, a colour and a brush mask, each +0.7 stops.
     private var threeMasks: [Mask] {
         var bright = Mask(kind: .brightness); bright.low = 0.4

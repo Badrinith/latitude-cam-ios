@@ -37,6 +37,24 @@ final class DetailSpeedTests: XCTestCase {
         XCTAssertLessThan(each, 1.0)
     }
 
+    func testPreviewDevelopTimeWithDetailMasks() async throws {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        try await store.add(n, files: [.sensorRAW: try fixture("sensor.dng")])
+        let dev = try Developer(gpu: gpu, store: store)
+        var r = Recipe.neutral
+        for y in [0.3, 0.7] {
+            var m = Mask(kind: .brush); m.local.clarity = 1
+            m.strokes = [BrushStroke(points: [0.1, y, 0.9, y], radius: 0.15)]
+            r.masks.append(m)
+        }
+        _ = try await dev.preview(n.id, recipe: r, longEdge: 1200)
+        let t0 = Date(); for _ in 0..<5 { _ = try await dev.preview(n.id, recipe: r, longEdge: 1200) }
+        let each = Date().timeIntervalSince(t0) / 5
+        print("PREVIEW_DETAIL_MASK_SECONDS \(each)")
+        XCTAssertLessThan(each, 1.0)
+    }
+
     func testFullExportTimeWithDetail() async throws {
         let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
         let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .everyDetailTool, layers: [.sensorRAW], processed: false, photosAssetID: nil)
