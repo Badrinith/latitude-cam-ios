@@ -178,4 +178,27 @@ final class SettingsScreenTests: XCTestCase {
                        "Its 12 frames leave Film-Prograph. None of them are in Photos, so they will be gone for good.")
         XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 1), "Its 1 frame leaves Film-Prograph. It is not in Photos, so it will be gone for good.")
     }
+
+    private func profile(_ lens: String, mean: Double, worst: Double, model: String = "iPhone Duo") -> CameraProfile {
+        CameraProfile(model: model, lens: lens, kind: .sensorRAW, matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                      meanDeltaE: mean, worstDeltaE: worst, shots: 3, fitted: "2026-12-12")
+    }
+
+    func testAboutListsThisPhone() {
+        let list = [profile("iPhone Duo back camera 6.86mm f/1.78", mean: 1.84, worst: 4.21),
+                    profile("iPhone Duo back ultra wide camera 2.2mm f/2.2", mean: 2.31, worst: 5.06),
+                    profile("Other back camera 9mm f/2", mean: 1, worst: 2, model: "Other")]
+        let rows = SettingsScreen.colourRows(list, model: "iPhone Duo", locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(SettingsScreen.colourAccuracy, "Colour accuracy")
+        XCTAssertEqual(rows.map(\.label), ["6.86 mm", "2.2 mm"])
+        XCTAssertEqual(rows.map(\.figure), ["ΔE 1.8 average, 4.2 worst", "ΔE 2.3 average, 5.1 worst"])
+        XCTAssertEqual(rows[0].spoken, "6.86 mm, Delta E 1.8 average, 4.2 worst")
+    }
+
+    func testAboutWhenUncalibrated() {
+        XCTAssertTrue(SettingsScreen.colourRows([], model: "iPhone Duo").isEmpty)
+        XCTAssertTrue(SettingsScreen.colourRows([profile("x 6mm", mean: 1, worst: 2)], model: nil).isEmpty)     // no RAW to name the phone
+        XCTAssertTrue(SettingsScreen.colourRows([profile("x 6mm", mean: 1, worst: 2)], model: "Another").isEmpty)
+        XCTAssertEqual(SettingsScreen.uncalibrated, "This iPhone is not calibrated yet")
+    }
 }

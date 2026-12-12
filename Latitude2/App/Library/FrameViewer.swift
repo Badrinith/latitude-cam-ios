@@ -121,7 +121,7 @@ struct FrameViewer: View {
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .paneSheet(isPresented: $showingNegative) { if let current { NegativeSheet(model: model, id: current) } }
+        .paneSheet(isPresented: $showingNegative) { if let current { NegativeSheet(model: model, id: current).id(current) } }
         .paneSheet(item: $exporting) { e in ExportSheet(model: e.model).recipeNotice().presentationDetents([.large]) }
         .fullScreenCover(item: $editing) { n in
             EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }.recipeNotice()

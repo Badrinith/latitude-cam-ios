@@ -77,4 +77,61 @@ import LatitudeKit
     func testShortNames() {
         XCTAssertEqual([Source.sensorRAW, .proRAW, .processed].map(NegativeSheet.name), ["Sensor RAW", "ProRAW 48 MP", "Camera photo"])
     }
+
+    private func profile(_ lens: String = "iPhone Duo back camera 6.86mm f/1.78", mean: Double = 1.84, worst: Double = 4.21) -> CameraProfile {
+        CameraProfile(model: "iPhone Duo", lens: lens, kind: .sensorRAW, matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                      meanDeltaE: mean, worstDeltaE: worst, shots: 3, fitted: "2026-12-12")
+    }
+    private let en = Locale(identifier: "en_US")
+
+    func testSheetSaysNotCalibrated() {
+        XCTAssertEqual(NegativeSheet.profileLine(nil, locale: en), "Colour profile · Not calibrated")
+    }
+
+    func testSheetShowsTheFigure() {
+        XCTAssertEqual(NegativeSheet.profileLine(profile(), locale: en), "Colour profile · ΔE 1.8 average, 4.2 worst")
+        XCTAssertEqual(NegativeSheet.profileSpoken(profile(), locale: en), "Colour profile, Delta E 1.8 average, 4.2 worst")
+        XCTAssertEqual(NegativeSheet.profileLine(profile(mean: 1.84, worst: 4.21), locale: Locale(identifier: "de_DE")),
+                       "Colour profile · ΔE 1,8 average, 4,2 worst")      // the reader's decimal separator
+    }
+
+    /// With no profiles the model finds none and lists no About rows.
+    func testTheModelFindsNoProfileWhenTheListIsEmpty() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let darkroom = try Darkroom(root: root, library: MemoryPhotoLibrary())
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let gallery = GalleryModel(darkroom: darkroom, images: images, profiles: [])
+        let none = await gallery.colourProfile(of: UUID())
+        XCTAssertNil(none)
+        let rows = await gallery.colourAccuracy()
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    func testTheColourLookupRestartsOnAnotherFrameWithTheSameLayers() {
+        let layers: Set<Layer> = [.sensorRAW]
+        XCTAssertNotEqual(NegativeSheet.colourKey(id: UUID(), layers: layers, source: .sensorRAW), NegativeSheet.colourKey(id: UUID(), layers: layers, source: .sensorRAW))
+        let id = UUID()      // the same frame, the same layers, a different layer developed
+        XCTAssertNotEqual(NegativeSheet.colourKey(id: id, layers: layers, source: .sensorRAW), NegativeSheet.colourKey(id: id, layers: layers, source: .processed))
+    }
+
+    /// Non-empty list: a processed-only frame and a RAW file that cannot be read both give no profile, never a number.
+    func testLookupsGiveNoFigureForProcessedOrUnreadableFiles() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let darkroom = try Darkroom(root: root, library: MemoryPhotoLibrary())
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let gallery = GalleryModel(darkroom: darkroom, images: images, profiles: [profile()])
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        func add(_ layer: Layer, _ ext: String) async throws -> UUID {
+            let file = root.appendingPathComponent(UUID().uuidString + "." + ext)
+            try Data("not an image".utf8).write(to: file)
+            let n = negative([layer])
+            try await darkroom.store.add(n, files: [layer: file])
+            return n.id
+        }
+        let processed = try await add(.processed, "jpg"), raw = try await add(.sensorRAW, "dng")
+        let a = await gallery.colourProfile(of: processed), b = await gallery.colourProfile(of: raw)
+        XCTAssertNil(a); XCTAssertNil(b)
+        let rows = await gallery.colourAccuracy()
+        XCTAssertTrue(rows.isEmpty)
+    }
 }

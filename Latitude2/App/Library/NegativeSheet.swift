@@ -17,6 +17,23 @@ struct NegativeSheet: View {
     static let deleteMessage = "This frame keeps its other layers. This can't be undone."
     static func deleteTitle(_ p: Plate) -> String { "Delete the \(p.title)?" }
     static let processedLine = "Processed negative: the camera's own photo, with less room to change."
+    /// The measured colour error of a frame's RAW profile as the app words it, one decimal in the reader's locale.
+    static func profileLine(_ p: CameraProfile?, locale: Locale = .current) -> String {
+        guard let p else { return "Colour profile · Not calibrated" }
+        return "Colour profile · \(figure(p, locale: locale, delta: "ΔE"))"
+    }
+    /// What VoiceOver reads: "ΔE" spelled out.
+    static func profileSpoken(_ p: CameraProfile?, locale: Locale = .current) -> String {
+        guard let p else { return "Colour profile, not calibrated" }
+        return "Colour profile, \(figure(p, locale: locale, delta: "Delta E"))"
+    }
+    static func figure(_ p: CameraProfile, locale: Locale = .current, delta: String = "ΔE") -> String {
+        func n(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1)).locale(locale)) }
+        return "\(delta) \(n(p.meanDeltaE)) average, \(n(p.worstDeltaE)) worst"
+    }
+    /// The colour lookup restarts when the sheet moves to another frame, even one with the same layers.
+    struct ColourKey: Hashable { let id: UUID, layers: Set<Layer>, source: Source }
+    static func colourKey(id: UUID, layers: Set<Layer>, source: Source) -> ColourKey { ColourKey(id: id, layers: layers, source: source) }
     static let neverChanged = "The negative is never changed. Developing again makes a new photo with any film."
 
     /// The films whose latitude, at this frame's exposure, push and whites, holds the frame's whole range: developing again in one of
@@ -71,6 +88,7 @@ struct NegativeSheet: View {
     let model: GalleryModel, id: UUID
     @State private var loaded: [Layer: Int64]?     // nil until the sizes are read
     @State private var reading: MeterReading?      // the frame's own, from its negative; nil until read
+    @State private var colour: CameraProfile??     // nil until read (and for a processed-only frame); then the best RAW's profile, if any
     @State private var doomed: Plate?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -114,6 +132,13 @@ struct NegativeSheet: View {
                     footer(n).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
                 }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
+                .task(id: Self.colourKey(id: id, layers: n.layers, source: Source.chosen(for: n))) {
+                    // Processed files are never profiled, so a frame developed from its processed layer shows no line.
+                    colour = nil
+                    guard Source.chosen(for: n) != .processed else { return }
+                    let read = await model.colourProfile(of: id)
+                    if !Task.isCancelled { colour = .some(read) }
+                }
                 .task(id: Source.chosen(for: n)) { reading = await model.reading(of: id) }
             }
         }
@@ -166,6 +191,12 @@ struct NegativeSheet: View {
                 }
             }
             .plate(.rect(cornerRadius: 22))
+            if let colour {
+                Text(Self.profileLine(colour)).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.top, 12)
+                    .accessibilityLabel(Self.profileSpoken(colour))
+            }
             if n.processed {
                 Text(Self.processedLine).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 12).padding(.top, 12)
             }
