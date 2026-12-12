@@ -220,4 +220,92 @@ import LatitudeKit
         m.pick(.stock(id: "harvest-200"))
         XCTAssertEqual(m.recipe.film.grainSize, 0.4)
     }
+
+    // MARK: Masks
+
+    func testAddDeleteAndUndo() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.colour))
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .colour)])
+        m.undo(); XCTAssertTrue(m.recipe.masks.isEmpty); XCTAssertFalse(m.canUndo)
+        m.redo(); XCTAssertEqual(m.recipe.masks.map(\.id), [id])
+        m.deleteMask(id)
+        XCTAssertTrue(m.recipe.masks.isEmpty)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks, [Mask(id: id, kind: .colour)])
+    }
+
+    func testAddStopsAtEight() throws {
+        let (m, _) = try make()
+        for _ in 0..<8 { XCTAssertNotNil(m.addMask(.brush)) }
+        let before = m.recipe
+        XCTAssertNil(m.addMask(.brush))
+        XCTAssertEqual(m.recipe, before)
+        XCTAssertEqual(MaskPanel.addHint(count: 8), "Eight masks is the most. Delete one to add another.")
+    }
+
+    // Ruling 1: deleting ends the drag first, so the drag and the delete are two undo steps.
+    func testDeletingTheChosenMaskMidDragIsSafe() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brightness))
+        let key = \Recipe.[mask: id].local.exposure
+        m.beginGesture()
+        m.change { $0[keyPath: key] = 1 }
+        m.deleteMask(id)
+        m.change { $0[keyPath: key] = 2 }
+        m.endGesture()
+        XCTAssertTrue(m.recipe.masks.isEmpty)
+        m.undo()
+        XCTAssertEqual(m.recipe.masks.map(\.id), [id]); XCTAssertEqual(m.recipe[mask: id].local.exposure, 1)
+        m.undo()
+        XCTAssertEqual(m.recipe[mask: id].local.exposure, 0); XCTAssertEqual(m.recipe.masks.count, 1)
+    }
+
+    func testResetToolOnAMaskSliderIsZero() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.colour))
+        m.change { $0[mask: id].local.contrast = 0.4 }
+        m.resetTool(\.[mask: id].local.contrast)
+        XCTAssertEqual(m.recipe[mask: id].local.contrast, 0)
+        XCTAssertEqual(m.recipe.masks.map(\.id), [id])
+    }
+
+    func testPasteCarriesToneMasksButNotBrushes() throws {
+        var look = Recipe.neutral
+        let bright = Mask(kind: .brightness), brush = Mask(kind: .brush)
+        look.masks = [bright, brush]
+        let (a, d) = try make(look)
+        a.copy()
+        var frame = Recipe.neutral
+        let own = Mask(kind: .brush), colour = Mask(kind: .colour)
+        frame.masks = [own, colour]
+        frame.crop.aspect = .square
+        let (b, _) = try make(frame, on: d)
+        b.paste()
+        XCTAssertEqual(Set(b.recipe.masks.map(\.id)), [bright.id, own.id])
+        XCTAssertEqual(b.recipe.crop, frame.crop)
+        let (c, _) = try make(frame, on: d)
+        c.apply(NamedRecipe(name: "Look", recipe: look))
+        XCTAssertEqual(Set(c.recipe.masks.map(\.id)), [bright.id, own.id])
+        XCTAssertEqual(c.recipe.crop, frame.crop)
+    }
+
+    func testResetInMasksResetsTheLook() throws {
+        var r = Recipe.neutral
+        r.masks = [Mask(kind: .brightness), Mask(kind: .brush)]
+        let (m, _) = try make(r)
+        m.reset()
+        XCTAssertEqual(m.recipe, m.unedited)
+        XCTAssertEqual(m.recipe.masks, [])
+    }
+
+    // Ruling 6: a mask that changes something, then compare shows the unmasked base.
+    func testCompareShowsNoMasks() throws {
+        let (m, _) = try make()
+        let id = try XCTUnwrap(m.addMask(.brightness))
+        m.change { $0[mask: id].local.exposure = 1 }
+        m.comparing = true
+        XCTAssertTrue(m.shown.masks.isEmpty)
+        XCTAssertEqual(m.shown, m.unedited)
+    }
 }

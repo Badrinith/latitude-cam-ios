@@ -236,4 +236,16 @@ extension EditorRendererTests {
         // The crop's window does not change the canvas: it shows the whole box.
         XCTAssertTrue(EditorRenderer.canvasSize(Crop(aspect: .square, rect: CGRect(x: 0.2, y: 0, width: 0.6, height: 1)), fullSize: full, longEdge: 400) == (400, 300))
     }
+
+    func testTheOverlayRedraws() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
+        await r.open(id, source: .processed, longEdge: 64)
+        var mask = Mask(kind: .brightness); mask.low = 0; mask.high = 1    // selects every pixel
+        var recipe = Recipe.neutral; recipe.masks = [mask]
+        r.show(recipe); await r.idle()
+        let plain = gpu.read(try XCTUnwrap(r.offscreen)), renders = r.renders
+        r.show(recipe, mask: mask.id); await r.idle()
+        XCTAssertEqual(r.renders, renders + 1)
+        XCTAssertNotEqual(gpu.read(try XCTUnwrap(r.offscreen)), plain)
+    }
 }

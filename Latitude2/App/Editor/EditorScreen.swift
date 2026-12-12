@@ -12,6 +12,8 @@ struct EditorScreen: View {
     @State private var perspective = false           // Crop: the Vertical and Horizontal sliders shown; not saved
     @State private var band = MixerBand.red          // the Mixer panel's chosen band; not saved
     @State private var tone = 1                      // the Grade panel's chosen wheel, Midtones first; not saved
+    @State private var chosen: UUID?                 // the Masks panel's chosen mask; not saved
+    @State private var overlay = true                // the chosen mask tinted red; not saved
     @State private var aspect: CGFloat = 3 / 4
     @State private var longEdge = 0                  // the decode's long edge, set once from the first screen size
     @State private var opened = false
@@ -31,9 +33,9 @@ struct EditorScreen: View {
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let channels: [(name: String, key: WritableKeyPath<Recipe, [Double]>, colour: Color)] = [
-        ("All", \.curve.all, ControlStyle.text), ("Red", \.curve.red, Color(hex: 0xFF5A4A)),
-        ("Green", \.curve.green, Color(hex: 0x3FCF6A)), ("Blue", \.curve.blue, Color(hex: 0x4F8DFF)),
+    static let channels: [(name: String, key: WritableKeyPath<ToneCurves, [Double]>, colour: Color)] = [
+        ("All", \.all, ControlStyle.text), ("Red", \.red, Color(hex: 0xFF5A4A)),
+        ("Green", \.green, Color(hex: 0x3FCF6A)), ("Blue", \.blue, Color(hex: 0x4F8DFF)),
     ]
 
     init(negative: Negative, darkroom: Darkroom, images: FrameImages, onClose: @escaping () -> Void) {
@@ -99,7 +101,8 @@ struct EditorScreen: View {
         .background(GalleryStyle.background)
         .tint(.amber)
         .task(id: longEdge) { await open() }
-        .onChange(of: model.shown) { _, r in renderer?.show(r) }
+        .onChange(of: model.shown) { show() }
+        .onChange(of: overlaid) { show() }
         .onChange(of: renderer?.reopenedSize) { _, s in if let s { aspect = s.width / s.height } }
         .task(id: thumbnailKey) { await renderThumbnails() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -130,9 +133,14 @@ struct EditorScreen: View {
         if let s = try? await darkroom.developer.fullSize(negative.id, source: source, lensCorrection: model.shown.optics.lensCorrection, cropped: false), s.width > 0, s.height > 0 {
             aspect = s.width / s.height
         }
-        renderer.show(model.shown)
+        show()
         await renderer.open(negative.id, source: source, longEdge: longEdge, lensCorrection: model.shown.optics.lensCorrection)
     }
+
+    /// The mask tinted on the picture: the chosen one, in the Masks group, with Show mask on and Compare not held.
+    private var overlaid: UUID? { group == .masks && overlay && !model.comparing ? chosen : nil }
+
+    private func show() { renderer?.show(model.shown, mask: overlaid) }
 
     /// What the strip's pictures depend on: the recipe outside the Film group, with its fade and push. Nil (wait) until the
     /// picture is open, while a drag is on, or with another group shown.
@@ -224,6 +232,7 @@ struct EditorScreen: View {
             // A drag on the panel being removed would otherwise stay open and join the next drag's undo step.
             .onChange(of: group) { model.endGesture() }
             .onChange(of: band) { model.endGesture() }
+            .onChange(of: chosen) { model.endGesture() }
             .place(layout.groups)
             panel(layout.panel.height).disabled(!ready).padding(.horizontal, 4).place(layout.panel)
             HStack(spacing: 8) {     // the camera's 60 pt pitch
@@ -313,7 +322,7 @@ struct EditorScreen: View {
     @ViewBuilder private func panel(_ height: CGFloat) -> some View {
         Group {
             if group == .curve {
-                curve
+                curve(\.curve)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -327,6 +336,9 @@ struct EditorScreen: View {
                         if group == .optics { lensCorrection }
                         if group == .crop { cropKeys }
                         if group == .effects { effectKeys }
+                        if group == .masks {
+                            MaskPanel(model: model, chosen: $chosen, overlay: $overlay, slider: slider) { AnyView(curve($0).frame(height: 300)) }
+                        }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         // Crop shows Straighten, and the perspective pair once Perspective is on.
                         ForEach(panelTools, id: \.key) { slider($0) }
@@ -401,7 +413,7 @@ struct EditorScreen: View {
         .padding(.top, 8)
     }
 
-    private func slider(_ t: Tool) -> some View {
+    private func slider(_ t: Tool) -> ToolSlider {
         let lo = t.range.lowerBound, span = t.range.upperBound - lo
         let v = model.recipe[keyPath: t.key], crop = group == .crop
         func set(_ new: Double) {
@@ -411,7 +423,8 @@ struct EditorScreen: View {
             if crop { model.changeCrop(fullSize: fullSize) { c in var r = Recipe.neutral; r.crop = c; r[keyPath: t.key] = snapped; c = r.crop } }
             else { model.change { $0[keyPath: t.key] = snapped } }
         }
-        return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: (v - lo) / span, origin: lo < 0 ? 0.5 : 0,
+        let position = v.isFinite ? min(1, max(0, (v - lo) / span)) : 0   // a recipe file may hold any value
+        return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: position, origin: lo < 0 ? 0.5 : 0,
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
                           reset: { if crop { model.endGesture(); set(Recipe.neutral[keyPath: t.key]) } else { model.resetTool(t.key) } },
                           adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint,
@@ -428,6 +441,7 @@ struct EditorScreen: View {
     /// Straighten is a ruler; the Mixer's sliders show the colour they move through; the rest fill amber from zero.
     private func trackStyle(_ t: Tool) -> TrackStyle {
         if t.key == \Recipe.crop.straighten { return .ruler }
+        if group == .masks, t.label == "Hue" { return .gradient(stride(from: 0.0, through: 360, by: 60).map { Self.hueColour($0) }) }
         guard group == .mixer else { return .fill }
         let i = MixerBand.allCases.firstIndex(of: band) ?? 0, all = MixerBand.allCases
         let prev = all[(i + all.count - 1) % all.count], next = all[(i + 1) % all.count]
@@ -440,7 +454,12 @@ struct EditorScreen: View {
 
     /// A band's colour in Display P3, at OKLCH lightness and chroma.
     static func bandColour(_ b: MixerBand, lightness: Float = 0.7, chroma: Float = 0.15) -> Color {
-        let c = OKLab.p3(SIMD3(lightness, chroma * Float(cos(b.hue * .pi / 180)), chroma * Float(sin(b.hue * .pi / 180))))
+        hueColour(b.hue, lightness: lightness, chroma: chroma)
+    }
+
+    /// An OKLCH hue in degrees, in Display P3.
+    static func hueColour(_ hue: Double, lightness: Float = 0.7, chroma: Float = 0.15) -> Color {
+        let c = OKLab.p3(SIMD3(lightness, chroma * Float(cos(hue * .pi / 180)), chroma * Float(sin(hue * .pi / 180))))
         return Color(.displayP3, red: Double(encode(c.x)), green: Double(encode(c.y)), blue: Double(encode(c.z)))
     }
 
@@ -588,8 +607,9 @@ struct EditorScreen: View {
                               }, side: side)
     }
 
-    private var curve: some View {
-        let c = Self.channels[channel]
+    /// The channel keys over the plate for `curves`: the picture's, or a mask's.
+    private func curve(_ curves: WritableKeyPath<Recipe, ToneCurves>) -> some View {
+        let c = Self.channels[channel], key = curves.appending(path: c.key)
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
                 ForEach(Self.channels.indices, id: \.self) { i in
@@ -597,17 +617,17 @@ struct EditorScreen: View {
                 }
                 Spacer(minLength: 0)
             }
-            CurvePlate(points: model.recipe[keyPath: c.key], colour: c.colour, channel: c.name,
+            CurvePlate(points: model.recipe[keyPath: key], colour: c.colour, channel: c.name,
                        begin: model.beginGesture,
                        move: { i, v in
                            let v = (v * 100).rounded() / 100
-                           if model.recipe[keyPath: c.key][i] != v { model.change { $0[keyPath: c.key][i] = v } }
+                           if model.recipe[keyPath: key][i] != v { model.change { $0[keyPath: key][i] = v } }
                        },
                        end: model.endGesture,
-                       reset: { model.resetTool(c.key) },
+                       reset: { model.resetTool(key) },
                        adjust: { i, d in
-                           let v = min(1, max(0, ((model.recipe[keyPath: c.key][i] + 0.01 * Double(d)) * 100).rounded() / 100))
-                           model.change { $0[keyPath: c.key][i] = v }
+                           let v = min(1, max(0, ((model.recipe[keyPath: key][i] + 0.01 * Double(d)) * 100).rounded() / 100))
+                           model.change { $0[keyPath: key][i] = v }
                        })
         }
         .padding(.bottom, 4)

@@ -4,7 +4,7 @@ import UIKit
 
 /// The editor's groups of tools, in the mockup's order. The mockup's later eight groups come in later phases.
 enum EditorGroup: CaseIterable {
-    case film, light, curve, colour, mixer, grade, detail, optics, crop, effects
+    case film, light, curve, colour, mixer, grade, detail, optics, crop, masks, effects
 
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum EditorGroup: CaseIterable {
         case .detail: "Detail"
         case .optics: "Optics"
         case .crop: "Crop"
+        case .masks: "Masks"
         case .effects: "Effects"
         }
     }
@@ -30,6 +31,10 @@ struct Tool {
     let step: Double
     /// VoiceOver: what the slider does, where the label alone cannot say.
     var hint: String?
+    /// How the reading is written, where the key path alone cannot say (a mask's).
+    var reads: Readout? = nil
+
+    enum Readout { case stops, percent, degrees }
 
     /// The group's sliders. Curve has none; Colour's temperature is drawn on its own above these, as it may be "as shot".
     static func tools(_ g: EditorGroup) -> [Tool] {
@@ -45,7 +50,7 @@ struct Tool {
             return [Tool(label: "Exposure", key: \.exposure, range: -3...3, step: 0.05),
                     signed("Contrast", \.contrast), signed("Highlights", \.highlights), signed("Shadows", \.shadows),
                     signed("Whites", \.whites), signed("Blacks", \.blacks)]
-        case .curve, .mixer:
+        case .curve, .mixer, .masks:
             return []
         case .colour:
             return [signed("Tint", \.tint), signed("Vibrance", \.vibrance), signed("Saturation", \.saturation)]
@@ -82,11 +87,15 @@ struct Tool {
     /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of
     /// 100 ("+12", "18").
     static func readout(_ v: Double, _ t: Tool) -> String {
-        let v = min(max(v, t.range.lowerBound), t.range.upperBound)   // a recipe file may hold any finite value; Int() traps on a huge one
-        if t.key == \Recipe.exposure {
-            let r = (v * 100).rounded() / 100
-            return sign(r) + String(format: "%.2f", abs(r))
+        // A recipe file may hold any value; Int() traps on a huge one or NaN.
+        let v = v.isFinite ? min(max(v, t.range.lowerBound), t.range.upperBound) : 0
+        switch t.reads {
+        case .stops?: return stops(v)
+        case .percent?: return "\(Int((v * 100).rounded()))%"
+        case .degrees?: return "\(Int(v.rounded()))°"
+        case nil: break
         }
+        if t.key == \Recipe.exposure { return stops(v) }
         if t.key == \Recipe.film.push {
             let thirds = Int((v * 3).rounded()), whole = abs(thirds) / 3
             let s = (whole > 0 ? "\(whole)" : "") + ["", "⅓", "⅔"][abs(thirds) % 3]
@@ -107,6 +116,11 @@ struct Tool {
     static func snap(_ v: Double, _ t: Tool) -> Double {
         let perUnit = (1 / t.step).rounded()
         return min(t.range.upperBound, max(t.range.lowerBound, (v * perUnit).rounded() / perUnit))
+    }
+
+    private static func stops(_ v: Double) -> String {
+        let r = (v * 100).rounded() / 100
+        return sign(r) + String(format: "%.2f", abs(r))
     }
 
     private static func sign(_ v: Double) -> String { v > 0 ? "+" : v < 0 ? "\u{2212}" : "" }

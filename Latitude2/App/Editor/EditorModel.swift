@@ -122,9 +122,34 @@ import LatitudeKit
 
     func reset() { endGesture(); set(unedited) }
     func copy() { darkroom.copied = recipe }
-    // A crop belongs to its frame (builder's call 6): a pasted or named look keeps this frame's.
-    func paste() { endGesture(); if var r = darkroom.copied { r.crop = recipe.crop; set(r) } }
-    func apply(_ named: NamedRecipe) { endGesture(); var r = named.recipe; r.crop = recipe.crop; set(r) }
+    func paste() { endGesture(); if let r = darkroom.copied { set(look(r)) } }
+    func apply(_ named: NamedRecipe) { endGesture(); set(look(named.recipe)) }
+
+    /// `r` as a look for this frame. A crop and brush strokes belong to one photo (builder's calls 6 and 11): this frame keeps
+    /// its own; the look's brightness and colour masks replace the frame's.
+    private func look(_ r: Recipe) -> Recipe {
+        var r = r
+        r.crop = recipe.crop
+        r.masks = r.masks.filter { $0.kind != .brush } + recipe.masks.filter { $0.kind == .brush }
+        return r
+    }
+
+    // MARK: Masks
+
+    /// A new mask with the defaults, as one undo step; nil once the recipe holds `Mask.limit`.
+    @discardableResult func addMask(_ kind: MaskKind) -> UUID? {
+        guard recipe.masks.count < Mask.limit else { return nil }
+        endGesture()
+        let m = Mask(kind: kind)
+        change { $0.masks.append(m) }
+        return m.id
+    }
+
+    /// Ends any drag first (its edit is its own step), then removes the mask as one undo step.
+    func deleteMask(_ id: UUID) {
+        endGesture()
+        change { $0.masks.removeAll { $0.id == id } }
+    }
 
     // MARK: Crop. `fullSize` is the upright picture's, in pixels.
 

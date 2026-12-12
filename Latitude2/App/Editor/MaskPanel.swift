@@ -1,0 +1,181 @@
+import LatitudeKit
+import SwiftUI
+
+/// The tools that work inside a mask, in four sections (builder's call 1).
+enum LocalSection: CaseIterable {
+    case light, colour, curve, detail
+
+    var title: String {
+        switch self {
+        case .light: "Light"
+        case .colour: "Colour"
+        case .curve: "Curve"
+        case .detail: "Detail"
+        }
+    }
+}
+
+extension Tool {
+    /// What a mask of `kind` picks, and how much of its changes apply.
+    static func selection(_ id: UUID, _ kind: MaskKind) -> [Tool] {
+        let feather = Tool(label: "Feather", key: \.[mask: id].feather, range: 0...1, step: 0.01, hint: "How softly the edge of the selection fades.")
+        let amount = Tool(label: "Amount", key: \.[mask: id].amount, range: 0...1, step: 0.01, hint: "How much of the mask's changes apply.", reads: .percent)
+        switch kind {
+        case .brightness:
+            return [Tool(label: "Darkest", key: \.[mask: id].low, range: 0...1, step: 0.01, hint: "The darkest tone the mask picks."),
+                    Tool(label: "Brightest", key: \.[mask: id].high, range: 0...1, step: 0.01, hint: "The brightest tone the mask picks."),
+                    feather, amount]
+        case .colour:
+            return [Tool(label: "Hue", key: \.[mask: id].hue, range: 0...360, step: 1, hint: "The colour the mask picks.", reads: .degrees),
+                    Tool(label: "Range", key: \.[mask: id].range, range: 1...90, step: 1, hint: "How far from that colour the mask reaches.", reads: .degrees),
+                    feather, amount]
+        case .brush:
+            return [amount]
+        }
+    }
+
+    /// One section's sliders for the mask. Curve has none: the panel shows the mask's curve plate.
+    static func local(_ id: UUID, _ s: LocalSection) -> [Tool] {
+        func signed(_ label: String, _ key: WritableKeyPath<Recipe, Double>, hint: String? = nil) -> Tool {
+            Tool(label: label, key: key, range: -1...1, step: 0.01, hint: hint)
+        }
+        switch s {
+        case .light:
+            return [Tool(label: "Exposure", key: \.[mask: id].local.exposure, range: -3...3, step: 0.05, reads: .stops),
+                    signed("Contrast", \.[mask: id].local.contrast), signed("Highlights", \.[mask: id].local.highlights),
+                    signed("Shadows", \.[mask: id].local.shadows), signed("Whites", \.[mask: id].local.whites),
+                    signed("Blacks", \.[mask: id].local.blacks)]
+        case .colour:
+            return [signed("Temperature", \.[mask: id].local.temperature, hint: "Warmer or cooler than the rest of the picture."),
+                    signed("Tint", \.[mask: id].local.tint), signed("Vibrance", \.[mask: id].local.vibrance),
+                    signed("Saturation", \.[mask: id].local.saturation)]
+        case .curve:
+            return []
+        case .detail:
+            return [signed("Clarity", \.[mask: id].local.clarity), signed("Texture", \.[mask: id].local.texture),
+                    signed("Dehaze", \.[mask: id].local.dehaze),
+                    Tool(label: "Sharpen", key: \.[mask: id].local.sharpen, range: 0...1, step: 0.01)]
+        }
+    }
+}
+
+/// The Masks group: the masks as keys, the keys that add one, and for the chosen mask its selection and its local tools.
+/// Sliders and the curve come from the screen, so they begin, end, reset and adjust as every other group's.
+struct MaskPanel: View {
+    let model: EditorModel
+    @Binding var chosen: UUID?
+    @Binding var overlay: Bool
+    let slider: (Tool) -> ToolSlider
+    let curve: (WritableKeyPath<Recipe, ToneCurves>) -> AnyView
+    @State private var section = LocalSection.light
+
+    /// "Brush 2": the kind and its place in the recipe's masks, counted from 1.
+    static func title(_ r: Recipe, _ id: UUID) -> String {
+        guard let i = r.masks.firstIndex(where: { $0.id == id }) else { return "" }
+        return "\(r.masks[i].kind.title) \(i + 1)"
+    }
+
+    static func addHint(count: Int) -> String { count >= Mask.limit ? "Eight masks is the most. Delete one to add another." : "" }
+
+    static func symbol(_ k: MaskKind) -> String {
+        switch k {
+        case .brightness: "sun.max"
+        case .colour: "paintpalette"
+        case .brush: "paintbrush.pointed"
+        }
+    }
+
+    /// The chosen mask while the recipe still holds it (an undo or a reset may take it away).
+    private var mask: Mask? { chosen.flatMap { id in model.recipe.masks.first { $0.id == id } } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            masksRow
+            addRow
+            if let m = mask { controls(m).id(m.id) }    // a drag held across a change of mask ends there
+        }
+        .padding(.top, 6)
+        .onChange(of: section) { model.endGesture() }
+    }
+
+    @ViewBuilder private var masksRow: some View {
+        let masks = model.recipe.masks
+        if masks.isEmpty {
+            Text("Add a mask to change part of the picture.")
+                .font(.system(size: 14)).foregroundStyle(ControlStyle.muted)
+                .frame(minHeight: 44, alignment: .leading)
+        } else {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(masks) { m in
+                        GlassKey(title: Self.title(model.recipe, m.id), on: m.id == mask?.id) { chosen = chosen == m.id ? nil : m.id }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Masks")
+            .accessibilityValue(mask.map { Self.title(model.recipe, $0.id) } ?? "None")
+            .accessibilityAdjustableAction { d in
+                switch d {
+                case .increment: step(1)
+                case .decrement: step(-1)
+                @unknown default: break
+                }
+            }
+        }
+    }
+
+    /// VoiceOver: the next mask (+1) or the one before (−1), with None before the first.
+    private func step(_ by: Int) {
+        let ids: [UUID?] = [nil] + model.recipe.masks.map(\.id)
+        let i = ids.firstIndex(of: mask?.id) ?? 0
+        chosen = ids[min(ids.count - 1, max(0, i + by))]
+    }
+
+    private var addRow: some View {
+        let count = model.recipe.masks.count, full = count >= Mask.limit
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 0) {
+                ForEach(MaskKind.allCases, id: \.self) { k in
+                    LabelledGlyph(symbol: Self.symbol(k), title: k.title) {
+                        if let id = model.addMask(k) { chosen = id; overlay = true }
+                    }
+                    .opacity(full ? 0.38 : 1).disabled(full)
+                    .accessibilityHint(full ? Self.addHint(count: count) : "Adds a \(k.title.lowercased()) mask.")
+                }
+            }
+            if full {
+                Text(Self.addHint(count: count)).font(.system(size: 14)).foregroundStyle(ControlStyle.muted)
+            }
+        }
+    }
+
+    private func controls(_ m: Mask) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                LabelledGlyph(symbol: "circle.lefthalf.filled", title: "Invert", on: m.invert) {
+                    model.endGesture(); model.change { $0[mask: m.id].invert.toggle() }
+                }
+                .accessibilityHint("Picks the rest of the picture instead.")
+                LabelledGlyph(symbol: "eye", title: "Show mask", on: overlay) { overlay.toggle() }
+                    .accessibilityHint("Tints what the mask picks red.")
+                LabelledGlyph(symbol: "trash", title: "Delete") { model.deleteMask(m.id); chosen = nil }
+                    .accessibilityHint("Undo brings it back.")
+            }
+            ForEach(Tool.selection(m.id, m.kind), id: \.key) { slider($0) }
+            HStack(spacing: 8) {
+                ForEach(LocalSection.allCases, id: \.self) { s in
+                    GlassKey(title: s.title, on: s == section, fill: true) { section = s }
+                }
+            }
+            .padding(.vertical, 6)
+            if section == .curve {
+                curve(\.[mask: m.id].local.curve)
+            } else {
+                ForEach(Tool.local(m.id, section), id: \.key) { slider($0) }
+            }
+        }
+    }
+}
