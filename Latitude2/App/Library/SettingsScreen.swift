@@ -5,10 +5,10 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, frontScreen, haptics, storage, support, privacy, moreApps, about
+    case controls, frontScreen, display, haptics, storage, support, privacy, moreApps, about
 
     /// The list's plates, each under its header (`headers`, by index).
-    static let groups: [[SettingsCategory]] = [[.controls, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
+    static let groups: [[SettingsCategory]] = [[.controls, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
     static let headers: [String?] = ["CAMERA", "THIS PHONE", "HELP", nil]
 
     /// The plates as shown: the front screen only on a foldable; More apps, Privacy and Support once AppInfo has something for them.
@@ -34,6 +34,7 @@ enum SettingsCategory: CaseIterable, Hashable {
         switch self {
         case .controls: "Controls"
         case .frontScreen: "Front screen"
+        case .display: "Display and HDR"
         case .haptics: "Haptics and sound"
         case .storage: "Storage"
         case .support: "Support"
@@ -46,6 +47,7 @@ enum SettingsCategory: CaseIterable, Hashable {
         switch self {
         case .controls: "camera.aperture"
         case .frontScreen: "rectangle.portrait.on.rectangle.portrait"
+        case .display: "sun.max"
         case .haptics: "iphone.radiowaves.left.and.right"
         case .storage: "externaldrive"
         case .support: "questionmark.circle"
@@ -68,6 +70,7 @@ struct SettingsScreen: View {
     @State private var clicks = Preferences.clicks
     @State private var quickPreview = Preferences.quickPreview
     @State private var frontScreen = Preferences.frontScreen
+    @State private var hdrOnScreen = Preferences.hdrOnScreen
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
     @State private var keepDepth = Preferences.keepDepth
@@ -102,10 +105,11 @@ struct SettingsScreen: View {
     }
 
     /// What a category is set to, shown muted at the end of its row.
-    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false) -> String {
+    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false, hdrOnScreen: Bool = true) -> String {
         switch c {
         case .controls: kept      // what each shot keeps; the dial side is on the page
         case .frontScreen: frontScreen ? "On" : "Off"
+        case .display: hdrOnScreen ? "HDR on" : "HDR off"
         case .haptics: clicks ? "Clicks on" : "Clicks off"
         case .storage: bytes.map(Self.bytes) ?? ""
         case .support, .privacy, .moreApps: ""
@@ -132,7 +136,7 @@ struct SettingsScreen: View {
 
     private func value(_ c: SettingsCategory) -> String {
         Self.value(c, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
-                   version: AppInfo.version, frontScreen: frontScreen)
+                   version: AppInfo.version, frontScreen: frontScreen, hdrOnScreen: hdrOnScreen)
     }
 
     /// A new mail to support, with the app's version and the phone's model under the space for the message.
@@ -350,6 +354,7 @@ struct SettingsScreen: View {
         switch c {
         case .controls: controls
         case .frontScreen: front
+        case .display: display
         case .haptics: haptics
         case .storage: storage
         case .support: support
@@ -406,6 +411,8 @@ struct SettingsScreen: View {
             note("While the phone is open and the camera is running, the outside screen shows the viewfinder, so the people you photograph can see the picture.")
         }
     }
+
+    private var display: some View { DisplayPage(on: $hdrOnScreen) }
 
     private var haptics: some View {
         SettingsGroup {
@@ -685,6 +692,25 @@ struct SettingsScreen: View {
 }
 
 /// A plate of rows with hairlines between them, as the mockup's groups are.
+/// The Display and HDR page: the one switch, and what it does.
+struct DisplayPage: View {
+    @Binding var on: Bool
+    static let note = "Bright highlights in the editor and viewfinder shine brighter, as they will in an HDR export. Off uses less battery."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                Toggle("HDR on screen", isOn: $on)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                    .onChange(of: on) { _, on in Preferences.hdrOnScreen = on }
+            }
+            Text(Self.note).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
+        }
+    }
+}
+
 private struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
