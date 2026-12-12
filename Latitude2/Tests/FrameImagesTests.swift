@@ -23,6 +23,23 @@ final class FrameImagesTests: XCTestCase {
     private func grey(_ v: UInt8) throws -> URL { try ProcessedHEIF.grey(v, w: 640, h: 480, in: FileManager.default.temporaryDirectory) }
     private func images() -> FrameImages { FrameImages(developer: developer, store: store, cacheFolder: cache) }
 
+    /// A newly shipped profile changes the decode, so it must change the key; an empty list leaves the key as it was.
+    func testTheCacheKeyFollowsTheShippedProfiles() async {
+        let id = UUID()
+        let plain = FrameImages(developer: developer, store: store, cacheFolder: cache, profiles: [])
+        let a = await plain.key(id, 256, .neutral, .sensorRAW), none = try? XCTUnwrap(a)
+        XCTAssertEqual(none, "\(id.uuidString)-256-\(FrameImages.digest(.neutral)!)-d\(FrameImages.developVersion)-sensorRAW")
+        let p = CameraProfile(model: "M", lens: "L", kind: .sensorRAW, matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1], meanDeltaE: 1, worstDeltaE: 2, shots: 3, fitted: "2026-01-02")
+        var q = p; q.matrix[0] = 0.9
+        let with = FrameImages(developer: developer, store: store, cacheFolder: cache, profiles: [p])
+        let again = FrameImages(developer: developer, store: store, cacheFolder: cache, profiles: [p])
+        let other = FrameImages(developer: developer, store: store, cacheFolder: cache, profiles: [q])
+        let k1 = await with.key(id, 256, .neutral, .sensorRAW), k2 = await again.key(id, 256, .neutral, .sensorRAW), k3 = await other.key(id, 256, .neutral, .sensorRAW)
+        XCTAssertNotEqual(k1, a)
+        XCTAssertEqual(k1, k2)
+        XCTAssertNotEqual(k1, k3)
+    }
+
     func testDevelopsToDisplayP3AtTheLongEdgeAndKeepsTheBrightness() async throws {
         let id = try await add(try grey(119)), fi = images()
         let got = await fi.image(id, recipe: .neutral, longEdge: 256); let img = try XCTUnwrap(got)

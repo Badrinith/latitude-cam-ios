@@ -24,6 +24,8 @@ public enum ChartToolError: Error, LocalizedError, Equatable {
     case mixed(file: String, what: String)
     case badFit
     case orientation(file: String)
+    case notNeutral(file: String, rg: Double, bg: Double)
+    case cornersNeedOneShot
     case cannotWriteOverlay(path: String)
     case duplicate(file: String)
     case unreadableProfiles(path: String)
@@ -40,7 +42,10 @@ public enum ChartToolError: Error, LocalizedError, Equatable {
         case .clipped(let f, let p): "\(f): patch \(p) is clipped (a channel is at 98% of full scale or more). Lower the exposure and shoot again."
         case .tooDark(let f): "\(f): the grey patches 20 to 23 are black, so the shot cannot be neutralised."
         case .mixed(let f, let what): "\(f) differs from the first shot in \(what); one run measures one model, one lens and one kind of RAW."
-        case .orientation(let f): "\(f): The chart looks upside down or mirrored. Check --corners: clockwise from the brown patch's corner."
+        case .orientation(let f): "\(f): the chart looks upside down or mirrored. Check --corners: clockwise from the brown patch's corner."
+        case .notNeutral(let f, let rg, let bg):
+            "\(f): the light is not neutral enough (R/G \(String(format: "%.2f", rg)), B/G \(String(format: "%.2f", bg))); shoot in daylight with white balance set to the grey card"
+        case .cornersNeedOneShot: "--corners fits one framing; give it with a single photo, or leave it out so each shot's chart is found."
         case .cannotWriteOverlay(let p): "The overlay picture \(p) could not be written."
         case .duplicate(let f): "\(f) was given twice; each shot counts once."
         case .badFit: "The fit did not produce a usable matrix."
@@ -71,7 +76,7 @@ public enum ChartTool {
     // MARK: Loading
 
     /// Decodes a RAW uncorrected (no profile list, so a fit never stacks on an existing profile).
-    public static func load(_ url: URL, kind: Source?) throws -> ChartShot {
+    public static func load(_ url: URL, kind: Source) throws -> ChartShot {
         let name = url.lastPathComponent
         guard !RawDecoder.isProcessed(url) else { throw ChartToolError.processed(file: name) }
         guard let id = CameraProfiles.identity(of: url, kind: kind) else { throw ChartToolError.noIdentity(file: name) }
@@ -250,11 +255,12 @@ public enum ChartTool {
     /// Measures every shot, fits one matrix, prints the report and (unless `dryRun`) merges the entry into `profiles`.
     /// The file is written only after every shot has succeeded; any throw leaves it untouched.
     @discardableResult
-    public static func run(_ files: [URL], kind: Source? = nil, corners: [CGPoint]? = nil, profiles: URL, dryRun: Bool = false,
-                           today: Date = Date(), load: (URL, Source?) throws -> ChartShot = { try ChartTool.load($0, kind: $1) },
+    public static func run(_ files: [URL], kind: Source, corners: [CGPoint]? = nil, profiles: URL, dryRun: Bool = false,
+                           today: Date = Date(), load: (URL, Source) throws -> ChartShot = { try ChartTool.load($0, kind: $1) },
                            detect: Detector = ChartTool.detectFrame, out: (String) -> Void = { print($0) }) throws -> CameraProfile {
         guard !files.isEmpty else { throw ChartToolError.noShots }
         guard kind != .processed else { throw ChartToolError.processedKind }
+        guard corners == nil || files.count == 1 else { throw ChartToolError.cornersNeedOneShot }
         var seen = Set<String>()
         for file in files where !seen.insert(file.standardizedFileURL.path).inserted { throw ChartToolError.duplicate(file: file.lastPathComponent) }
         var first: ChartShot?
@@ -269,9 +275,12 @@ public enum ChartTool {
                 if shot.kind != first.kind { throw ChartToolError.mixed(file: name, what: "kind (\(shot.kind.rawValue), not \(first.kind.rawValue))") }
             } else {
                 first = shot
-                out("\(shot.model) · \(shot.lens) · \(shot.kind.rawValue) (\(kind == nil ? "from the file" : "from --kind"))")
+                out("\(shot.model) · \(shot.lens) · \(shot.kind.rawValue) (from --kind)")
             }
-            samples.append(try measure(shot, corners: corners, detect: detect, overlay: overlayURL(for: file)))
+            let measured = try measure(shot, corners: corners, detect: detect, overlay: overlayURL(for: file))
+            let (rg, bg) = greyRatios(measured)
+            guard abs(rg - 1) <= 0.05, abs(bg - 1) <= 0.05 else { throw ChartToolError.notNeutral(file: name, rg: rg, bg: bg) }
+            samples.append(measured)
         }
         let fit = ColourChart.fit(samples)
         guard let first, fit.meanDeltaE.isFinite, fit.worstDeltaE.isFinite, [fit.matrix.columns.0, fit.matrix.columns.1, fit.matrix.columns.2].allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
@@ -297,6 +306,12 @@ public enum ChartTool {
         return profile
     }
 
+    /// The shot's grey gain (patches 20 to 23) normalised to green: R/G and B/G. 1 and 1 is a neutral light.
+    static func greyRatios(_ shot: [SIMD3<Double>]) -> (rg: Double, bg: Double) {
+        let g = ColourChart.neutralGain(shot)
+        return (g.x / g.y, g.z / g.y)
+    }
+
     // MARK: The printed table
 
     /// Per shot: patch, reference Lab, measured Lab (after the shot's grey gain and the fitted matrix), ΔE 2000; then the totals.
@@ -306,7 +321,8 @@ public enum ChartTool {
         for (s, shot) in samples.enumerated() {
             let gain = ColourChart.neutralGain(shot)
             lines.append("")
-            lines.append("\(names[s])")
+            let (rg, bg) = greyRatios(shot)
+            lines.append("\(names[s])   grey gain R/G \(String(format: "%.2f", rg)), B/G \(String(format: "%.2f", bg))")
             lines.append(" #   reference L a b          measured (after grey gain)    ΔE")
             for p in 0..<24 {
                 let r = ColourChart.reference[p], m = ColourChart.lab(linearP3: fit.matrix * (gain * shot[p]))

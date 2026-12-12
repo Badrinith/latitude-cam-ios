@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 /// Developed pictures of stored negatives for the screen: one develop at a time, kept in memory (about 200 MB at most) and on disk.
 actor FrameImages {
     private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int, matteMaker: MatteMaker?
+    private let profileKey: String
     private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
     // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it.
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
@@ -22,7 +23,9 @@ actor FrameImages {
     var memoryBytes: Int { held }
 
     /// `matteMaker` makes a look's Subject and Depth mattes; nil reads them as empty (a look without those masks needs none).
-    init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20, matteMaker: MatteMaker? = nil) {
+    init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20, matteMaker: MatteMaker? = nil,
+         profiles: [CameraProfile] = CameraProfiles.shipped) {
+        profileKey = Self.fingerprint(profiles)
         self.developer = developer; self.store = store; folder = cacheFolder; self.memoryLimit = memoryLimit; self.matteMaker = matteMaker
         try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
     }
@@ -32,8 +35,20 @@ actor FrameImages {
     /// The source is in the key, so a develop that began before a change of source can only write under the old source's key.
     /// (Entries from before the source was keyed have no source suffix and are never read.)
     /// `developVersion` is in the key too: bump it when the develop itself changes, so stale pictures are never shown.
-    private func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
-        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)" }
+    /// The shipped profiles are in the key too (when there are any): shipping one changes the decode without changing anything else.
+    func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
+        Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)\(profileKey)" }
+    }
+
+    /// "" for no profiles (keys stay as they were); else "-p" and the FNV-1a 64 of the list's sorted-keys JSON (never `hashValue`, which is seeded per launch).
+    static func fingerprint(_ list: [CameraProfile]) -> String {
+        guard !list.isEmpty else { return "" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let bytes = try? encoder.encode(list) else { return "" }
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in bytes { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return "-p" + String(h, radix: 16)
     }
 
     /// 2: stills keep the camera's own exposure and undo its tone curve once. 3: RAW keeps its local tone map. 4: Bayer RAW keeps its +0.7.

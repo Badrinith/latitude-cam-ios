@@ -162,11 +162,11 @@ struct GalleryRoll: Identifiable, Equatable {
         }.value
     }
 
-    /// The profile of the frame's best RAW layer, read from the file's metadata off the main actor (no pixels decoded); nil when
+    /// The profile of the frame's chosen RAW layer (the one every decode reads), read from the file's metadata off the main actor (no pixels decoded); nil when
     /// none matches or the file cannot be read.
     func colourProfile(of id: UUID) async -> CameraProfile? {
         guard !profiles.isEmpty, let n = try? await darkroom.store.negative(id) else { return nil }
-        let kind = Source.best(for: n), list = profiles
+        let kind = Source.chosen(for: n), list = profiles
         guard kind != .processed, let url = try? await darkroom.store.url(for: kind.layer, of: id) else { return nil }
         return await Task.detached { CameraProfiles.profile(for: url, kind: kind, in: list) }.value
     }

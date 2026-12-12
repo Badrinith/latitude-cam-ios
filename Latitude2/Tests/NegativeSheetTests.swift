@@ -109,7 +109,9 @@ import LatitudeKit
 
     func testTheColourLookupRestartsOnAnotherFrameWithTheSameLayers() {
         let layers: Set<Layer> = [.sensorRAW]
-        XCTAssertNotEqual(NegativeSheet.colourKey(id: UUID(), layers: layers), NegativeSheet.colourKey(id: UUID(), layers: layers))
+        XCTAssertNotEqual(NegativeSheet.colourKey(id: UUID(), layers: layers, source: .sensorRAW), NegativeSheet.colourKey(id: UUID(), layers: layers, source: .sensorRAW))
+        let id = UUID()      // the same frame, the same layers, a different layer developed
+        XCTAssertNotEqual(NegativeSheet.colourKey(id: id, layers: layers, source: .sensorRAW), NegativeSheet.colourKey(id: id, layers: layers, source: .processed))
     }
 
     /// Non-empty list: a processed-only frame and a RAW file that cannot be read both give no profile, never a number.

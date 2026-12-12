@@ -104,7 +104,7 @@ final class ChartToolTests: XCTestCase {
         let before = try Data(contentsOf: file), k = corners()
         let wrong = [("mirrored", [k[1], k[0], k[3], k[2]]), ("anticlockwise", [k[0], k[3], k[2], k[1]]), ("upside down", [k[2], k[3], k[0], k[1]])]
         for (what, c) in wrong {
-            XCTAssertThrowsError(try ChartTool.run([dir.appendingPathComponent("1.dng")], corners: c, profiles: file,
+            XCTAssertThrowsError(try ChartTool.run([dir.appendingPathComponent("1.dng")], kind: .sensorRAW, corners: c, profiles: file,
                                                    load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { _ in }), what) {
                 XCTAssertTrue($0.localizedDescription.contains("upside down or mirrored"), "\(what): \($0.localizedDescription)")
             }
@@ -114,7 +114,7 @@ final class ChartToolTests: XCTestCase {
 
     func testTheSameFileTwiceIsRefused() throws {
         let dir = try temporaryDirectory(), f = dir.appendingPathComponent("1.dng")
-        XCTAssertThrowsError(try ChartTool.run([f, f], profiles: dir.appendingPathComponent("p.json"), dryRun: true,
+        XCTAssertThrowsError(try ChartTool.run([f, f], kind: .sensorRAW, profiles: dir.appendingPathComponent("p.json"), dryRun: true,
                                                load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { _ in })) {
             XCTAssertTrue($0.localizedDescription.contains("twice"))
         }
@@ -123,11 +123,12 @@ final class ChartToolTests: XCTestCase {
     func testTheRunPrintsTheOverlaysAndTheCheckLine() throws {
         let dir = try temporaryDirectory(), f = dir.appendingPathComponent("1.dng"), p = dir.appendingPathComponent("new.json")
         var lines: [String] = []
-        try ChartTool.run([f], profiles: p, load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { lines.append($0) })
+        try ChartTool.run([f], kind: .sensorRAW, profiles: p, load: { u, _ in self.shot(u.lastPathComponent, in: dir) }, out: { lines.append($0) })
         let i = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("Mean ΔE") })
         XCTAssertTrue(lines[i...].contains(ChartTool.overlayURL(for: f).path))
         XCTAssertTrue(lines[i...].contains(ChartTool.checkOverlays))
         XCTAssertTrue(lines.contains("Creating \(p.path)"))
+        XCTAssertTrue(lines.contains { $0.hasSuffix("grey gain R/G 1.00, B/G 1.00") }, "the report names the grey gain")
     }
 
     func testTheDecodedTextureIsTurnedUpright() throws {
@@ -166,7 +167,7 @@ final class ChartToolTests: XCTestCase {
         try ChartTool.encode([other]).write(to: file)
         var lines: [String] = []
         let files = ["1.dng", "2.dng", "3.dng"].map { dir.appendingPathComponent($0) }
-        let made = try ChartTool.run(files, profiles: file, today: Date(timeIntervalSince1970: 1_800_000_000),
+        let made = try ChartTool.run(files, kind: .sensorRAW, profiles: file, today: Date(timeIntervalSince1970: 1_800_000_000),
                                      load: { url, _ in self.shot(url.lastPathComponent, in: dir) }, out: { lines.append($0) })
         XCTAssertEqual(made.shots, 3)
         XCTAssertLessThan(made.meanDeltaE, 0.3, "a perfect synthetic chart fits near identity")
@@ -179,7 +180,7 @@ final class ChartToolTests: XCTestCase {
         print(lines.joined(separator: "\n"))
         // A dry run measures and prints but leaves the file alone.
         let before = try Data(contentsOf: file)
-        try ChartTool.run(files, profiles: file, dryRun: true, load: { url, _ in self.shot(url.lastPathComponent, in: dir) }, out: { _ in })
+        try ChartTool.run(files, kind: .sensorRAW, profiles: file, dryRun: true, load: { url, _ in self.shot(url.lastPathComponent, in: dir) }, out: { _ in })
         XCTAssertEqual(try Data(contentsOf: file), before)
     }
 
@@ -189,7 +190,7 @@ final class ChartToolTests: XCTestCase {
         let before = try Data(contentsOf: file)
         let good = { (name: String) in self.shot(name, in: dir) }
         func fails(_ what: String, _ needle: String, files: [String], load: @escaping (String) -> ChartShot,
-                   kind: Source? = nil, corners: [CGPoint]? = nil, line: UInt = #line) {
+                   kind: Source = .sensorRAW, corners: [CGPoint]? = nil, line: UInt = #line) {
             XCTAssertThrowsError(try ChartTool.run(files.map { dir.appendingPathComponent($0) }, kind: kind, corners: corners, profiles: file,
                                                    load: { url, _ in load(url.lastPathComponent) }, out: { _ in }), what, line: line) {
                 XCTAssertTrue($0.localizedDescription.contains(needle), "\(what): \($0.localizedDescription)", line: line)
@@ -211,6 +212,10 @@ final class ChartToolTests: XCTestCase {
         fails("no shots", "No chart photos", files: [], load: good)
         fails("a processed kind", "never profiled", files: ["1.dng"], load: good, kind: .processed)
         fails("a processed shot", "processed picture", files: ["1.dng"]) { n in self.shot(n, in: dir, kind: .processed) }
+        let warm = chartImage().applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 1.2, y: 0, z: 0, w: 0)])
+        fails("a light that is not neutral", "the light is not neutral enough (R/G 0.83, B/G 1.00)", files: ["1.dng"],
+              load: { n in self.shot(n, in: dir, image: warm) })
+        fails("corners with two photos", "--corners fits one framing", files: ["1.dng", "2.dng"], load: good, corners: corners())
         fails("black greys", "black", files: ["1.dng"], load: { n in self.shot(n, in: dir, image: self.chartImage(gain: 0)) }, corners: corners())
     }
 }
