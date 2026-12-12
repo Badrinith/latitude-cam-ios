@@ -264,7 +264,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// The sensor RAW at a long edge of 1024, read back and counted.
     nonisolated private static func decodeLost(_ url: URL) async -> Double? {
-        guard let decoder, let image = try? decoder.decode(url, .init(longEdge: 1024)) else { return nil }
+        guard let decoder, let image = try? decoder.decode(url, .init(longEdge: 1024, kind: .sensorRAW)) else { return nil }
         return Highlights.lost(of: image)
     }
 
