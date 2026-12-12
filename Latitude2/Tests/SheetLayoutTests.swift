@@ -77,6 +77,14 @@ final class SheetLayoutTests: XCTestCase {
         }
     }
 
+    /// Pro's settings line prints aperture after the shutter on a lens whose aperture varies, and not on a fixed one.
+    func testTheSettingsLinePrintsApertureOnlyWhereItVaries() {
+        MainActor.assumeIsolated {
+            XCTAssertEqual(ControlsModel.proKeys(SheetScreen.proKeys, apertureVaries: true), [.shutter, .aperture, .iso, .whiteBalance, .focus])
+            XCTAssertEqual(ControlsModel.proKeys(SheetScreen.proKeys, apertureVaries: false), [.shutter, .iso, .whiteBalance, .focus])
+        }
+    }
+
     /// The strip moves on only when the roll does, one frame: not for a roll being counted, a new roll or a jump.
     func testTheStripAdvancesOnlyOnTheNextFrame() {
         MainActor.assumeIsolated {

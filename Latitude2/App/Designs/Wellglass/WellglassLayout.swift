@@ -7,7 +7,7 @@ import LatitudeKit
 /// hand's side (the only thing the left hand swaps). y grows downward.
 struct WellglassLayout: Equatable {
     let hood, picture, wheelLeft, wheelRight, ruby, meter, prints, turret, shutter, settings, mirror, pro: CGRect
-    /// The key picker over the right wheel, top to bottom: `pickerKeys`.
+    /// The key picker over the right wheel, top to bottom: the Pro keys offered of `pickerKeys`.
     let keys: [CGRect]
 
     static let margin: CGFloat = 16
@@ -18,7 +18,8 @@ struct WellglassLayout: Equatable {
     static let shutterSize: CGFloat = 76
     static let row: CGFloat = 56
 
-    static func resolve(size: CGSize, safe: Insets, hand: Hand) -> WellglassLayout {
+    /// `keys`: how many keys the picker holds (four with aperture on a variable lens).
+    static func resolve(size: CGSize, safe: Insets, hand: Hand, keys count: Int) -> WellglassLayout {
         let left = safe.left + margin, right = size.width - safe.right - margin
         let foot = size.height - max(safe.bottom, 12) - 8
         var shutter = CGRect(x: right - shutterSize, y: foot - shutterSize, width: shutterSize, height: shutterSize)
@@ -43,8 +44,8 @@ struct WellglassLayout: Equatable {
         let wheelY = hood.midY - wheelHeight / 2
         let wheelLeft = CGRect(x: wheelX.l, y: wheelY, width: wheelWidth, height: wheelHeight)
         let wheelRight = CGRect(x: wheelX.r, y: wheelY, width: wheelWidth, height: wheelHeight)
-        let keyTop = wheelY - 8 - CGFloat(pickerKeys.count) * 50 + 6
-        let keys = pickerKeys.indices.map { CGRect(x: wheelX.r, y: keyTop + CGFloat($0) * 50, width: wheelWidth, height: 44) }
+        let keyTop = wheelY - 8 - CGFloat(count) * 50 + 6
+        let keys = (0..<count).map { CGRect(x: wheelX.r, y: keyTop + CGFloat($0) * 50, width: wheelWidth, height: 44) }
 
         return WellglassLayout(
             hood: hood, picture: picture, wheelLeft: wheelLeft, wheelRight: wheelRight, ruby: ruby, meter: meter, prints: prints,
@@ -55,8 +56,8 @@ struct WellglassLayout: Equatable {
             keys: keys)
     }
 
-    /// The keys the right wheel can set in Pro; focus is the left wheel's.
-    static let pickerKeys: [ControlKey] = [.shutter, .iso, .whiteBalance]
+    /// The keys the right wheel can set in Pro, aperture only where the lens's varies (`ControlsModel.proKeys`); focus is the left wheel's.
+    static let pickerKeys: [ControlKey] = [.shutter, .aperture, .iso, .whiteBalance]
 
     /// What the right wheel sets: exposure compensation in auto, the picked key in Pro.
     enum Ruled: Equatable { case bias, key(ControlKey) }

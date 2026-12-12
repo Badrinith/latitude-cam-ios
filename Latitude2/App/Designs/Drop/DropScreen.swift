@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Drop: the picture fills the screen, and one bead of Liquid Glass sits under the thumb. A tap on it shoots (on the lens path); held
 /// still it stretches into a band along the thumb's arc (slide along to set the value, inward to pick the setting: EV in auto; EV,
-/// shutter, ISO, focus and WB in Pro); a flick up opens the film sheet, sideways steps the lens, down opens the gallery; a slow drag
-/// moves it, and it stays where it is left. Its ring fills as the roll goes. Settings and PRO sit in the top corners.
+/// shutter, aperture (where the lens's varies), ISO, focus and WB in Pro); a flick up opens the film sheet, sideways steps the lens,
+/// down opens the gallery; a slow drag moves it, and it stays where it is left. Its ring fills as the roll goes. Settings and PRO sit in the top corners.
 /// One touch, one `DragGesture`: `DropGesture.classify` decides it as it lifts, and a one-shot sleep opens the band while it is held.
 struct DropScreen: View {
     let deck: CameraDeck
@@ -29,7 +29,7 @@ struct DropScreen: View {
 
     var body: some View {
         let l = DropLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, place: place)
-        let pro = deck.controls.isPro, settings = DropBand.settings(pro: pro)
+        let pro = deck.controls.isPro, settings = DropBand.settings(pro: pro, aperture: deck.controls.apertureVaries)
         let home = CGPoint(x: l.bead.midX, y: l.bead.midY)
         let shown = DropLayout.clamp(CGPoint(x: home.x + drift.width, y: home.y + drift.height), size: deck.size, safe: deck.safe, hand: deck.hand)
         let bead = CGRect(x: shown.x - l.bead.width / 2, y: shown.y - l.bead.height / 2, width: l.bead.width, height: l.bead.height)
@@ -96,14 +96,14 @@ struct DropScreen: View {
         .onChange(of: touching) { _, now in if !now { letGo() } }   // the system took the touch
         .onDisappear { letGo() }
         #if DEBUG
-        .onAppear { if Self.debugBand { open(at: home); if pro { setting = .key(.shutter) } } }
+        .onAppear { if Self.debugBand { open(at: home); if pro { setting = .key(deck.controls.apertureVaries ? .aperture : .shutter) } } }
         #endif
     }
 
     /// The glass morphs between bead and band, unless Reduce Motion or Reduce Transparency is on: then it cross-fades.
     private var morphs: Bool { !reduceMotion && !reduceTransparency }
     private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.82) }
-    private var ruled: DropSetting { DropBand.ruled(setting, pro: deck.controls.isPro) }
+    private var ruled: DropSetting { DropBand.ruled(setting, pro: deck.controls.isPro, aperture: deck.controls.apertureVaries) }
     /// The knob: where counting began, moved by the stops the value really took, so at a wall the knob stops with the value.
     private var knobAlong: CGFloat { (track?.base ?? 0) + CGFloat(applied) * DropBand.pitch }
     /// The screen's own space: the band is drawn in it and the finger measured in it.
@@ -140,7 +140,7 @@ struct DropScreen: View {
             }
         }
         if var t = track {
-            let (step, pick, rebased, undo) = t.update(g.location, count: DropBand.settings(pro: deck.controls.isPro).count)
+            let (step, pick, rebased, undo) = t.update(g.location, count: DropBand.settings(pro: deck.controls.isPro, aperture: deck.controls.apertureVaries).count)
             if rebased { applied = 0 }
             if undo != 0 { applied += set(undo) }   // on the old setting, before the pick: the slide in leaves nothing set
             if let pick { choose(pick) }
@@ -206,11 +206,11 @@ struct DropScreen: View {
     /// The band opens round the thumb at `finger` (the screen's space), its knob under it.
     private func open(at finger: CGPoint) {
         let c = deck.controls
-        setting = DropBand.ruled(setting, pro: c.isPro)
+        setting = DropBand.ruled(setting, pro: c.isPro, aperture: c.apertureVaries)
         let band = DropBand.resolve(centre: finger, size: deck.size, safe: deck.safe, hand: deck.hand, count: DropBand.slots)
         c.press()
         withAnimation(motion) {
-            track = DropTrack(anchor: band.anchor, hand: deck.hand, finger: finger, picked: DropBand.index(of: setting, pro: c.isPro))
+            track = DropTrack(anchor: band.anchor, hand: deck.hand, finger: finger, picked: DropBand.index(of: setting, pro: c.isPro, aperture: c.apertureVaries))
             applied = 0
         }
     }
@@ -221,7 +221,7 @@ struct DropScreen: View {
 
     /// Bead `i` picked: it lights, as the keys of the other designs do.
     private func choose(_ i: Int) {
-        let c = deck.controls, list = DropBand.settings(pro: c.isPro)
+        let c = deck.controls, list = DropBand.settings(pro: c.isPro, aperture: c.apertureVaries)
         guard list.indices.contains(i) else { return }
         setting = list[i]
         switch setting {

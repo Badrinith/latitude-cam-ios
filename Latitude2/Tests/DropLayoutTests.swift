@@ -75,7 +75,7 @@ final class DropLayoutTests: XCTestCase {
             for hand in [Hand.right, .left] {
                 for place in [nil, CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1)] {
                     let l = DropLayout.resolve(size: size, safe: phone.safe, hand: hand, place: place)
-                    for count in [1, 5] {
+                    for count in [1, 5, 6] {
                         let b = DropBand.resolve(centre: CGPoint(x: l.bead.midX, y: l.bead.midY), size: size, safe: phone.safe, hand: hand, count: count)
                         let tag = "\(phone.name) \(hand) \(String(describing: place)) \(count)"
                         XCTAssertEqual(b.beads.count, count, tag)
@@ -163,7 +163,7 @@ final class DropLayoutTests: XCTestCase {
                 for place in [nil, CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 0.5)] {
                     let l = DropLayout.resolve(size: phone.size, safe: phone.safe, hand: hand, place: place)
                     let finger = CGPoint(x: l.bead.midX + 3, y: l.bead.midY - 4)   // a thumb lands a little off centre
-                    for count in [1, 5] {
+                    for count in [1, 5, 6] {
                         let tag = "\(phone.name) \(hand) \(String(describing: place)) \(count)"
                         let band = DropBand.resolve(centre: finger, size: phone.size, safe: phone.safe, hand: hand, count: count)
                         // Under the thumb; at the clamp's edge a thumb landed off the bead's centre may sit up to that far from it.
@@ -198,21 +198,23 @@ final class DropLayoutTests: XCTestCase {
                 for place in [nil, CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)] {
                     let l = DropLayout.resolve(size: phone.size, safe: phone.safe, hand: hand, place: place)
                     let finger = CGPoint(x: l.bead.midX, y: l.bead.midY)
-                    let band = DropBand.resolve(centre: finger, size: phone.size, safe: phone.safe, hand: hand, count: 5)
-                    for (i, bead) in band.beads.enumerated() {
-                        let tag = "\(phone.name) \(hand) \(String(describing: place)) bead \(i)"
-                        var t = DropTrack(anchor: band.anchor, hand: hand, finger: finger, picked: (i + 1) % 5)
-                        var value = 0, picked = false
-                        for k in 1...40 {
-                            let p = CGPoint(x: finger.x + (bead.midX - finger.x) * CGFloat(k) / 40, y: finger.y + (bead.midY - finger.y) * CGFloat(k) / 40)
-                            let r = t.update(p, count: 5)
-                            if !picked { value += r.undo }        // the old setting, before the pick
-                            if r.pick != nil { picked = true }
-                            if !picked { value += r.step; t.applied(r.step) }
+                    for count in [5, 6] {
+                        let band = DropBand.resolve(centre: finger, size: phone.size, safe: phone.safe, hand: hand, count: count)
+                        for (i, bead) in band.beads.enumerated() {
+                            let tag = "\(phone.name) \(hand) \(String(describing: place)) \(count) bead \(i)"
+                            var t = DropTrack(anchor: band.anchor, hand: hand, finger: finger, picked: (i + 1) % count)
+                            var value = 0, picked = false
+                            for k in 1...40 {
+                                let p = CGPoint(x: finger.x + (bead.midX - finger.x) * CGFloat(k) / 40, y: finger.y + (bead.midY - finger.y) * CGFloat(k) / 40)
+                                let r = t.update(p, count: count)
+                                if !picked { value += r.undo }        // the old setting, before the pick
+                                if r.pick != nil { picked = true }
+                                if !picked { value += r.step; t.applied(r.step) }
+                            }
+                            XCTAssertTrue(picked, tag)
+                            XCTAssertEqual(t.picked, i, tag)
+                            XCTAssertEqual(value, 0, "\(tag): stops left on the old setting")
                         }
-                        XCTAssertTrue(picked, tag)
-                        XCTAssertEqual(t.picked, i, tag)
-                        XCTAssertEqual(value, 0, "\(tag): stops left on the old setting")
                     }
                 }
             }
@@ -231,15 +233,20 @@ final class DropLayoutTests: XCTestCase {
         XCTAssertEqual(kept.update(DropBand.point(from: anchor, hand: .right, along: 33, depth: 60), count: 5).undo, 0)
     }
 
-    /// In auto the band sets EV only; in Pro EV, shutter, ISO, focus and WB, in that order.
+    /// In auto the band sets EV only; in Pro EV, shutter, aperture (only where the lens's varies), ISO, focus and WB, in that order.
     func testTheSettings() {
-        XCTAssertEqual(DropBand.settings(pro: false), [.ev])
-        XCTAssertEqual(DropBand.settings(pro: true), [.ev, .key(.shutter), .key(.iso), .key(.focus), .key(.whiteBalance)])
-        // A setting Pro no longer offers falls back to EV; the one picked is kept where it is offered.
-        XCTAssertEqual(DropBand.ruled(.key(.iso), pro: false), .ev)
-        XCTAssertEqual(DropBand.ruled(.key(.iso), pro: true), .key(.iso))
-        XCTAssertEqual(DropBand.index(of: .key(.focus), pro: true), 3)
-        XCTAssertEqual(DropBand.index(of: .key(.focus), pro: false), 0)
+        XCTAssertEqual(DropBand.settings(pro: false, aperture: true), [.ev])
+        XCTAssertEqual(DropBand.settings(pro: true, aperture: false), [.ev, .key(.shutter), .key(.iso), .key(.focus), .key(.whiteBalance)])
+        XCTAssertEqual(DropBand.settings(pro: true, aperture: true), [.ev, .key(.shutter), .key(.aperture), .key(.iso), .key(.focus), .key(.whiteBalance)])
+        XCTAssertLessThanOrEqual(DropBand.settings(pro: true, aperture: true).count, DropBand.slots)
+        // A setting no longer offered (Pro off, or aperture on a fixed lens) falls back to EV; the one picked is kept where it is offered.
+        XCTAssertEqual(DropBand.ruled(.key(.iso), pro: false, aperture: true), .ev)
+        XCTAssertEqual(DropBand.ruled(.key(.iso), pro: true, aperture: false), .key(.iso))
+        XCTAssertEqual(DropBand.ruled(.key(.aperture), pro: true, aperture: true), .key(.aperture))
+        XCTAssertEqual(DropBand.ruled(.key(.aperture), pro: true, aperture: false), .ev)
+        XCTAssertEqual(DropBand.index(of: .key(.focus), pro: true, aperture: false), 3)
+        XCTAssertEqual(DropBand.index(of: .key(.focus), pro: true, aperture: true), 4)
+        XCTAssertEqual(DropBand.index(of: .key(.focus), pro: false, aperture: true), 0)
     }
 
     /// The bead's place is kept as a fraction of the screen, nil until it is moved.

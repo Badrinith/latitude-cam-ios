@@ -11,14 +11,16 @@ final class WellglassLayoutTests: XCTestCase {
     }
 
     func testWellglassFitsEveryPhone() {
-        for phone in PopLayoutTests.phones {
+        // Four keys with aperture on a variable lens: the iPhone 18 Pro and Pro Max, 375 x 812 when zoomed. A 375 x 667 phone (home
+        // button) has no variable aperture.
+        for phone in PopLayoutTests.phones { for count in phone.size.height > 667 ? [3, 4] : [3] {
             let size = phone.size
             let safeRect = CGRect(x: phone.safe.left, y: phone.safe.top, width: size.width - phone.safe.left - phone.safe.right,
                                   height: size.height - phone.safe.top - phone.safe.bottom)
-            let right = WellglassLayout.resolve(size: size, safe: phone.safe, hand: .right)
-            let left = WellglassLayout.resolve(size: size, safe: phone.safe, hand: .left)
+            let right = WellglassLayout.resolve(size: size, safe: phone.safe, hand: .right, keys: count)
+            let left = WellglassLayout.resolve(size: size, safe: phone.safe, hand: .left, keys: count)
             for (hand, l) in [("right", right), ("left", left)] {
-                let tag = "\(phone.name) \(hand)"
+                let tag = "\(phone.name) \(hand) \(count) keys"
                 // The hood holds the picture: a 3:4 frame fits it whole, inside the hood's bevel.
                 XCTAssertEqual(l.picture.width / l.picture.height, 3.0 / 4, accuracy: 0.001, tag)
                 XCTAssertEqual(CameraDeck.fit(CGSize(width: 3, height: 4), in: l.picture.size).size.width, l.picture.width, accuracy: 0.01, tag)
@@ -47,7 +49,7 @@ final class WellglassLayoutTests: XCTestCase {
                 XCTAssertEqual(l.wheelLeft.midY, l.hood.midY, accuracy: 0.001, tag)
                 XCTAssertEqual(l.wheelRight.midY, l.hood.midY, accuracy: 0.001, tag)
                 // The key picker stands above the right wheel, in its column.
-                XCTAssertEqual(l.keys.count, 3, tag)
+                XCTAssertEqual(l.keys.count, count, tag)
                 for k in l.keys { XCTAssertLessThanOrEqual(k.maxY, l.wheelRight.minY, tag); XCTAssertEqual(k.midX, l.wheelRight.midX, accuracy: 0.001, tag) }
                 // The foot row is in the thumb's reach.
                 XCTAssertGreaterThanOrEqual(l.shutter.minY, size.height - phone.safe.bottom - 200, tag)
@@ -63,7 +65,7 @@ final class WellglassLayoutTests: XCTestCase {
                                  ("settings", left.settings, right.settings), ("mirror", left.mirror, right.mirror), ("pro", left.pro, right.pro)] {
                 XCTAssertEqual(a, b, "\(phone.name) \(name) stays put")
             }
-        }
+        } }
     }
 
     /// A drag along a wheel sets one stop every 16 pt, up for more; measured from where it started, so no stop is set twice.
@@ -80,7 +82,9 @@ final class WellglassLayoutTests: XCTestCase {
     func testTheRightWheelFollowsPro() {
         XCTAssertEqual(WellglassLayout.rightWheel(pro: false, key: .iso), .bias)
         XCTAssertEqual(WellglassLayout.rightWheel(pro: true, key: .iso), .key(.iso))
-        XCTAssertEqual(WellglassLayout.pickerKeys, [.shutter, .iso, .whiteBalance])
+        // The picker: aperture only on a lens whose aperture varies.
+        XCTAssertEqual(ControlsModel.proKeys(WellglassLayout.pickerKeys, apertureVaries: false), [.shutter, .iso, .whiteBalance])
+        XCTAssertEqual(ControlsModel.proKeys(WellglassLayout.pickerKeys, apertureVaries: true), [.shutter, .aperture, .iso, .whiteBalance])
     }
 
     /// The picture is mirrored by default, and never under Reduce Motion.

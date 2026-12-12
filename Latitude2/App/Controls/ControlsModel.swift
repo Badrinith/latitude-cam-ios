@@ -136,6 +136,13 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
     }
 
+    /// The lens has more than one aperture to choose (the iPhone 18 Pro's variable aperture): its ladder has an automatic stop.
+    var apertureVaries: Bool { dial.ladders[.aperture]?.autoIndex != nil }
+
+    /// A design's Pro keys, in its own order, with aperture only where the lens's aperture varies: a fixed one is no key to turn.
+    nonisolated static func proKeys(_ keys: [ControlKey], apertureVaries: Bool) -> [ControlKey] { apertureVaries ? keys : keys.filter { $0 != .aperture } }
+    func proKeys(_ keys: [ControlKey]) -> [ControlKey] { Self.proKeys(keys, apertureVaries: apertureVaries) }
+
     /// The meter's offset in stops (positive is over); nil until the camera reports.
     var meterStops: Double? { readback?.meterOffset.isFinite == true ? readback?.meterOffset : nil }
 

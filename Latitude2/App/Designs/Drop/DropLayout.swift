@@ -77,12 +77,17 @@ struct DropBand: Equatable {
     static let inward: CGFloat = 42           // past the band's inner edge (36), short of the beads (44)
     static let near: CGFloat = 12             // on the arc: stops set from here on toward the beads are taken back on going in
     static let pitch: CGFloat = 16
-    static let slots = 5                      // room is kept for Pro's five beads, so the band does not change as Pro turns on
+    static let slots = 6                      // room is kept for Pro's six beads, so the band does not change as Pro or the lens does
 
-    static func settings(pro: Bool) -> [DropSetting] { pro ? [.ev, .key(.shutter), .key(.iso), .key(.focus), .key(.whiteBalance)] : [.ev] }
-    /// The setting used: the one picked while Pro offers it, else EV.
-    static func ruled(_ s: DropSetting, pro: Bool) -> DropSetting { settings(pro: pro).contains(s) ? s : .ev }
-    static func index(of s: DropSetting, pro: Bool) -> Int { settings(pro: pro).firstIndex(of: s) ?? 0 }
+    /// Pro's keys after EV, aperture only where the lens's varies (`ControlsModel.proKeys`).
+    static let proKeys: [ControlKey] = [.shutter, .aperture, .iso, .focus, .whiteBalance]
+    /// EV in auto; in Pro EV and the keys offered. `aperture`: the lens's aperture varies.
+    static func settings(pro: Bool, aperture: Bool) -> [DropSetting] {
+        pro ? [.ev] + ControlsModel.proKeys(proKeys, apertureVaries: aperture).map(DropSetting.key) : [.ev]
+    }
+    /// The setting used: the one picked while it is offered, else EV.
+    static func ruled(_ s: DropSetting, pro: Bool, aperture: Bool) -> DropSetting { settings(pro: pro, aperture: aperture).contains(s) ? s : .ev }
+    static func index(of s: DropSetting, pro: Bool, aperture: Bool) -> Int { settings(pro: pro, aperture: aperture).firstIndex(of: s) ?? 0 }
 
     /// Bead `i` of `count`'s angle from the knob's, in radians toward more.
     static func offset(_ i: Int, count: Int) -> CGFloat { (CGFloat(i) - CGFloat(count - 1) / 2) * spacing }
