@@ -13,6 +13,14 @@ final class PreferencesTests: XCTestCase {
         XCTAssertTrue(Preferences.keepDepth)
         Preferences.keepDepth = false; XCTAssertFalse(Preferences.keepDepth)
     }
+    func testHDROnScreenIsOnByDefault() {
+        XCTAssertTrue(Preferences.hdrOnScreen)
+    }
+    func testHDROnScreenIsKept() {
+        Preferences.hdrOnScreen = false; XCTAssertFalse(Preferences.hdrOnScreen)
+        XCTAssertEqual(Preferences.defaults.object(forKey: "latitude2.hdrOnScreen") as? Bool, false)
+        Preferences.hdrOnScreen = true; XCTAssertTrue(Preferences.hdrOnScreen)
+    }
     func testRoundTrips() {
         Preferences.hand = .left; XCTAssertEqual(Preferences.hand, .left)
         Preferences.clicks = false; XCTAssertFalse(Preferences.clicks)

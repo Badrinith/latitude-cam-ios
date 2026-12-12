@@ -29,6 +29,11 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.frontScreen") }
         set { defaults.set(newValue, forKey: "latitude2.frontScreen") }
     }
+    /// The editor and viewfinder show HDR highlights brighter than white. On until turned off.
+    static var hdrOnScreen: Bool {
+        get { defaults.object(forKey: "latitude2.hdrOnScreen") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.hdrOnScreen") }
+    }
     /// The resolution, shared by Settings and the film sheet. Stored as "12" or "48" (full) under the key earlier versions used.
     static var size: StillSize {
         get { defaults.string(forKey: "latitude2.size") == "48" ? .full : .twelve }

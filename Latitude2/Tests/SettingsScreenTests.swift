@@ -4,6 +4,22 @@ import LatitudeKit
 @testable import Latitude2
 
 final class SettingsScreenTests: XCTestCase {
+    /// SwiftUI builds its accessibility tree only while an assistive client is on (see `MaskPanelTests`).
+    private typealias SetAutomation = @convention(c) (Bool) -> Void
+    nonisolated(unsafe) private static var automation: (set: SetAutomation, was: Bool)?
+    override class func setUp() {
+        super.setUp()
+        guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+              let set = dlsym(lib, "_AXSSetAutomationEnabled"), let get = dlsym(lib, "_AXSAutomationEnabled") else { return }
+        let setter = unsafeBitCast(set, to: SetAutomation.self)
+        automation = (setter, unsafeBitCast(get, to: (@convention(c) () -> Bool).self)())
+        setter(true)
+    }
+    override class func tearDown() {
+        if let a = automation { a.set(a.was) }
+        super.tearDown()
+    }
+
     func testTwoPanesWhenAFoldStandsBetweenLeftAndRightOrTheScreenIsWide() {
         XCTAssertFalse(Panes.twoPanes(fold: nil, width: 466))
         XCTAssertFalse(Panes.twoPanes(fold: nil, width: 440))      // the 18 Pro Max, upright
@@ -22,9 +38,9 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testCategoriesInOrderAndGroupedAsTheMockup() {
-        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Front screen", "Haptics and sound", "Storage",
+        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Front screen", "Display and HDR", "Haptics and sound", "Storage",
                                                                 "Support", "Privacy", "More apps", "About"])
-        XCTAssertEqual(SettingsCategory.groups, [[.controls, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
+        XCTAssertEqual(SettingsCategory.groups, [[.controls, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
         XCTAssertEqual(SettingsCategory.groups.flatMap { $0 }, SettingsCategory.allCases)    // every category is in a plate, once
         XCTAssertEqual(SettingsCategory.headers.count, SettingsCategory.groups.count)
     }
@@ -32,11 +48,48 @@ final class SettingsScreenTests: XCTestCase {
     /// The front screen only on a foldable; More apps, Privacy and Support only once AppInfo has something for them.
     func testCategoriesShownOnlyWhenTheyHaveSomethingToShow() {
         let bare = SettingsCategory.shown(hinged: false, apps: false, privacy: false, support: false)
-        XCTAssertEqual(bare.map(\.items), [[.controls], [.haptics, .storage], [.about]])
+        XCTAssertEqual(bare.map(\.items), [[.controls, .display], [.haptics, .storage], [.about]])
         XCTAssertEqual(bare.map(\.header), ["CAMERA", "THIS PHONE", nil])
         let all = SettingsCategory.shown(hinged: true, apps: true, privacy: true, support: true)
         XCTAssertEqual(all.map(\.items), SettingsCategory.groups)
         XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.privacy])
+    }
+
+    func testDisplayAndHDRIsACategoryRightAfterTheFrontScreen() throws {
+        let all = SettingsCategory.allCases
+        XCTAssertEqual(all.firstIndex(of: .display), try XCTUnwrap(all.firstIndex(of: .frontScreen)) + 1)
+        XCTAssertEqual(SettingsCategory.display.title, "Display and HDR")
+        XCTAssertEqual(SettingsCategory.display.symbol, "sun.max")
+        XCTAssertEqual(SettingsScreen.value(.display, kept: "", clicks: true, bytes: nil, version: ""), "HDR on")
+        XCTAssertEqual(SettingsScreen.value(.display, kept: "", clicks: true, bytes: nil, version: "", hdrOnScreen: false), "HDR off")
+    }
+
+    @MainActor func testHDROnScreenSwitch() throws {
+        let saved = Preferences.defaults
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!; defer { Preferences.defaults = saved }
+
+        struct Host: View { @State var on = true; var body: some View { DisplayPage(on: $on) } }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 900))
+        window.rootViewController = UIHostingController(rootView: Host())
+        window.makeKeyAndVisible()
+        func elements() -> [(label: String, frame: CGRect, object: NSObject)] {
+            window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            var out: [(String, CGRect, NSObject)] = [], seen = Set<ObjectIdentifier>()
+            func walk(_ o: NSObject, _ depth: Int) {
+                guard depth < 60, seen.insert(ObjectIdentifier(o)).inserted else { return }
+                if o.isAccessibilityElement { out.append((o.accessibilityLabel ?? "", o.accessibilityFrame, o)); return }
+                if let kids = o.accessibilityElements, !kids.isEmpty { for case let k as NSObject in kids { walk(k, depth + 1) } }
+                else if let v = o as? UIView { for s in v.subviews { walk(s, depth + 1) } }
+            }
+            walk(window, 0)
+            return out
+        }
+        let toggle = try XCTUnwrap(elements().first { $0.label == "HDR on screen" })
+        XCTAssertGreaterThanOrEqual(toggle.frame.height, 44); XCTAssertGreaterThanOrEqual(toggle.frame.width, 44)
+        XCTAssertTrue(elements().contains { $0.label == "Bright highlights in the editor and viewfinder shine brighter, as they will in an HDR export. Off uses less battery." })
+        XCTAssertTrue(toggle.object.accessibilityActivate())
+        _ = elements()
+        XCTAssertFalse(Preferences.hdrOnScreen)
     }
 
     func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
