@@ -33,10 +33,12 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private var biasThirds = 0 { didSet { send() } }
     var bias: Double { Double(biasThirds) / 3 }
     /// "0 EV", "+⅓ EV", "−1⅔ EV", "+3 EV".
-    var biasLabel: String {
-        let (whole, third) = (abs(biasThirds) / 3, abs(biasThirds) % 3)
+    var biasLabel: String { Self.biasNumber(biasThirds) + " EV" }
+    /// "0", "+⅓", "−1⅔", "+3": a bias in thirds, without its unit.
+    static func biasNumber(_ thirds: Int) -> String {
+        let (whole, third) = (abs(thirds) / 3, abs(thirds) % 3)
         let number = (whole == 0 && third != 0 ? "" : String(whole)) + ["", "⅓", "⅔"][third]
-        return biasThirds == 0 ? "0 EV" : (biasThirds < 0 ? "−" : "+") + number + " EV"
+        return thirds == 0 ? "0" : (thirds < 0 ? "−" : "+") + number
     }
     /// Moves the bias by `thirds` (negative for darker), a tick for each third it moves and a wall at ±3.
     func nudgeBias(_ thirds: Int) {
@@ -133,6 +135,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             return KeyFace(name: Self.name(key), value: value, mark: mark, isLit: key == dial.lit)
         }
     }
+
+    /// The meter's offset in stops (positive is over); nil until the camera reports.
+    var meterStops: Double? { readback?.meterOffset.isFinite == true ? readback?.meterOffset : nil }
 
     /// The meter's offset in thirds of a stop, as the readout shows it: "EV 0", "EV −⅓", "EV +1⅔"; "EV —" until the camera reports.
     var ev: String {

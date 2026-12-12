@@ -438,9 +438,10 @@ private struct SheetRuler: View {
 }
 
 /// Sheet's word over the picture, in Classic's words: why the shutter refuses, a notice, a toast, the lock while the shutter rests,
-/// or the value while a key turns. Orange mono on near-black; a refusal carries a red dot.
-private struct SheetSlip: View {
+/// or the value while a key turns. Orange mono on near-black (Edge & Island's: green on black); a refusal carries a red dot.
+struct SheetSlip: View {
     let controls: ControlsModel
+    var ink = Sheet.accent, ground = Sheet.ground
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -458,9 +459,9 @@ private struct SheetSlip: View {
                     Text(said.text).font(.system(size: 13, weight: .semibold, design: .monospaced))
                         .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
                 }
-                .foregroundStyle(Sheet.accent)
+                .foregroundStyle(ink)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Sheet.ground.opacity(0.85), in: .rect(cornerRadius: 10))
+                .background(ground.opacity(0.85), in: .rect(cornerRadius: 10))
                 .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }

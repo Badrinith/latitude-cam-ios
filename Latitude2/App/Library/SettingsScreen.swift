@@ -704,6 +704,7 @@ struct DesignThumbnail: View {
             case .pop: pop
             case .loaded: loaded
             case .sheet: sheet
+            case .edge: edge
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -769,6 +770,19 @@ struct DesignThumbnail: View {
         }
         .padding(3)
         .background(Loaded.ink)
+    }
+
+    /// The picture to the edges: the black island at the top, the green needle at the hand's edge, a thin shutter ring at the foot.
+    private var edge: some View {
+        ZStack {
+            picture
+            VStack(spacing: 0) {
+                Capsule().fill(.black).frame(width: 24, height: 5).padding(.top, 3)
+                Spacer(minLength: 0)
+                Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1).frame(width: 9, height: 9).padding(.bottom, 4)
+            }
+            Capsule().fill(EdgeInk.accent).frame(width: 2, height: 6).offset(y: 6).frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 
     /// Near-black: the picture up top, the orange settings line, and the strip ending in the empty frame with its white shutter.

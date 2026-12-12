@@ -26,10 +26,12 @@ import LatitudeKit
     /// screen's own step (Classic's rail) loads it, with its refusals and detent. Classic's rail itself still wraps round.
     func stepFilm(_ by: Int) {
         guard by != 0 else { return }
-        let at = FilmStock.all.firstIndex { $0.id == film.id } ?? 0
+        let at = FilmStock.all.firstIndex { $0.id == liveFilm.id } ?? 0
         guard FilmStock.all.indices.contains(at + by) else { return controls.wall() }
         onStepFilm(by)
     }
+    /// The film loaded now, as the screen reads it; `film` is the one this deck was drawn with.
+    var liveFilm: FilmStock { capture.map { FilmStock.stock(id: $0.roll?.stockID ?? CaptureModel.firstStock) } ?? film }
     /// A lens `by` places along every lens (the front camera first, then the back by zoom), round the list.
     func stepLens(_ by: Int) { onStepLens(by) }
     func setPro(_ on: Bool) { onSetPro(on) }
@@ -40,6 +42,7 @@ import LatitudeKit
         case .pop: PopScreen(deck: deck)
         case .loaded: LoadedScreen(deck: deck)
         case .sheet: SheetScreen(deck: deck)
+        case .edge: EdgeScreen(deck: deck)
         case .classic: deck.picture
         }
     }
