@@ -703,6 +703,7 @@ struct DesignThumbnail: View {
             case .classic: classic
             case .pop: pop
             case .loaded: loaded
+            case .sheet: sheet
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -768,5 +769,22 @@ struct DesignThumbnail: View {
         }
         .padding(3)
         .background(Loaded.ink)
+    }
+
+    /// Near-black: the picture up top, the orange settings line, and the strip ending in the empty frame with its white shutter.
+    private var sheet: some View {
+        VStack(spacing: 2.5) {
+            picture.frame(width: 22, height: 31).clipShape(.rect(cornerRadius: 2.5))
+            Capsule().fill(Sheet.accent.opacity(0.8)).frame(width: 24, height: 1.5)
+            HStack(spacing: 2) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Sheet.paper.opacity(0.35)).frame(width: 8, height: 9)
+                RoundedRectangle(cornerRadius: 1.5).fill(Sheet.paper.opacity(0.5)).frame(width: 8, height: 9)
+                RoundedRectangle(cornerRadius: 1.5).strokeBorder(Sheet.accent, lineWidth: 0.8)
+                    .overlay(Circle().fill(.white).frame(width: 4.5)).frame(width: 8, height: 9)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(3)
+        .background(Sheet.ground)
     }
 }
