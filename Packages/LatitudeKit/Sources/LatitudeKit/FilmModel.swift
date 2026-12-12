@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// A film stock modelled on a real film: one characteristic curve per dye layer from the published data sheet, a 3x3
 /// sensitivity matrix `S` and a 3x3 dye matrix `C` (both row-major, rows summing to 1). Stored data; `FilmModels.json` ships it.
@@ -68,7 +69,8 @@ public struct FilmModel: Codable, Equatable, Sendable {
     /// γ: the green curve's slope at mid grey (L = 0), a central difference over ±0.1 in L on a `table()`.
     static func gamma(_ t: [Double]) -> Double { (density(t, 1, 0.1) - density(t, 1, -0.1)) / 0.2 }
 
-    /// The CPU reference of the develop kernel's film model, on linear P3 `rgb`. `strength` blends linearly.
+    /// The CPU reference of the develop kernel's film model, on linear P3 `rgb`. `strength` blends linearly. Negative light is
+    /// floored at 0 first, for the exposure and the blend alike, as the kernel's `scene` is.
     public func apply(_ rgb: SIMD3<Double>, strength: Double) -> SIMD3<Double> {
         let t = table().map(Double.init)
         return apply(rgb, strength: strength, table: t, gamma: Self.gamma(t))
@@ -77,6 +79,7 @@ public struct FilmModel: Codable, Equatable, Sendable {
     /// As above, with `table()` and its γ already built, so a caller evaluating many colours builds them once.
     /// The print is a positive: negative density rises with exposure, so out = 0.18 · 10^(+(D' − G) / γ), contrast 1 at mid grey.
     func apply(_ rgb: SIMD3<Double>, strength: Double, table t: [Double], gamma: Double) -> SIMD3<Double> {
+        let rgb = simd_max(rgb, .zero)
         func density(_ ch: Int, _ l: Double) -> Double { Self.density(t, ch, l) }
         func mul(_ m: [Double], _ v: SIMD3<Double>) -> SIMD3<Double> {
             SIMD3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[3] * v.x + m[4] * v.y + m[5] * v.z, m[6] * v.x + m[7] * v.y + m[8] * v.z)

@@ -94,6 +94,26 @@ final class FilmModelRenderTests: XCTestCase {
         XCTAssertGreaterThan(moved, 0.05)          // the model really moves these colours
     }
 
+    /// Curves that bend sharply all through the mid tones, steep (2.0) and shallow (0.2) in turn every quarter of a decade, and
+    /// 0.6 round mid grey. Subtracting mid grey's density cancels only a shift where the slope is γ, so here a table lookup off by
+    /// one cell (0.02 in L) moves the print by several hundredths: far past the tolerance.
+    func testGPUFollowsTheCurvesCellByCell() throws {
+        let knots: [Double] = [-3, -2, -1.75, -1.5, -1.25, -1, -0.75, -0.5, -0.25, -0.15, 0.15, 0.25, 0.5, 0.75, 1, 1.25, 2]
+        var curve: [[Double]] = [[-3, 0.2]], steep = true
+        for (a, b) in zip(knots, knots.dropFirst()) {
+            let slope = a == -0.15 ? 0.6 : (steep ? 2.0 : 0.2)
+            if a != -0.15 { steep.toggle() }
+            curve.append([b, curve.last![1] + slope * (b - a)])
+        }
+        let stock = FilmStock.neutral200.attaching([model(curve)]), m = stock.model!
+        let ramp = (-40...24).map { SIMD3<Float>(repeating: 0.18 * pow(2, Float($0) / 8)) }   // -5 to +3 stops, 1/8 stop apart
+        let px = try render(ramp, recipe(stock), stock: stock)
+        for (i, c) in ramp.enumerated() {
+            let expected = display(m.apply(asRead(c), strength: 1))
+            for ch in 0..<3 { XCTAssertEqual(Double(px[i * 4 + ch]), expected[ch], accuracy: 2e-3, "step \(i) channel \(ch)") }
+        }
+    }
+
     /// Strength mixes in linear light, before the display curve: half strength prints the midpoint of none and all, in linear.
     func testStrengthBlends() throws {
         let stock = modelled, m = stock.model!
