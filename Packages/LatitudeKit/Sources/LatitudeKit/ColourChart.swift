@@ -71,7 +71,7 @@ public enum ColourChart {
     // The Classic in units of one patch pitch: 6 × 4 cells inside a frame with a quarter-pitch margin all round.
     private static let margin = 0.25, frameW = 6.5, frameH = 4.5
     /// Side of the sampled square, as a share of a cell (the central 40 %).
-    private static let sampleShare = 0.4
+    static let sampleShare = 0.4
 
     /// Maps a point given in pitch units (frame origin top-left) through the four outer corners (clockwise from top-left).
     private static func map(_ x: Double, _ y: Double, _ k: [CGPoint]) -> CGPoint {

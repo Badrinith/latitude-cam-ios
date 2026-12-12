@@ -9,6 +9,7 @@ let package = Package(
         .target(name: "LatitudeKit", resources: [.copy("Shaders"), .process("CameraProfiles.json")]),
         // A command-line tool for the Mac; not a product, so nothing that depends on the library (the iOS app) links it.
         .executableTarget(name: "latitude-develop", dependencies: ["LatitudeKit"]),
+        .executableTarget(name: "latitude-chart", dependencies: ["LatitudeKit"]),
         .testTarget(name: "LatitudeKitTests", dependencies: ["LatitudeKit"]),
     ],
     swiftLanguageModes: [.v6]
