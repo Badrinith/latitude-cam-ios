@@ -4,7 +4,8 @@ import CoreGraphics
 import simd
 
 /// `.hdr` is the SDR picture with its gain `g` (HDRGain) in alpha; the colour is the same bit for bit.
-public enum Display: Sendable { case sdr, hdr }
+/// `.screen` is the same picture in linear light times `g`, alpha 1, for an HDR layer; the Exporter never uses it.
+public enum Display: Sendable { case sdr, hdr, screen }
 
 /// Why a render could not happen: the shader is not in the bundle, or the GPU would not start the work.
 public enum RenderGraphError: Error { case shaderMissing, couldNotStart }
@@ -55,6 +56,7 @@ private struct DevelopParams {
     var maskCount: UInt32 = 0
     var showMask: Int32 = -1
     var hdrStops: Float = 0       // stops of HDR headroom; 0 is SDR
+    var screen: UInt32 = 0        // 1: write decoded linear light times the gain, alpha 1
 }
 
 /// The tone tools a mask can move. Must match LocalTone in Develop.metal, whose size is padded to 96.
@@ -265,7 +267,8 @@ public struct RenderGraph: Sendable {
             if spatial && apply && m.local.hasDetail { variants[masks.count - 1] = try prePass(recipe.applying(m, asShot: asShot)) }
         }
         params.maskCount = UInt32(masks.count)
-        params.hdrStops = display == .hdr ? HDRGain.headroomStops : 0
+        params.hdrStops = display == .sdr ? 0 : HDRGain.headroomStops
+        params.screen = display == .screen ? 1 : 0
         params.showMask = Int32(shown.flatMap { s in active.firstIndex { $0.index == s } } ?? -1)
         params.toSource = g?.homography ?? matrix_identity_float3x3
         params.sourceSize = SIMD2(Float(sourceSize.width), Float(sourceSize.height))

@@ -56,6 +56,7 @@ struct DevelopParams {
     uint maskCount;        // at most 8
     int showMask;          // the mask tinted red, -1 for none
     float hdrStops;        // > 0: alpha carries the HDR gain, up to 2^hdrStops (HDRGain.headroomStops); 0: the source's alpha
+    uint screen;           // 1: write srgbDecode(encoded) * gain with alpha 1 (Display.screen)
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -82,6 +83,10 @@ static float3 fromOKLab(constant DevelopParams& p, float3 lab) {
 static float srgbEncode(float x) {
     // 1.055 * x^(1/2.4) - 0.055, written so x = 1 gives exactly 1 (the half-float write rounds toward zero).
     return x <= 0.0031308 ? 12.92 * x : 1.0 + 1.055 * (pow(x, 1.0 / 2.4) - 1.0);
+}
+
+static float srgbDecode(float y) {
+    return y <= 12.92 * 0.0031308 ? y / 12.92 : pow((y - 1.0) / 1.055 + 1.0, 2.4);   // srgbEncode's inverse, 1 maps to exactly 1
 }
 
 // Integer hash of a lattice point and the seed to -0.5...0.5 (grainAmount is peak to peak); a pure function of
@@ -422,5 +427,10 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // The editor's overlay: the chosen mask's selection tinted red at half strength. Never saved or exported.
     if (p.showMask >= 0) encoded = mix(encoded, float3(1.0, 0.15, 0.1), 0.5 * shown);
 
+    if (p.screen == 1) {
+        float3 e = saturate(encoded);
+        target.write(float4(float3(srgbDecode(e.x), srgbDecode(e.y), srgbDecode(e.z)) * gain, 1.0), gid);
+        return;
+    }
     target.write(float4(saturate(encoded), p.hdrStops > 0.0 ? gain : px.a), gid);
 }
