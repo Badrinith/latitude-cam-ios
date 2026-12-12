@@ -31,6 +31,9 @@ struct NegativeSheet: View {
         func n(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(1)).locale(locale)) }
         return "\(delta) \(n(p.meanDeltaE)) average, \(n(p.worstDeltaE)) worst"
     }
+    /// The colour lookup restarts when the sheet moves to another frame, even one with the same layers.
+    struct ColourKey: Hashable { let id: UUID, layers: Set<Layer> }
+    static func colourKey(id: UUID, layers: Set<Layer>) -> ColourKey { ColourKey(id: id, layers: layers) }
     static let neverChanged = "The negative is never changed. Developing again makes a new photo with any film."
 
     /// The films whose latitude, at this frame's exposure, push and whites, holds the frame's whole range: developing again in one of
@@ -129,9 +132,12 @@ struct NegativeSheet: View {
                     footer(n).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
                 }
                 .task(id: n.layers) { loaded = await model.layerBytes(of: id) }
-                .task(id: n.layers) {
+                .task(id: Self.colourKey(id: id, layers: n.layers)) {
                     // Processed files are never profiled, so a frame with no RAW layer shows no line.
-                    colour = Source.best(for: n) == .processed ? nil : .some(await model.colourProfile(of: id))
+                    colour = nil
+                    guard Source.best(for: n) != .processed else { return }
+                    let read = await model.colourProfile(of: id)
+                    if !Task.isCancelled { colour = .some(read) }
                 }
                 .task(id: Source.chosen(for: n)) { reading = await model.reading(of: id) }
             }

@@ -718,7 +718,7 @@ struct SettingsScreen: View {
                 }
             }
         }
-        .task { colourRows = await gallery.colourAccuracy() }
+        .task { let rows = await gallery.colourAccuracy(); if !Task.isCancelled { colourRows = rows } }
     }
 
     private func accessRow(_ name: String, allowed: Bool) -> some View {
