@@ -9,12 +9,11 @@ enum Destination: CaseIterable {
     var title: String {
         switch self { case .web: "Web"; case .wideColour: "Wide colour"; case .hdr: "HDR"; case .print: "Print" }
     }
-    /// Nil for HDR, which waits for HDR develop.
-    var options: ExportOptions? {
-        switch self { case .web: .web; case .wideColour: .wideColour; case .hdr: nil; case .print: .print }
+    var options: ExportOptions {
+        switch self { case .web: .web; case .wideColour: .wideColour; case .hdr: .hdrExport; case .print: .print }
     }
     var formats: [ExportFormat] {
-        switch self { case .web: [.jpeg, .heif10]; case .wideColour: [.heif10]; case .hdr: []; case .print: [.tiff16] }
+        switch self { case .web: [.jpeg, .heif10]; case .wideColour: [.heif10]; case .hdr: [.heif10]; case .print: [.tiff16] }
     }
 }
 
@@ -61,8 +60,7 @@ enum ExportState: Equatable {
     }
 
     func choose(_ d: Destination) {
-        guard let preset = d.options else { return }
-        destination = d; options = preset
+        destination = d; options = d.options
     }
 
     func loadSize() async {

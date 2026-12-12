@@ -77,7 +77,7 @@ enum AppInfo {
         Section(title: "Recipes",
                 body: "A recipe is a film and a set of edits. In the editor, save an edit as a recipe, then put it on other frames.\n\nTo share one, open a roll and tap Share recipe: it sends a .latrecipe file with the film and edits of the roll's newest frame. To add a recipe someone sent you, open the .latrecipe file from Messages, Mail, Files or AirDrop and choose Film-Prograph. It appears in your recipes. A recipe file holds no picture and nothing about you."),
         Section(title: "Exporting photographs",
-                body: "In a roll, select the frames you want and tap Export, then choose Web, Wide colour or Print. Export makes copies for the share sheet; the negatives are always kept."),
+                body: "In a roll, select the frames you want and tap Export, then choose Web, Wide colour, HDR or Print. Export makes copies for the share sheet; the negatives are always kept."),
         Section(title: "Freeing storage",
                 body: "Settings › Storage shows how much space Film-Prograph uses, roll by roll. Delete RAWs removes a roll's frames from Film-Prograph; their photos in Apple Photos stay. Frames that are not in Photos would be gone for good, and Film-Prograph tells you before deleting them.\n\nTo remove one frame, open it and tap Delete. Developed previews are a cache that iOS can clear on its own when space runs low."),
         Section(title: "Camera or Photos access refused",
