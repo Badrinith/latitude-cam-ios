@@ -16,8 +16,8 @@ import LatitudeKit
         XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: false, fold: nil, hinge: .none), .pop)
         XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: true, fold: nil, hinge: .none), .classic)
         XCTAssertEqual(CameraDesign.shown(chosen: .loaded, wide: false, fold: fold, hinge: .none), .classic)
-        XCTAssertEqual(CameraDesign.shown(chosen: .bare, wide: false, fold: nil, hinge: .open), .classic)
-        XCTAssertEqual(CameraDesign.shown(chosen: .bare, wide: false, fold: nil, hinge: .halfOpen), .classic)
+        XCTAssertEqual(CameraDesign.shown(chosen: .loaded, wide: false, fold: nil, hinge: .open), .classic)
+        XCTAssertEqual(CameraDesign.shown(chosen: .pop, wide: false, fold: nil, hinge: .halfOpen), .classic)
     }
 
     func testTheWalkthroughWaitsForWhatIsDrawnToChange() {
@@ -26,6 +26,52 @@ import LatitudeKit
         XCTAssertTrue(CameraDesign.shownStays(was: .classic, now: .classic, shown: .classic))
         XCTAssertTrue(CameraDesign.shownStays(was: .pop, now: .classic, shown: .classic))    // wide: Classic was drawn and still is
         XCTAssertTrue(CameraDesign.shownStays(was: .pop, now: .pop, shown: .pop))
+    }
+
+    /// A design's picture focuses on a tap and has no sideways swipe: Classic's swipe changes film unlabelled, round the list, and
+    /// starts a new roll mid-roll, which only Classic's film rail explains.
+    func testADesignsPictureHasNoFilmSwipe() {
+        XCTAssertNil(CameraScreen.designFocus(feed: nil, lensTurns: 0).swipe)
+    }
+
+    /// Only Classic reads a grey card from a held shutter: in Pop or Loaded, Pro with WB lit, a 0.8 s hold must still take the photo.
+    func testOnlyClassicReadsAGreyCard() throws {
+        let renderer = try ViewfinderRenderer(gpu: try GPU.shared())
+        for d in CameraDesign.offered {
+            let (m, _, _) = model()
+            m.isPro = true; m.light(.whiteBalance)
+            m.greyCardSample = CameraScreen.greyCardSample(shown: d, renderer: renderer)
+            XCTAssertEqual(m.canSetWhiteFromGreyCard, d == .classic, "\(d)")
+        }
+    }
+
+    private final class Flag: @unchecked Sendable { var up = false }
+
+    /// The body of each design, read as SwiftUI reads it: what it touches of the controls model is what redraws it.
+    private func redrawn(_ d: CameraDesign, pro: Bool = false, by change: (ControlsModel, ControlsModelTests.Spy) -> Void) -> Bool {
+        let (m, spy, _) = model()
+        m.isPro = pro
+        let deck = CameraDeck(picture: AnyView(EmptyView()), controls: m, capture: nil, film: FilmStock.all[0],
+                              size: CGSize(width: 402, height: 874), safe: Insets(top: 62, bottom: 34), hand: .right,
+                              openGallery: {}, openSettings: {}, openFilmSheet: {}, onStepFilm: { _ in }, onStepLens: { _ in },
+                              onSetPro: { _ in }, winder: d == .loaded ? Winder(auto: false) : nil)
+        let flag = Flag()
+        withObservationTracking {
+            _ = d == .pop ? AnyView(PopScreen(deck: deck).body) : AnyView(LoadedScreen(deck: deck).body)
+        } onChange: { flag.up = true }
+        change(m, spy)
+        return flag.up
+    }
+
+    /// An exposure reading (about 10 a second on a phone) redraws only a design's small views, never the whole design.
+    func testAReadingDoesNotRedrawAWholeDesign() {
+        for d in [CameraDesign.pop, .loaded] {
+            for pro in [false, true] {   // Pro's keys show live values: Loaded's edge print reads them
+                XCTAssertFalse(redrawn(d, pro: pro) { _, spy in
+                    spy.onReadback?(CameraReadback(shutter: 1.0 / 30, iso: 400, aperture: 1.78, lensPosition: 0.6, kelvin: 5200, meterOffset: 0.3, isLocked: false))
+                }, "\(d) pro \(pro)")
+            }
+        }
     }
 
     func testDesignShutterFiresOnLiftAndCancelsOnDisappear() {

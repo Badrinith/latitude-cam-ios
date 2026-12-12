@@ -142,7 +142,7 @@ struct CameraScreen: View {
                     let avoid = (fold.map { [$0] } ?? []) + cutouts
                     Group {
                         if shown == .classic { screen(layout, geo.size, tap, safe: safe, fold: fold, avoid: avoid) }
-                        else { deckScreen(shown, layout, geo.size, tap, safe: safe, fold: fold, avoid: avoid) }
+                        else { deckScreen(shown, geo.size, tap, safe: safe) }
                     }
                         .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
@@ -232,14 +232,14 @@ struct CameraScreen: View {
         }
         // No motion updates at all under Reduce Motion: started and stopped as the setting changes.
         .onChange(of: reduceMotion) { _, reduce in
-            if reduce { tilt.stop() } else if scenePhase == .active { tilt.start() }
+            if reduce { tilt.stop() } else if scenePhase == .active { startTilt() }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
                 guard cover == nil, !firstRun else { break }   // the camera starts again when the cover closes
                 if let tap { begin(tap) }
-                if !reduceMotion { tilt.start() }
+                startTilt()
                 if let capture {
                     capture.checkSpace()
                     Task { await capture.resume() }
@@ -265,7 +265,7 @@ struct CameraScreen: View {
         if CameraDesign.shownStays(was: was, now: design, shown: shownDesign) { startWalkthrough() }
         guard scenePhase == .active else { return }       // coming back to the app starts it instead
         if let tap { begin(tap) }
-        if !reduceMotion { tilt.start() }
+        startTilt()
         if let capture { Task { await capture.resume() } }
     }
 
@@ -284,11 +284,18 @@ struct CameraScreen: View {
     }
 
     /// What is drawn changed. Loaded comes up with a new winder, wound, whose refusal joins the shutter's; any other design drops it.
+    /// The grey card and tilt follow Classic.
     private func designShown(_ now: CameraDesign) {
         shownDesign = now
         winder = now == .loaded ? Winder(auto: Preferences.autoWind) : nil
         wire()
+        if now == .classic, scenePhase == .active, cover == nil, !firstRun { startTilt() } else { tilt.stop() }
         if now == .classic { startWalkthrough() } else { leaveWalkthrough() }   // it is drawn only over Classic
+    }
+
+    /// Tilt's 60 Hz motion updates, only while Classic is drawn (no design draws tilt) and never under Reduce Motion.
+    private func startTilt() {
+        if !reduceMotion, shownDesign == .classic { tilt.start() }
     }
 
     /// The walkthrough of the buttons, once, after the tour: Pro goes on for it, so the dial, the keys and reset show, and back after.
@@ -330,10 +337,15 @@ struct CameraScreen: View {
         status = tap.status
     }
 
+    /// Classic's grey card: a held shutter in Pro with WB lit reads the centre. The designs teach no such hold, so there it shoots.
+    static func greyCardSample(shown: CameraDesign, renderer: ViewfinderRenderer) -> (() -> (centre: SIMD3<Double>, at: Double)?)? {
+        shown == .classic ? { [renderer] in renderer.centreSample } : nil
+    }
+
     /// Joins the lens to the capture model. Before it exists the lens refuses with "Getting ready.", or says the store could not be opened.
     private func wire() {
         guard let controls else { return }
-        controls.greyCardSample = { [renderer] in renderer.centreSample }
+        controls.greyCardSample = Self.greyCardSample(shown: shownDesign, renderer: renderer)
         controls.announce = { AccessibilityNotification.Announcement($0).post() }
         guard let capture else {
             let refusal = captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady
@@ -453,14 +465,13 @@ struct CameraScreen: View {
     }
 
     /// A design other than Classic: its own drawing over the same picture and the same controls model, with the camera control
-    /// button, the quick preview and, the first time, its hint.
-    private func deckScreen(_ shown: CameraDesign, _ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, fold: CGRect?,
-                            avoid: [CGRect]) -> some View {
+    /// button and, the first time, its hint. Each design draws its own quick preview (Pop's print, Loaded's negatives).
+    private func deckScreen(_ shown: CameraDesign, _ size: CGSize, _ tap: AmbientTap, safe: Insets) -> some View {
         ZStack(alignment: .topLeading) {
             if let controls {
                 let deck = CameraDeck(
                     picture: AnyView(ViewfinderView(renderer: renderer, source: tap)
-                        .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns, swipe: swipeAcross) }),
+                        .overlay { Self.designFocus(feed: source as? CameraFeed, lensTurns: lensTurns) }),
                     controls: controls, capture: capture, film: loadedStock, size: size, safe: safe, hand: hand,
                     openGallery: { open(.gallery(start: nil)) }, openSettings: { open(.settings) }, openFilmSheet: openFilm,
                     onStepFilm: stepFilm, onStepLens: stepLens, onSetPro: { controls.isPro = $0 },
@@ -470,7 +481,6 @@ struct CameraScreen: View {
                 CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
             }
             message.frame(width: size.width, height: size.height)
-            if shown != .pop, shown != .loaded { quickPreview(layout, size, safe: safe, fold: fold, avoid: avoid) }   // Pop's is a print, Loaded's in its negatives
             if !hintsDone.contains(shown), !Preferences.hintSeen(shown) {
                 DesignHint(design: shown) { withAnimation(reduceMotion ? nil : .smooth) { _ = hintsDone.insert(shown) } }
                     .frame(width: size.width, height: size.height)
@@ -480,6 +490,10 @@ struct CameraScreen: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: preview.shot?.id)
         .onChange(of: controls?.shots) { winder?.fired() }   // a shot leaves Loaded's lever to be wound
     }
+
+    /// A design's focus tap, without Classic's sideways film swipe: no design shows the rail that explains it, and it would start a
+    /// new roll mid-roll. Each design changes film with its own control.
+    static func designFocus(feed: CameraFeed?, lensTurns: Int) -> FocusTap { FocusTap(feed: feed, lensTurns: lensTurns) }
 
     /// A design's lens step: every lens in the lens wheel's order (the front camera, then the back by zoom), round the list.
     private func stepLens(_ by: Int) {

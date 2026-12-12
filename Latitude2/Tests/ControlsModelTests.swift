@@ -206,6 +206,16 @@ import LatitudeKit
         m.nudgeBias(-30)
         XCTAssertEqual(m.bias, -3); XCTAssertEqual(spy.biases.last, -3)
     }
+    /// The bias is observed, so a view showing it redraws when it moves, with no timer polling it; the camera is still told.
+    func testBiasIsObserved() {
+        let (m, spy, _) = spied()
+        final class Flag: @unchecked Sendable { var up = false }
+        let flag = Flag()
+        withObservationTracking { _ = m.biasLabel } onChange: { flag.up = true }
+        m.nudgeBias(1)
+        XCTAssertTrue(flag.up)
+        XCTAssertEqual(spy.biases.last ?? 0, 1.0 / 3, accuracy: 1e-9)
+    }
     func testBiasLabel() {
         let (m, _, _) = spied()
         XCTAssertEqual(m.biasLabel, "0 EV")

@@ -3,7 +3,7 @@ import LatitudeKit
 
 /// The looks the camera screen can wear. The owner picks one in Settings; the camera reads it when settings closes.
 enum CameraDesign: String, CaseIterable {
-    case classic, pop, loaded, bare
+    case classic, pop, loaded
 
     var title: String { rawValue.capitalized }
 
@@ -13,7 +13,15 @@ enum CameraDesign: String, CaseIterable {
         case .classic: "The dial and keys you know."
         case .pop: "A chunky toy camera: three big keys and a flap of wheels."
         case .loaded: "A loaded camera back: wind on, count frames, read the edge print."
-        case .bare: "Nothing on screen but the picture: drag for light and film."
+        }
+    }
+
+    /// The first-use card's words: the settings row's line, then what the design's own controls do not show.
+    var hint: String {
+        switch self {
+        case .classic: line
+        case .pop: line + " Tap LIGHT to open the wheels, then roll them."
+        case .loaded: line + " Stroke the lever to wind on, or let it wind for you in Settings."
         }
     }
 

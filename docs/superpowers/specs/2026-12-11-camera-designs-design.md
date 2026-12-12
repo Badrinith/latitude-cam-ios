@@ -10,6 +10,9 @@ The owner wants every one of the ten radical directions in the app, so each pers
 a phased build. Phase 1 builds the frame that makes designs switchable, and three of the ten: **10 Pop**, **6 Loaded**, **1 Bare**.
 The owner tries them on their phone before any more are built.
 
+> **2026-12-12:** the owner dropped Bare ("remove bare. its not worth pursuing it"). Phase 1 ships Pop and Loaded; a stored
+> choice of Bare reads back as Classic. The Bare sections below are kept as the record of what was tried.
+
 ## Goals
 
 - A **Camera design** choice in Settings → Controls: Classic (today's screen) plus each built design, with a thumbnail and one line

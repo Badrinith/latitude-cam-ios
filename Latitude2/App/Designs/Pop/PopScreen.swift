@@ -28,11 +28,10 @@ struct PopScreen: View {
             lensKey.place(l.lens)
             flapTab.place(l.flap)
             filmKey.place(l.film)
-            shutter.place(l.shutter)
+            PopShutter(controls: c).place(l.shutter)
             proKey.place(l.pro)
             if flapOpen {
-                // The bias is not observed (ControlsModel keeps it out of observation), so the flap reads it again as Classic's readout does.
-                TimelineView(.periodic(from: .now, by: 1.0 / 8)) { _ in flap(l) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                Leaf { flap(l) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             PopSticker(controls: c).place(CGRect(x: l.picture.minX + 12, y: l.picture.minY + 12, width: l.picture.width - 24, height: 64))
             printOut(l)
@@ -136,31 +135,6 @@ struct PopScreen: View {
             .place(rect)
     }
 
-    /// The shutter: an orange dome in a cream well. Pressed it rests the lens (locking exposure and focus); lifted inside, it fires.
-    private var shutter: some View {
-        let c = deck.controls, down = c.isLocked
-        return ZStack {
-            Circle().fill(Color(hex: 0xE2D3B2))
-                .overlay(Circle().stroke(Color(hex: 0x785F28).opacity(0.4), lineWidth: 4).blur(radius: 3).clipShape(.circle))
-            Circle().fill(Color(hex: 0xA8380A)).padding(10).offset(y: 4)
-            Circle()
-                .fill(RadialGradient(colors: [Color(hex: 0xFFC2A0), Color(hex: 0xFF6A2B), Color(hex: 0xE04E12)],
-                                     center: UnitPoint(x: 0.36, y: 0.26), startRadius: 0, endRadius: 52))
-                .overlay(Circle().inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .center),
-                                                      lineWidth: 2))
-                .padding(10).offset(y: down ? 4 : -2)
-        }
-        .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.6), value: down)
-        .contentShape(.circle)
-        .designShutter(c)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Shutter")
-        .accessibilityValue(c.lensIsRefusing ?? (down ? "Exposure and focus locked." : ""))
-        .accessibilityHint("Press to take the picture.")
-        .accessibilityAction { c.lensRested(); c.lensLifted(fired: true) }
-    }
-
     /// The film key: the loaded film as a cartridge pack, with the frame. A tap opens the drawer of packs.
     private var filmKey: some View {
         let frame = deck.capture.flatMap { cap in cap.roll.map { "FRAME " + $0.frameLabel(cap.frame) } } ?? ""
@@ -239,6 +213,7 @@ struct PopScreen: View {
         }
         .buttonStyle(PopKey(face: Pop.yellow, edge: Color(hex: 0xB8860F), shape: Capsule()) { deck.controls.press() })
         .accessibilityLabel("Exposure wheels")
+        .accessibilityInputLabels(["Light", "Exposure wheels"])   // the hint says "Tap LIGHT"
         .accessibilityValue(flapOpen ? "open" : "closed")
         .accessibilityShowsLargeContentViewer { Text("Exposure wheels") }
     }
@@ -483,6 +458,40 @@ private struct Thumbwheel: View {
                                 startPoint: .top, endPoint: .bottom))
         .clipShape(.rect(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x0D0B09), lineWidth: 3))
+    }
+}
+
+/// The shutter: an orange dome in a cream well. Pressed it rests the lens (locking exposure and focus); lifted inside, it fires.
+/// Its own view, so the refusal it reads (it changes with every exposure reading) redraws only the shutter.
+private struct PopShutter: View {
+    let controls: ControlsModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let c = controls, down = c.isLocked
+        return ZStack {
+            Circle().fill(Color(hex: 0xE2D3B2))
+                .overlay(Circle().stroke(Color(hex: 0x785F28).opacity(0.4), lineWidth: 4).blur(radius: 3).clipShape(.circle))
+            Circle().fill(Color(hex: 0xA8380A)).padding(10).offset(y: 4)
+            Circle()
+                .fill(RadialGradient(colors: [Color(hex: 0xFFC2A0), Color(hex: 0xFF6A2B), Color(hex: 0xE04E12)],
+                                     center: UnitPoint(x: 0.36, y: 0.26), startRadius: 0, endRadius: 52))
+                .overlay(Circle().inset(by: 1).stroke(LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .center),
+                                                      lineWidth: 2))
+                .padding(10).offset(y: down ? 4 : -2)
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.6), value: down)
+        .contentShape(.circle)
+        .designShutter(c)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Shutter")
+        .accessibilityValue(c.lensIsRefusing ?? (down ? "Exposure and focus locked." : ""))
+        .accessibilityHint("Press to take the picture.")
+        .accessibilityAction {
+            if let why = c.lensIsRefusing { c.announce(why) }   // said first, as Loaded's shutter does
+            c.lensRested(); c.lensLifted(fired: true)
+        }
     }
 }
 

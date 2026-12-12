@@ -39,7 +39,14 @@ import LatitudeKit
         switch design {
         case .pop: PopScreen(deck: deck)
         case .loaded: LoadedScreen(deck: deck)
-        case .classic, .bare: deck.picture
+        case .classic: deck.picture
         }
     }
+}
+
+/// Draws `content` as a view of its own: what it reads of the controls model (Pro's keys move with every exposure reading) redraws
+/// only it, not the design around it.
+struct Leaf<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }

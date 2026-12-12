@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LatitudeKit
 @testable import Latitude2
 
@@ -42,6 +43,22 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
         XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
         XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded])
+    }
+
+    /// "Wind on automatically" is Loaded's lever: it shows only while Loaded is the chosen design.
+    @MainActor func testAutoWindShowsOnlyForLoaded() {
+        XCTAssertEqual(CameraDesign.offered.filter { SettingsScreen.showsAutoWind(chosen: $0) }, [.loaded])
+    }
+
+    /// Every row of the picker draws its design small, and each design's first-use card names the gesture it turns on.
+    @MainActor func testEachDesignHasAThumbnailAndAHintWithItsKeyGesture() throws {
+        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever"]
+        for d in CameraDesign.offered {
+            let image = try XCTUnwrap(ImageRenderer(content: DesignThumbnail(design: d)).cgImage, "\(d)")
+            XCTAssertEqual(CGSize(width: image.width, height: image.height), DesignThumbnail.size, "\(d)")
+            XCTAssertTrue(d.hint.hasPrefix(d.line), "\(d)")
+            XCTAssertTrue(d.hint.contains(try XCTUnwrap(gesture[d])), "\(d): \(d.hint)")
+        }
     }
 
     func testSupportMailCarriesTheVersionAndDevice() throws {
