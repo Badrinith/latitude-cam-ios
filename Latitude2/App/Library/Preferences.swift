@@ -63,6 +63,11 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.autoWind") }
         set { defaults.set(newValue, forKey: "latitude2.autoWind") }
     }
+    /// Wellglass: the picture mirror-reversed, as on a waist-level finder. On until turned round; the saved photo is never mirrored.
+    static var mirror: Bool {
+        get { defaults.object(forKey: "latitude2.mirror") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.mirror") }
+    }
     /// A design's first-use hint has been shown.
     static func hintSeen(_ d: CameraDesign) -> Bool {
         (defaults.stringArray(forKey: "latitude2.hints") ?? []).contains(d.rawValue)
