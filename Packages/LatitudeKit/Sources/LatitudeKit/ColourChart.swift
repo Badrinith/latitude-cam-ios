@@ -176,7 +176,7 @@ public enum ColourChart {
     }
 
     /// Plain Nelder–Mead; stops when the simplex' values agree to 1e-7 (tighter than the brief's 1e-4, for matrix accuracy).
-    private static func nelderMead(_ x0: [Double], _ f: ([Double]) -> Double) -> [Double] {
+    static func nelderMead(_ x0: [Double], _ f: ([Double]) -> Double) -> [Double] {
         let n = x0.count
         var pts = [x0]
         for i in 0..<n { var p = x0; p[i] += 0.05; pts.append(p) }
