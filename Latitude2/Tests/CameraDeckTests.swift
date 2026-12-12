@@ -45,6 +45,32 @@ import LatitudeKit
         }
     }
 
+    private final class Flag: @unchecked Sendable { var up = false }
+
+    /// The body of each design, read as SwiftUI reads it: what it touches of the controls model is what redraws it.
+    private func redrawn(_ d: CameraDesign, by change: (ControlsModel, ControlsModelTests.Spy) -> Void) -> Bool {
+        let (m, spy, _) = model()
+        let deck = CameraDeck(picture: AnyView(EmptyView()), controls: m, capture: nil, film: FilmStock.all[0],
+                              size: CGSize(width: 402, height: 874), safe: Insets(top: 62, bottom: 34), hand: .right,
+                              openGallery: {}, openSettings: {}, openFilmSheet: {}, onStepFilm: { _ in }, onStepLens: { _ in },
+                              onSetPro: { _ in }, winder: d == .loaded ? Winder(auto: false) : nil)
+        let flag = Flag()
+        withObservationTracking {
+            _ = d == .pop ? AnyView(PopScreen(deck: deck).body) : AnyView(LoadedScreen(deck: deck).body)
+        } onChange: { flag.up = true }
+        change(m, spy)
+        return flag.up
+    }
+
+    /// An exposure reading (about 10 a second on a phone) redraws only a design's small views, never the whole design.
+    func testAReadingDoesNotRedrawAWholeDesign() {
+        for d in [CameraDesign.pop, .loaded] {
+            XCTAssertFalse(redrawn(d) { _, spy in
+                spy.onReadback?(CameraReadback(shutter: 1.0 / 30, iso: 400, aperture: 1.78, lensPosition: 0.6, kelvin: 5200, meterOffset: 0.3, isLocked: false))
+            }, "\(d)")
+        }
+    }
+
     func testDesignShutterFiresOnLiftAndCancelsOnDisappear() {
         let (m, spy, _) = model()
         m.onFire = { .saved(frame: 1) }
