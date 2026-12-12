@@ -142,7 +142,7 @@ struct CameraScreen: View {
                     let avoid = (fold.map { [$0] } ?? []) + cutouts
                     Group {
                         if shown == .classic { screen(layout, geo.size, tap, safe: safe, fold: fold, avoid: avoid) }
-                        else { deckScreen(shown, layout, geo.size, tap, safe: safe, fold: fold, avoid: avoid) }
+                        else { deckScreen(shown, geo.size, tap, safe: safe) }
                     }
                         .environment(\.colorScheme, .dark)   // the viewfinder stays dark whatever the system appearance
                         .environment(\.uprightDegrees, DeviceTurn.shown(turn.degrees, locked: locked))
@@ -465,9 +465,8 @@ struct CameraScreen: View {
     }
 
     /// A design other than Classic: its own drawing over the same picture and the same controls model, with the camera control
-    /// button, the quick preview and, the first time, its hint.
-    private func deckScreen(_ shown: CameraDesign, _ layout: CameraLayout, _ size: CGSize, _ tap: AmbientTap, safe: Insets, fold: CGRect?,
-                            avoid: [CGRect]) -> some View {
+    /// button and, the first time, its hint. Each design draws its own quick preview (Pop's print, Loaded's negatives).
+    private func deckScreen(_ shown: CameraDesign, _ size: CGSize, _ tap: AmbientTap, safe: Insets) -> some View {
         ZStack(alignment: .topLeading) {
             if let controls {
                 let deck = CameraDeck(
