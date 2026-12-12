@@ -13,8 +13,9 @@ struct WellglassScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let l = WellglassLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand)
-        let c = deck.controls, pro = c.isPro, mirrored = WellglassLayout.mirrored(mirror, reduceMotion: reduceMotion)
+        let c = deck.controls, picker = c.proKeys(WellglassLayout.pickerKeys)
+        let l = WellglassLayout.resolve(size: deck.size, safe: deck.safe, hand: deck.hand, keys: picker.count)
+        let pro = c.isPro, mirrored = WellglassLayout.mirrored(mirror, reduceMotion: reduceMotion)
         ZStack(alignment: .topLeading) {
             Wellglass.body.frame(width: deck.size.width, height: deck.size.height)
             hood.place(l.hood)
@@ -32,7 +33,7 @@ struct WellglassScreen: View {
 
             WellglassWheel(name: "Focus", controls: c, read: focusReading, step: stepFocus).place(l.wheelLeft)
             WellglassWheel(name: rightName(pro), controls: c, read: rightReading, step: stepRight).place(l.wheelRight)
-            if pro { picker(l) }
+            if pro { self.picker(l, keys: picker) }
 
             ruby.place(l.ruby)
             WellglassMeter(controls: c, film: deck.liveFilm.name).place(l.meter)
@@ -93,8 +94,11 @@ struct WellglassScreen: View {
         c.step(by)
     }
 
+    /// The right wheel's key: the one picked while it is offered, else the shutter (aperture picked, then a fixed lens chosen).
+    private var wheelKey: ControlKey { deck.controls.proKeys(WellglassLayout.pickerKeys).contains(key) ? key : .shutter }
+
     private func rightName(_ pro: Bool) -> String {
-        switch WellglassLayout.rightWheel(pro: pro, key: key) {
+        switch WellglassLayout.rightWheel(pro: pro, key: wheelKey) {
         case .bias: "Exposure compensation"
         case .key(let k): Self.name(k)
         }
@@ -102,7 +106,7 @@ struct WellglassScreen: View {
 
     private func rightReading() -> (String, String) {
         let c = deck.controls
-        switch WellglassLayout.rightWheel(pro: c.isPro, key: key) {
+        switch WellglassLayout.rightWheel(pro: c.isPro, key: wheelKey) {
         case .bias: return (ControlsModel.biasNumber(Int((c.bias * 3).rounded())), c.biasLabel)
         case .key(let k):
             let f = c.keys[k.rawValue]
@@ -112,17 +116,18 @@ struct WellglassScreen: View {
 
     private func stepRight(_ by: Int) {
         let c = deck.controls
-        switch WellglassLayout.rightWheel(pro: c.isPro, key: key) {
+        switch WellglassLayout.rightWheel(pro: c.isPro, key: wheelKey) {
         case .bias: c.nudgeBias(by)
         case .key(let k): if c.dial.lit != k { c.light(k) }; c.step(by)
         }
     }
 
-    /// Pro's key picker over the right wheel: shutter, ISO, white balance. A tap picks the wheel's key and lights it.
-    private func picker(_ l: WellglassLayout) -> some View {
+    /// Pro's key picker over the right wheel: shutter, aperture (where the lens's varies), ISO, white balance. A tap picks the wheel's
+    /// key and lights it.
+    private func picker(_ l: WellglassLayout, keys: [ControlKey]) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(WellglassLayout.pickerKeys.enumerated()), id: \.offset) { i, k in
-                let on = k == key
+            ForEach(Array(keys.enumerated()), id: \.element) { i, k in
+                let on = k == wheelKey
                 Button {
                     key = k
                     if deck.controls.dial.lit != k { deck.controls.light(k) } else { deck.controls.press() }   // lighting plays its own click

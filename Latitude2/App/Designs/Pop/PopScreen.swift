@@ -221,9 +221,9 @@ struct PopScreen: View {
     // MARK: - The flap
 
     /// Two thumbwheels in a dark recess. Auto: the left sets exposure compensation and the right rests. Pro: the left turns the lit
-    /// key, the right chooses which key is lit.
+    /// key, the right chooses which key is lit, in the dial's order (aperture only on a lens whose aperture varies).
     private func flap(_ l: PopLayout) -> some View {
-        let c = deck.controls, face = c.keys[c.dial.lit.rawValue]
+        let c = deck.controls, keys = c.proKeys(Self.proKeys), lit = keys.contains(c.dial.lit) ? c.dial.lit : .shutter, face = c.keys[lit.rawValue]
         let panel = l.wheelLeft.union(l.wheelRight).insetBy(dx: -10, dy: -10)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 24)
@@ -235,12 +235,12 @@ struct PopScreen: View {
                 Thumbwheel(title: face.name, value: face.value, spoken: ControlStyle.fullName(face.name),
                            spokenValue: [ControlStyle.spoken(face.value, focus: face.name == "FOCUS"), ControlStyle.spoken(face.mark)]
                                .compactMap { $0 }.joined(separator: ", "),
-                           hot: true, pitch: 24) { c.step($0) }
+                           hot: true, pitch: 24) { by in if c.dial.lit != lit { c.light(lit) }; c.step(by) }
                     .place(l.wheelLeft)
                 Thumbwheel(title: "KEY", value: face.name, spoken: "Key", spokenValue: ControlStyle.fullName(face.name), hot: false, pitch: 36) { by in
-                    let to = c.dial.lit.rawValue + by
-                    guard let key = ControlKey(rawValue: to) else { return c.wall() }
-                    c.light(key)
+                    let to = (keys.firstIndex(of: lit) ?? 0) + by
+                    guard keys.indices.contains(to) else { return c.wall() }
+                    c.light(keys[to])
                 }
                 .place(l.wheelRight)
             } else {
@@ -253,6 +253,9 @@ struct PopScreen: View {
             }
         }
     }
+
+    /// The keys the KEY wheel turns through, in the dial's order; aperture only where the lens's varies (`ControlsModel.proKeys`).
+    static let proKeys = ControlKey.allCases
 
     // MARK: - The film drawer
 

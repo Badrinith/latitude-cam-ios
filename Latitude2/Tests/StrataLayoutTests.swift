@@ -95,11 +95,29 @@ final class StrataLayoutTests: XCTestCase {
     /// no key behind.
     func testTheLightRulerFallsBackToEVWhenProGoesOff() {
         MainActor.assumeIsolated {
-            XCTAssertEqual(StrataScreen.ruled(pro: false, lit: .iso), .bias)
-            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .iso), .key(.iso))
-            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .focus), .key(.focus))
-            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .aperture), .bias)   // no key of the four shows lit for one lit elsewhere
+            let fixed = ControlsModel.proKeys(StrataScreen.lightKeys, apertureVaries: false)
+            let variable = ControlsModel.proKeys(StrataScreen.lightKeys, apertureVaries: true)
+            XCTAssertEqual(fixed, [.shutter, .iso, .whiteBalance, .focus])
+            XCTAssertEqual(variable, [.shutter, .aperture, .iso, .whiteBalance, .focus])
+            XCTAssertEqual(StrataScreen.ruled(pro: false, lit: .iso, keys: fixed), .bias)
+            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .iso, keys: fixed), .key(.iso))
+            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .focus, keys: fixed), .key(.focus))
+            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .aperture, keys: fixed), .bias)   // a fixed lens: no key shows lit, the EV ruler
+            XCTAssertEqual(StrataScreen.ruled(pro: true, lit: .aperture, keys: variable), .key(.aperture))   // a variable lens: its ruler
+            XCTAssertEqual(StrataScreen.ruled(pro: false, lit: .aperture, keys: variable), .bias)
         }
+    }
+
+    /// With aperture the Light row holds five keys beside Pro and Auto; each keeps 44 pt on the phones with a variable aperture
+    /// (the iPhone 18 Pro and Pro Max, 402 and 440 pt), and four keep it on every phone.
+    func testTheLightKeysFit() {
+        for phone in PopLayoutTests.phones {
+            let panel = StrataLayout.resolve(size: phone.size, safe: phone.safe, hand: .right, lifted: .light).panel
+            XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: panel, count: 4), 44, phone.name)
+            if phone.size.width >= 402 { XCTAssertGreaterThanOrEqual(StrataLayout.lightKeyWidth(panel: panel, count: 5), 44, phone.name) }
+        }
+        XCTAssertEqual(StrataLayout.modeKeyWidth(keys: 4), 52)
+        XCTAssertGreaterThanOrEqual(StrataLayout.modeKeyWidth(keys: 5), 44)
     }
 
     /// One touch on the film row loads at most one film: a swipe that starts on a neighbour is the swipe only.

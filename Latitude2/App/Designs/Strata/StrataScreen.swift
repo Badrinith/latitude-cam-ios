@@ -70,14 +70,15 @@ struct StrataScreen: View {
     /// What one touch on an edge does, decided once as it lifts: a drag up lifts, a tap (under 10 pt) toggles, anything else nothing.
     static func edgeTouch(_ t: CGSize) -> EdgeTouch? { liftsUp(t) ? .lift : hypot(t.width, t.height) < 10 ? .tap : nil }
 
-    /// The Light sheet's ruler: exposure compensation in auto; in Pro the lit key when it is one of the sheet's four, else compensation.
+    /// The Light sheet's ruler: exposure compensation in auto; in Pro the lit key when it is one of the sheet's `keys`, else compensation.
     /// Read from Pro each time, so Pro going off leaves no key behind.
-    static func ruled(pro: Bool, lit: ControlKey) -> Ruled {
+    static func ruled(pro: Bool, lit: ControlKey, keys: [ControlKey]) -> Ruled {
         guard pro else { return .bias }
-        return lightKeys.contains(lit) ? .key(lit) : .bias   // a key lit elsewhere (aperture): none of the four shows lit
+        return keys.contains(lit) ? .key(lit) : .bias   // a key lit elsewhere (aperture on a fixed lens): none of the sheet's shows lit
     }
 
-    static let lightKeys: [ControlKey] = [.shutter, .iso, .whiteBalance, .focus]
+    /// The Light sheet's keys in Pro; aperture only where the lens's varies (`ControlsModel.proKeys`).
+    static let lightKeys: [ControlKey] = [.shutter, .aperture, .iso, .whiteBalance, .focus]
 
     /// Lifting is a sheet rising (scale, offset and shadow); with Reduce Motion a plain cross-fade.
     private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.3, dampingFraction: 0.85) }
@@ -297,14 +298,16 @@ struct StrataScreen: View {
         .accessibilityValue(stock?.name ?? "none")
     }
 
-    /// Light: the exposure-compensation ruler in auto; in Pro a row of four keys with a ruler for the lit one. Pro and Auto beside them.
+    /// Light: the exposure-compensation ruler in auto; in Pro a row of four or five keys (aperture where the lens's varies) with a
+    /// ruler for the lit one. Pro and Auto beside them.
     private func light(_ tint: Color) -> some View {
-        let c = deck.controls, ruled = Self.ruled(pro: c.isPro, lit: c.dial.lit)
+        let c = deck.controls, keys = c.proKeys(Self.lightKeys), ruled = Self.ruled(pro: c.isPro, lit: c.dial.lit, keys: keys)
+        let mode = StrataLayout.modeKeyWidth(keys: c.isPro ? keys.count : 0)
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
-                if StrataLayout.modeKeysLead(deck.hand) { proKey(tint); autoKey }
+                if StrataLayout.modeKeysLead(deck.hand) { proKey(tint, width: mode); autoKey(width: mode) }
                 if c.isPro {
-                    ForEach(Self.lightKeys, id: \.self) { k in
+                    ForEach(keys, id: \.self) { k in
                         let f = c.keys[k.rawValue], on = ruled == .key(k)
                         Button { if c.dial.lit != k { c.light(k) } else { c.press() } } label: {   // one click: lighting plays its own
                             Text(LoadedScreen.printed(f).replacingOccurrences(of: "ISO ", with: ""))
@@ -330,7 +333,7 @@ struct StrataScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
                         .accessibilityHidden(true)
                 }
-                if !StrataLayout.modeKeysLead(deck.hand) { proKey(tint); autoKey }
+                if !StrataLayout.modeKeysLead(deck.hand) { proKey(tint, width: mode); autoKey(width: mode) }
             }
             .frame(height: 44)
             switch ruled {
@@ -345,12 +348,12 @@ struct StrataScreen: View {
         }
     }
 
-    private func proKey(_ tint: Color) -> some View {
+    private func proKey(_ tint: Color, width: CGFloat) -> some View {
         let pro = deck.controls.isPro
         return Button { deck.setPro(!pro) } label: {
             Text("Pro").font(.system(size: 13, weight: .bold))
                 .foregroundStyle(pro ? .black : .white)
-                .frame(width: 52).frame(maxHeight: .infinity)
+                .frame(width: width).frame(maxHeight: .infinity)
                 .background(pro ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.6), lineWidth: 1))
         }
@@ -361,10 +364,10 @@ struct StrataScreen: View {
     }
 
     /// Every setting back to automatic.
-    private var autoKey: some View {
+    private func autoKey(width: CGFloat) -> some View {
         Button { deck.controls.resetToAutomatic() } label: {
             Text("Auto").font(.system(size: 13, weight: .bold))
-                .frame(width: 52).frame(maxHeight: .infinity)
+                .frame(width: width).frame(maxHeight: .infinity)
                 .background(.white.opacity(0.1), in: .rect(cornerRadius: 12))
         }
         .buttonStyle(StrataPress())   // the reset clicks itself

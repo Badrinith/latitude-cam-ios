@@ -54,4 +54,12 @@ final class PopLayoutTests: XCTestCase {
             }
         }
     }
+
+    /// The KEY wheel turns through the keys in the dial's order, aperture only on a lens whose aperture varies.
+    func testTheKeyWheelOffersApertureOnlyWhereItVaries() {
+        MainActor.assumeIsolated {
+            XCTAssertEqual(ControlsModel.proKeys(PopScreen.proKeys, apertureVaries: true), [.shutter, .iso, .aperture, .focus, .whiteBalance])
+            XCTAssertEqual(ControlsModel.proKeys(PopScreen.proKeys, apertureVaries: false), [.shutter, .iso, .focus, .whiteBalance])
+        }
+    }
 }
