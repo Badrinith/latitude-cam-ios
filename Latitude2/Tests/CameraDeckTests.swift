@@ -20,6 +20,14 @@ import LatitudeKit
         XCTAssertEqual(CameraDesign.shown(chosen: .bare, wide: false, fold: nil, hinge: .halfOpen), .classic)
     }
 
+    func testTheWalkthroughWaitsForWhatIsDrawnToChange() {
+        XCTAssertFalse(CameraDesign.shownStays(was: .classic, now: .pop, shown: .classic))   // Pop comes up: no walkthrough over it
+        XCTAssertFalse(CameraDesign.shownStays(was: .pop, now: .classic, shown: .pop))       // Classic comes up: started by that change
+        XCTAssertTrue(CameraDesign.shownStays(was: .classic, now: .classic, shown: .classic))
+        XCTAssertTrue(CameraDesign.shownStays(was: .pop, now: .classic, shown: .classic))    // wide: Classic was drawn and still is
+        XCTAssertTrue(CameraDesign.shownStays(was: .pop, now: .pop, shown: .pop))
+    }
+
     func testDesignShutterFiresOnLiftAndCancelsOnDisappear() {
         let (m, spy, _) = model()
         m.onFire = { .saved(frame: 1) }
@@ -39,19 +47,35 @@ import LatitudeKit
         XCTAssertEqual(m3.shots, 0)
     }
 
-    func testStepFilmAtTheEndsRefusesLikeClassic() {
-        // Classic's step wraps round the list and never refuses, so the deck, which calls the screen's own step, shows no notice.
-        let (m, _, feels) = model()
-        var steps: [Int] = []
-        let deck = CameraDeck(picture: AnyView(EmptyView()), controls: m, capture: nil, film: FilmStock.all[0], size: .zero, safe: Insets(),
-                              hand: .right, openGallery: {}, openSettings: {}, openFilmSheet: {}, onStepFilm: { steps.append($0) },
-                              onStepLens: { _ in }, onSetPro: { _ in })
-        deck.stepFilm(1); deck.stepFilm(-1)
-        XCTAssertEqual(steps, [1, -1])
-        XCTAssertNil(m.notice)
-        XCTAssertEqual(feels.played, [])
-        let last = FilmStock.all[FilmStock.all.count - 1]
-        XCTAssertEqual(FilmCartridge.film(from: last, by: FilmCartridge.stride).id, FilmStock.all[0].id)
-        XCTAssertEqual(FilmCartridge.film(from: FilmStock.all[0], by: -FilmCartridge.stride).id, last.id)
+    func testStepFilmStopsAtTheEndsAndForwardsBetween() {
+        // A design's film steps stop at the first and last stock with the end-stop feel; between them they go to the screen's own step.
+        let all = FilmStock.all
+        func deck(_ film: FilmStock) -> (CameraDeck, ControlsModelTests.Feels, () -> [Int]) {
+            let (m, _, feels) = model()
+            feels.played = []
+            var steps: [Int] = []
+            let d = CameraDeck(picture: AnyView(EmptyView()), controls: m, capture: nil, film: film, size: .zero, safe: Insets(),
+                               hand: .right, openGallery: {}, openSettings: {}, openFilmSheet: {}, onStepFilm: { steps.append($0) },
+                               onStepLens: { _ in }, onSetPro: { _ in })
+            return (d, feels, { steps })
+        }
+        let (first, firstFeels, firstSteps) = deck(all[0])
+        first.stepFilm(-1)
+        XCTAssertEqual(firstSteps(), [])
+        XCTAssertEqual(firstFeels.played, [.wall])
+        first.stepFilm(1)
+        XCTAssertEqual(firstSteps(), [1])
+        first.stepFilm(all.count - 1)                     // the last pack, picked from the first
+        XCTAssertEqual(firstSteps(), [1, all.count - 1])
+        first.stepFilm(all.count)                         // past the last
+        XCTAssertEqual(firstSteps(), [1, all.count - 1])
+        XCTAssertEqual(firstFeels.played, [.wall, .wall])
+
+        let (last, lastFeels, lastSteps) = deck(all[all.count - 1])
+        last.stepFilm(1)
+        XCTAssertEqual(lastSteps(), [])
+        XCTAssertEqual(lastFeels.played, [.wall])
+        last.stepFilm(-1)
+        XCTAssertEqual(lastSteps(), [-1])
     }
 }

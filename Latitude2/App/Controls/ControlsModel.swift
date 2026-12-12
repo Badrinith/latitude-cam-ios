@@ -289,6 +289,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// A swipe passing a detent, such as the next film on the cartridge.
     func detent() { feel.play(.tick) }
+    /// A step asked past the end of a list, such as the last film: the end stop.
+    func wall() { feel.play(.wall) }
 
     func lensRested() {
         guard !isLocked else { return }

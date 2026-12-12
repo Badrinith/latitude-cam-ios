@@ -18,7 +18,7 @@ enum CameraDesign: String, CaseIterable {
     }
 
     /// The designs that are built; each later one is added here when it is drawn.
-    static var offered: [CameraDesign] { [.classic] }
+    static var offered: [CameraDesign] { [.classic, .pop, .loaded] }
 }
 
 extension CameraDesign {
@@ -26,4 +26,8 @@ extension CameraDesign {
     static func shown(chosen: CameraDesign, wide: Bool, fold: CGRect?, hinge: Hinge) -> CameraDesign {
         wide || fold != nil || hinge != .none ? .classic : chosen
     }
+
+    /// Settings closed with `now` chosen where `was` was: whether what is drawn (`shown`, before the change) stays as it is. Only then
+    /// may the walkthrough start at once; otherwise the change of what is drawn starts it when Classic comes up.
+    static func shownStays(was: CameraDesign, now: CameraDesign, shown: CameraDesign) -> Bool { now == was || shown != was }
 }
