@@ -60,6 +60,7 @@ private struct DevelopParams {
     var modelOn: UInt32 = 0       // 1: the stock's film model replaces stage 4b's gains, power curve and film saturation
     var modelStrength: Float = 0
     var S = matrix_identity_float3x3, C = matrix_identity_float3x3   // sensitivity and dye
+    var gamma: Float = 1          // the green curve's slope at mid grey
 }
 
 /// The tone tools a mask can move. Must match LocalTone in Develop.metal, whose size is padded to 96.
@@ -277,6 +278,9 @@ public struct RenderGraph: Sendable {
         params.sourceSize = SIMD2(Float(sourceSize.width), Float(sourceSize.height))
         // At strength 0 the model is off, so a modelled stock at 0 is Neutral bit for bit, as every other stock is.
         let model = strength > 0 ? stock.model : nil
+        // 768 floats, 3 KB: setBytes below, as the curve. No model is skipped by the shader, so one unread entry is bound.
+        // shortcut: the table is rebuilt every encode (microseconds); cache it on the stock if it ever shows in a profile.
+        var curves = model?.table() ?? [0]
         if let model {
             func matrix(_ m: [Double]) -> simd_float3x3 {
                 let f = m.map(Float.init)
@@ -284,6 +288,7 @@ public struct RenderGraph: Sendable {
             }
             params.modelOn = 1; params.modelStrength = Float(strength)
             params.S = matrix(model.sensitivity); params.C = matrix(model.dye)
+            params.gamma = Float(FilmModel.gamma(curves.map(Double.init)))
         }
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
@@ -300,9 +305,6 @@ public struct RenderGraph: Sendable {
             return SIMD4(Float(b.hue * .pi / 180), tool(m.hue), tool(m.saturation), tool(m.brightness))
         }
         encoder.setBytes(&bands, length: bands.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
-        // 768 floats, 3 KB: setBytes, as the curve. No model is skipped by the shader, so one unread entry is bound.
-        // shortcut: the table is rebuilt every encode (microseconds); cache it on the stock if it ever shows in a profile.
-        var curves = model?.table() ?? [0]
         encoder.setBytes(&curves, length: curves.count * MemoryLayout<Float>.stride, index: 5)
         encoder.setTextures(variants, range: 2..<(2 + Mask.limit))
         if masks.isEmpty {

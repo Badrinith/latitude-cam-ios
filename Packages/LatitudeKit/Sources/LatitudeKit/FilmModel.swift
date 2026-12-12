@@ -58,18 +58,26 @@ public struct FilmModel: Codable, Equatable, Sendable {
         return a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0])
     }
 
-    /// The CPU reference of the develop kernel's film model, on linear P3 `rgb`. `strength` blends linearly.
-    public func apply(_ rgb: SIMD3<Double>, strength: Double) -> SIMD3<Double> {
-        apply(rgb, strength: strength, table: table().map(Double.init))
+    /// Layer `ch`'s density at log exposure `l`, read off a `table()` with linear interpolation, clamped at the ends.
+    static func density(_ t: [Double], _ ch: Int, _ l: Double) -> Double {
+        let x = min(max((l - tableMin) / (tableMax - tableMin), 0), 1) * Double(tableSize - 1)
+        let i = min(Int(x), tableSize - 2), f = x - Double(i)
+        return t[ch * tableSize + i] * (1 - f) + t[ch * tableSize + i + 1] * f
     }
 
-    /// As above, with `table()` already built, so a caller evaluating many colours builds it once.
-    func apply(_ rgb: SIMD3<Double>, strength: Double, table t: [Double]) -> SIMD3<Double> {
-        func density(_ ch: Int, _ l: Double) -> Double {
-            let x = min(max((l - Self.tableMin) / (Self.tableMax - Self.tableMin), 0), 1) * Double(Self.tableSize - 1)
-            let i = min(Int(x), Self.tableSize - 2), f = x - Double(i)
-            return t[ch * Self.tableSize + i] * (1 - f) + t[ch * Self.tableSize + i + 1] * f
-        }
+    /// γ: the green curve's slope at mid grey (L = 0), a central difference over ±0.1 in L on a `table()`.
+    static func gamma(_ t: [Double]) -> Double { (density(t, 1, 0.1) - density(t, 1, -0.1)) / 0.2 }
+
+    /// The CPU reference of the develop kernel's film model, on linear P3 `rgb`. `strength` blends linearly.
+    public func apply(_ rgb: SIMD3<Double>, strength: Double) -> SIMD3<Double> {
+        let t = table().map(Double.init)
+        return apply(rgb, strength: strength, table: t, gamma: Self.gamma(t))
+    }
+
+    /// As above, with `table()` and its γ already built, so a caller evaluating many colours builds them once.
+    /// The print is a positive: negative density rises with exposure, so out = 0.18 · 10^(+(D' − G) / γ), contrast 1 at mid grey.
+    func apply(_ rgb: SIMD3<Double>, strength: Double, table t: [Double], gamma: Double) -> SIMD3<Double> {
+        func density(_ ch: Int, _ l: Double) -> Double { Self.density(t, ch, l) }
         func mul(_ m: [Double], _ v: SIMD3<Double>) -> SIMD3<Double> {
             SIMD3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[3] * v.x + m[4] * v.y + m[5] * v.z, m[6] * v.x + m[7] * v.y + m[8] * v.z)
         }
@@ -77,7 +85,7 @@ public struct FilmModel: Codable, Equatable, Sendable {
         let l = SIMD3((0..<3).map { log10(max(e[$0], 1e-6) / 0.18) })
         let d = mul(dye, SIMD3(density(0, l.x), density(1, l.y), density(2, l.z)))
         let g = mul(dye, SIMD3(density(0, 0), density(1, 0), density(2, 0)))
-        let out = SIMD3((0..<3).map { 0.18 * pow(10, -(d[$0] - g[$0])) })
+        let out = SIMD3((0..<3).map { 0.18 * pow(10, (d[$0] - g[$0]) / gamma) })
         return rgb + (out - rgb) * strength
     }
 }
@@ -99,8 +107,8 @@ public enum FilmModels {
         }.filter(isValid)
     }
 
-    /// Usable: passed, a known stock, every number finite, nine entries in each matrix, and curves of 4 or more
-    /// `[logH, D]` points with logH strictly increasing.
+    /// Usable: passed, a known stock, every number finite, nine entries in each matrix, curves of 4 or more
+    /// `[logH, D]` points with logH strictly increasing, and γ ≥ 0.1: density rising with exposure at mid grey, a negative.
     public static func isValid(_ m: FilmModel) -> Bool {
         let curvesOK = m.curves.all.allSatisfy { pts in
             pts.count >= 4 && pts.allSatisfy { $0.count == 2 && $0.allSatisfy(\.isFinite) }
@@ -109,5 +117,6 @@ public enum FilmModels {
         return m.passed && FilmStock.base.contains { $0.id == m.stockID } && curvesOK
             && m.sensitivity.count == 9 && m.dye.count == 9 && (m.sensitivity + m.dye).allSatisfy(\.isFinite)
             && m.meanDeltaE.isFinite && m.worstDeltaE.isFinite
+            && FilmModel.gamma(m.table().map(Double.init)) >= 0.1
     }
 }

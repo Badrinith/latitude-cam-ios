@@ -62,6 +62,7 @@ struct DevelopParams {
     float modelStrength;   // 0...1, the film's strength
     float3x3 S;            // sensitivity: layer exposure from linear P3
     float3x3 C;            // dye: the density each dye layer prints from the three layers
+    float gamma;           // the green curve's slope at mid grey, >= 0.1 for a valid model
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -164,13 +165,13 @@ static float density(constant float* film, uint layer, float l) {
     return mix(film[layer * 256 + i], film[layer * 256 + i + 1], x - float(i));
 }
 
-// The film model, a copy of FilmModel.apply: exposure through S, density off the curves, dyes through C, printed so mid grey
-// stays 0.18. The render path assumes a valid model: only FilmModels.shipped, which are validated, are ever attached.
+// The film model, a copy of FilmModel.apply: exposure through S, density off the curves, dyes through C, printed as a positive
+// (density rises with exposure) at contrast 1 round mid grey, which stays 0.18. The render path assumes a valid model: only FilmModels.shipped, which are validated, are ever attached.
 static float3 filmModel(constant DevelopParams& p, constant float* film, float3 rgb) {
     float3 l = log10(max(p.S * rgb, 1e-6) / 0.18);
     float3 d = p.C * float3(density(film, 0, l.x), density(film, 1, l.y), density(film, 2, l.z));
     float3 g = p.C * float3(density(film, 0, 0.0), density(film, 1, 0.0), density(film, 2, 0.0));
-    return mix(rgb, 0.18 * exp10(g - d), p.modelStrength);
+    return mix(rgb, 0.18 * exp10((d - g) / p.gamma), p.modelStrength);
 }
 
 // One development of a pixel, stage 3 to the Curve: the base with its own tone, and each mask's variant with the mask's.

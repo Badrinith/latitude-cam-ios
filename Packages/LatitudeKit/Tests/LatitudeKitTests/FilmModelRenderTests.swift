@@ -36,8 +36,8 @@ final class FilmModelRenderTests: XCTestCase {
         }
     }
 
-    /// The film model from FilmModelTests' S and C pair, on curves that fall with exposure, so the print rises with the scene.
-    private func model(_ curve: [[Double]] = [[-3, 2.6], [-1, 1.4], [0, 0.8], [2, -0.2]]) -> FilmModel {
+    /// The film model from FilmModelTests' S and C pair, on negative curves: density rises with exposure.
+    private func model(_ curve: [[Double]] = [[-3, 0.2], [-1, 1.0], [0, 1.6], [2, 2.6]]) -> FilmModel {
         FilmModel(stockID: "neutral-200", realName: "Real", cleared: false, dataSheet: "Sheet E-1, 2000-01-01",
                   curves: .init(r: curve, g: curve.map { [$0[0], $0[1] * 0.95] }, b: curve.map { [$0[0], $0[1] * 1.05] }),
                   sensitivity: [0.8, 0.15, 0.05, 0.1, 0.8, 0.1, 0.05, 0.15, 0.8], dye: [0.9, 0.1, 0, 0.05, 0.9, 0.05, 0, 0.1, 0.9],
@@ -110,6 +110,17 @@ final class FilmModelRenderTests: XCTestCase {
                        try render(swatches, recipe(.neutral200, strength: 0), stock: .neutral200))
     }
 
+    /// The print is a positive: a rising ramp of greys gives a rising print, on the CPU and on the GPU.
+    func testBrighterInBrighterOut() throws {
+        let stock = modelled, m = stock.model!
+        let ramp = (0..<16).map { SIMD3<Float>(repeating: 0.004 * pow(2, Float($0) * 0.6)) }   // about -5.5 to +3.5 stops round grey
+        let cpu = ramp.map { m.apply(asRead($0), strength: 1) }
+        for (a, b) in zip(cpu, cpu.dropFirst()) { for ch in 0..<3 { XCTAssertGreaterThan(b[ch], a[ch]) } }
+        let gpu = try render(ramp, recipe(stock), stock: stock)
+        for i in 1..<ramp.count { for ch in 0..<3 { XCTAssertGreaterThanOrEqual(gpu[i * 4 + ch], gpu[(i - 1) * 4 + ch]) } }
+        for ch in 0..<3 { XCTAssertGreaterThan(gpu[(ramp.count - 1) * 4 + ch], gpu[ch] + 0.5) }
+    }
+
     /// Push shifts exposure before the model: a stop of push prints as a stop of exposure.
     func testPushIsExposureBeforeTheModel() throws {
         let stock = modelled
@@ -118,10 +129,10 @@ final class FilmModelRenderTests: XCTestCase {
         for i in swatches.indices { for ch in 0..<3 { XCTAssertEqual(pushed[i * 4 + ch], brighter[i * 4 + ch], accuracy: 1e-3) } }
     }
 
-    /// A short toe (density rising steeply below mid grey) crushes the shadows sooner: the black limit moves up towards mid grey. The white limit is the S-curve's.
+    /// A short toe (density falling away below mid grey twice as steeply as γ) crushes the shadows sooner: the black limit moves up towards mid grey. The white limit is the S-curve's.
     func testLatitudeFollowsTheModel() {
         let plain = FilmStock.neutral200.latitude()
-        let toe = FilmStock.neutral200.attaching([model([[-3, 6.8], [-1, 2.8], [0, 0.8], [2, -0.2]])]).latitude()
+        let toe = FilmStock.neutral200.attaching([model([[-3, 0.1], [-0.2, 4.3], [0, 4.5], [2, 5.5]])]).latitude()
         XCTAssertGreaterThan(toe.lowerBound, plain.lowerBound + 0.5)
         // The latitude wedge and the kernel run the same model: mid grey prints mid grey either way.
         XCTAssertEqual(modelled.latitude(strength: 0).lowerBound, FilmStock.neutral200.latitude(strength: 0).lowerBound)

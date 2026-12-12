@@ -25,11 +25,11 @@ extension FilmStock {
         let curve = displayCurve(white: max(shoulder * 0.18 * pow(2, -whites), 0.6))
         let luma = SIMD3(0.2290, 0.6917, 0.0793)
         // A modelled stock develops through its model instead of the gains and power curve, as the kernel does; off at strength 0.
-        let film = s > 0 ? model.map { ($0, $0.table().map(Double.init)) } : nil       // the table once per call, not per stop
+        let film = s > 0 ? model.map { m in let t = m.table().map(Double.init); return (m, t, FilmModel.gamma(t)) } : nil   // once per call
         func printed(_ stop: Double) -> Double {
             var rgb: SIMD3<Double>
-            if let (m, table) = film {
-                rgb = m.apply(SIMD3(repeating: 0.18 * pow(2, stop + push)), strength: s, table: table)
+            if let (m, table, gamma) = film {
+                rgb = m.apply(SIMD3(repeating: 0.18 * pow(2, stop + push)), strength: s, table: table, gamma: gamma)
             } else {
                 rgb = 0.18 * pow(2, stop + push) * gains
                 rgb = SIMD3(pivot * pow(rgb.x / pivot, contrast), pivot * pow(rgb.y / pivot, contrast), pivot * pow(rgb.z / pivot, contrast))

@@ -34,7 +34,7 @@ final class FilmModelTests: XCTestCase {
         }
     }
 
-    /// Straight-line curves, so the expected value is closed-form and independent of `table()`.
+    /// Straight-line curves, so the expected value is closed-form and independent of `table()`: γ is the green line's slope.
     func testNonGreyMatchesTheFormulaByHand() {
         let line: (Double, Double) -> [[Double]] = { d0, k in [-3, -1, 0, 2].map { [$0, d0 + k * $0] } }
         var m = model(s: [0.7, 0.2, 0.1, 0.1, 0.8, 0.1, 0.2, 0.2, 0.6], c: [0.6, 0.3, 0.1, 0.2, 0.6, 0.2, 0.1, 0.1, 0.8])
@@ -47,7 +47,7 @@ final class FilmModelTests: XCTestCase {
         let expected = (0..<3).map { i -> Double in
             let dp = C[3 * i] * d[0] + C[3 * i + 1] * d[1] + C[3 * i + 2] * d[2]
             let g = C[3 * i] * d0[0] + C[3 * i + 1] * d0[1] + C[3 * i + 2] * d0[2]
-            return 0.18 * pow(10, -(dp - g))
+            return 0.18 * pow(10, (dp - g) / 0.4)                  // γ = 0.4, the green slope
         }
         XCTAssertGreaterThan(abs(l[0]), 0.1)      // the input really is off mid grey
         let out = m.apply(rgb, strength: 1)
@@ -84,6 +84,12 @@ final class FilmModelTests: XCTestCase {
         XCTAssertFalse(FilmModels.isValid(model(r: [[-3, 0], [-1, .nan], [0, 2], [1, 3]])))
         XCTAssertFalse(FilmModels.isValid(model(s: [1, 0, 0, 0, 1, 0, 0, 0, .infinity])))
         XCTAssertFalse(FilmModels.isValid(model(id: "no-such-stock")))
+        // Falling, slide-type curves: density must rise with exposure at mid grey (γ, the green slope there, at least 0.1).
+        var falling = model()
+        falling.curves = .init(r: curve.map { [$0[0], 2 - $0[1]] }, g: curve.map { [$0[0], 2 - $0[1]] }, b: curve.map { [$0[0], 2 - $0[1]] })
+        XCTAssertFalse(FilmModels.isValid(falling))
+        falling.curves.g = curve.map { [$0[0], 0.8 + 0.05 * $0[0]] }       // rising, but nearly flat: γ 0.05
+        XCTAssertFalse(FilmModels.isValid(falling))
         let failed = model(passed: false)
         XCTAssertFalse(FilmModels.isValid(failed))
         let back = try! JSONDecoder().decode(FilmModel.self, from: JSONEncoder().encode(failed))   // still decodable
