@@ -15,11 +15,13 @@ import LatitudeKit
     private struct Host: View {
         let model: EditorModel
         @State var chosen: UUID?
+        var hasDepth = true
+        var subject = EditorRenderer.Subject.notAsked
         @State var overlay = true
         @State var brush = BrushSettings()
         var body: some View {
             ScrollView {
-                MaskPanel(model: model, chosen: $chosen, overlay: $overlay, brush: $brush, slider: { t in
+                MaskPanel(model: model, hasDepth: hasDepth, subject: subject, chosen: $chosen, overlay: $overlay, brush: $brush, slider: { t in
                     let v = model.recipe[keyPath: t.key]
                     return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: 0, origin: 0, begin: {}, move: { _ in },
                                       end: {}, reset: {}, adjust: { _ in }, hint: t.hint)
@@ -34,14 +36,14 @@ import LatitudeKit
     private var window: UIWindow?
 
     /// `reusing` walks the window already up, so state the panel holds (the brush settings) is kept.
-    private func elements(_ model: EditorModel, chosen: UUID?, reusing: Bool = false) -> [Element] {
+    private func elements(_ model: EditorModel, chosen: UUID?, hasDepth: Bool = true, subject: EditorRenderer.Subject = .notAsked, reusing: Bool = false) -> [Element] {
         let window: UIWindow
         if reusing, let w = self.window {
             window = w
         } else {
             self.window?.isHidden = true
             window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 2000))
-            window.rootViewController = UIHostingController(rootView: Host(model: model, chosen: chosen))
+            window.rootViewController = UIHostingController(rootView: Host(model: model, chosen: chosen, hasDepth: hasDepth, subject: subject))
             window.makeKeyAndVisible()
         }
         window.layoutIfNeeded()
@@ -106,15 +108,16 @@ import LatitudeKit
     func testWithNoMasksTheAddKeysSayWhatTheyAdd() throws {
         let all = elements(try model(), chosen: nil)
         XCTAssertNil(all.first { $0.label == "Masks" })
-        XCTAssertEqual(all.filter { $0.traits.contains(.button) }.map(\.label), ["Brightness", "Colour", "Brush"])
+        XCTAssertEqual(all.filter { $0.traits.contains(.button) }.map(\.label), ["Brightness", "Colour", "Brush", "Subject", "Depth"])
         XCTAssertEqual(all.first { $0.label == "Brush" }?.hint, "Adds a brush mask.")
+        XCTAssertEqual(all.first { $0.label == "Depth" }?.hint, "Adds a depth mask.")
     }
 
     func testAtEightTheAddKeysAreOffAndSayWhy() throws {
         let m = try model()
         for _ in 0..<8 { m.addMask(.brightness) }
         let all = elements(m, chosen: nil)
-        for k in ["Brightness", "Colour", "Brush"] {
+        for k in ["Brightness", "Colour", "Brush", "Subject", "Depth"] {
             let e = try XCTUnwrap(all.first { $0.label == k && $0.traits.contains(.button) }, k)
             XCTAssertEqual(e.hint, MaskPanel.addHint(count: 8))
             XCTAssertTrue(e.traits.contains(.notEnabled), k)
@@ -146,5 +149,71 @@ import LatitudeKit
         for e in all {
             XCTAssertGreaterThanOrEqual(e.frame.height, 44, e.label); XCTAssertGreaterThanOrEqual(e.frame.width, 44, e.label)
         }
+    }
+
+    private let noDepth = "This photo has no depth. Depth is saved with HEIF and JPEG shots on the 1× lens."
+
+    func testDepthIsOffWithTheReasonWhenTheFrameHasNoDepth() throws {
+        let all = elements(try model(), chosen: nil, hasDepth: false)
+        let depth = try XCTUnwrap(all.first { $0.label == "Depth" && $0.traits.contains(.button) })
+        XCTAssertEqual(depth.hint, noDepth)
+        XCTAssertTrue(depth.traits.contains(.notEnabled))
+        XCTAssertFalse(try XCTUnwrap(all.first { $0.label == "Subject" }).traits.contains(.notEnabled))
+        let reason = try XCTUnwrap(all.first { $0.label == noDepth && !$0.traits.contains(.button) }, "the reason is shown")
+        XCTAssertTrue(reason.traits.contains(.staticText))
+        XCTAssertNil(elements(try model(), chosen: nil, hasDepth: true).first { $0.label == noDepth })
+    }
+
+    func testANewDepthMaskStartsOnTheNearHalfAndItsSlidersResetThere() throws {
+        let m = try model()
+        let id = try XCTUnwrap(m.addMask(.depth))
+        XCTAssertEqual(m.recipe[mask: id].low, 0.5); XCTAssertEqual(m.recipe[mask: id].high, 1)
+        let tools = Tool.selection(id, .depth)
+        XCTAssertEqual(tools.map(\.label), ["Far edge", "Near edge", "Feather", "Amount"])
+        m.change { $0[mask: id].low = 0.2; $0[mask: id].high = 0.7; $0[mask: id].feather = 0.8 }
+        for t in tools.prefix(3) { m.resetTool(t) }
+        XCTAssertEqual(m.recipe[mask: id].low, 0.5); XCTAssertEqual(m.recipe[mask: id].high, 1); XCTAssertEqual(m.recipe[mask: id].feather, 0.3)
+        let b = try XCTUnwrap(m.addMask(.brightness))
+        m.change { $0[mask: b].low = 0.1 }
+        m.resetTool(Tool.selection(b, .brightness)[0])
+        XCTAssertEqual(m.recipe[mask: b].low, 0.6)
+    }
+
+    func testADepthMaskReadsOutAndSaysWhereItComesFrom() throws {
+        let m = try model()
+        let id = try XCTUnwrap(m.addMask(.depth))
+        let all = elements(m, chosen: id)
+        func one(_ label: String) throws -> Element { try XCTUnwrap(all.first { $0.label == label }, label) }
+        XCTAssertEqual(try one("Masks").value, "Depth 1")
+        for (label, v) in [("Far edge", 0.5), ("Near edge", 1), ("Feather", 0.3)] {
+            XCTAssertEqual(try one(label).value, Tool.readout(v, Tool.selection(id, .depth)[0]), label)
+            XCTAssertFalse(try one(label).hint.isEmpty, label)
+        }
+        _ = try one("From the depth the camera saved.")
+        for e in all where !e.traits.contains(.staticText) { XCTAssertGreaterThanOrEqual(e.frame.height, 44, e.label) }   // notes are text, not controls
+    }
+
+    func testASubjectMaskSaysWhatItIsAndWhatItIsDoing() throws {
+        let m = try model()
+        let id = try XCTUnwrap(m.addMask(.subject))
+        let label = "Found by Apple's on-device recognition. Nothing is generated."
+        for (state, extra) in [(EditorRenderer.Subject.notAsked, nil), (.finding, "Finding the subject…"), (.ready, nil), (.none, "No subject found.")] as [(EditorRenderer.Subject, String?)] {
+            let all = elements(m, chosen: id, subject: state)
+            XCTAssertNotNil(all.first { $0.label == label }, "\(state)")
+            XCTAssertEqual(all.filter { ["Finding the subject…", "No subject found."].contains($0.label) }.map(\.label), extra.map { [$0] } ?? [], "\(state)")
+            for e in all where !e.traits.contains(.staticText) { XCTAssertGreaterThanOrEqual(e.frame.height, 44, e.label) }   // notes are text, not controls
+        }
+    }
+
+    func testShowMaskWorksForANewSubjectMaskBeforeAnyAdjustment() throws {
+        let m = try model()
+        let id = try XCTUnwrap(m.addMask(.subject))
+        XCTAssertTrue(m.recipe[mask: id].isNeutral)
+        var all = elements(m, chosen: id)
+        func show() throws -> Element { try XCTUnwrap(all.first { $0.label == "Show mask" }) }
+        XCTAssertTrue(try show().traits.contains(.selected))
+        XCTAssertTrue(try show().object.accessibilityActivate()); settle()
+        all = elements(m, chosen: id, reusing: true)
+        XCTAssertFalse(try show().traits.contains(.selected))
     }
 }

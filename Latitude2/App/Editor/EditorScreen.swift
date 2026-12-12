@@ -358,7 +358,7 @@ struct EditorScreen: View {
                         if group == .crop { cropKeys }
                         if group == .effects { effectKeys }
                         if group == .masks {
-                            MaskPanel(model: model, chosen: $chosen, overlay: $overlay, brush: $brush, slider: slider) { AnyView(curve($0).frame(height: 300)) }
+                            MaskPanel(model: model, hasDepth: renderer?.hasDepth ?? false, subject: renderer?.subject ?? .notAsked, chosen: $chosen, overlay: $overlay, brush: $brush, slider: slider) { AnyView(curve($0).frame(height: 300)) }
                         }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         // Crop shows Straighten, and the perspective pair once Perspective is on.
@@ -447,7 +447,7 @@ struct EditorScreen: View {
         let position = v.isFinite ? min(1, max(0, (v - lo) / span)) : 0   // a recipe file may hold any value
         return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: position, origin: lo < 0 ? 0.5 : 0,
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
-                          reset: { if crop { model.endGesture(); set(Recipe.neutral[keyPath: t.key]) } else { model.resetTool(t.key) } },
+                          reset: { if crop { model.endGesture(); set(Recipe.neutral[keyPath: t.key]) } else { model.resetTool(t) } },
                           adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint,
                           style: trackStyle(t))
     }

@@ -108,6 +108,13 @@ import LatitudeKit
         change { $0[keyPath: key] = neutral }
     }
 
+    /// A double tap on a slider: its own reset value if it has one, else the neutral recipe's.
+    func resetTool(_ t: Tool) {
+        guard let to = t.resetsTo else { return resetTool(t.key) }
+        endGesture()
+        change { $0[keyPath: t.key] = to }
+    }
+
     func undo() {
         endGesture()
         guard let last = undoStack.popLast() else { return }
@@ -142,7 +149,7 @@ import LatitudeKit
     @discardableResult func addMask(_ kind: MaskKind) -> UUID? {
         guard recipe.masks.count < Mask.limit else { return nil }
         endGesture()
-        let m = Mask(kind: kind)
+        let m = kind == .depth ? Mask.newDepth() : Mask(kind: kind)
         change { $0.masks.append(m) }
         return m.id
     }
