@@ -440,7 +440,7 @@ struct SheetRuler: View {
 }
 
 /// Sheet's word over the picture, in Classic's words: why the shutter refuses, a notice, a toast, the lock while the shutter rests,
-/// or the value while a key turns. Orange mono on near-black (Edge & Island's: green on black); a refusal carries a red dot.
+/// or the value while a key turns. Orange mono on near-black (Strata's: white on black); a refusal carries a red dot.
 struct SheetSlip: View {
     let controls: ControlsModel
     var ink = Sheet.accent, ground = Sheet.ground

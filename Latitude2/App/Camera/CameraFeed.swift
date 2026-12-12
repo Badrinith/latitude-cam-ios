@@ -140,12 +140,6 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         pipeline.showOnButton(ladder, onSelect: onSelect)
     }
 
-    /// Puts several ladders on the Camera Control at once, in order and as many as it takes; a single ladder given again replaces them.
-    /// `onInactive` runs, on the main actor, each time the button's overlay closes.
-    func showOnButton(set: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)], onInactive: @escaping @MainActor @Sendable () -> Void) {
-        pipeline.showOnButton(set: set, onInactive: onInactive)
-    }
-
     func start() {
         wanted = true
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -240,14 +234,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var pickerShows: Int?          // the stop the picker last reported or was given
     private var pickerSaid: Int?           // the stop the picker itself last reported: never pushed back to it
     private var refused: ButtonLadder?     // a picker the session would not take: not asked for again until the key or its stops change
-    /// One picker of a set: the same echo rules as the single picker, each its own. No control: the session would not take it.
-    private struct SetPicker {
-        var ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void, control: AVCaptureIndexPicker?, shows: Int?, said: Int?
-    }
-    private var wantedSet: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)] = []   // a set the Camera Control should offer instead
-    private var setPickers: [SetPicker] = []                                           // what it offers now
-    private var setInactive: (@MainActor @Sendable () -> Void)?                        // told when the overlay closes
-    private var controlsActive = false     // the overlay is open: a set is not rebuilt under the finger until it closes
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
@@ -271,7 +257,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             if session.isRunning {
                 restarting = false   // running again: the next runtime error may restart it
                 readColour()
-                if !wantedSet.isEmpty { showButton() }   // a set held when the session stopped
                 emit.yield(.started)
                 resume()
             }
@@ -292,7 +277,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         sessionQueue.async { [self] in
             wantsRunning = false
             restarting = false
-            controlsActive = false   // the overlay goes with the session: a held set is built at the next start
             session?.stopRunning()
             emit.yield(.stopped)
         }
@@ -301,16 +285,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
         sessionQueue.async { [self] in
             button = (ladder, onSelect)
-            wantedSet = []
-            setInactive = nil
-            showButton()
-        }
-    }
-
-    func showOnButton(set: [(ButtonLadder, @MainActor @Sendable (Int) -> Void)], onInactive: @escaping @MainActor @Sendable () -> Void) {
-        sessionQueue.async { [self] in
-            wantedSet = set
-            setInactive = onInactive
             showButton()
         }
     }
@@ -414,15 +388,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// One picker on the Camera Control, made again only when the key or its stops change; otherwise only its stop moves.
     /// The action queue is set before the stop: a picker asserts against its queue, and the other order crashes.
     private func showButton() {
-        guard let session, session.supportsControls else { return }
-        if !wantedSet.isEmpty { return showSet(on: session) }
-        if !setPickers.isEmpty {   // leaving the set: nothing of it stays behind
-            session.beginConfiguration()
-            setPickers.compactMap(\.control).forEach(session.removeControl)
-            session.commitConfiguration()
-            setPickers = []
-        }
-        guard let (ladder, onSelect) = button else { return }
+        guard let session, session.supportsControls, let (ladder, onSelect) = button else { return }
         let index = min(max(ladder.selected, 0), ladder.labels.count - 1)
         func same(_ other: ButtonLadder?) -> Bool { other?.title == ladder.title && other?.labels == ladder.labels }
         if let picker, same(picker.ladder) {
@@ -457,62 +423,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         pickerShows = index
     }
 
-    /// The set's pickers, in order and no more than the session allows. A set whose ladders differ only in their stops moves each in
-    /// place, by the single picker's echo rules; any other change rebuilds them all, and takes the single picker away, in one configuration.
-    private func showSet(on session: AVCaptureSession) {
-        let wanted = Array(wantedSet.filter { $0.0.labels.count > 1 }.prefix(session.maxControlsCount))
-        func clamped(_ ladder: ButtonLadder) -> Int { min(max(ladder.selected, 0), ladder.labels.count - 1) }
-        if picker == nil, setPickers.count == wanted.count,
-           zip(setPickers, wanted).allSatisfy({ $0.ladder.title == $1.0.title && $0.ladder.labels == $1.0.labels }) {
-            for (i, (ladder, onSelect)) in wanted.enumerated() {
-                let index = clamped(ladder)
-                setPickers[i].ladder = ladder
-                setPickers[i].onSelect = onSelect   // a handler may hold the value it starts from (the film): always the latest
-                guard let control = setPickers[i].control, index != setPickers[i].said, index != setPickers[i].shows else { continue }
-                control.selectedIndex = index; setPickers[i].shows = index; setPickers[i].said = nil
-            }
-            return
-        }
-        if controlsActive { return }   // held: the latest wanted set is built when the overlay closes
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        if let old = picker?.control { session.removeControl(old) }
-        picker = nil
-        pickerSaid = nil
-        refused = nil
-        setPickers.compactMap(\.control).forEach(session.removeControl)
-        setPickers = wanted.map { ladder, onSelect in
-            let index = clamped(ladder)
-            let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
-                                               localizedTitleTransform: { ladder.pickerTitle($0) })
-            let id = ObjectIdentifier(control)
-            control.setActionQueue(sessionQueue) { [weak self] index in
-                guard let self, let at = setPickers.firstIndex(where: { $0.control.map(ObjectIdentifier.init) == id }) else { return }
-                setPickers[at].shows = index
-                setPickers[at].said = index
-                let onSelect = setPickers[at].onSelect
-                Task { @MainActor in onSelect(index) }
-            }
-            control.selectedIndex = index
-            guard session.canAddControl(control) else {
-                log.notice("The Camera Control refused the \(ladder.title, privacy: .public) picker")
-                return SetPicker(ladder: ladder, onSelect: onSelect, control: nil, shows: nil, said: nil)
-            }
-            session.addControl(control)
-            return SetPicker(ladder: ladder, onSelect: onSelect, control: control, shows: index, said: nil)
-        }
-    }
-
     // The system's own overlay needs nothing from the screen.
-    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) { controlsActive = true }
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
     func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) {}
     func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) {}
-    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {
-        controlsActive = false
-        guard !wantedSet.isEmpty else { return }   // the single picker is never held
-        showButton()
-        if let setInactive { Task { @MainActor in setInactive() } }
-    }
+    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {}
 
     /// Horizon-level for the preview layer, at the rotation coordinator's angle.
     /// A refused angle falls back to 90, 270, then 0, so the frame is never left unrotated without a try.
@@ -602,7 +517,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 let reason = Self.sentence(for: note)
                 sessionQueue.async {
                     self.interruption = reason
-                    self.controlsActive = false   // the overlay may go without saying so: a held set is built when the session resumes
                     self.emit.yield(.interrupted(reason))
                 }
             },
@@ -610,7 +524,6 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 guard let self else { return }
                 sessionQueue.async {
                     self.interruption = nil
-                    if !self.wantedSet.isEmpty { self.showButton() }   // a set held when the session was interrupted
                     self.emit.yield(.interruptionEnded)
                     self.resume()
                 }
