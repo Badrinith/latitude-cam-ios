@@ -44,6 +44,12 @@ struct DropScreen: View {
             corner(l.pro, label: "Pro controls", value: pro ? "on" : "off, automatic", action: { deck.setPro(!pro) }) {
                 Text("PRO").font(.system(size: 12, weight: .bold)).tracking(1.2).foregroundStyle(pro ? Drop.amber : .white)
             }
+            if pro {
+                corner(l.reset, label: ControlsModel.resetSentence, clicks: false, action: { deck.controls.resetToAutomatic() }) {   // plays its own click
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 17, weight: .semibold))
+                }
+                .accessibilityHint("Sets every key back to automatic.")
+            }
 
             // Spacing: close enough to morph, apart enough that the beads stay beads.
             GlassEffectContainer(spacing: 4) {
@@ -338,14 +344,14 @@ struct DropScreen: View {
 
     // MARK: - The corners
 
-    private func corner<Label: View>(_ rect: CGRect, label: String, value: String? = nil, action: @escaping () -> Void,
+    private func corner<Label: View>(_ rect: CGRect, label: String, value: String? = nil, clicks: Bool = true, action: @escaping () -> Void,
                                      @ViewBuilder content: () -> Label) -> some View {
         Button(action: action) {
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .modifier(DropGlass(shape: Capsule()))
                 .contentShape(.capsule)
         }
-        .buttonStyle(DropPress { deck.controls.press() })
+        .buttonStyle(DropPress { if clicks { deck.controls.press() } })
         .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityLabel(label)
         .accessibilityValue(value ?? "")

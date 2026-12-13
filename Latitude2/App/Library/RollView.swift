@@ -172,6 +172,12 @@ struct RollView: View {
     /// The NOT IN PHOTOS tag; an imported frame never saved has its original in Photos, so it has none.
     static func showsNotInPhotos(_ n: Negative, inPhotos: Bool) -> Bool { !inPhotos && (n.imported == nil || n.photosAssetID != nil) }
 
+    /// What VoiceOver reads for a frame, matching the tags on screen.
+    static func spokenValue(_ n: Negative, inPhotos: Bool, lost: Bool) -> String {
+        let place = inPhotos ? "in Photos" : showsNotInPhotos(n, inPhotos: false) ? "not in Photos" : "imported from Photos"
+        return (lost ? "Lost highlights, " : "") + place
+    }
+
     /// A frame with its number on the photo, a red LOST tag (or a quiet NOT IN PHOTOS one), and while choosing a ring that
     /// turns into the amber check, with the amber edge round a chosen frame.
     private func cell(_ n: Negative, number: Int) -> some View {
@@ -198,7 +204,7 @@ struct RollView: View {
             .contentShape(shape)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Frame \(number)")
-            .accessibilityValue((lost ? "Lost highlights, " : "") + (inPhotos ? "in Photos" : "not in Photos"))
+            .accessibilityValue(Self.spokenValue(n, inPhotos: inPhotos, lost: lost))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

@@ -7,7 +7,7 @@ final class LoadedLayoutTests: XCTestCase {
     private func all(_ l: LoadedLayout) -> [(String, CGRect)] {
         [("picture", l.picture), ("memo", l.memo), ("counter", l.counter), ("lever", l.lever), ("shutter", l.shutter),
          ("edgeLine", l.edgeLine), ("ruler", l.ruler), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings),
-         ("proSwitch", l.proSwitch)]
+         ("proSwitch", l.proSwitch), ("reset", l.reset)]
     }
 
     func testLoadedFitsEveryPhone() {
@@ -24,7 +24,8 @@ final class LoadedLayoutTests: XCTestCase {
                 XCTAssertTrue(safeRect.contains(p), "\(tag) picture")
                 let centre = CGRect(x: p.minX + p.width / 3, y: p.minY + p.height / 3, width: p.width / 3, height: p.height / 3)
                 let targets = [("memo", l.memo), ("counter", l.counter), ("lever", l.lever), ("shutter", l.shutter), ("edgeLine", l.edgeLine),
-                               ("ruler", l.ruler), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings), ("proSwitch", l.proSwitch)]
+                               ("ruler", l.ruler), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings), ("proSwitch", l.proSwitch),
+                               ("reset", l.reset)]
                 for (name, r) in targets {
                     XCTAssertGreaterThanOrEqual(r.width, 44, "\(tag) \(name)")
                     XCTAssertGreaterThanOrEqual(r.height, 44, "\(tag) \(name)")

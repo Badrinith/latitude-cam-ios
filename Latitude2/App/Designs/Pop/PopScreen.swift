@@ -30,6 +30,13 @@ struct PopScreen: View {
             filmKey.place(l.film)
             PopShutter(controls: c).place(l.shutter)
             proKey.place(l.pro)
+            if c.isPro {
+                key(l.reset, face: Pop.cream, edge: Pop.creamEdge, label: ControlsModel.resetSentence, clicks: false,   // the reset plays its own click
+                    action: { c.resetToAutomatic() }) {
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 20, weight: .bold))
+                }
+                .accessibilityHint("Sets every key back to automatic.")
+            }
             if flapOpen {
                 Leaf { flap(l) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -126,10 +133,10 @@ struct PopScreen: View {
 
     // MARK: - Keys
 
-    private func key<Label: View>(_ rect: CGRect, face: Color, edge: Color, label: String, action: @escaping () -> Void,
+    private func key<Label: View>(_ rect: CGRect, face: Color, edge: Color, label: String, clicks: Bool = true, action: @escaping () -> Void,
                                   @ViewBuilder content: () -> Label) -> some View {
         Button(action: action) { content() }
-            .buttonStyle(PopKey(face: face, edge: edge, shape: Circle()) { deck.controls.press() })
+            .buttonStyle(PopKey(face: face, edge: edge, shape: Circle()) { if clicks { deck.controls.press() } })
             .accessibilityLabel(label)
             .accessibilityShowsLargeContentViewer { Text(label) }
             .place(rect)

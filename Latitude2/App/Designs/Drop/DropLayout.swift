@@ -2,10 +2,11 @@ import CoreGraphics
 import LatitudeKit
 
 /// Where Drop's parts go at rest on an upright phone. The picture fills the screen; the bead sits under the thumb (low on the hand's
-/// side) until it is dragged elsewhere, its frame count just under it. Settings and PRO sit in the top corners, PRO on the hand's side.
+/// side) until it is dragged elsewhere, its frame count just under it. Settings and PRO sit in the top corners, PRO on the hand's side
+/// with Pro's reset beside it.
 /// The left hand mirrors it. y grows downward.
 struct DropLayout: Equatable {
-    let bead, caption, settings, pro: CGRect
+    let bead, caption, settings, pro, reset: CGRect
 
     static let beadSize: CGFloat = 76
     static let margin: CGFloat = 12
@@ -24,9 +25,10 @@ struct DropLayout: Equatable {
         let top = safe.top + 8
         let settings = CGRect(x: safe.left + margin, y: top, width: corner, height: corner)
         let pro = CGRect(x: size.width - safe.right - margin - proWidth, y: top, width: proWidth, height: corner)
-        guard hand == .left else { return DropLayout(bead: bead, caption: caption, settings: settings, pro: pro) }
+        let reset = CGRect(x: pro.minX - 8 - corner, y: top, width: corner, height: corner)
+        guard hand == .left else { return DropLayout(bead: bead, caption: caption, settings: settings, pro: pro, reset: reset) }
         func m(_ r: CGRect) -> CGRect { CGRect(x: size.width - r.maxX, y: r.minY, width: r.width, height: r.height) }
-        return DropLayout(bead: bead, caption: caption, settings: m(settings), pro: m(pro))
+        return DropLayout(bead: bead, caption: caption, settings: m(settings), pro: m(pro), reset: m(reset))
     }
 
     /// Where the thumb rests: 140 pt in from the hand's edge, 150 pt above the foot (then clamped, so the band fits round it).

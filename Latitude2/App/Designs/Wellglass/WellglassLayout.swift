@@ -6,7 +6,7 @@ import LatitudeKit
 /// at the top. Under the hood: the ruby window, the meter and the prints; at the foot the turret and the shutter, the shutter on the
 /// hand's side (the only thing the left hand swaps). y grows downward.
 struct WellglassLayout: Equatable {
-    let hood, picture, wheelLeft, wheelRight, ruby, meter, prints, turret, shutter, settings, mirror, pro: CGRect
+    let hood, picture, wheelLeft, wheelRight, ruby, meter, prints, turret, shutter, settings, mirror, pro, reset: CGRect
     /// The key picker over the right wheel, top to bottom: the Pro keys offered of `pickerKeys`.
     let keys: [CGRect]
 
@@ -53,6 +53,7 @@ struct WellglassLayout: Equatable {
             settings: CGRect(x: region.minX, y: top, width: 44, height: 44),
             mirror: CGRect(x: region.midX - 48, y: top, width: 96, height: 44),
             pro: CGRect(x: region.maxX - 56, y: top, width: 56, height: 44),
+            reset: CGRect(x: wheelX.r, y: wheelRight.maxY + 8, width: wheelWidth, height: 44),   // Pro's reset, under the right wheel
             keys: keys)
     }
 

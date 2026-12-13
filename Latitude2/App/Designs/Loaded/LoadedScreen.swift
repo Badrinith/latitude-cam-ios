@@ -22,6 +22,12 @@ struct LoadedScreen: View {
                 Image(systemName: "gearshape.fill").font(.system(size: 19, weight: .semibold))
             }
             proSwitch.place(l.proSwitch)
+            if c.isPro {
+                key(l.reset, label: ControlsModel.resetSentence, clicks: false, action: { c.resetToAutomatic() }) {   // the reset plays its own click
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 19, weight: .semibold))
+                }
+                .accessibilityHint("Sets every key back to automatic.")
+            }
             lensKey.place(l.lens)
             memo.place(l.memo)
             counter.place(l.counter)
@@ -82,9 +88,10 @@ struct LoadedScreen: View {
 
     // MARK: - The top plate
 
-    private func key<Label: View>(_ rect: CGRect, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
+    private func key<Label: View>(_ rect: CGRect, label: String, clicks: Bool = true, action: @escaping () -> Void,
+                                  @ViewBuilder content: () -> Label) -> some View {
         Button(action: action) { content() }
-            .buttonStyle(LoadedKey(shape: Circle()) { deck.controls.press() })
+            .buttonStyle(LoadedKey(shape: Circle()) { if clicks { deck.controls.press() } })
             .accessibilityLabel(label)
             .accessibilityShowsLargeContentViewer { Text(label) }
             .place(rect)

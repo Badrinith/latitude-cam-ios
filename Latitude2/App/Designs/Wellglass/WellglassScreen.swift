@@ -33,7 +33,13 @@ struct WellglassScreen: View {
 
             WellglassWheel(name: "Focus", controls: c, read: focusReading, step: stepFocus).place(l.wheelLeft)
             WellglassWheel(name: rightName(pro), controls: c, read: rightReading, step: stepRight).place(l.wheelRight)
-            if pro { self.picker(l, keys: picker) }
+            if pro {
+                self.picker(l, keys: picker)
+                key(l.reset, label: ControlsModel.resetSentence, clicks: false, action: { c.resetToAutomatic() }) {   // the reset plays its own click
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 17, weight: .semibold))
+                }
+                .accessibilityHint("Sets every key back to automatic.")
+            }
 
             ruby.place(l.ruby)
             WellglassMeter(controls: c, film: deck.liveFilm.name).place(l.meter)
@@ -197,12 +203,13 @@ struct WellglassScreen: View {
         .accessibilityHint("Focus by hand on the left wheel; shutter, ISO and white balance on the right. Off, the camera sets them itself.")
     }
 
-    private func key<Label: View>(_ rect: CGRect, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
+    private func key<Label: View>(_ rect: CGRect, label: String, clicks: Bool = true, action: @escaping () -> Void,
+                                  @ViewBuilder content: () -> Label) -> some View {
         Button(action: action) {
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.white.opacity(0.08), in: .circle).contentShape(.circle)
         }
-        .buttonStyle(WellglassPress { deck.controls.press() })
+        .buttonStyle(WellglassPress { if clicks { deck.controls.press() } })
         .accessibilityLabel(label)
         .accessibilityShowsLargeContentViewer { Text(label) }
         .place(rect)
