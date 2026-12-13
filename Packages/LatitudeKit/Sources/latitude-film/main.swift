@@ -13,7 +13,8 @@ Usage: latitude-film --stock <id> --curves <entry.json> --base x,y,w,h <tiff>…
   --models         the model list to update (default: Packages/LatitudeKit/Sources/LatitudeKit/FilmModels.json)
   --assume-linear  read a TIFF with no embedded colour profile as linear light in Display P3 primaries
   --dry-run        print the report and write the overlays, but leave the model list alone
-Give 3 or more flat 16-bit TIFF scans of the chart (−1, 0 and +1 stops). The entry is written passed or not; `cleared` is never set.
+Give 3 or more flat 16-bit TIFF scans of the chart (−1, 0 and +1 stops); each is decoded through its colour profile to linear
+Display P3, the space the app renders in, and the fit and its ΔE are taken there. The entry is written passed or not; `cleared` is never set.
 \(ChartTool.checkOverlays)
 """
 

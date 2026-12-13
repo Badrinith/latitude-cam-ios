@@ -1,6 +1,7 @@
 #if os(macOS)
 import XCTest
 import CoreGraphics
+import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 import simd
@@ -76,7 +77,7 @@ final class FilmFitTests: XCTestCase {
     private func negative(_ dir: URL, _ name: String, stops: Double, tagged: Bool = true, clearRebate: SIMD3<Double>? = nil,
                           blackBorder: Bool = false, space: CFString = CGColorSpace.linearDisplayP3) throws -> URL {
         // The same light, encoded in `space`'s primaries.
-        let fromP3 = try FilmFit.toP3(from: CGColorSpace(name: space)!, file: name).inverse
+        let fromP3 = toP3(CGColorSpace(name: space)!).inverse
         let patches = ColourChart.referenceLinear.map { transmittance($0, stops: stops) }
         let frame = transmittance(SIMD3(repeating: 0.03), stops: stops), surround = transmittance(SIMD3(repeating: 0.2), stops: stops)
         let url = dir.appendingPathComponent(name)
@@ -93,6 +94,19 @@ final class FilmFitTests: XCTestCase {
         }
         try writeTIFF(url, tagged: tagged, space: space, float: space != CGColorSpace.linearDisplayP3) { x, y in fromP3 * pixel(x, y) }
         return url
+    }
+
+    /// The 3x3 taking linear `space` to linear Display P3: its unit primaries through Core Image's colour management.
+    private func toP3(_ space: CGColorSpace) -> simd_double3x3 {
+        let p3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+        var px: [Float] = [1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1], out = [Float](repeating: 0, count: 12)
+        let unit = CIImage(bitmapData: Data(bytes: &px, count: 48), bytesPerRow: 48, size: CGSize(width: 3, height: 1), format: .RGBAf, colorSpace: space)
+        out.withUnsafeMutableBytes {
+            CIContext(options: [.workingColorSpace: p3]).render(unit, toBitmap: $0.baseAddress!, rowBytes: 48,
+                                                                bounds: CGRect(x: 0, y: 0, width: 3, height: 1), format: .RGBAf, colorSpace: p3)
+        }
+        return simd_double3x3(columns: (SIMD3(Double(out[0]), Double(out[1]), Double(out[2])), SIMD3(Double(out[4]), Double(out[5]), Double(out[6])),
+                                        SIMD3(Double(out[8]), Double(out[9]), Double(out[10]))))
     }
 
     private func curvesFile(_ dir: URL, _ curves: FilmModel.Curves) throws -> URL {
@@ -140,7 +154,6 @@ final class FilmFitTests: XCTestCase {
         var lines: [String] = []
         let made = try FilmFit.run(try bracket(dir), stock: "petal-160", curves: try curvesFile(dir, trueCurves), base: [rebate], corners: [corners],
                                    bracket: [-1, 0, 1], models: models, today: Date(timeIntervalSince1970: 1_800_000_000), out: { lines.append($0) })
-        print(lines.joined(separator: "\n"))
         for i in 0..<9 {
             XCTAssertEqual(made.sensitivity[i], trueS[i], accuracy: 1e-2, "S[\(i)]")
             XCTAssertEqual(made.dye[i], trueC[i], accuracy: 1e-2, "C[\(i)]")
@@ -151,6 +164,13 @@ final class FilmFitTests: XCTestCase {
         XCTAssertEqual(made.realName, "Test Colour 200")
         XCTAssertEqual(made.shots, 3)
         XCTAssertEqual(try JSONDecoder().decode([FilmModel].self, from: Data(contentsOf: models)), [made])
+        // Tool to app: the written entry loads, is valid and attaches to its stock (not cleared, so the name stays).
+        let loaded = FilmModels.load(try Data(contentsOf: models))
+        XCTAssertEqual(loaded, [made])
+        XCTAssertTrue(FilmModels.isValid(made))
+        let stock = FilmStock.base.first { $0.id == "petal-160" }!.attaching(loaded)
+        XCTAssertEqual(stock.model, made)
+        XCTAssertEqual(stock.name, "Petal 160")
         XCTAssertEqual(lines.filter { $0.hasPrefix("Leave-one-out mean ΔE") && $0.contains("PASS") }.count, 1)
         XCTAssertTrue(lines.contains(ChartTool.checkOverlays))
         XCTAssertTrue(["m1.tif", "0.tif", "p1.tif"].allSatisfy {
@@ -165,7 +185,6 @@ final class FilmFitTests: XCTestCase {
         var lines: [String] = []
         let made = try FilmFit.run(try bracket(dir), stock: "petal-160", curves: try curvesFile(dir, wrongCurves), base: [rebate], corners: [corners],
                                    models: models, out: { lines.append($0) })
-        print(lines.joined(separator: "\n"))
         XCTAssertFalse(made.passed)
         XCTAssertTrue(made.meanDeltaE > FilmFit.passMean || made.worstDeltaE > FilmFit.passWorst)
         XCTAssertEqual(lines.filter { $0.hasPrefix("Leave-one-out mean ΔE") && $0.contains("FAIL") }.count, 1)
@@ -226,25 +245,33 @@ final class FilmFitTests: XCTestCase {
         XCTAssertGreaterThan(fit.meanDeltaE, fit.inSampleMeanDeltaE + 0.01)
     }
 
-    /// The figure is a colour error in linear P3, whatever primaries the scan was tagged with.
-    func testColourErrorIsTakenInP3() throws {
-        let p3 = try FilmFit.toP3(from: CGColorSpace(name: CGColorSpace.linearDisplayP3)!, file: "p3")
-        XCTAssertLessThan(simd_length(p3.columns.0 - SIMD3(1, 0, 0)) + simd_length(p3.columns.1 - SIMD3(0, 1, 0)) + simd_length(p3.columns.2 - SIMD3(0, 0, 1)), 1e-4)
-        let srgb = try FilmFit.toP3(from: CGColorSpace(name: CGColorSpace.linearSRGB)!, file: "srgb")
-        let published = simd_double3x3(rows: [SIMD3(0.8225, 0.1774, 0), SIMD3(0.0332, 0.9669, 0), SIMD3(0.0171, 0.0724, 0.9108)])
-        for c in 0..<3 { XCTAssertLessThan(simd_length(srgb[c] - published[c]), 2e-3) }
-        // The same two P3 colours, encoded in sRGB primaries, give the same ΔE once taken back to P3.
-        let a = ColourChart.referenceLinear, b = a.map { $0 * SIMD3(1.05, 0.97, 1) }
-        let inP3 = FilmFit.deltaE(a, b, matrix_identity_double3x3)
-        let inSRGB = FilmFit.deltaE(a.map { srgb.inverse * $0 }, b.map { srgb.inverse * $0 }, srgb)
-        for (x, y) in zip(inP3, inSRGB) { XCTAssertEqual(x, y, accuracy: 1e-6) }
-        // End to end, a scan tagged linear sRGB (float, so out-of-gamut light survives) still fits and passes.
+    /// The figure describes what ships: the fitted entry, loaded as the app loads it and rendered through `FilmModel.apply` on the
+    /// reference chart, is as far from the scans as the tool's in-sample figure says. The scans are tagged linear sRGB (float, so
+    /// out-of-gamut light survives): decoded to linear P3, the true film still fits and passes.
+    func testTheFigureIsWhatTheAppRenders() throws {
         let dir = try temporaryDirectory()
         let files = try [(-1.0, "m1.tif"), (0, "0.tif"), (1, "p1.tif")].map { try negative(dir, $0.1, stops: $0.0, space: CGColorSpace.linearSRGB) }
+        var lines: [String] = []
         let made = try FilmFit.run(files, stock: "petal-160", curves: try curvesFile(dir, trueCurves), base: [rebate], corners: [corners],
-                                   bracket: [-1, 0, 1], models: dir.appendingPathComponent("m.json"), dryRun: true, out: { _ in })
+                                   bracket: [-1, 0, 1], models: dir.appendingPathComponent("m.json"), dryRun: true, out: { lines.append($0) })
         XCTAssertTrue(made.passed)
         XCTAssertLessThan(made.meanDeltaE, 1)
+        // The run's own measurement and fit, with the exposures it found.
+        let frames = try FilmFit.measure(files, base: [rebate], corners: [corners], gamma: FilmModel.gamma(made.table().map(Double.init)),
+                                         assumeLinear: false, detect: ChartTool.detectFrame)
+        let fit = FilmFit.check(curves: trueCurves, frames: frames, stops: [-1, 0, 1])
+        XCTAssertEqual(fit.sensitivity, made.sensitivity)
+        XCTAssertEqual(fit.dye, made.dye)
+        XCTAssertEqual(lines.filter { $0.hasPrefix("In-sample mean ΔE \(String(format: "%.2f", fit.inSampleMeanDeltaE)) ") }.count, 1)
+        // As the app gets it: through the JSON, loaded and attached.
+        let model = try XCTUnwrap(FilmStock.base.first { $0.id == "petal-160" }!.attaching(FilmModels.load(try ChartTool.encode([made]))).model)
+        var errors: [Double] = []
+        for (k, measured) in zip(fit.inSampleStops, fit.measured) {
+            let print = FilmFit.greyMatched(ColourChart.referenceLinear.map { model.apply($0 * pow(2, k), strength: 1) })
+            errors += zip(print, measured).map { MatchFigure.deltaE2000(ColourChart.lab(linearP3: $0), ColourChart.lab(linearP3: $1)) }
+        }
+        // The same arithmetic on the same doubles (JSON round-trips them exactly), so only rounding order can differ.
+        XCTAssertEqual(errors.reduce(0, +) / Double(errors.count), fit.inSampleMeanDeltaE, accuracy: 1e-6)
     }
 
     func testClearedSurvivesARefit() throws {
