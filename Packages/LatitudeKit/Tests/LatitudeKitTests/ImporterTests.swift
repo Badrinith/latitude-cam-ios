@@ -125,5 +125,36 @@ final class ImporterTests: XCTestCase {
         XCTAssertEqual(try e.encode(back), bytes)
         let roll = #"{"id":"\#(UUID().uuidString)","stockID":"neutral-200","startedAt":10}"#
         XCTAssertFalse(try JSONDecoder().decode(Roll.self, from: Data(roll.utf8)).imported)
+        let camera = Roll(stockID: "neutral-200", startedAt: Date(timeIntervalSince1970: 10), length: 36)
+        XCTAssertFalse(String(decoding: try e.encode(camera), as: UTF8.self).contains("imported"))
+        var imp = camera; imp.imported = true
+        XCTAssertTrue(String(decoding: try e.encode(imp), as: UTF8.self).contains(#""imported":true"#))
+    }
+
+    func testASessionStreamsIntoOneRoll() async throws {
+        let r = try rig(), now = Date(timeIntervalSince1970: 2_000_000)
+        let session = r.importer.session(now: now)
+        await session.add(ImportItem(file: try picture("a.jpg", .jpeg, in: r.dir), assetID: "A", created: nil))
+        // The first frame is in the store, in its roll, before the next file has even arrived.
+        let first = await session.result
+        XCTAssertEqual(first.imported.count, 1); XCTAssertNotNil(first.rollID)
+        let stored = await r.store.allNegatives(); XCTAssertEqual(stored.map(\.id), first.imported)
+        await session.add(nil)                                                  // a pick that could not be copied
+        await session.add(ImportItem(file: try picture("b.jpg", .jpeg, in: r.dir, grey: 0.3), assetID: "B", created: nil))
+        await session.add(ImportItem(file: try picture("a2.jpg", .jpeg, in: r.dir), assetID: "A", created: nil))
+        let res = await session.result
+        XCTAssertEqual(res.imported.count, 2); XCTAssertEqual(res.unreadable, 1); XCTAssertEqual(res.alreadyHere, 1)
+        XCTAssertEqual(res.rollID, first.rollID)
+        let all = await r.store.allNegatives(); XCTAssertEqual(Set(all.map(\.rollID)), [try XCTUnwrap(res.rollID)])
+        let rolls = await r.rolls.all(); XCTAssertEqual(rolls.filter(\.imported).count, 1)
+    }
+
+    func testASessionOfFailuresLeavesNoRoll() async throws {
+        let r = try rig()
+        let session = r.importer.session(now: Date())
+        await session.add(nil); await session.add(nil)
+        let res = await session.result
+        XCTAssertNil(res.rollID); XCTAssertEqual(res.unreadable, 2)
+        let rolls = await r.rolls.all(); XCTAssertTrue(rolls.isEmpty)
     }
 }

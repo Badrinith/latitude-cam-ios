@@ -31,7 +31,7 @@ struct RollsList: View {
 
     /// The chosen rolls' frames for one export, oldest roll first, numbered on through them; titled by the roll when there is one.
     static func export(_ rolls: [GalleryRoll], selected: Set<UUID>) -> (title: String, frames: [ExportModel.Frame]) {
-        let chosen = rolls.filter { selected.contains($0.id) }.sorted { $0.number < $1.number }
+        let chosen = rolls.filter { selected.contains($0.id) }.sorted { ($0.roll.startedAt, $0.number) < ($1.roll.startedAt, $1.number) }
         let frames = chosen.flatMap(\.frames).enumerated().map { ExportModel.Frame(negative: $0.element, number: $0.offset + 1) }
         return (chosen.count == 1 ? chosen[0].title : "Rolls", frames)
     }
@@ -52,8 +52,9 @@ struct RollsList: View {
         .scrollIndicators(.hidden)
         .onScrollPhaseChange { _, new in if new == .interacting { importModel.clearResult() } }
         .sheet(isPresented: $picking) {
-            PhotoPicker(onFinish: { picking = false }, onPicking: { importModel.begin() }) { items, failed, folder in
-                Task { await importModel.run(items, failedPicks: failed); try? FileManager.default.removeItem(at: folder) }
+            PhotoPicker(onFinish: { picking = false }) { picks, folder in
+                importModel.begin()
+                Task { await importModel.run(picks, folder: folder) }
             }
             .ignoresSafeArea()
         }

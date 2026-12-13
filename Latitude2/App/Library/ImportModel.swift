@@ -7,64 +7,59 @@ import LatitudeKit
 @MainActor @Observable final class ImportModel {
     static let symbol = "square.and.arrow.down", label = "Import", hint = "Open photos from your library."
 
-    typealias Run = @Sendable ([ImportItem], @escaping @Sendable (Int, Int) -> Void) async -> ImportResult
+    /// One pick: copies its file out of the picker when called; nil when it could not be read.
+    typealias Fetch = @Sendable () async -> ImportItem?
 
     var progress: (done: Int, of: Int)?
     var result: String?
-    /// True from the moment the picker returns (copying) to the end of the run: no second import may start.
+    /// True from the moment the picker returns to the end of the run (copying and importing): no second import may start.
     private(set) var busy = false
     private var running = false
     /// Every progress line shown so far in this run, for tests.
     private(set) var progressLog: [String] = []
-    private let runner: Run, reload: () async -> Void
+    private let importer: Importer, reload: () async -> Void
     private var clearing: Task<Void, Never>?
 
-    init(run: @escaping Run, reload: @escaping () async -> Void = {}) { runner = run; self.reload = reload }
+    init(importer: Importer, reload: @escaping () async -> Void = {}) { self.importer = importer; self.reload = reload }
 
-    convenience init(darkroom: Darkroom, reload: @escaping () async -> Void) {
-        let importer = darkroom.importer
-        self.init(run: { items, progress in await importer.run(items, now: Date(), progress: progress) }, reload: reload)
-    }
+    convenience init(darkroom: Darkroom, reload: @escaping () async -> Void) { self.init(importer: darkroom.importer, reload: reload) }
 
     /// The caption under the rail: progress while running, else the last result.
     var line: String? { progress.map { Self.progressLine($0.done, of: $0.of) } ?? result }
 
     static func progressLine(_ i: Int, of n: Int) -> String { "Importing \(i) of \(n)…" }
 
-    /// `failedPicks` are picks that never reached the importer (the picker could not copy them): counted as unreadable.
-    static func resultLine(_ r: ImportResult, failedPicks: Int = 0) -> String {
-        [(r.imported.count, "imported"), (r.alreadyHere, "already here"), (r.unreadable + failedPicks, "could not be read")]
+    static func resultLine(_ r: ImportResult) -> String {
+        [(r.imported.count, "imported"), (r.alreadyHere, "already here"), (r.unreadable, "could not be read")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
     }
 
-    /// Marks the model busy as the picker returns, before its files are copied.
+    /// Marks the model busy as the picker returns, before the run starts.
     func begin() { busy = true }
 
-    func run(_ items: [ImportItem], failedPicks: Int = 0) async {
+    /// Copies and imports the picks one at a time into one import roll, deleting each copy once it is in the store, so storage
+    /// never holds the whole pick twice. Progress covers each pick's copy and import. `folder` is removed at the end whatever happens.
+    func run(_ picks: [Fetch], folder: URL? = nil) async {
+        defer { if let folder { try? FileManager.default.removeItem(at: folder) } }
         guard !running else { return }
         running = true; busy = true
         defer { running = false; busy = false }
         clearResult()
-        guard !items.isEmpty else {
-            finish(ImportResult(imported: [], alreadyHere: 0, unreadable: 0, rollID: nil), failedPicks)
-            return
+        if !picks.isEmpty { AccessibilityNotification.Announcement(Self.progressLine(1, of: picks.count)).post() }
+        let session = importer.session(now: Date())
+        for (i, fetch) in picks.enumerated() {
+            progress = (i + 1, picks.count); progressLog.append(Self.progressLine(i + 1, of: picks.count))
+            let item = await fetch()
+            await session.add(item)
+            if let item { try? FileManager.default.removeItem(at: item.file) }
         }
-        AccessibilityNotification.Announcement(Self.progressLine(1, of: items.count)).post()
-        progress = (0, items.count)
-        let (stream, feed) = AsyncStream.makeStream(of: [Int].self)
-        let shown = Task { @MainActor in
-            for await p in stream { progress = (p[0], p[1]); progressLog.append(Self.progressLine(p[0], of: p[1])) }
-        }
-        let r = await runner(items) { feed.yield([$0, $1]) }
-        feed.finish()
-        await shown.value
         progress = nil
-        finish(r, failedPicks)
+        finish(await session.result)
         await reload()
     }
 
-    private func finish(_ r: ImportResult, _ failedPicks: Int) {
-        let line = Self.resultLine(r, failedPicks: failedPicks)
+    private func finish(_ r: ImportResult) {
+        let line = Self.resultLine(r)
         result = line.isEmpty ? nil : line
         guard result != nil else { return }
         AccessibilityNotification.Announcement(line).post()

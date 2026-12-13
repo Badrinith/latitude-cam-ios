@@ -3,15 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 import LatitudeKit
 
-/// Apple's out-of-process photo picker (no library permission asked). Hands back each pick's file, copied into a fresh temporary
-/// folder, with the folder so the caller can remove it after the run.
+/// Apple's out-of-process photo picker (no library permission asked). Hands back, as soon as it closes, one fetch per pick that
+/// copies that pick's file into a fresh temporary folder, so each file can be imported as soon as it is copied.
 struct PhotoPicker: UIViewControllerRepresentable {
     /// Called as the picker closes, before any copying; the presenter clears its sheet flag here.
     let onFinish: () -> Void
-    /// Called at once when something was picked, so the caller can mark itself busy through the copy.
-    let onPicking: () -> Void
-    /// The copied picks, how many could not be copied, and the temporary folder to remove after the run.
-    let onPicked: ([ImportItem], Int, URL) -> Void
+    /// Called at once when something was picked: a fetch per pick, and the temporary folder to remove after the run.
+    let onPicked: ([ImportModel.Fetch], URL) -> Void
 
     /// Of a photo's registered types, a RAW wins (so a RAW+JPEG pair imports its RAW), else the first image type.
     nonisolated static func preferredType(_ ids: [String]) -> String? {
@@ -37,21 +35,16 @@ struct PhotoPicker: UIViewControllerRepresentable {
         init(_ parent: PhotoPicker) { self.parent = parent }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            let finish = parent.onFinish, picking = parent.onPicking
+            let finish = parent.onFinish, picked = parent.onPicked
             finish()
             guard !results.isEmpty else { return }
-            picking()
-            let picks = results.map { Pick(provider: $0.itemProvider, assetID: $0.assetIdentifier) }
-            let done = parent.onPicked
-            Task { @MainActor in
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                var items: [ImportItem] = []
-                if (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
-                    for p in picks { if let i = await p.copy(into: folder) { items.append(i) } }
-                }
-                // A pick that could not be copied is counted, not lost; the rest still import.
-                done(items, picks.count - items.count, folder)
-            }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let made = (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil
+            // A pick that cannot be copied fetches nil and is counted as unreadable; the rest still import.
+            picked(results.map { r in
+                let pick = Pick(provider: r.itemProvider, assetID: r.assetIdentifier)
+                return { guard made else { return nil }; return await pick.copy(into: folder) }
+            }, folder)
         }
     }
 
@@ -61,7 +54,10 @@ struct PhotoPicker: UIViewControllerRepresentable {
 
         func copy(into folder: URL) async -> ImportItem? {
             guard let type = PhotoPicker.preferredType(provider.registeredTypeIdentifiers) else { return nil }
-            let created = assetID.flatMap { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: nil).firstObject?.creationDate }
+            // Fetching an asset without library access would ask for it; import must not, so without access the date comes from the file.
+            let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            let created = status == .authorized || status == .limited
+                ? assetID.flatMap { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: nil).firstObject?.creationDate } : nil
             let provider = provider
             return await withCheckedContinuation { cont in
                 provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in

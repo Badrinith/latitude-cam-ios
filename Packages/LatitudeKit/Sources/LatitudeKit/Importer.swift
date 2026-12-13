@@ -31,30 +31,50 @@ public struct Importer: Sendable {
         self.store = store; self.rolls = rolls; self.decoder = decoder
     }
 
+    /// Imports a list of files already on disk, one session; `progress` hears (i, n) as item i starts.
     public func run(_ items: [ImportItem], now: Date, progress: @Sendable (Int, Int) -> Void) async -> ImportResult {
-        var result = ImportResult(imported: [], alreadyHere: 0, unreadable: 0, rollID: nil)
-        var seen = Set(await store.allNegatives().compactMap { $0.imported?.assetID })
-        let reserved = UUID()      // the roll's id, so the first frame can name it before the roll exists
+        let session = session(now: now)
         for (i, item) in items.enumerated() {
             progress(i + 1, items.count)
-            if let a = item.assetID, seen.contains(a) { result.alreadyHere += 1; continue }
-            guard let layer = try? Self.layer(for: item.file, decoder: decoder) else { result.unreadable += 1; continue }
+            await session.add(item)
+        }
+        return await session.result
+    }
+
+    /// One import, fed an item at a time as each file arrives, so a pick streams into the store; all of it goes in one roll.
+    public func session(now: Date) -> Session { Session(importer: self, now: now) }
+
+    public actor Session {
+        let importer: Importer, now: Date
+        /// The roll's id, so the first frame can name it before the roll exists.
+        let reserved = UUID()
+        public private(set) var result = ImportResult(imported: [], alreadyHere: 0, unreadable: 0, rollID: nil)
+        private var seen: Set<String>?
+
+        init(importer: Importer, now: Date) { self.importer = importer; self.now = now }
+
+        /// Brings one file in, all or nothing; the roll opens on the first success. `nil` is a file that never arrived: unreadable.
+        public func add(_ item: ImportItem?) async {
+            guard let item else { result.unreadable += 1; return }
+            let store = importer.store
+            if seen == nil { seen = Set(await store.allNegatives().compactMap { $0.imported?.assetID }) }
+            if let a = item.assetID, seen?.contains(a) == true { result.alreadyHere += 1; return }
+            guard let layer = try? Importer.layer(for: item.file, decoder: importer.decoder) else { result.unreadable += 1; return }
             var recipe = Recipe.neutral
             recipe.film = .picking(FilmStock.neutral200)
-            var n = Negative(id: UUID(), rollID: reserved, shotAt: Self.shotDate(item.file, created: item.created, now: now),
+            var n = Negative(id: UUID(), rollID: reserved, shotAt: Importer.shotDate(item.file, created: item.created, now: now),
                              recipe: recipe, layers: [layer], processed: layer == .processed, photosAssetID: nil)
             n.imported = ImportedFrom(assetID: item.assetID, at: now)
             do {
                 try await store.add(n, files: [layer: item.file], moving: false, keepingExtensions: true)
-                if result.rollID == nil { result.rollID = try await rolls.startImport(at: now, id: reserved).id }
+                if result.rollID == nil { result.rollID = try await importer.rolls.startImport(at: now, id: reserved).id }
             } catch {
                 try? await store.delete(n.id)      // a frame must not outlive a roll that failed to open
-                result.unreadable += 1; continue
+                result.unreadable += 1; return
             }
             result.imported.append(n.id)
-            if let a = item.assetID { seen.insert(a) }
+            if let a = item.assetID { seen?.insert(a) }
         }
-        return result
     }
 
     /// A non-RAW image is `.processed`; a RAW the decoder opens is `.proRAW` or `.sensorRAW`; anything else is unreadable.
