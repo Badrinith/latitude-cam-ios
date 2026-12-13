@@ -6,7 +6,7 @@ import LatitudeKit
 final class WellglassLayoutTests: XCTestCase {
     private func targets(_ l: WellglassLayout) -> [(String, CGRect)] {
         [("wheelLeft", l.wheelLeft), ("wheelRight", l.wheelRight), ("ruby", l.ruby), ("prints", l.prints), ("turret", l.turret),
-         ("shutter", l.shutter), ("mirror", l.mirror), ("settings", l.settings), ("pro", l.pro)]
+         ("shutter", l.shutter), ("mirror", l.mirror), ("settings", l.settings), ("pro", l.pro), ("reset", l.reset)]
             + l.keys.enumerated().map { ("key \($0.offset)", $0.element) }
     }
 

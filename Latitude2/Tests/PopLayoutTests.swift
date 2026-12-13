@@ -15,7 +15,7 @@ final class PopLayoutTests: XCTestCase {
 
     private func all(_ l: PopLayout) -> [(String, CGRect)] {
         [("picture", l.picture), ("shutter", l.shutter), ("film", l.film), ("pro", l.pro), ("flap", l.flap), ("wheelLeft", l.wheelLeft),
-         ("wheelRight", l.wheelRight), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings), ("print", l.print)]
+         ("wheelRight", l.wheelRight), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings), ("reset", l.reset), ("print", l.print)]
     }
 
     func testPopFitsEveryPhone() {
@@ -32,7 +32,7 @@ final class PopLayoutTests: XCTestCase {
                     XCTAssertGreaterThan(p.width, 180, tag)
                     let centre = CGRect(x: p.minX + p.width / 3, y: p.minY + p.height / 3, width: p.width / 3, height: p.height / 3)
                     var targets = [("shutter", l.shutter), ("film", l.film), ("pro", l.pro), ("flap", l.flap), ("lens", l.lens),
-                                   ("gallery", l.gallery), ("settings", l.settings), ("print", l.print)]
+                                   ("gallery", l.gallery), ("settings", l.settings), ("reset", l.reset), ("print", l.print)]
                     if open { targets += [("wheelLeft", l.wheelLeft), ("wheelRight", l.wheelRight)] }
                     else { XCTAssertEqual(l.wheelLeft, .zero, tag); XCTAssertEqual(l.wheelRight, .zero, tag) }
                     XCTAssertTrue(safeRect.contains(p), "\(tag) picture")

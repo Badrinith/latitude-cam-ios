@@ -1,12 +1,12 @@
 import CoreGraphics
 import LatitudeKit
 
-/// Where Loaded's parts go on an upright phone, for the right hand; the left hand mirrors it. The top plate (settings, the Pro switch,
-/// lens), then the picture (3:4, as large as the rest leaves it), then the camera back: the film-memo window and the frame counter,
+/// Where Loaded's parts go on an upright phone, for the right hand; the left hand mirrors it. The top plate (settings, the Pro switch
+/// and Pro's reset, lens), then the picture (3:4, as large as the rest leaves it), then the camera back: the film-memo window and the frame counter,
 /// the edge-print line, and a row of the negatives (gallery), the shutter release and the wind lever under the thumb. The film-strip
 /// ruler rises into the picture's foot, clear of its centre. y grows downward.
 struct LoadedLayout: Equatable {
-    let picture, memo, counter, lever, shutter, edgeLine, ruler, lens, gallery, settings, proSwitch: CGRect
+    let picture, memo, counter, lever, shutter, edgeLine, ruler, lens, gallery, settings, proSwitch, reset: CGRect
 
     static let margin: CGFloat = 16
     static let release: CGFloat = 84      // the shutter release's diameter, and the foot row's height
@@ -29,18 +29,19 @@ struct LoadedLayout: Equatable {
         let settings = CGRect(x: left, y: plate, width: 48, height: 48)
         let lens = CGRect(x: right - 56, y: plate, width: 56, height: 48)
         let proSwitch = CGRect(x: size.width / 2 - 52, y: plate, width: 104, height: 48)
+        let reset = CGRect(x: proSwitch.maxX + 8, y: plate, width: 48, height: 48)
         let top = settings.maxY + 10, bottom = windows - 14
         let width = min(right - left, (bottom - top) * 3 / 4), height = width * 4 / 3
         let picture = CGRect(x: size.width / 2 - width / 2, y: top + (bottom - top - height) / 2, width: width, height: height)
         let ruler = CGRect(x: picture.minX, y: picture.maxY - 12 - rulerHeight, width: picture.width, height: rulerHeight)
         let l = LoadedLayout(picture: picture, memo: memo, counter: counter, lever: lever, shutter: shutter, edgeLine: edgeLine, ruler: ruler,
-                             lens: lens, gallery: gallery, settings: settings, proSwitch: proSwitch)
+                             lens: lens, gallery: gallery, settings: settings, proSwitch: proSwitch, reset: reset)
         return hand == .right ? l : l.mirrored(width: size.width)
     }
 
     private func mirrored(width: CGFloat) -> LoadedLayout {
         func m(_ r: CGRect) -> CGRect { CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
         return LoadedLayout(picture: m(picture), memo: m(memo), counter: m(counter), lever: m(lever), shutter: m(shutter), edgeLine: m(edgeLine),
-                            ruler: m(ruler), lens: m(lens), gallery: m(gallery), settings: m(settings), proSwitch: m(proSwitch))
+                            ruler: m(ruler), lens: m(lens), gallery: m(gallery), settings: m(settings), proSwitch: m(proSwitch), reset: m(reset))
     }
 }

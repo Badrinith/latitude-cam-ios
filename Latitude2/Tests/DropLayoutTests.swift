@@ -19,7 +19,7 @@ final class DropLayoutTests: XCTestCase {
                 let tag = "\(phone.name) \(hand)"
                 XCTAssertGreaterThanOrEqual(l.bead.width, 64, tag)
                 XCTAssertEqual(l.bead.width, l.bead.height, tag)
-                for (name, r) in [("bead", l.bead), ("settings", l.settings), ("pro", l.pro)] {
+                for (name, r) in [("bead", l.bead), ("settings", l.settings), ("pro", l.pro), ("reset", l.reset)] {
                     XCTAssertGreaterThanOrEqual(r.width, 44, "\(tag) \(name)")
                     XCTAssertGreaterThanOrEqual(r.height, 44, "\(tag) \(name)")
                     XCTAssertTrue(safe.contains(r), "\(tag) \(name) \(r)")
@@ -27,7 +27,8 @@ final class DropLayoutTests: XCTestCase {
                 }
                 XCTAssertTrue(safe.contains(l.caption), tag)
                 XCTAssertFalse(l.caption.intersects(l.bead), tag)
-                XCTAssertFalse(l.settings.intersects(l.pro), tag)
+                XCTAssertFalse(l.settings.intersects(l.pro) || l.reset.intersects(l.pro) || l.reset.intersects(l.settings), tag)
+                XCTAssertLessThan(l.reset.maxY, size.height / 4, tag)
                 // The thumb's half of the foot.
                 XCTAssertGreaterThan(l.bead.minY, size.height / 2, tag)
                 XCTAssertLessThan(l.settings.maxY, size.height / 4, tag)
@@ -53,7 +54,7 @@ final class DropLayoutTests: XCTestCase {
                     let tag = "\(phone.name) \(place)"
                     XCTAssertTrue(safe.contains(l.bead), tag)
                     XCTAssertTrue(safe.contains(l.caption), tag)
-                    XCTAssertFalse(l.bead.intersects(l.settings) || l.bead.intersects(l.pro), tag)
+                    XCTAssertFalse(l.bead.intersects(l.settings) || l.bead.intersects(l.pro) || l.bead.intersects(l.reset), tag)
                     XCTAssertLessThanOrEqual(l.caption.maxY, phone.size.height - max(phone.safe.bottom, 12), tag)
                 }
             }
@@ -81,7 +82,7 @@ final class DropLayoutTests: XCTestCase {
                         XCTAssertEqual(b.beads.count, count, tag)
                         XCTAssertEqual(b.anchor, CGPoint(x: l.bead.midX, y: l.bead.midY), "\(tag): no shift, the knob is the bead")
                         XCTAssertTrue(safe.contains(b.frame), "\(tag) \(b.frame) outside \(safe)")
-                        XCTAssertFalse(b.frame.intersects(l.settings) || b.frame.intersects(l.pro), tag)
+                        XCTAssertFalse(b.frame.intersects(l.settings) || b.frame.intersects(l.pro) || b.frame.intersects(l.reset), tag)
                         for s in [-DropBand.reach, 0, DropBand.reach] { XCTAssertTrue(safe.contains(b.knob(along: s)), tag) }
                         for r in b.beads { XCTAssertGreaterThanOrEqual(r.width, 44, tag); XCTAssertGreaterThanOrEqual(r.height, 44, tag) }
                         // Round targets: their circles stay apart.
