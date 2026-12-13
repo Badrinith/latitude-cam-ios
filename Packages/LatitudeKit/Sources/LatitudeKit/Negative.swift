@@ -11,6 +11,13 @@ public struct CapturedWhite: Codable, Equatable, Sendable {
     public init(kelvin: Double, tint: Double, greyCard: Bool) { self.kelvin = kelvin; self.tint = tint; self.greyCard = greyCard }
 }
 
+/// Where an imported frame came from: the picked asset (nil when the picker gave none) and when it was imported.
+public struct ImportedFrom: Codable, Equatable, Sendable {
+    public var assetID: String?
+    public var at: Date
+    public init(assetID: String?, at: Date) { self.assetID = assetID; self.at = at }
+}
+
 /// One captured frame and what was saved for it.
 ///
 /// Stored as a versioned record (`schema`) read by hand, so a record from a newer build still loads:
@@ -39,6 +46,8 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var match: Double?
     /// The layer this frame develops from; nil to take the best one, and on older records.
     public var source: Source?
+    /// Set for a frame imported from Photos; nil for a camera frame and on older records.
+    public var imported: ImportedFrom?
 
     /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
     var schema = Negative.currentSchema
@@ -60,7 +69,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "source"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "source", "imported"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -78,6 +87,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         lost = try c.decodeIfPresent(Double.self, forKey: Key("lost"))
         match = try c.decodeIfPresent(Double.self, forKey: Key("match"))
         source = try c.decodeIfPresent(Source.self, forKey: Key("source"))
+        imported = try c.decodeIfPresent(ImportedFrom.self, forKey: Key("imported"))
         let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
         layers = Set(names.compactMap(Layer.init(rawValue:)))
         unknownLayers = names.filter { Layer(rawValue: $0) == nil }
@@ -103,6 +113,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(lost, forKey: Key("lost"))
         try c.encodeIfPresent(match, forKey: Key("match"))
         try c.encodeIfPresent(source, forKey: Key("source"))
+        try c.encodeIfPresent(imported, forKey: Key("imported"))
     }
 }
 

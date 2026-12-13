@@ -82,6 +82,21 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(RollView.lostTag(n), "LOST 1%")
     }
 
+    func testExportOfMixedRollsGoesOldestFirst() {
+        func neg(_ roll: UUID) -> Negative {
+            Negative(id: UUID(), rollID: roll, shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        }
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        let c1 = Roll(stockID: "neutral-200", startedAt: day), c2 = Roll(stockID: "neutral-200", startedAt: day.addingTimeInterval(200))
+        let imp = Roll(id: UUID(), stockID: "neutral-200", startedAt: day.addingTimeInterval(100), imported: true)
+        let one = GalleryRoll(roll: c1, number: 1, frames: [neg(c1.id)], bytes: 0, dateText: "")
+        let two = GalleryRoll(roll: c2, number: 2, frames: [neg(c2.id)], bytes: 0, dateText: "")
+        let mid = GalleryRoll(roll: imp, number: 0, frames: [neg(imp.id), neg(imp.id)], bytes: 0, dateText: "", importTitle: "Imported · 1 Dec")
+        let all = RollsList.export([two, mid, one], selected: [one.id, two.id, mid.id])
+        XCTAssertEqual(all.frames.map(\.negative.id), (one.frames + mid.frames + two.frames).map(\.id))
+        XCTAssertEqual(all.frames.map(\.number), [1, 2, 3, 4])
+    }
+
     func testSelectionCountsOnlyFramesStillInTheRoll() {
         let a = Negative(id: UUID(), rollID: UUID(), shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
         let b = Negative(id: UUID(), rollID: a.rollID, shotAt: .now, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)

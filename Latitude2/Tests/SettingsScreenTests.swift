@@ -201,4 +201,15 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertTrue(SettingsScreen.colourRows([profile("x 6mm", mean: 1, worst: 2)], model: "Another").isEmpty)
         XCTAssertEqual(SettingsScreen.uncalibrated, "This iPhone is not calibrated yet")
     }
+
+    func testDeleteMessageForImportedFrames() {
+        let stays = "The original stays in your Photos library."
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 3, notInPhotos: 3, importedNotInPhotos: 3),
+                       "Its 3 frames leave Film-Prograph. The originals stay in your Photos library.")
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 1, notInPhotos: 1, importedNotInPhotos: 1),
+                       "It leaves Film-Prograph. " + stays)
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 3, notInPhotos: 3, importedNotInPhotos: 1),
+                       "Its 3 frames leave Film-Prograph. 2 of them are not in Photos and will be gone for good. The others stay in Apple Photos. " + stays)
+        XCTAssertEqual(SettingsScreen.deleteMessage(frames: 12, notInPhotos: 3), "Its 12 frames leave Film-Prograph. 3 of them are not in Photos and will be gone for good. The others stay in Apple Photos.")
+    }
 }

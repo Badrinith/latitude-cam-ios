@@ -134,4 +134,24 @@ import LatitudeKit
         let rows = await gallery.colourAccuracy()
         XCTAssertTrue(rows.isEmpty)
     }
+
+    func testNegativeSheetSaysImported() {
+        var n = negative([.processed]); n.processed = true
+        XCTAssertEqual(NegativeSheet.sourceLines(n), [NegativeSheet.processedLine])
+        n.imported = ImportedFrom(assetID: nil, at: Date())
+        XCTAssertEqual(NegativeSheet.sourceLines(n), ["Imported from Photos", NegativeSheet.processedLine])
+    }
+
+    func testUnsavedImportedFrameShowsNoNotInPhotos() {
+        var n = negative([.processed])
+        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "In Photos · No")       // camera frames unchanged
+        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: true), "In Photos · Yes")
+        XCTAssertTrue(RollView.showsNotInPhotos(n, inPhotos: false)); XCTAssertFalse(RollView.showsNotInPhotos(n, inPhotos: true))
+        n.imported = ImportedFrom(assetID: "p", at: Date())
+        XCTAssertNil(NegativeSheet.inPhotosLine(n, inPhotos: false))
+        XCTAssertFalse(RollView.showsNotInPhotos(n, inPhotos: false))
+        n.photosAssetID = "saved"                                                              // saved once: as a camera frame
+        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "In Photos · No")
+        XCTAssertTrue(RollView.showsNotInPhotos(n, inPhotos: false))
+    }
 }

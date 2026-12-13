@@ -120,7 +120,15 @@ struct SettingsScreen: View {
 
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
     /// `notInPhotos`: how many of the frames have no copy in Apple Photos; those are gone for good once deleted.
-    static func deleteMessage(frames n: Int, notInPhotos k: Int) -> String {
+    /// `importedNotInPhotos`: how many of those were imported from Photos; their originals stay there, so they are not lost.
+    static func deleteMessage(frames n: Int, notInPhotos k: Int, importedNotInPhotos m: Int = 0) -> String {
+        guard m > 0 else { return deleteMessage(frames: n, notInPhotos: k) }
+        // Every frame not in Photos is an import: nothing is lost, so no "Apple Photos stay" line beside the originals one.
+        if k == m { return n == 1 ? "It leaves Film-Prograph. " + originalStays : "Its \(n) frames leave Film-Prograph. The originals stay in your Photos library." }
+        return deleteMessage(frames: n, notInPhotos: k - m) + " " + originalStays
+    }
+    static let originalStays = "The original stays in your Photos library."
+    private static func deleteMessage(frames n: Int, notInPhotos k: Int) -> String {
         let leave = "Its \(n) \(n == 1 ? "frame leaves" : "frames leave") Film-Prograph."
         if k == 0 { return leave + " The photos in Apple Photos stay." }
         if k >= n { return leave + (n == 1 ? " It is not in Photos, so it will be gone for good." : " None of them are in Photos, so they will be gone for good.") }
@@ -575,7 +583,8 @@ struct SettingsScreen: View {
                                 titleVisibility: .visible) {
                 Button("Delete RAWs", role: .destructive) { delete(roll) }
             } message: {
-                Text(Self.deleteMessage(frames: roll.frames.count, notInPhotos: roll.frames.filter { !gallery.inPhotos($0) }.count))
+                Text(Self.deleteMessage(frames: roll.frames.count, notInPhotos: roll.frames.filter { !gallery.inPhotos($0) }.count,
+                                           importedNotInPhotos: roll.frames.filter { $0.imported != nil && !gallery.inPhotos($0) }.count))
             }
         }
         .padding(.vertical, 10)

@@ -136,7 +136,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     func resume() async {
         for (id, failures) in developFailures where failures >= 2 { queued.remove(id); developFailures[id] = nil }
         let all = await store.allNegatives()       // oldest first
-        for n in all where n.photosAssetID == nil && !queued.contains(n.id) {
+        for n in all where n.photosAssetID == nil && n.imported == nil && !queued.contains(n.id) {   // an import goes to Photos only when saved
             let number = (all.filter { $0.rollID == n.rollID }.firstIndex { $0.id == n.id } ?? 0) + 1
             develop(n, frame: number, metadata: nil)
         }

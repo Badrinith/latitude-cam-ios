@@ -270,6 +270,7 @@ struct EmptyState: View {
     let symbol: String, title: String, message: String, action: String
     var primary = true
     let perform: () -> Void
+    var second: (title: String, perform: () -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -278,6 +279,7 @@ struct EmptyState: View {
             Text(title).font(.title2.bold()).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)
             WideKey(title: action, primary: primary, action: perform).padding(.top, 14)
+            if let second { WideKey(title: second.title, primary: false, action: second.perform) }
         }
         .padding(24)
         .frame(maxWidth: 360)

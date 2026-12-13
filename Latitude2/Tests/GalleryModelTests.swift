@@ -222,4 +222,35 @@ import LatitudeKit
     func testTheRecipeFileNameCannotMakeAPath() {
         XCTAssertEqual(GalleryModel.recipeFileName(stock: "A/B:C", title: "Roll/1:"), "ABC — Roll1.latrecipe")
     }
+
+    private func shootImported(_ d: Darkroom, roll: UUID, at: Date, importedAt: Date, in dir: URL) async throws {
+        var n = Negative(id: UUID(), rollID: roll, shotAt: at, recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        n.imported = ImportedFrom(assetID: nil, at: importedAt)
+        try await d.store.add(n, files: [.processed: try ProcessedHEIF.grey(100, in: dir)])
+    }
+
+    func testImportRollIsNotNumberedOrInCamera() async throws {
+        let (m, d, _, root) = try make()
+        let one = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let imp = try await d.rolls.startImport(at: day.addingTimeInterval(86_400))
+        let two = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day.addingTimeInterval(86_400 * 2))
+        try await shoot(d, roll: one.id, at: day, in: root)
+        try await shoot(d, roll: two.id, at: day.addingTimeInterval(86_400 * 2), in: root)
+        try await shootImported(d, roll: imp.id, at: day.addingTimeInterval(-86_400 * 400), importedAt: day.addingTimeInterval(86_400), in: root)
+        await m.load()
+        XCTAssertEqual(m.rolls.map(\.title), ["Roll 02", "Imported · 15 Nov 2023", "Roll 01"])
+        XCTAssertEqual(m.inCamera, two.id)
+    }
+
+    func testAnOrphanOfImportedFramesIsAnImportRollAndTakesNoNumber() async throws {
+        let (m, d, _, root) = try make()
+        let lost = UUID()
+        try await shootImported(d, roll: lost, at: day.addingTimeInterval(-9_000_000), importedAt: day.addingTimeInterval(60), in: root)
+        try await shootImported(d, roll: lost, at: day.addingTimeInterval(-8_000_000), importedAt: day, in: root)
+        let cam = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        try await shoot(d, roll: cam.id, at: day, in: root)
+        await m.load()
+        XCTAssertEqual(m.rolls.map(\.title), ["Imported · 14 Nov 2023", "Roll 01"])
+        XCTAssertEqual(m.inCamera, cam.id)
+    }
 }

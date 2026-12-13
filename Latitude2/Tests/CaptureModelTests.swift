@@ -603,4 +603,20 @@ enum ProcessedHEIF {
         try await m.load(FilmStock.stock(id: "grit-400"))
         XCTAssertNotEqual(m.roll?.stockID, "neutral-200")
     }
+    func testRetrySkipsImportedFrames() async throws {
+        let lib = MemoryPhotoLibrary(access: .refused)
+        let (m, feed, store, _) = try await make(library: lib); defer { feed.stop() }
+        let dir = FileManager.default.temporaryDirectory
+        let roll = UUID()
+        var imported = Negative(id: UUID(), rollID: roll, shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        imported.imported = ImportedFrom(assetID: nil, at: Date())
+        let camera = Negative(id: UUID(), rollID: roll, shotAt: Date().addingTimeInterval(1), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(imported, files: [.processed: try ProcessedHEIF.grey(90, in: dir)])
+        try await store.add(camera, files: [.processed: try ProcessedHEIF.grey(110, in: dir)])
+        lib.access = .full
+        await m.resume(); try await drain(m)
+        XCTAssertEqual(lib.saved.count, 1)
+        let a = try await store.negative(imported.id), b = try await store.negative(camera.id)
+        XCTAssertNil(a.photosAssetID); XCTAssertNotNil(b.photosAssetID)
+    }
 }
