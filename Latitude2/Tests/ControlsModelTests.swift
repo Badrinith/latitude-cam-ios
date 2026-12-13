@@ -337,7 +337,7 @@ import LatitudeKit
         m.isPro = true
         XCTAssertEqual(spy.exposures.last, manual); XCTAssertEqual(spy.kelvins.last, 8400)
     }
-    func testTheReadingsTintRidesAlongWhileTheDialTurnsAndAutomaticClearsIt() {
+    func testTheTintWaitsOutProOffAndAutomaticClearsIt() {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }
         Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
         let (m, spy, _) = spied()
@@ -346,7 +346,10 @@ import LatitudeKit
         m.whiteTint = 12; m.step(-1)
         XCTAssertNotNil(spy.kelvins.last!); XCTAssertEqual(spy.tints.last, 12)
         m.isPro = false
-        XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0); XCTAssertEqual(m.whiteTint, 0)
+        XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0); XCTAssertEqual(m.whiteTint, 12)
+        m.isPro = true
+        XCTAssertNotNil(spy.kelvins.last!); XCTAssertEqual(spy.tints.last, 12)
+        m.resetToAutomatic(); XCTAssertEqual(spy.tints.last, 0); XCTAssertEqual(m.whiteTint, 0)
     }
     func testAMeasuredReadingReachesTheCameraWithItsTintInOneSend() {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }
@@ -493,7 +496,17 @@ import LatitudeKit
         let (m, _, _, _) = holding()
         m.lensRested(); try await until { m.keys[4].mark == .card }
         m.lensLifted(fired: true)
-        m.step(1); XCTAssertNotEqual(m.keys[4].mark, .card)
+        m.step(1); XCTAssertNotEqual(m.keys[4].mark, .card); XCTAssertEqual(m.whiteTint, 0)   // the card's tint goes with its mark
+    }
+    func testTheCardSurvivesProOffAndOn() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let (m, spy, _, _) = holding()
+        m.lensRested(); try await until { m.keys[4].mark == .card }
+        m.lensLifted(fired: true)
+        m.isPro = false; XCTAssertEqual(spy.tints.last, 0)
+        m.isPro = true
+        XCTAssertEqual(m.keys[4].mark, .card); XCTAssertEqual(spy.tints.last, 18); XCTAssertEqual(m.whiteTint, 18)
     }
     func testTheCapturedWhiteIsNilForAutomaticAndMarksTheCard() async throws {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }

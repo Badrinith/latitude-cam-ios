@@ -238,7 +238,7 @@ struct FrameViewer: View {
         .padding(.bottom, 12)
     }
 
-    /// The bottom rail acts: delete and the negative on the left, Edit lit on the right.
+    /// The bottom rail acts: delete and the negative (a captioned key, like Edit) on the left, Edit lit on the right.
     private var bottomBar: some View {
         HStack(spacing: 8) {
             BarGlyph(symbol: "trash", label: "Delete") { doomed = current }
@@ -252,13 +252,12 @@ struct FrameViewer: View {
                 }
             if let current {
                 if inStrip || right != nil {
-                    BarGlyph(symbol: "film", label: "The negative") { showingNegative = true }
+                    CapsuleKey(title: "Negative", symbol: "film") { showingNegative = true }
                 } else {
-                    NavigationLink(value: GalleryRoute.negative(current)) { BarGlyph.face("film") }
+                    NavigationLink(value: GalleryRoute.negative(current)) { CapsuleKey.face(title: "Negative", symbol: "film") }
                         .buttonStyle(.plain)
-                        .foregroundStyle(ControlStyle.text)
-                        .instrumentGlass(in: .circle, interactive: true)
-                        .accessibilityLabel("The negative")
+                        .instrumentGlass(in: .capsule, interactive: true)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 }
             }
             Spacer(minLength: 8)

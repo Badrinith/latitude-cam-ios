@@ -509,4 +509,17 @@ extension EditorScreenTests {
         XCTAssertEqual(BrushSettings().radius, 0.01 + 0.24 * 0.3, accuracy: 1e-12)
         XCTAssertEqual(BrushSettings(), BrushSettings(size: 0.3, feather: 0.5, flow: 1, erase: false))
     }
+
+    /// A black and white film at full strength offers only the Mixer's Brightness; below full strength, or on colour film, all three.
+    func testTheMixerIsBrightnessOnlyOnFullStrengthBlackAndWhite() throws {
+        let mono = try XCTUnwrap(FilmStock.all.first { $0.mono != nil }), colour = try XCTUnwrap(FilmStock.all.first { $0.mono == nil })
+        var r = Recipe.neutral
+        r.film.stockID = mono.id; r.film.strength = 1
+        XCTAssertTrue(EditorScreen.mixerIsBrightnessOnly(r))
+        r.film.strength = 0.6
+        XCTAssertFalse(EditorScreen.mixerIsBrightnessOnly(r))
+        r.film.stockID = colour.id; r.film.strength = 1
+        XCTAssertFalse(EditorScreen.mixerIsBrightnessOnly(r))
+        XCTAssertEqual(Tool.mixer(.red).last?.label, "Brightness")
+    }
 }

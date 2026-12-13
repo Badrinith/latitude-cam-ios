@@ -14,20 +14,23 @@ struct CapsuleKey: View {
     @Environment(\.feel) private var feel
 
     var body: some View {
-        Button { feel(.keyClick); action() } label: {
-            HStack(spacing: 8) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 17, weight: .semibold)) }
-                Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .foregroundStyle(lit ? Color.onAmber : ControlStyle.text)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: fill ? .infinity : nil, minHeight: CameraLayout.toolSide)
-            .contentShape(.capsule)
+        Button { feel(.keyClick); action() } label: { Self.face(title: title, symbol: symbol, lit: lit, fill: fill) }
+            .buttonStyle(.plain)
+            .instrumentGlass(in: .capsule, interactive: true, lit: lit)
+            .accessibilityAddTraits(lit ? .isSelected : [])
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// The key's face alone, for a NavigationLink that must look like the key; the caller adds the glass.
+    static func face(title: String, symbol: String?, lit: Bool = false, fill: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 17, weight: .semibold)) }
+            Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
-        .buttonStyle(.plain)
-        .instrumentGlass(in: .capsule, interactive: true, lit: lit)
-        .accessibilityAddTraits(lit ? .isSelected : [])
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .foregroundStyle(lit ? Color.onAmber : ControlStyle.text)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: fill ? .infinity : nil, minHeight: CameraLayout.toolSide)
+        .contentShape(.capsule)
     }
 }
 
