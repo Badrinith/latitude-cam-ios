@@ -126,19 +126,13 @@ struct FirstRunScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Next 56 pt tall and Skip a 48 pt target, at the bottom of the card where the thumb is. The last page asks for the camera, or
-    /// where it has been asked already, starts.
+    /// Next, the app's lit capsule key across the card, and Skip a 48 pt target, at the bottom of the card where the thumb is. The last
+    /// page asks for the camera, or where it has been asked already, starts.
     private func buttons(_ p: Page) -> some View {
         let n = next(p)
         return VStack(spacing: 4) {
-            Button(action: n.map { n in { go(n) } } ?? finish) {
-                Text(n != nil ? Self.next : p == .camera ? Self.key : Self.start).font(.title3.weight(.semibold)).foregroundStyle(Color.onAmber)
-                    .multilineTextAlignment(.center).padding(.horizontal, 12).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(SettingsStyle.lit(.rect(cornerRadius: 24)))
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
+            CapsuleKey(title: n != nil ? Self.next : p == .camera ? Self.key : Self.start, lit: true, fill: true,
+                       action: n.map { n in { go(n) } } ?? finish)
             if n != nil {
                 Button { if askCamera { go(.camera) } else { finish() } } label: {
                     Text(Self.skip).font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)

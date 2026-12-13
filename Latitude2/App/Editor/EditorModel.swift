@@ -74,6 +74,8 @@ import LatitudeKit
     var saving: Recipe { var r = recipe; r.version = max(r.version, RecipeFormat.version); return r }
 
     var gesturing: Bool { gestureStart != nil }
+    /// The crop when the gesture under way began: the editor holds the canvas's shape to it until the finger lifts.
+    var gestureStartCrop: Crop? { gestureStart?.crop }
 
     /// `recipe` with `stock` set as picking it from the strip sets it: the user's fade, push and unknown film fields stay.
     static func picking(_ stock: FilmStock, in recipe: Recipe) -> Recipe {

@@ -50,7 +50,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private var sentBias = 0.0
 
     private var limits: CameraLimits
-    /// The tint a grey-card reading found; kept while the WB dial turns, cleared on AUTO.
+    /// The tint a grey-card reading found. It belongs to the card: kept while the dial stays on the card's kelvin (and through Pro off
+    /// and on), cleared by a turn or AUTO, so no tint is ever in use without the CARD mark.
     @ObservationIgnored var whiteTint = 0.0
     private var readback: CameraReadback?      // nil until the camera first reports
     @ObservationIgnored private let camera: CameraControl
@@ -60,7 +61,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     /// The white balance was set from a grey card and has not been turned since; the WB key's mark reads CARD.
     private(set) var greyCard = false
-    /// The kelvin the card reading put the dial on: any other kelvin, or AUTO, clears the mark.
+    /// The kelvin the card reading put the dial on: any other kelvin, or AUTO, clears the mark and its tint.
     @ObservationIgnored private var cardKelvin: Double?
     /// The red refusal after a hold that found no grey card; cleared when the finger lifts.
     private var cardRefusal: String?
@@ -436,9 +437,10 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     private func send() {
-        let kelvin = isPro ? dial.stop(for: .whiteBalance).value : nil
-        if greyCard && kelvin != cardKelvin { greyCard = false }
-        if kelvin == nil { whiteTint = 0 }             // automatic has no tint to keep
+        let dialled = dial.stop(for: .whiteBalance).value   // the dial keeps its stop while Pro is off, so the card survives Pro off and on
+        if greyCard && dialled != cardKelvin { greyCard = false; cardKelvin = nil; whiteTint = 0 }
+        if dialled == nil { whiteTint = 0 }             // automatic has no tint to keep
+        let kelvin = isPro ? dialled : nil
         let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: kelvin, tint: whiteTint)
                            : Orders(exposure: .automatic, focus: nil, kelvin: nil, tint: 0)
         if sentBias != bias { sentBias = bias; camera.setBias(bias) }

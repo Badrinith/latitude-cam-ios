@@ -69,8 +69,14 @@ struct EditorScreen: View {
     /// The upright picture's size in pixels; read by the crop tools only once the picture is open (they are disabled before).
     private var fullSize: CGSize { renderer?.fullSize ?? CGSize(width: 1, height: 1) }
 
-    /// The canvas's shape follows the picture shown: a quarter turn makes it tall, a straighten makes the box larger.
+    /// The canvas's shape follows the picture shown: a quarter turn makes it tall, a straighten makes the box larger. While a finger is
+    /// down it keeps the shape the gesture began with, so Straighten turns the picture inside a steady frame.
     private var canvasAspect: CGFloat {
+        guard let s = renderer?.fullSize else { return aspect }
+        return Self.pictureAspect(model.gestureStartCrop ?? model.shown.crop, fullSize: s)
+    }
+    /// The picture's own shape now, which the canvas fits inside while its frame is held.
+    private var liveAspect: CGFloat {
         guard let s = renderer?.fullSize else { return aspect }
         return Self.pictureAspect(model.shown.crop, fullSize: s)
     }
@@ -276,39 +282,51 @@ struct EditorScreen: View {
     private var picture: some View {
         ZStack(alignment: .topLeading) {
             Color.black
-            if let renderer {
-                EditorCanvas(renderer: renderer, hdr: hdr,
-                             hint: brushMask == nil ? "" : "Brush masks are painted by touch. Brightness and colour masks work with VoiceOver.")
-            }
-            // The window over the whole picture: handles in the Crop group, a thin line elsewhere. Compare shows no crop.
-            if asShot != nil, renderer?.fullSize != nil, !model.comparing,
-               group == .crop || model.recipe.crop.rect != CropWindowMath.unit {
-                CropWindow(model: model, fullSize: fullSize, editing: group == .crop && !saving)
-            }
-            // Painting needs a finger on the picture, so it is not offered under VoiceOver.
-            if let id = brushMask, asShot != nil, renderer?.fullSize != nil, !model.comparing, !voiceOver, !saving {
-                BrushPad(model: model, id: id, brush: brush, fullSize: fullSize)
-            }
-            // Spots are placed by touch, and each is an accessibility element, so the pad stays under VoiceOver.
-            if group == .retouch, asShot != nil, renderer?.fullSize != nil, !model.comparing, !saving {
-                RetouchPad(model: model, settings: $retouch, fullSize: fullSize, luma: luma)
-            }
-            if failed {
-                Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
-                    .multilineTextAlignment(.center).padding(20)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if asShot == nil {
-                ProgressView().tint(Color.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if model.comparing, asShot != nil {
-                // Hold to compare: the picture says what it is showing.
-                Text("ORIGINAL · RELEASE TO RETURN").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.66)
-                    .foregroundStyle(Color.white).lineLimit(1).fixedSize()
-                    .padding(.horizontal, 9).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1C2430).opacity(0.85)))
-                    .padding(14)
-                    .accessibilityHidden(true)               // the compare key's value says it
-            }
+            // The canvas stretches to its frame, so it and everything drawn over it take the picture's own shape, centred: the same
+            // as the frame at rest, smaller inside it while a held gesture keeps the frame's shape.
+            ZStack(alignment: .topLeading) { overPicture }
+                .aspectRatio(liveAspect, contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            pictureNotes
+        }
+    }
+
+    @ViewBuilder private var overPicture: some View {
+        if let renderer {
+            EditorCanvas(renderer: renderer, hdr: hdr,
+                         hint: brushMask == nil ? "" : "Brush masks are painted by touch. Brightness and colour masks work with VoiceOver.")
+        }
+        // The window over the whole picture: handles in the Crop group, a thin line elsewhere. Compare shows no crop.
+        if asShot != nil, renderer?.fullSize != nil, !model.comparing,
+           group == .crop || model.recipe.crop.rect != CropWindowMath.unit {
+            CropWindow(model: model, fullSize: fullSize, editing: group == .crop && !saving)
+        }
+        // Painting needs a finger on the picture, so it is not offered under VoiceOver.
+        if let id = brushMask, asShot != nil, renderer?.fullSize != nil, !model.comparing, !voiceOver, !saving {
+            BrushPad(model: model, id: id, brush: brush, fullSize: fullSize)
+        }
+        // Spots are placed by touch, and each is an accessibility element, so the pad stays under VoiceOver.
+        if group == .retouch, asShot != nil, renderer?.fullSize != nil, !model.comparing, !saving {
+            RetouchPad(model: model, settings: $retouch, fullSize: fullSize, luma: luma)
+        }
+    }
+
+    @ViewBuilder private var pictureNotes: some View {
+        if failed {
+            Text("This frame could not be opened.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour)
+                .multilineTextAlignment(.center).padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if asShot == nil {
+            ProgressView().tint(Color.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        if model.comparing, asShot != nil {
+            // Hold to compare: the picture says what it is showing.
+            Text("ORIGINAL · RELEASE TO RETURN").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.66)
+                .foregroundStyle(Color.white).lineLimit(1).fixedSize()
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1C2430).opacity(0.85)))
+                .padding(14)
+                .accessibilityHidden(true)               // the compare key's value says it
         }
     }
 
@@ -364,7 +382,10 @@ struct EditorScreen: View {
                         }
                         if group == .colour { temperature }
                         if group == .mixer { mixerBands }
-                        if group == .grade { gradeWheels(height) }
+                        if group == .grade {   // Balance first, so the wheel below it fills the rest and nothing needs a scroll
+                            ForEach(panelTools, id: \.key) { slider($0) }
+                            gradeWheels(height)
+                        }
                         if group == .optics { lensCorrection }
                         if group == .crop { cropKeys }
                         if group == .effects { effectKeys }
@@ -376,9 +397,12 @@ struct EditorScreen: View {
                         }
                         // Keyed by key path, so a band change replaces the Mixer's sliders: a drag held across it ends there.
                         // Crop shows Straighten, and the perspective pair once Perspective is on.
-                        ForEach(panelTools, id: \.key) { slider($0) }
+                        if group != .grade { ForEach(panelTools, id: \.key) { slider($0) } }
                         if group == .crop { cropActions }
-                        if group == .mixer, band == .orange {
+                        if group == .mixer, Self.mixerIsBrightnessOnly(model.recipe) {
+                            Text("This film is black and white, so only Brightness changes it. Lower the film's strength to bring Hue and Saturation back.")
+                                .font(.system(size: 14)).foregroundStyle(ControlStyle.muted).padding(.top, 4)
+                        } else if group == .mixer, band == .orange {
                             Text("Skin sits in orange. Keep brightness here and change hue freely.")
                                 .font(.system(size: 14)).foregroundStyle(ControlStyle.muted).padding(.top, 4)
                         }
@@ -467,8 +491,13 @@ struct EditorScreen: View {
     }
 
     /// The panel's sliders: the group's, the chosen band's for the Mixer, and in Crop the perspective pair only once asked for.
+    /// A black and white film at full strength takes the Mixer's hue and saturation back out (the shader mixes them away), so only
+    /// Brightness is offered.
+    static func mixerIsBrightnessOnly(_ r: Recipe) -> Bool { FilmStock.stock(id: r.film.stockID).mono != nil && r.film.strength >= 1 }
+
     private var panelTools: [Tool] {
-        if group == .mixer { return Tool.mixer(band) }
+        // Brightness is the last of the Mixer's three.
+        if group == .mixer { return Self.mixerIsBrightnessOnly(model.recipe) ? Array(Tool.mixer(band).suffix(1)) : Tool.mixer(band) }
         if group == .crop, !perspective { return Array(Tool.tools(.crop).prefix(1)) }
         return Tool.tools(group)
     }
@@ -574,7 +603,7 @@ struct EditorScreen: View {
             HStack {
                 Text(band.title.uppercased()).galleryLabel()
                 Spacer(minLength: 8)
-                Text("OKLCH · BRIGHTNESS HELD").galleryLabel()
+                Text(Self.mixerIsBrightnessOnly(model.recipe) ? "BLACK AND WHITE · BRIGHTNESS ONLY" : "OKLCH · BRIGHTNESS HELD").galleryLabel()
             }
             .padding(.bottom, 4)
         }
@@ -610,8 +639,8 @@ struct EditorScreen: View {
     /// Shadows, Midtones and Highlights as three keys over one big wheel for the chosen one. The wheel is as big as fits under
     /// the keys in a panel `height` tall, up to 168 pt, so it never needs a scroll to be seen whole.
     private func gradeWheels(_ height: CGFloat) -> some View {
-        // The keys (44 + 10), the padding (12) and the wheel's name and reading (36) come out of the panel's height.
-        let side = min(168, max(64, height - 44 - 10 - 12 - 36))
+        // Balance above (56), the keys (44 + 10), the padding (12) and the wheel's name and reading (36) come out of the panel's height.
+        let side = min(168, max(64, height - 56 - 44 - 10 - 12 - 36))
         return
         VStack(spacing: 10) {
             HStack(spacing: 8) {
