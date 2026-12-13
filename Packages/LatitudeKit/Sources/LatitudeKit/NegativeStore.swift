@@ -17,10 +17,18 @@ public actor NegativeStore {
 
     private func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
     private func recordURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("record.json") }
-    private func fileURL(_ layer: Layer, _ id: UUID) -> URL {
-        // shortcut: fixed extensions (.dng for RAW, .heic for the processed image, .tiff for depth, .bin otherwise); the caller's extension is not kept.
+    private func fileURL(_ layer: Layer, _ id: UUID) -> URL { resolve(layer, in: folder(id)) }
+
+    /// The layer's file in `dir`: the default name if present, else the one file named `<layer>.*` (an imported file keeps
+    /// its own extension), else the default name.
+    private func resolve(_ layer: Layer, in dir: URL) -> URL {
+        // shortcut: fixed default extensions (.dng for RAW, .heic for the processed image, .tiff for depth, .bin otherwise).
         let ext = switch layer { case .sensorRAW, .proRAW: "dng"; case .processed: "heic"; case .depth: "tiff"; default: "bin" }
-        return folder(id).appendingPathComponent("\(layer.rawValue).\(ext)")
+        let standard = dir.appendingPathComponent("\(layer.rawValue).\(ext)")
+        if fm.fileExists(atPath: standard.path) { return standard }
+        let found = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.deletingPathExtension().lastPathComponent == layer.rawValue && !$0.pathExtension.isEmpty }
+        return found.count == 1 ? found[0] : standard
     }
 
     private func flush(_ url: URL) throws { try flushToDisk(url) }
@@ -54,13 +62,21 @@ public actor NegativeStore {
     /// If the final flush throws, the folder is in place but may not be durable; the sources are still there and a retry
     /// gets `alreadyExists`.
     public func add(_ negative: Negative, files: [Layer: URL], moving: Bool) throws {
+        try add(negative, files: files, moving: moving, keepingExtensions: false)
+    }
+
+    /// With `keepingExtensions` each file is stored as `<layer>.<its own extension>` (an import: `CIRAWFilter` and the processed
+    /// check read the extension); camera frames pass false and keep the fixed names.
+    func add(_ negative: Negative, files: [Layer: URL], moving: Bool, keepingExtensions: Bool) throws {
         guard Set(files.keys) == negative.layers else { throw StoreError.mismatchedLayers }
         guard !fm.fileExists(atPath: folder(negative.id).path) else { throw StoreError.alreadyExists(negative.id) }
         let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             for (layer, source) in files {
-                let target = staging.appendingPathComponent(fileURL(layer, negative.id).lastPathComponent)
+                let name = keepingExtensions && !source.pathExtension.isEmpty
+                    ? "\(layer.rawValue).\(source.pathExtension.lowercased())" : fileURL(layer, negative.id).lastPathComponent
+                let target = staging.appendingPathComponent(name)
                 try fm.copyItem(at: source, to: target)
                 try flush(target)
             }
@@ -90,7 +106,7 @@ public actor NegativeStore {
             guard name.hasPrefix(".staging-") else { continue }
             guard let data = try? Data(contentsOf: dir.appendingPathComponent("record.json")),
                   let n = try? JSONDecoder().decode(Negative.self, from: data),
-                  n.layers.allSatisfy({ fm.fileExists(atPath: dir.appendingPathComponent(fileURL($0, n.id).lastPathComponent).path) }),
+                  n.layers.allSatisfy({ fm.fileExists(atPath: resolve($0, in: dir).path) }),
                   !fm.fileExists(atPath: folder(n.id).path) else { leftovers.append(dir); continue }
             do { try fm.moveItem(at: dir, to: folder(n.id)); try flush(root) } catch { failed = true; continue }
             promoted.append(n.id)
