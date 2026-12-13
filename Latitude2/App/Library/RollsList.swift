@@ -41,8 +41,7 @@ struct RollsList: View {
     @ViewBuilder private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header.padding(.bottom, importModel.line == nil ? 20 : 8)
-                if let line = importModel.line { Text(line).galleryLabel().padding(.bottom, 20) }
+                header.padding(.bottom, 20)
                 if !model.rolls.isEmpty { grid }
             }
             .padding(.horizontal, 16)
@@ -53,18 +52,23 @@ struct RollsList: View {
         .scrollIndicators(.hidden)
         .onScrollPhaseChange { _, new in if new == .interacting { importModel.clearResult() } }
         .sheet(isPresented: $picking) {
-            PhotoPicker { items, folder in
-                Task { await importModel.run(items); try? FileManager.default.removeItem(at: folder) }
+            PhotoPicker(onFinish: { picking = false }, onPicking: { importModel.begin() }) { items, failed, folder in
+                Task { await importModel.run(items, failedPicks: failed); try? FileManager.default.removeItem(at: folder) }
             }
             .ignoresSafeArea()
         }
-        .safeAreaBar(edge: .top) { rail }
+        .safeAreaBar(edge: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                rail
+                if let line = importModel.line { Text(line).galleryLabel().padding(.horizontal, 16).padding(.bottom, 4) }
+            }
+        }
         .safeAreaInset(edge: .bottom) { if selecting { exportBar } }
         .overlay {
             if model.loaded, model.rolls.isEmpty {
                 EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
                            action: "Open camera", perform: onCamera,
-                           second: ("Import photos", { picking = true }))
+                           second: ("Import photos", { if !importModel.busy { picking = true } }))
             }
         }
         .background(GalleryStyle.background)
@@ -80,7 +84,7 @@ struct RollsList: View {
             BarGlyph(symbol: "camera", label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
             BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }
-                .disabled(importModel.progress != nil)
+                .disabled(importModel.busy)
             if !model.rolls.isEmpty {
                 SelectKey(selecting: selecting, hint: "Choose rolls to export.") { selecting.toggle(); selected = [] }
             }

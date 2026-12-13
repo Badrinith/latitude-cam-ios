@@ -36,4 +36,42 @@ import LatitudeKit
         XCTAssertEqual(ImportModel.hint, "Open photos from your library.")
         XCTAssertEqual(ImportModel.symbol, "square.and.arrow.down")
     }
+
+    private func rig() throws -> (Darkroom, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let dir = root.appendingPathComponent("picked")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return (try Darkroom(root: root, library: MemoryPhotoLibrary()), dir)
+    }
+
+    func testCorruptFileAndFailedPicksAreCounted() async throws {
+        let (d, dir) = try rig()
+        let bad = dir.appendingPathComponent("bad.jpg"); try Data("nope".utf8).write(to: bad)
+        let items = [ImportItem(file: try ProcessedHEIF.grey(90, in: dir), assetID: "a", created: nil),
+                     ImportItem(file: try ProcessedHEIF.grey(91, in: dir), assetID: "b", created: nil),
+                     ImportItem(file: bad, assetID: "c", created: nil)]
+        let importer = d.importer
+        let m = ImportModel(run: { await importer.run($0, now: Date(), progress: $1) })
+        await m.run(items)
+        XCTAssertEqual(m.result, "2 imported · 1 could not be read")
+        await m.run([], failedPicks: 2)
+        XCTAssertEqual(m.result, "2 could not be read")
+    }
+
+    func testBusySpansCopyAndRunAndSecondRunIsRefused() async throws {
+        let (d, dir) = try rig()
+        let item = ImportItem(file: try ProcessedHEIF.grey(80, in: dir), assetID: "z", created: nil)
+        let importer = d.importer
+        let m = ImportModel(run: { items, p in try? await Task.sleep(for: .milliseconds(200)); return await importer.run(items, now: Date(), progress: p) })
+        XCTAssertFalse(m.busy)
+        m.begin()
+        XCTAssertTrue(m.busy)                       // while the picker's files are still copying
+        let first = Task { await m.run([item]) }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(m.busy)
+        await m.run([item])                         // refused: the model is mid-run
+        await first.value
+        XCTAssertFalse(m.busy)
+        XCTAssertEqual(m.result, "1 imported")
+    }
 }

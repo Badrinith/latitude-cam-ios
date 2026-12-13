@@ -6,8 +6,12 @@ import LatitudeKit
 /// Apple's out-of-process photo picker (no library permission asked). Hands back each pick's file, copied into a fresh temporary
 /// folder, with the folder so the caller can remove it after the run.
 struct PhotoPicker: UIViewControllerRepresentable {
-    @Environment(\.dismiss) private var dismiss
-    let onPicked: ([ImportItem], URL) -> Void
+    /// Called as the picker closes, before any copying; the presenter clears its sheet flag here.
+    let onFinish: () -> Void
+    /// Called at once when something was picked, so the caller can mark itself busy through the copy.
+    let onPicking: () -> Void
+    /// The copied picks, how many could not be copied, and the temporary folder to remove after the run.
+    let onPicked: ([ImportItem], Int, URL) -> Void
 
     /// Of a photo's registered types, a RAW wins (so a RAW+JPEG pair imports its RAW), else the first image type.
     nonisolated static func preferredType(_ ids: [String]) -> String? {
@@ -25,16 +29,18 @@ struct PhotoPicker: UIViewControllerRepresentable {
         return picker
     }
 
-    func updateUIViewController(_ vc: PHPickerViewController, context: Context) {}
+    func updateUIViewController(_ vc: PHPickerViewController, context: Context) { context.coordinator.parent = self }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     @MainActor final class Coordinator: NSObject, PHPickerViewControllerDelegate {
-        let parent: PhotoPicker
+        var parent: PhotoPicker
         init(_ parent: PhotoPicker) { self.parent = parent }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            parent.dismiss()
+            let finish = parent.onFinish, picking = parent.onPicking
+            finish()
             guard !results.isEmpty else { return }
+            picking()
             let picks = results.map { Pick(provider: $0.itemProvider, assetID: $0.assetIdentifier) }
             let done = parent.onPicked
             Task { @MainActor in
@@ -43,8 +49,8 @@ struct PhotoPicker: UIViewControllerRepresentable {
                 if (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
                     for p in picks { if let i = await p.copy(into: folder) { items.append(i) } }
                 }
-                // A pick that could not be copied is dropped here; the rest still import.
-                done(items, folder)
+                // A pick that could not be copied is counted, not lost; the rest still import.
+                done(items, picks.count - items.count, folder)
             }
         }
     }
