@@ -14,7 +14,8 @@ import Synchronization
 final class ViewfinderRenderer: @unchecked Sendable {
     private struct State {
         var recipe = Recipe.neutral
-        var zebra = false                // stripe the clipped highlights on screen
+        var zebra = false                // mark the sensor's and the film's limits on screen
+        var hdr = false                  // draw for an HDR layer (Display.screen)
         var busy = false
         var loupeBusy = false
         var centre: (fullSize: CGSize, crop: CGRect)?   // where the last finished frame's centre copy sits in it; nil before one
@@ -69,6 +70,9 @@ final class ViewfinderRenderer: @unchecked Sendable {
         set { state.withLock { $0.zebra = newValue } }
     }
 
+    /// Draws for an HDR layer (Display.screen) from the next frame claimed on; off to start. Snapshots and the loupe stay SDR.
+    func setHDR(_ on: Bool) { state.withLock { $0.hdr = on } }
+
     /// The newest finished meter reading. Updated every fourth frame drawn (every frame when frames are slower than ten a second), shortly after that frame presents. Never waits.
     var reading: MeterReading { state.withLock { $0.reading } }
 
@@ -115,7 +119,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double, wanted: [SnapshotRequest], zebra: Bool)? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double, wanted: [SnapshotRequest], zebra: Bool, hdr: Bool)? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
@@ -125,7 +129,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // Every fourth frame is metered; when frames come slower than ten a second, every one is, or the reading would be seconds old.
             let now = CACurrentMediaTime(), slow = s.lastDrawAt > 0 && now - s.lastDrawAt > 0.1
             s.lastDrawAt = now
-            return (s.recipe, s.drawn % 4 == 0 || slow, !s.loupeBusy, s.loupeShare, s.wanted, s.zebra)
+            return (s.recipe, s.drawn % 4 == 0 || slow, !s.loupeBusy, s.loupeShare, s.wanted, s.zebra, s.hdr)
         }
         guard let claim else { return false }
 
@@ -159,9 +163,10 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 let developed = try developed ?? gpu.texture(width: target.width, height: target.height)
                 self.developed = developed
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: developed, on: cb, spatial: false)
-                try zebraPass.encode(developed, into: target, on: cb)
+                try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: LiveMeter.limit, into: target,
+                                     linearLight: claim.hdr, on: cb)
             } else {
-                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: target, on: cb, spatial: false)
+                try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, display: claim.hdr ? .screen : .sdr, into: target, on: cb, spatial: false)
             }
             if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
             // One small render per distinct size asked for this frame in the live recipe, and one for each ask with a recipe of its own.

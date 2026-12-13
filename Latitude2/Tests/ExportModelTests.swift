@@ -55,8 +55,9 @@ import LatitudeKit
         XCTAssertEqual(m.state, .ready); XCTAssertTrue(m.files.isEmpty)
     }
 
-    func testHDRHasNoOptions() {
-        XCTAssertNil(Destination.hdr.options)
+    func testHDRWritesAnHDRPhoto() {
+        XCTAssertEqual(Destination.hdr.options, .hdrExport)
+        XCTAssertEqual(Destination.hdr.formats, [.heif10])
         XCTAssertEqual(Destination.web.options, .web)
         XCTAssertEqual(Destination.web.formats, [.jpeg, .heif10])
         XCTAssertEqual(Destination.print.formats, [.tiff16])
@@ -67,8 +68,18 @@ import LatitudeKit
         m.options.fit = .clip
         m.choose(.print)
         XCTAssertEqual(m.options, .print)
-        m.choose(.hdr)                                   // not available: nothing changes
-        XCTAssertEqual(m.destination, .print)
+        m.choose(.hdr)
+        XCTAssertEqual(m.destination, .hdr); XCTAssertEqual(m.options, .hdrExport)
+    }
+
+    func testHDRExportPassesItsOptionsAndNamesTheFileHeic() async throws {
+        var seen: [ExportOptions] = []
+        let m = stubbed(frames: 1) { _, url, o in seen.append(o); try self.put(url); return 0 }
+        m.choose(.hdr)
+        await m.run()
+        XCTAssertEqual(seen, [.hdrExport])
+        XCTAssertEqual(m.files.map(\.lastPathComponent), ["Film-Prograph Roll 1 01.heic"])
+        m.cancel()
     }
 
     // MARK: fix round 1

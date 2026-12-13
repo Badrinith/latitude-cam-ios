@@ -92,6 +92,20 @@ final class NegativeStoreTests: XCTestCase {
         catch { XCTAssertEqual(error as? StoreError, .mismatchedLayers) }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
     }
+    /// Depth is not a picture: a frame keeps at least one picture layer, so its last picture cannot go while depth stays.
+    func testDepthIsATiffAndNeverTheLastPicture() async throws {
+        let root = try temporaryDirectory(), src = try temporaryDirectory(), store = try NegativeStore(root: root)
+        var n = make(layers: [.processed, .depth]); n.processed = true
+        try await store.add(n, files: [.processed: try file(10, in: src, "a.heic"), .depth: try file(5, in: src, "d.tiff")])
+        let depth = try await store.url(for: .depth, of: n.id)
+        XCTAssertEqual(depth.lastPathComponent, "depth.tiff")
+        do { try await store.delete(layer: .processed, of: n.id); XCTFail("expected lastLayer") }
+        catch { XCTAssertEqual(error as? StoreError, .lastLayer) }
+        try await store.delete(layer: .depth, of: n.id)
+        let back = try await store.negative(n.id)
+        XCTAssertEqual(back.layers, [.processed])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: depth.path))
+    }
     func testDeletingTheOnlyLayerThrowsAndKeepsTheFile() async throws {
         let root = try temporaryDirectory(), src = try temporaryDirectory(), store = try NegativeStore(root: root)
         let n = make()

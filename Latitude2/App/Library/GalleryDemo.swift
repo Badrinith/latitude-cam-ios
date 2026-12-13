@@ -15,11 +15,22 @@ struct GalleryDemo: View {
     var editor = false
     @State private var parts: (GalleryModel, FrameImages, Darkroom, Negative)?
     @State private var hand = Preferences.hand
+    private static let sheet = ProcessInfo.processInfo.environment["LAT2_SHEET"]     // negative or export: that sheet on the first frame
 
     var body: some View {
         ZStack {
             GalleryStyle.background.ignoresSafeArea()
-            if let (_, images, darkroom, first) = parts, editor {
+            if let (model, _, darkroom, first) = parts, let sheet = Self.sheet {
+                // LAT2_SHEET=negative | export (with LAT2_SCREEN=gallery): that sheet on the darkroom's first frame.
+                if sheet == "negative" {
+                    NavigationStack { NegativeSheet(model: model, id: first.id) }.task { await model.follow() }
+                } else {
+                    Color.clear.sheet(isPresented: .constant(true)) {
+                        ExportSheet(model: ExportModel(darkroom: darkroom, rollTitle: "Roll 04", frames: [.init(negative: first, number: 12)]))
+                            .presentationDetents([.large])
+                    }
+                }
+            } else if let (_, images, darkroom, first) = parts, editor {
                 EditorScreen(negative: first, darkroom: darkroom, images: images, onClose: {})
             } else if let (model, _, _, _) = parts, settings {
                 SettingsScreen(gallery: model, capture: nil, abilities: StillAbilities(sensorRAW: true, proRAW: false), hand: $hand, onClose: {})
@@ -34,7 +45,7 @@ struct GalleryDemo: View {
         let root = URL.temporaryDirectory.appendingPathComponent("GalleryDemo-\(UUID().uuidString)", isDirectory: true)
         let library = MemoryPhotoLibrary()
         let darkroom = try Darkroom(root: root, library: library)
-        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"))
+        let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"), matteMaker: darkroom.matteMaker)
         let now = Date()
         var first: Negative?
         let older = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-86_400 * 9))
@@ -50,6 +61,13 @@ struct GalleryDemo: View {
             first = first ?? n
         }
         guard let first else { throw CocoaError(.fileNoSuchFile) }
+        // A few recipes for the recipes sheet; the first is the frame's own look, so it shows as applied.
+        // The last two as if sent by someone, for the Shared chip.
+        for (name, stock, ev, shared) in [("Late shift", "neutral-200", 0.0, false), ("Harbour morning", "harvest-200", 0.3, false),
+                                          ("Lisbon trams", "glacier-100", -0.3, true), ("Grandma's kitchen", "canyon-50", 0.2, true)] {
+            var r = first.recipe; r.film.stockID = stock; r.exposure = ev
+            try? darkroom.shelf.save(name, r, shared: shared)
+        }
         return (GalleryModel(darkroom: darkroom, images: images), images, darkroom, first)
     }
 

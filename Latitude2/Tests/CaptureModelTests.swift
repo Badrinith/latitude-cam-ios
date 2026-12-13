@@ -66,6 +66,18 @@ enum ProcessedHEIF {
             return CapturedStill(files: [.sensorRAW: f], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
         }
     }
+    /// HEIF with depth: the photo and its depth file, as the camera feed hands them over; remembers what depth it was asked for.
+    @MainActor private final class DepthStub: StillCamera {
+        let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false, depth: true, depthCamera: true)
+        private(set) var wanted: [Bool] = []
+        func wantDepth(_ on: Bool) { wanted.append(on) }
+        func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
+            let dir = FileManager.default.temporaryDirectory
+            let depth = dir.appendingPathComponent("depth-\(UUID().uuidString).tiff")
+            try Data([0]).write(to: depth)
+            return CapturedStill(files: [.processed: try ProcessedHEIF.grey(120, in: dir), .depth: depth], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+        }
+    }
     /// RAW + JPEG: both files of one shot, as the camera feed hands them over.
     @MainActor private final class PairStub: StillCamera {
         let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false)
@@ -78,6 +90,32 @@ enum ProcessedHEIF {
             return CapturedStill(files: [.sensorRAW: raw, .processed: try ProcessedHEIF.grey(120, in: dir)], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
         }
     }
+    /// The camera is told whether depth is wanted: HEIF or JPEG with the switch on. A shot with depth is still a processed negative.
+    func testAShotWithDepthKeepsItBesideTheProcessedPhoto() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let camera = DepthStub()
+        let m = CaptureModel(camera: camera, darkroom: try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                                                    library: MemoryPhotoLibrary(access: .refused)),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
+        XCTAssertTrue(m.keepDepth)
+        XCTAssertEqual(camera.wanted, [false])       // RAW until changed
+        m.format = .heif
+        m.keepDepth = false
+        XCTAssertFalse(Preferences.keepDepth)
+        m.keepDepth = true
+        m.size = .full
+        m.size = .twelve
+        XCTAssertEqual(camera.wanted, [false, true, false, true, false, true])
+        await m.start()
+        _ = await m.fire()
+        let kept = await m.darkroom.store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept.map(\.layers), [[.processed, .depth]])
+        XCTAssertEqual(kept.map(\.processed), [true])
+        let depth = try await m.darkroom.store.url(for: .depth, of: kept[0].id)
+        XCTAssertEqual(depth.pathExtension, "tiff")
+    }
+
     func testARawAndJPEGShotKeepsBothLayersOnOneNegative() async throws {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }
         Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
@@ -485,6 +523,9 @@ enum ProcessedHEIF {
     nonisolated static let formatFourRedHue = #"{"blacks":0,"contrast":0,"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"exposure":0,"film":{"fade":0,"grain":0.18,"grainSize":0.4,"push":0,"stockID":"neutral-200","strength":1},"grade":{"balance":0,"highlights":{"amount":0,"hue":0},"midtones":{"amount":0,"hue":0},"shadows":{"amount":0,"hue":0}},"highlights":0,"mixer":{"aqua":{"brightness":0,"hue":0,"saturation":0},"blue":{"brightness":0,"hue":0,"saturation":0},"green":{"brightness":0,"hue":0,"saturation":0},"magenta":{"brightness":0,"hue":0,"saturation":0},"orange":{"brightness":0,"hue":0,"saturation":0},"purple":{"brightness":0,"hue":0,"saturation":0},"red":{"brightness":0,"hue":0.1,"saturation":0},"yellow":{"brightness":0,"hue":0,"saturation":0}},"saturation":0,"shadows":0,"tint":0,"version":4,"vibrance":0,"whites":0}"#
     /// A vignette −0.3 look, everything else default, as the format-5 build hashed it (captured from commit 4061fd3).
     nonisolated static let formatFiveDefault = #"{"blacks":0,"contrast":0,"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"detail":{"clarity":0,"colourNoise":0,"dehaze":0,"noise":0,"sharpen":0,"texture":0},"exposure":0,"film":{"fade":0,"grain":0.18,"grainSize":0.4,"push":0,"stockID":"neutral-200","strength":1},"grade":{"balance":0,"highlights":{"amount":0,"hue":0},"midtones":{"amount":0,"hue":0},"shadows":{"amount":0,"hue":0}},"highlights":0,"mixer":{"aqua":{"brightness":0,"hue":0,"saturation":0},"blue":{"brightness":0,"hue":0,"saturation":0},"green":{"brightness":0,"hue":0,"saturation":0},"magenta":{"brightness":0,"hue":0,"saturation":0},"orange":{"brightness":0,"hue":0,"saturation":0},"purple":{"brightness":0,"hue":0,"saturation":0},"red":{"brightness":0,"hue":0,"saturation":0},"yellow":{"brightness":0,"hue":0,"saturation":0}},"optics":{"distortion":0,"fringe":0,"lensCorrection":true,"midpoint":0.5,"vignette":-0.3},"saturation":0,"shadows":0,"tint":0,"version":5,"vibrance":0,"whites":0}"#
+    nonisolated static let formatSixSquare = #"{"blacks":0,"contrast":0,"crop":{"aspect":"square","flipped":false,"horizontal":0,"quarterTurns":0,"rect":[0.125,0,0.75,1],"straighten":0,"turned":false,"vertical":0},"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"detail":{"clarity":0,"colourNoise":0,"dehaze":0,"noise":0,"sharpen":0,"texture":0},"exposure":0,"film":{"fade":0,"grain":0.18,"grainSize":0.4,"push":0,"stockID":"neutral-200","strength":1},"grade":{"balance":0,"highlights":{"amount":0,"hue":0},"midtones":{"amount":0,"hue":0},"shadows":{"amount":0,"hue":0}},"highlights":0,"mixer":{"aqua":{"brightness":0,"hue":0,"saturation":0},"blue":{"brightness":0,"hue":0,"saturation":0},"green":{"brightness":0,"hue":0,"saturation":0},"magenta":{"brightness":0,"hue":0,"saturation":0},"orange":{"brightness":0,"hue":0,"saturation":0},"purple":{"brightness":0,"hue":0,"saturation":0},"red":{"brightness":0,"hue":0,"saturation":0},"yellow":{"brightness":0,"hue":0,"saturation":0}},"optics":{"distortion":0,"fringe":0,"lensCorrection":true,"midpoint":0.5,"vignette":0},"saturation":0,"shadows":0,"tint":0,"version":6,"vibrance":0,"whites":0}"#
+    /// A square crop with a 0.2 light leak as the format-7 build wrote it (captured from commit ec25c85).
+    nonisolated static let formatSevenLeak = #"{"blacks":0,"contrast":0,"crop":{"aspect":"square","flipped":false,"horizontal":0,"quarterTurns":0,"rect":[0.125,0,0.75,1],"straighten":0,"turned":false,"vertical":0},"curve":{"all":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1],"green":[0,0.25,0.5,0.75,1],"red":[0,0.25,0.5,0.75,1]},"detail":{"clarity":0,"colourNoise":0,"dehaze":0,"noise":0,"sharpen":0,"texture":0},"effects":{"border":"none","dateStamp":false,"dust":0,"glow":0,"leak":0.2},"exposure":0,"film":{"fade":0,"grain":0.18,"grainSize":0.4,"push":0,"stockID":"neutral-200","strength":1},"grade":{"balance":0,"highlights":{"amount":0,"hue":0},"midtones":{"amount":0,"hue":0},"shadows":{"amount":0,"hue":0}},"highlights":0,"mixer":{"aqua":{"brightness":0,"hue":0,"saturation":0},"blue":{"brightness":0,"hue":0,"saturation":0},"green":{"brightness":0,"hue":0,"saturation":0},"magenta":{"brightness":0,"hue":0,"saturation":0},"orange":{"brightness":0,"hue":0,"saturation":0},"purple":{"brightness":0,"hue":0,"saturation":0},"red":{"brightness":0,"hue":0,"saturation":0},"yellow":{"brightness":0,"hue":0,"saturation":0}},"optics":{"distortion":0,"fringe":0,"lensCorrection":true,"midpoint":0.5,"vignette":0},"saturation":0,"shadows":0,"tint":0,"version":7,"vibrance":0,"whites":0}"#
     nonisolated static func fnv(_ text: String) -> String {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in Data(text.utf8) { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
@@ -561,5 +602,21 @@ enum ProcessedHEIF {
         _ = await shot.value; try await drain(m)
         try await m.load(FilmStock.stock(id: "grit-400"))
         XCTAssertNotEqual(m.roll?.stockID, "neutral-200")
+    }
+    func testRetrySkipsImportedFrames() async throws {
+        let lib = MemoryPhotoLibrary(access: .refused)
+        let (m, feed, store, _) = try await make(library: lib); defer { feed.stop() }
+        let dir = FileManager.default.temporaryDirectory
+        let roll = UUID()
+        var imported = Negative(id: UUID(), rollID: roll, shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        imported.imported = ImportedFrom(assetID: nil, at: Date())
+        let camera = Negative(id: UUID(), rollID: roll, shotAt: Date().addingTimeInterval(1), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(imported, files: [.processed: try ProcessedHEIF.grey(90, in: dir)])
+        try await store.add(camera, files: [.processed: try ProcessedHEIF.grey(110, in: dir)])
+        lib.access = .full
+        await m.resume(); try await drain(m)
+        XCTAssertEqual(lib.saved.count, 1)
+        let a = try await store.negative(imported.id), b = try await store.negative(camera.id)
+        XCTAssertNil(a.photosAssetID); XCTAssertNotNil(b.photosAssetID)
     }
 }

@@ -37,7 +37,7 @@ import Synchronization
     private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
                                                kelvin: SyntheticFeed.autoKelvin, meterOffset: 0, isLocked: false)
     private let refusesLockedISO: Bool
-    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false
+    private var exposure = ExposureCommand.automatic, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, bias = 0.0
     private var landing: Task<Void, Never>?   // the next readback; commands given before it lands land together, the latest of each
 
     private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
@@ -61,11 +61,23 @@ import Synchronization
     }
 
     /// The front camera has a narrower ISO range and a fixed focus, so a lens change moves the ladders as a real camera's does.
+    /// LAT2_APERTURE=1 (debug builds, as a launch argument or in the environment) gives the back lens a variable aperture, as the
+    /// iPhone 18 Pro's, for screenshots; the front stays fixed.
     private static func limits(front: Bool, refusesLockedISO: Bool) -> CameraLimits {
-        CameraLimits(
-            abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: false),
+        let variable = !front && variableAperture
+        return CameraLimits(
+            abilities: ExposureAbilities(canLockISO: !refusesLockedISO, canSetShutterWithAutoISO: false, hasVariableAperture: variable),
             shutterFastest: 1.0 / 8000, shutterSlowest: 1, isoLowest: 32, isoHighest: front ? 2000 : 6400,
-            apertureStops: [front ? 1.9 : 1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: !front)
+            apertureStops: variable ? [1.4, 2, 2.8, 4, 5.6] : [front ? 1.9 : 1.78], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: !front)
+    }
+
+    private static var variableAperture: Bool {
+        #if DEBUG
+        let p = ProcessInfo.processInfo
+        return p.environment["LAT2_APERTURE"] == "1" || p.arguments.contains("LAT2_APERTURE=1")
+        #else
+        return false
+        #endif
     }
 
     /// The front camera's picture is mirrored, as the system camera's preview is.
@@ -97,6 +109,7 @@ import Synchronization
         }
         exposure = command; land()
     }
+    func setBias(_ stops: Double) { guard stops.isFinite else { return }; bias = stops; land() }
     func setFocus(lensPosition: Double?) { guard lensPosition?.isFinite != false else { return }; focus = lensPosition; land() }
     func setWhiteBalance(kelvin: Double?, tint: Double) {
         guard kelvin.map({ $0.isFinite && $0 > 0 }) != false, tint.isFinite else { return }
@@ -122,10 +135,18 @@ import Synchronization
         var r = readback
         r.isLocked = locked
         if !locked {
+            // A variable lens set to a stop reports it, and on automatic its widest; a fixed lens is told only `.held` and stays put.
+            if limits.abilities.hasVariableAperture, let widest = limits.apertureStops.first {
+                switch exposure {
+                case let .manual(_, _, .value(a)): r.aperture = a
+                case .manual(_, _, .held): break
+                default: r.aperture = widest
+                }
+            }
             switch exposure {
             case .automatic:
                 (r.shutter, r.iso) = (Self.autoShutter, Self.autoISO)
-            case let .manual(shutter, iso, _):   // a fixed lens: the aperture is always where it is
+            case let .manual(shutter, iso, _):
                 // Like a camera that can neither lock ISO nor choose it beside a set shutter: it refuses a set ISO, and then a set
                 // shutter, and keeps on as it was.
                 let refusedPart: ControlKey? = if case .value = iso { .iso } else if case .value = shutter { .shutter } else { nil }
@@ -148,7 +169,9 @@ import Synchronization
         r.kelvin = kelvin.map { min(max($0, limits.kelvinCoolest), limits.kelvinWarmest) } ?? Self.autoKelvin
         r.meterOffset = log2(r.shutter * r.iso / (Self.autoShutter * Self.autoISO))
         readback = r
-        let (stops, warmth) = (r.meterOffset, (r.kelvin - Self.autoKelvin) / (limits.kelvinWarmest - Self.autoKelvin))
+        // Automatic exposure aims off its meter by the bias, so the picture runs that much brighter; a set exposure ignores it.
+        let lift = if case .automatic = exposure { bias } else { 0.0 }
+        let (stops, warmth) = (r.meterOffset + lift, (r.kelvin - Self.autoKelvin) / (limits.kelvinWarmest - Self.autoKelvin))
         painter.sink.withLock { $0.stops = stops; $0.warmth = warmth }
         onReadback?(r)
     }

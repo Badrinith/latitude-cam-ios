@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import LatitudeKit
 import Observation
 
@@ -11,14 +12,25 @@ struct GalleryRoll: Identifiable, Equatable {
     var bytes: Int64
     /// The start date as "14 NOV", made by the model so the locale and time zone are its own.
     let dateText: String
+    /// "Imported · 13 Dec" for an import roll, which has no number; nil for a camera roll.
+    var importTitle: String?
 
     var id: UUID { roll.id }
-    var title: String { "Roll \(String(format: "%02d", number))" }
+    var title: String { importTitle ?? "Roll \(String(format: "%02d", number))" }
     /// The roll's film, in capitals.
     var film: String { FilmStock.stock(id: roll.stockID).name.uppercased() }
     var subtitle: String {
         let n = frames.count
         return "\(film) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
+    }
+    /// The film with its latitude bracket, as the meter marks it: "HARVEST 200 · [11]".
+    var filmLine: String { "\(film) · [\(bracket)]" }
+    /// The frame count and start date: "12 FRAMES · 14 NOV".
+    var countLine: String { "\(frames.count) \(frames.count == 1 ? "FRAME" : "FRAMES") · \(dateText)" }
+    /// The film's latitude in whole stops, the meter's bracket figure: 11 for "[11]".
+    var bracket: Int {
+        let r = FilmStock.stock(id: roll.stockID).latitude()
+        return Int((r.upperBound - r.lowerBound).rounded())
     }
 }
 
@@ -26,14 +38,21 @@ struct GalleryRoll: Identifiable, Equatable {
 @MainActor @Observable final class GalleryModel {
     private(set) var rolls: [GalleryRoll] = []
     private(set) var loaded = false
+    /// The roll the camera is shooting: the book's newest camera roll.
+    private(set) var inCamera: UUID?
     private let darkroom: Darkroom, images: FrameImages
-    private let dates = DateFormatter()
+    private let dates = DateFormatter(), yearDates = DateFormatter()
+    private let timeZone: TimeZone
     private var inPhotosIDs: Set<String> = []
     private var generation = 0
+    /// The camera profiles the colour figures read; the shipped list unless a test injects one.
+    private let profiles: [CameraProfile]
 
-    init(darkroom: Darkroom, images: FrameImages, locale: Locale = .current, timeZone: TimeZone = .current) {
-        self.darkroom = darkroom; self.images = images
+    init(darkroom: Darkroom, images: FrameImages, profiles: [CameraProfile] = CameraProfiles.shipped, locale: Locale = .current, timeZone: TimeZone = .current) {
+        self.darkroom = darkroom; self.images = images; self.profiles = profiles
+        self.timeZone = timeZone
         dates.dateFormat = "d MMM"; dates.locale = locale; dates.timeZone = timeZone
+        yearDates.dateFormat = "d MMM yyyy"; yearDates.locale = locale; yearDates.timeZone = timeZone
     }
 
     func load() async {
@@ -47,22 +66,37 @@ struct GalleryRoll: Identifiable, Equatable {
         // A negative whose roll the book has lost (a damaged rolls.json) is kept in a roll made from its frames.
         let orphans: [Roll] = byRoll.filter { !knownIDs.contains($0.key) }.compactMap { id, frames in
             guard let first = frames.first, let started = frames.map(\.shotAt).min() else { return nil }
+            // Frames that were all imported make an import roll, dated by when they came in.
+            if let imports = frames.compactMap(\.imported?.at).min(), frames.allSatisfy({ $0.imported != nil }) {
+                return Roll(id: id, stockID: first.recipe.film.stockID, startedAt: imports, imported: true)
+            }
             return Roll(id: id, stockID: first.recipe.film.stockID, startedAt: started)
         }
         let ordered = known.sorted { $0.startedAt < $1.startedAt } + orphans.sorted { $0.startedAt < $1.startedAt }
-        for (i, roll) in ordered.enumerated() {
+        var number = 0
+        for roll in ordered {
             let frames = byRoll[roll.id] ?? []
+            if !roll.imported { number += 1 }     // import rolls take no camera roll number; an empty camera roll still does
             guard !frames.isEmpty else { continue }
-            built.append(GalleryRoll(roll: roll, number: i + 1, frames: frames,
+            built.append(GalleryRoll(roll: roll, number: roll.imported ? 0 : number, frames: frames,
                                      bytes: await darkroom.store.bytes(inRoll: roll.id),
-                                     dateText: dates.string(from: roll.startedAt).uppercased()))
+                                     dateText: dates.string(from: roll.startedAt).uppercased(),
+                                     importTitle: roll.imported ? importTitle(roll.startedAt) : nil))
         }
         let linked = negatives.compactMap(\.photosAssetID)
         let present = await darkroom.library.existing(linked)
         guard mine == generation else { return }     // a newer load is under way and wins
         rolls = built.reversed()
+        inCamera = known.last { !$0.imported }?.id
         inPhotosIDs = present
         loaded = true
+    }
+
+    /// "Imported · 13 Dec", with the year when it is not this one.
+    private func importTitle(_ date: Date) -> String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
+        let thisYear = cal.component(.year, from: Date()) == cal.component(.year, from: date)
+        return "Imported · " + (thisYear ? dates : yearDates).string(from: date)
     }
 
     /// Loads, then reloads on each change of the store until the task is cancelled.
@@ -135,6 +169,43 @@ struct GalleryRoll: Identifiable, Equatable {
 
     /// The size of each layer's file, 0 for a missing one; empty when the frame is gone.
     func layerBytes(of id: UUID) async -> [Layer: Int64] { (try? await darkroom.store.bytes(of: id)) ?? [:] }
+
+    /// The frame's own meter reading, from its negative opened small, off the main actor; nil when it cannot be opened.
+    func reading(of id: UUID) async -> MeterReading? {
+        guard let n = try? await darkroom.store.negative(id) else { return nil }
+        let developer = darkroom.developer, source = Source.chosen(for: n), lens = n.recipe.optics.lensCorrection, limit = LiveMeter.limit
+        return await Task.detached {
+            guard let open = try? await developer.open(id, source: source, longEdge: 512, lensCorrection: lens), let gpu = try? GPU.shared()
+            else { return nil }
+            return Meter(gpu: gpu).read(open.image.texture, limit: limit)
+        }.value
+    }
+
+    /// The profile of the frame's chosen RAW layer (the one every decode reads), read from the file's metadata off the main actor (no pixels decoded); nil when
+    /// none matches or the file cannot be read.
+    func colourProfile(of id: UUID) async -> CameraProfile? {
+        guard !profiles.isEmpty, let n = try? await darkroom.store.negative(id) else { return nil }
+        let kind = Source.chosen(for: n), list = profiles
+        guard kind != .processed, let url = try? await darkroom.store.url(for: kind.layer, of: id) else { return nil }
+        return await Task.detached { CameraProfiles.profile(for: url, kind: kind, in: list) }.value
+    }
+
+    /// What About lists: the profiles for this phone's model (the TIFF Model of the newest RAW negative), each as its lens's
+    /// focal length and figure. Empty when there is no profile, no RAW to name the model, or no match.
+    func colourAccuracy() async -> [SettingsScreen.ColourRow] {
+        guard !profiles.isEmpty else { return [] }
+        let raws = await darkroom.store.allNegatives().filter { Source.best(for: $0) != .processed }
+        guard let newest = raws.max(by: { $0.shotAt < $1.shotAt }),
+              let url = try? await darkroom.store.url(for: Source.best(for: newest).layer, of: newest.id) else { return [] }
+        let model = await Task.detached { Self.model(of: url) }.value
+        return SettingsScreen.colourRows(profiles, model: model)
+    }
+
+    nonisolated private static func model(of url: URL) -> String? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return nil }
+        return (props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel] as? String
+    }
 
     /// Sets the layer the frame develops from, forgets its pictures, and re-develops it in Photos when it is there.
     func developFrom(_ source: Source, for id: UUID) async throws {

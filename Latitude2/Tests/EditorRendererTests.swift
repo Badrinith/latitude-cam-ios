@@ -54,6 +54,22 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertNil(r.lastDrawn)
     }
 
+    func testLumaIsMadeOncePerOpenAndNilBeforeOne() async throws {
+        let id = try await grey(), r = try renderer()
+        let none = await r.luma()
+        XCTAssertNil(none)
+        await r.open(id, source: .processed, longEdge: 256)
+        let a0 = await r.luma(), b0 = await r.luma()
+        let a = try XCTUnwrap(a0), b = try XCTUnwrap(b0)
+        XCTAssertEqual(a.values.count, a.width * a.height)
+        XCTAssertEqual(a.values.withUnsafeBufferPointer { $0.baseAddress }, b.values.withUnsafeBufferPointer { $0.baseAddress })   // the cached one
+        await r.open(id, source: .processed, longEdge: 256)
+        let c0 = await r.luma()
+        let c = try XCTUnwrap(c0)
+        XCTAssertNotEqual(a.values.withUnsafeBufferPointer { $0.baseAddress }, c.values.withUnsafeBufferPointer { $0.baseAddress })   // a fresh one
+        XCTAssertEqual(a.values, c.values)
+    }
+
     func testOpenGivesTheAsShotWhite() async throws {
         let id = try await grey(), r = try renderer()
         XCTAssertEqual(r.state, .opening)
@@ -163,6 +179,22 @@ final class EditorRendererTests: XCTestCase {
         XCTAssertEqual(r.lastDrawn, off)
     }
 
+    /// Builder's call 12: a render with 45 spots completes (and logs its time once); the wall time is printed for the owner's check.
+    func testFortyFiveSpotsRenderInTheEditor() async throws {
+        let id = try await grey(), r = try renderer()
+        await r.open(id, source: .processed, longEdge: 1024)
+        var recipe = exposure(0.2)
+        recipe.spots = (0..<45).map { i in
+            RetouchSpot(kind: i % 2 == 0 ? .heal : .clone, x: 0.1 + 0.018 * Double(i), y: 0.2 + 0.01 * Double(i % 30), sx: 0.5, sy: 0.8, radius: 0.02)
+        }
+        let t = ContinuousClock.now
+        r.show(recipe); await r.idle()
+        let took = t.duration(to: .now)
+        print("RETOUCH40 45 spots, 1024 px editor render: \(took)")
+        XCTAssertEqual(r.lastDrawn, recipe)
+        XCTAssertLessThan(took, .seconds(5))
+    }
+
     func testExposureChangesTheOffscreenPicture() async throws {
         let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
         await r.open(id, source: .processed, longEdge: 64)
@@ -219,10 +251,9 @@ final class EditorRendererTests: XCTestCase {
         let first = try await grey(), second = try await grey(), r = try renderer()
         await r.open(first, source: .processed, longEdge: 256)
         let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
-        let pending = Task { await r.thumbnails(recipes, longEdge: 96) }
-        for _ in 0..<3 { await Task.yield() }              // the thumbnails are on the GPU
-        await r.open(second, source: .processed, longEdge: 256)
-        let thumbs = await pending.value
+        // The second frame opens after the thumbnails are rendered and before they are handed back: the race, made certain.
+        r.thumbnailsRendered = { await r.open(second, source: .processed, longEdge: 256) }
+        let thumbs = await r.thumbnails(recipes, longEdge: 96)
         XCTAssertEqual(thumbs.count, 21)
         XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
     }
@@ -236,5 +267,99 @@ extension EditorRendererTests {
         XCTAssertTrue(EditorRenderer.canvasSize(Crop(quarterTurns: 1), fullSize: full, longEdge: 400) == (300, 400))
         // The crop's window does not change the canvas: it shows the whole box.
         XCTAssertTrue(EditorRenderer.canvasSize(Crop(aspect: .square, rect: CGRect(x: 0.2, y: 0, width: 0.6, height: 1)), fullSize: full, longEdge: 400) == (400, 300))
+    }
+
+    func testTheOverlayRedraws() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
+        await r.open(id, source: .processed, longEdge: 64)
+        var mask = Mask(kind: .brightness); mask.low = 0; mask.high = 1    // selects every pixel
+        var recipe = Recipe.neutral; recipe.masks = [mask]
+        r.show(recipe); await r.idle()
+        let plain = gpu.read(try XCTUnwrap(r.offscreen)), renders = r.renders
+        r.show(recipe, mask: mask.id); await r.idle()
+        XCTAssertEqual(r.renders, renders + 1)
+        XCTAssertNotEqual(gpu.read(try XCTUnwrap(r.offscreen)), plain)
+    }
+
+    // After an undo or a delete the screen can pass a mask id the recipe no longer holds: no overlay, the picture as plain.
+    func testAStaleOverlayIdDrawsThePlainPicture() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared()
+        await r.open(id, source: .processed, longEdge: 64)
+        var mask = Mask(kind: .brightness); mask.low = 0; mask.high = 1
+        var recipe = Recipe.neutral; recipe.masks = [mask]
+        r.show(recipe); await r.idle()
+        let plain = gpu.read(try XCTUnwrap(r.offscreen))
+        r.show(recipe, mask: UUID()); await r.idle()
+        XCTAssertEqual(gpu.read(try XCTUnwrap(r.offscreen)), plain)
+        recipe.masks = []
+        r.show(recipe, mask: mask.id); await r.idle()
+        XCTAssertEqual(r.lastDrawn, recipe)
+    }
+}
+
+/// Plan 7B, Task 4: the editor makes the frame's mattes once, after its first picture, and redraws with them.
+final class SubjectFinderFake: SubjectFinder, @unchecked Sendable {     // test-only; guarded by the lock
+    private let lock = NSLock(); private var count = 0
+    var calls: Int { lock.withLock { count } }
+    func matte(of image: CGImage) async throws -> CGImage? {
+        lock.withLock { count += 1 }
+        let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return ctx.makeImage()
+    }
+}
+
+extension EditorRendererTests {
+    func testTheSubjectIsFoundOnceAndRedraws() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared(), finder = SubjectFinderFake()
+        let maker = MatteMaker(gpu: gpu, store: store, developer: developer, finder: finder)
+        var mask = Mask(kind: .subject); mask.local.exposure = 1
+        var recipe = Recipe.neutral; recipe.masks = [mask]
+        XCTAssertEqual(r.subject, .notAsked)
+        r.show(recipe)
+        await r.open(id, source: .processed, longEdge: 64); await r.idle()
+        let before = gpu.read(try XCTUnwrap(r.offscreen)), renders = r.renders
+        XCTAssertEqual(r.lastDrawn, recipe, "drawn before the subject is found")
+        let negative = try await store.negative(id)
+        await r.findMattes(for: negative, recipe: recipe, with: maker); await r.idle()
+        XCTAssertEqual(r.subject, .ready); XCTAssertFalse(r.hasDepth)
+        XCTAssertNotNil(r.mattes.subject); XCTAssertNil(r.mattes.depth)
+        XCTAssertGreaterThan(r.renders, renders)
+        XCTAssertNotEqual(gpu.read(try XCTUnwrap(r.offscreen)), before, "the Subject mask now selects the picture")
+        await r.findMattes(for: negative, recipe: recipe, with: maker)
+        XCTAssertEqual(finder.calls, 1, "once per editor session")
+    }
+
+    /// Vision runs only once a Subject mask asks for it: opening a frame without one never calls the finder.
+    func testTheSubjectWaitsForASubjectMask() async throws {
+        let id = try await grey(), r = try renderer(), gpu = try GPU.shared(), finder = SubjectFinderFake()
+        let maker = MatteMaker(gpu: gpu, store: store, developer: developer, finder: finder), negative = try await store.negative(id)
+        var recipe = Recipe.neutral; recipe.masks = [Mask(kind: .brightness), Mask(kind: .depth)]
+        await r.open(id, source: .processed, longEdge: 64)
+        await r.findMattes(for: negative, recipe: recipe, with: maker); await r.idle()
+        XCTAssertEqual(finder.calls, 0)
+        XCTAssertEqual(r.subject, .notAsked, "not finding: nothing asked for it")
+        XCTAssertNil(r.mattes.subject)
+        recipe.masks.append(Mask(kind: .subject))
+        await r.findMattes(for: negative, recipe: recipe, with: maker); await r.idle()
+        XCTAssertEqual(finder.calls, 1)
+        XCTAssertEqual(r.subject, .ready)
+    }
+}
+
+/// HDR on screen (8B): `hdr` draws `.screen`, its highlights past 1; off draws as today.
+extension EditorRendererTests {
+    func testEditorShowsHDR() async throws {
+        let gpu = try GPU.shared()
+        let id = try await add(try ProcessedHEIF.grey(250, w: 640, h: 480, in: FileManager.default.temporaryDirectory))
+        let today = try renderer(), r = try renderer()
+        await today.open(id, source: .processed, longEdge: 64); today.show(.neutral); await today.idle()
+        await r.open(id, source: .processed, longEdge: 64); r.show(.neutral); await r.idle()
+        let sdr = gpu.read(try XCTUnwrap(today.offscreen))
+        r.hdr = true; await r.idle()
+        XCTAssertGreaterThan(gpu.read(try XCTUnwrap(r.offscreen)).max() ?? 0, 1, "setting hdr redraws, brighter than SDR white")
+        r.hdr = false; await r.idle()
+        XCTAssertEqual(gpu.read(try XCTUnwrap(r.offscreen)), sdr, "off draws exactly as today")
     }
 }

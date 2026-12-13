@@ -265,6 +265,56 @@ final class ExporterTests: XCTestCase {
         XCTAssertGreaterThan(web.outOfRange, 0.5)
         XCTAssertLessThan(wide.outOfRange, web.outOfRange)
     }
+
+    /// Plan 7B ruling 6: mattes given through `ExportOptions` reach every tile, under a turn and a straighten, as the editor's
+    /// whole-frame render has them; the partial last row and column of tiles included.
+    func testMattesInTheExportMatchTheEditorsRender() async throws {
+        let gpu = try GPU.shared(), store = try NegativeStore(root: try temporaryDirectory())
+        var subject = Mask(kind: .subject); subject.local.exposure = 1
+        var r = Recipe.neutral; r.film.grain = 0; r.crop = Crop(quarterTurns: 1, straighten: 3); r.masks = [subject]
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: r, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: try colourHEIF([0.4, 0.35, 0.3], w: 2600, h: 1700, in: try temporaryDirectory())])
+        let dev = try Developer(gpu: gpu, store: store)
+        // The source's left half, at a tenth of its size.
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: 260, height: 170, mipmapped: false)
+        d.storageMode = .shared
+        let matte = try XCTUnwrap(gpu.device.makeTexture(descriptor: d))
+        var px = [Float16](repeating: 0, count: 260 * 170)
+        for y in 0..<170 { for x in 0..<130 { px[y * 260 + x] = 1 } }
+        px.withUnsafeBytes { matte.replace(region: MTLRegionMake2D(0, 0, 260, 170), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: 520) }
+        let mattes = MaskMattes(subject: matte)
+
+        let out = try temporaryDirectory().appendingPathComponent("m.tif")
+        var options = ExportOptions.print; options.mattes = mattes
+        try await Exporter(developer: dev, gpu: gpu).export(n.id, source: .processed, options: options, to: out)
+        let image = try readBack(out), W = image.width, H = image.height, e = Exporter.tileEdge
+        XCTAssertGreaterThan(H, 2 * e); XCTAssertGreaterThan(W, e)
+        XCTAssertNotEqual(W % e, 0); XCTAssertNotEqual(H % e, 0)
+
+        let open = try await dev.open(n.id, source: .processed, longEdge: 2600)
+        let editor = gpu.read(try dev.render(open, recipe: r, mattes: mattes))
+        var plainRecipe = r; plainRecipe.masks = []
+        let plain = gpu.read(try dev.render(open, recipe: plainRecipe))
+        func mean(_ rgba: [Float], _ p: CGRect) -> SIMD3<Double> {
+            var sum = SIMD3<Double>()
+            for y in Int(p.minY)..<Int(p.maxY) { for x in Int(p.minX)..<Int(p.maxX) {
+                let i = (y * W + x) * 4; sum += SIMD3(Double(rgba[i]), Double(rgba[i + 1]), Double(rgba[i + 2]))
+            } }
+            return sum / Double(p.width * p.height)
+        }
+        XCTAssertEqual(editor.count, W * H * 4)
+        let side = 32.0, w = Double(W), h = Double(H)
+        let patches = [CGRect(x: w / 2, y: 200, width: side, height: side), CGRect(x: w / 2, y: h - 200, width: side, height: side),
+                       CGRect(x: w - 60, y: h - 60, width: side, height: side),            // the partial bottom-right tile
+                       CGRect(x: 300, y: Double(e) + 100, width: side, height: side), CGRect(x: w - 200, y: 2 * Double(e) + 50, width: side, height: side)]
+        var lifted = 0, untouched = 0
+        for p in patches {
+            let want = mean(editor, p), got = try means(image, p), before = mean(plain, p)
+            for c in 0..<3 { XCTAssertEqual(got[c], want[c], accuracy: 0.01, "patch \(p) channel \(c)") }
+            if want.y > before.y + 0.05 { lifted += 1 } else if abs(want.y - before.y) < 1e-3 { untouched += 1 }
+        }
+        XCTAssertGreaterThan(lifted, 0, "the matte selects some patches"); XCTAssertGreaterThan(untouched, 0, "and not others")
+    }
 }
 final class Counter: @unchecked Sendable {   // test-only; guarded by the lock
     private let lock = NSLock(); private(set) var calls = 0, lastDone = 0, lastTotal = 0

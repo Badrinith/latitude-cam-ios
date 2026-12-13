@@ -8,6 +8,7 @@ struct StockStrip: View {
     /// One per stock in `FilmStock.all` order; empty or nil until rendered.
     let thumbnails: [CGImage?]
     let pick: (FilmStock) -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -26,7 +27,7 @@ struct StockStrip: View {
         let on = stock.id == chosen
         let i = FilmStock.all.firstIndex(of: stock) ?? 0
         let image = i < thumbnails.count ? thumbnails[i] : nil
-        return Button { pick(stock) } label: {
+        return Button { feel(.fullStop); pick(stock) } label: {
             VStack(spacing: 4) {
                 ZStack {
                     if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } else { FilmSwatch(stock: stock) }
@@ -63,6 +64,8 @@ struct CheckBadge: View {
 /// A small drawn landscape in a stock's look, for where no frame is at hand (the camera's film sheet, the recipes).
 /// shortcut: the look is a per-colour approximation of the stock (balance, mono mix, saturation, contrast, fade, tints), not the
 /// render graph; upgrade to a GPU thumbnail of a fixed card if the swatches must match the developed frame exactly.
+/// shortcut: the swatch draws from the stage-A values only and ignores a stock's film model, so a modelled stock's swatch is its
+/// old look; revisit in the owner's design pass.
 struct FilmSwatch: View {
     let stock: FilmStock
 

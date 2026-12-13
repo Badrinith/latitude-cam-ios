@@ -12,10 +12,13 @@ enum GalleryRoute: Hashable {
 /// The gallery: every roll as a card, a roll as a contact sheet, one frame full size, and that frame's negative.
 struct GalleryScreen: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: () -> Void
+    private let onSettings: (() -> Void)?
     @State private var path: [GalleryRoute] = []
 
+    /// `onSettings`: shows the Settings key on the rolls; it is left out without one.
     /// `start`: a place to open on top of the rolls, such as the frame just taken.
-    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, start: GalleryRoute? = nil, onClose: @escaping () -> Void) {
+    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, start: GalleryRoute? = nil, onSettings: (() -> Void)? = nil, onClose: @escaping () -> Void) {
+        self.onSettings = onSettings
         _path = State(initialValue: Self.path(to: start))
         self.model = model; self.images = images; self.darkroom = darkroom; self.onClose = onClose
     }
@@ -29,7 +32,7 @@ struct GalleryScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            RollsList(model: model, images: images, onCamera: onClose)
+            RollsList(model: model, images: images, darkroom: darkroom, onCamera: onClose, onSettings: onSettings)
                 .navigationDestination(for: GalleryRoute.self) { route in
                     switch route {
                     case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back)
@@ -41,12 +44,20 @@ struct GalleryScreen: View {
                 .background(SwipeBack())
         }
         .task { await model.follow() }
+        #if DEBUG
+        // LAT2_GALLERY=roll or frame (debug builds): opens the newest roll, or its fifth frame, once the rolls are loaded, for screenshots.
+        .task(id: model.rolls.first?.id) {
+            guard path.isEmpty, let roll = model.rolls.first, let to = ProcessInfo.processInfo.environment["LAT2_GALLERY"] else { return }
+            if to == "roll" { path = [.roll(roll.id)] }
+            if to == "frame" { path = Self.path(to: .frame(roll: roll.id, frame: roll.frames[min(4, roll.frames.count - 1)].id)) }
+        }
+        #endif
     }
 
     private func back() { if !path.isEmpty { path.removeLast() } }
 
-    /// Frames across a contact sheet: three on a phone, six on the open Duo or wider.
-    static func columns(width: CGFloat) -> Int { width < 600 ? 3 : 6 }
+    /// Frames across a contact sheet: three on a phone, five on the open Duo or wider.
+    static func columns(width: CGFloat) -> Int { width < 600 ? 3 : 5 }
     /// Roll cards across: two on a phone, four on the open Duo or wider.
     /// Accessibility text sizes get half the columns, so a card's caption has room and nothing is cut off.
     static func rollColumns(width: CGFloat, large: Bool = false) -> Int { (width < 600 ? 2 : 4) / (large ? 2 : 1) }
@@ -54,7 +65,7 @@ struct GalleryScreen: View {
 
 /// The gallery's look, from the mockup.
 enum GalleryStyle {
-    static let background = Color(light: 0xE9EEF4, dark: 0x05070A)
+    static let background = Color(hex: 0x05070A)
     static let plate = ControlStyle.plate
     static let text = ControlStyle.text
     static let labelColour = ControlStyle.muted
@@ -91,7 +102,7 @@ struct RowStack<Content: View>: View {
 
 /// Every back, close and bar key: a 21 pt glyph on a 48 pt glass circle, the same everywhere, easy to see and to hit.
 struct BarGlyph: View {
-    static let size: CGFloat = 48
+    static let size = CameraLayout.toolSide     // every round key in the app is the camera's tool size
     let symbol: String, label: String
     var hint = ""
     let action: () -> Void
@@ -113,13 +124,14 @@ struct BarGlyph: View {
         .buttonStyle(.plain)
         .foregroundStyle(ControlStyle.text)
         .instrumentGlass(in: .circle, interactive: true)
+        .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }
 
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
     static func face(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 21, weight: .medium)).frame(width: size, height: size).contentShape(.circle)
+        Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).frame(width: size, height: size).contentShape(.circle)
     }
 }
 
@@ -241,17 +253,14 @@ struct WideKey: View {
     }
 }
 
-/// A lit control's text-coloured edge in light mode, where amber on the light background is only 1.55:1, and under Increase Contrast.
+/// A lit control's text-coloured edge under Increase Contrast.
 struct LitEdge<S: InsettableShape>: View {
     let shape: S
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         if contrast == .increased {
             shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false)
-        } else if scheme == .light {
-            shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge).allowsHitTesting(false)
         }
     }
 }
@@ -261,6 +270,7 @@ struct EmptyState: View {
     let symbol: String, title: String, message: String, action: String
     var primary = true
     let perform: () -> Void
+    var second: (title: String, perform: () -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -269,6 +279,7 @@ struct EmptyState: View {
             Text(title).font(.title2.bold()).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)
             WideKey(title: action, primary: primary, action: perform).padding(.top, 14)
+            if let second { WideKey(title: second.title, primary: false, action: second.perform) }
         }
         .padding(24)
         .frame(maxWidth: 360)

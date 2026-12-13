@@ -90,19 +90,18 @@ enum ControlStyle {
         }
     }
 
-    // The Liquid Glass tokens, as light/dark pairs. The camera screen is always dark, so it only ever sees the dark half.
-    static let plate = Color(light: 0xFFFFFF, dark: 0x1C2430)        // solid surface; Reduce Transparency's stand-in for glass
-    static let plateRaised = Color(light: 0xD5DDE7, dark: 0x2A3442)
-    static let hairline = Color(light: 0xC2CCD8, dark: 0x3A4656)
-    static let text = Color(light: 0x0B1220, dark: 0xF4F7FB)
-    static let muted = Color(light: 0x4D5869, dark: 0xAAB4C2)
+    // The Liquid Glass tokens. The whole app is dark (Info.plist), so there is one set.
+    static let plate = Color(hex: 0x1C2430)        // solid surface; Reduce Transparency's stand-in for glass
+    static let plateRaised = Color(hex: 0x2A3442)
+    static let hairline = Color(hex: 0x3A4656)
+    static let text = Color(hex: 0xF4F7FB)
+    static let muted = Color(hex: 0xAAB4C2)
     static let press = Animation.spring(response: 0.28, dampingFraction: 0.72)
     /// Engaged controls grow a little under the finger and settle back when it lifts: the film rail, the keys, the dial.
     static let engage = Animation.spring(response: 0.26, dampingFraction: 0.72)
     static let engagedRail: CGFloat = 1.16
     static let engagedKey: CGFloat = 1.08
     static let engagedDial: CGFloat = 1.035   // a key press: the glass flexes and settles
-    static let edge: CGFloat = 1.5                  // a lit control's text-coloured edge in light mode, where amber glass is only 1.55:1
     static let contrastEdge: CGFloat = 2            // Increase Contrast: every control's edge, in the text colour
     static let pressDepth: CGFloat = 3              // how far a pressed control sinks into the surface: its whole side wall
     static let wall: CGFloat = 3                    // how far a control stands proud of the surface, seen as a dark side wall
@@ -193,20 +192,18 @@ struct PressedDepth<S: InsettableShape>: View {
     }
 }
 
-/// The instrument glass for the current appearance. Reduce Transparency makes it a solid plate; Increase Contrast adds a 2 pt edge
-/// in the text colour. `lit` tints the glass itself amber, with a 1.5 pt text-coloured edge in light mode, where amber on the
-/// light background is only 1.55:1, so the state never rests on colour alone.
+/// The instrument glass. Reduce Transparency makes it a solid plate; Increase Contrast adds a 2 pt edge in the text colour.
+/// `lit` tints the glass itself amber.
 struct InstrumentGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     var interactive = false
     var lit = false
 
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let glass = lit ? Glass.lit : Glass.instrument(scheme)
+        let glass = lit ? Glass.lit : Glass.instrument
         Group {
             if reduceTransparency {
                 content.background(shape.fill(lit ? Color.amber : ControlStyle.plate))
@@ -217,8 +214,6 @@ struct InstrumentGlass<S: InsettableShape>: ViewModifier {
         .overlay {
             if contrast == .increased {
                 shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false)
-            } else if lit && scheme == .light {
-                shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.edge).allowsHitTesting(false)
             }
         }
     }

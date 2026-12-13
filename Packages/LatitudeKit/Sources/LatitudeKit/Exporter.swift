@@ -1,5 +1,6 @@
 import Accelerate
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import Metal
@@ -16,12 +17,17 @@ public struct ExportOptions: Equatable, Sendable {
     public var format: ExportFormat
     public var longEdge: Int?
     public var fit: Fit
-    public init(space: Space, format: ExportFormat, longEdge: Int?, fit: Fit) {
-        self.space = space; self.format = format; self.longEdge = longEdge; self.fit = fit
+    /// The frame's Subject and Depth mattes; `.none` renders those masks empty.
+    public var mattes: MaskMattes
+    /// A HEIF whose base is the normal picture, with an ISO 21496-1 gain map for HDR screens; written as HEIF whatever `format` says.
+    public var hdr: Bool
+    public init(space: Space, format: ExportFormat, longEdge: Int?, fit: Fit, mattes: MaskMattes = .none, hdr: Bool = false) {
+        self.space = space; self.format = format; self.longEdge = longEdge; self.fit = fit; self.mattes = mattes; self.hdr = hdr
     }
     public static let web = ExportOptions(space: .sRGB, format: .jpeg, longEdge: 2048, fit: .keepHue)
     public static let wideColour = ExportOptions(space: .displayP3, format: .heif10, longEdge: nil, fit: .keepHue)
     public static let print = ExportOptions(space: .displayP3, format: .tiff16, longEdge: nil, fit: .keepHue)
+    public static let hdrExport = ExportOptions(space: .displayP3, format: .heif10, longEdge: nil, fit: .keepHue, hdr: true)
 }
 
 /// What an export wrote: the file's pixel size, and the share of pixels (0...1) that were outside the target space before fitting.
@@ -63,7 +69,7 @@ public struct CaptureMetadata: Sendable, Equatable {
         exif[kCGImagePropertyExifFocalLength] = focalLengthMM
         exif[kCGImagePropertyExifLensModel] = lensModel
         let tiff: [CFString: Any] = [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: model,
-                                     kCGImagePropertyTIFFSoftware: "Latitude", kCGImagePropertyTIFFDateTime: date]
+                                     kCGImagePropertyTIFFSoftware: "Film-Prograph", kCGImagePropertyTIFFDateTime: date]
         return [kCGImagePropertyExifDictionary: exif, kCGImagePropertyTIFFDictionary: tiff]
     }
 }
@@ -86,8 +92,9 @@ public struct Exporter: Sendable {
     /// Writes a Display P3 file with its colour profile embedded, and `metadata` when given. Returns the file's pixel size.
     @discardableResult
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, format: ExportFormat = .heif10,
-                       to url: URL, metadata: CaptureMetadata? = nil, onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
-        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip),
+                       to url: URL, metadata: CaptureMetadata? = nil, mattes: MaskMattes = .none,
+                       onTile: (@Sendable (Int, Int) -> Void)? = nil) async throws -> CGSize {
+        try await export(id, recipe: recipe, source: source, options: ExportOptions(space: .displayP3, format: format, longEdge: nil, fit: .clip, mattes: mattes),
                          to: url, metadata: metadata, onTile: onTile).size
     }
 
@@ -96,12 +103,13 @@ public struct Exporter: Sendable {
     public func export(_ id: UUID, recipe: Recipe? = nil, source: Source, options: ExportOptions, to url: URL,
                        metadata: CaptureMetadata? = nil, onTile: ((Int, Int) -> Void)? = nil) async throws -> ExportResult {
         let full: CGSize, raster: MappedRaster, bytesPerRow: Int
-        var outside = 0
+        var outside = 0, gain: GainBuffer?
         do {
             // One session for the whole export: the file is opened and the recipe read once, so a recipe saved
             // meanwhile cannot reach later tiles. It is released when this block ends, before the file is written.
             // Only whole-frame decodes check for a blank frame, so a corrupt file fails here instead of exporting black.
-            let session = try await developer.session(id, recipe: recipe, source: source, checkWholeFrame: true)
+            let session = try await developer.session(id, recipe: recipe, source: source, checkWholeFrame: true, mattes: options.mattes,
+                                                  display: options.hdr ? .hdr : .sdr)
             full = session.outputSize        // the cropped picture's; the source's for a neutral crop
             let width = Int(full.width), height = Int(full.height), edge = Self.tileEdge
             let (rowBytes, rowOverflow) = width.multipliedReportingOverflow(by: 6)     // RGB, 16 bits a channel
@@ -109,13 +117,15 @@ public struct Exporter: Sendable {
             guard !rowOverflow, !sizeOverflow else { throw ExportError.noScratchSpace }
             bytesPerRow = rowBytes
             raster = try MappedRaster(byteCount: byteCount)
+            if options.hdr { gain = GainBuffer(width: width, height: height) }
             let columns = (width + edge - 1) / edge, rows = (height + edge - 1) / edge
             for ty in 0..<rows { for tx in 0..<columns {
                 try Task.checkCancellation()
                 let x = tx * edge, y = ty * edge, w = min(edge, width - x), h = min(edge, height - y)
                 // One tile at a time: this texture is released at the end of the iteration, before the next is made.
                 let texture = try session.tile(CGRect(x: x, y: y, width: w, height: h))
-                outside += Self.place(texture, space: options.space, fit: options.fit, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow)
+                outside += Self.place(texture, space: options.space, fit: options.fit, into: raster.bytes + y * bytesPerRow + x * 6, bytesPerRow: bytesPerRow,
+                                 gain: &gain, x: x, y: y)
                 onTile?(ty * columns + tx + 1, rows * columns)
             } }
         }
@@ -140,14 +150,42 @@ public struct Exporter: Sendable {
         // Write beside the destination, then swap it in, so a failed write never touches a file already at `url`.
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".export-\(UUID().uuidString).\(url.pathExtension)")
         defer { try? FileManager.default.removeItem(at: temporary) }     // gone already after a successful move
-        guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, type.identifier as CFString, 1, nil) else { throw ExportError.couldNotWrite }
-        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw ExportError.couldNotWrite }
+        if let gain { try Self.writeHDR(image, gain: gain, properties: properties, to: temporary) } else {
+            guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, type.identifier as CFString, 1, nil) else { throw ExportError.couldNotWrite }
+            CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else { throw ExportError.couldNotWrite }
+        }
         do {
             if FileManager.default.fileExists(atPath: url.path) { _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary) }
             else { try FileManager.default.moveItem(at: temporary, to: url) }
         } catch { throw ExportError.couldNotWrite }
         return ExportResult(size: CGSize(width: image.width, height: image.height), outOfRange: Double(outside) / Double(max(1, width * height)))
+    }
+
+    /// `image` as the base of a HEIF, with Core Image's ISO gain map from the HDR rendition `image` × gain, in linear light.
+    private static func writeHDR(_ image: CGImage, gain: GainBuffer, properties: [CFString: Any], to url: URL) throws {
+        try autoreleasepool {      // Core Image's temporaries go at the end of each file, not of a whole batch
+            guard let p3 = CGColorSpace(name: CGColorSpace.displayP3), let linear = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+            else { throw ExportError.couldNotWrite }
+            let sdr = CIImage(cgImage: image, options: [.properties: properties])
+            let data = try gain.cells.withUnsafeBytes { cells in try {
+                // No copy: Core Image reads the buffer only while this closure runs.
+                let bytes = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: cells.baseAddress!), count: cells.count, deallocator: .none)
+                let red = CIVector(x: 1, y: 0, z: 0, w: 0)
+                let map = CIImage(bitmapData: bytes, bytesPerRow: gain.width * 2, size: CGSize(width: gain.width, height: gain.height), format: .Rh, colorSpace: nil)
+                    .applyingFilter("CIColorMatrix", parameters: ["inputRVector": red, "inputGVector": red, "inputBVector": red])
+                    .samplingLinear()
+                    .clampedToExtent()          // else linear sampling mixes clear into the outermost row and column
+                    .transformed(by: CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(gain.width), y: CGFloat(image.height) / CGFloat(gain.height)))
+                    .cropped(to: sdr.extent)
+                let hdr = map.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: sdr])
+                    .settingContentHeadroom(exp2(HDRGain.headroomStops))
+                let context = CIContext(options: [.workingColorSpace: linear, .cacheIntermediates: false])
+                do { return try context.heif10Representation(of: sdr, colorSpace: p3, options: [.hdrImage: hdr]) }
+                catch { throw ExportError.couldNotWrite }
+            }() }
+            do { try data.write(to: url) } catch { throw ExportError.couldNotWrite }
+        }
     }
 
     private static let rgb16 = CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
@@ -211,26 +249,34 @@ public struct Exporter: Sendable {
     /// One tile into the 16-bit raster at `origin`, in the target space with colours it cannot hold fitted in. Returns how many
     /// of its pixels were outside before fitting. Display P3 pixels are already in the tile's space: they are copied as they
     /// always were, and only the few outside it are looked at again.
-    static func place(_ texture: MTLTexture, space: ExportOptions.Space, fit: ExportOptions.Fit, into origin: UnsafeMutableRawPointer, bytesPerRow: Int) -> Int {
+    /// With `gain`, the tile's alpha (its HDR gain) is gathered into it at (`x`, `y`) too.
+    static func place(_ texture: MTLTexture, space: ExportOptions.Space, fit: ExportOptions.Fit, into origin: UnsafeMutableRawPointer, bytesPerRow: Int,
+                      gain: inout GainBuffer?, x: Int, y: Int) -> Int {
         var halves = [Float16](repeating: 0, count: texture.width * texture.height * 4)
         halves.withUnsafeMutableBytes {
             texture.getBytes($0.baseAddress!, bytesPerRow: texture.width * 8, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
         }
         let width = texture.width, height = texture.height
+        halves.withUnsafeBufferPointer { gain?.add($0, width: width, height: height, x: x, y: y) }
         return halves.withUnsafeMutableBufferPointer { px in
             var outside = 0
             if space == .displayP3 {
                 copy(px, width: width, height: height, into: origin, bytesPerRow: bytesPerRow)   // clipped, as before
                 // Most tiles are wholly inside: two Accelerate passes say so, and the per-pixel loop below (slow in Debug) is skipped.
                 // The test is written so a NaN anywhere fails it and sends the tile through the loop.
-                var floats = [Float](repeating: 0, count: px.count), low: Float = 0, high: Float = 0
+                // RGB only: in `.hdr` alpha is the gain, up to 4, and would send every bright tile through the loop.
+                var floats = [Float](repeating: 0, count: px.count), inside = true
                 var src = vImage_Buffer(data: px.baseAddress, height: 1, width: vImagePixelCount(px.count), rowBytes: px.count * 2)
                 floats.withUnsafeMutableBufferPointer { f in
                     var dst = vImage_Buffer(data: f.baseAddress, height: 1, width: vImagePixelCount(px.count), rowBytes: px.count * 4)
                     vImageConvert_Planar16FtoPlanarF(&src, &dst, vImage_Flags(kvImageNoFlags))
-                    vDSP_minv(f.baseAddress!, 1, &low, vDSP_Length(f.count)); vDSP_maxv(f.baseAddress!, 1, &high, vDSP_Length(f.count))
+                    for c in 0..<3 {
+                        var low: Float = 0, high: Float = 0
+                        vDSP_minv(f.baseAddress! + c, 4, &low, vDSP_Length(f.count / 4)); vDSP_maxv(f.baseAddress! + c, 4, &high, vDSP_Length(f.count / 4))
+                        inside = inside && low >= encodedLow && high <= encodedHigh
+                    }
                 }
-                if low >= encodedLow && high <= encodedHigh { return 0 }
+                if inside { return 0 }
             }
             if space == .sRGB {
                 // Per row, in planes (r | g | b) so Accelerate does the arithmetic, which keeps this usable in a Debug build:
@@ -322,6 +368,66 @@ public struct Exporter: Sendable {
             var rgb = vImage_Buffer(data: origin, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
             vImageConvert_RGBA16UtoRGB16U(&rgba, &rgb, vImage_Flags(kvImageNoFlags))
         }
+    }
+}
+
+/// The HDR gain at half size, `ceil(w/2)` × `ceil(h/2)`: each cell the mean gain of its 2×2 block of pixels, fewer at an odd
+/// edge. About 24 MB at 48 MP, the only new full-frame-scale allocation an HDR export makes.
+struct GainBuffer {
+    let width: Int, height: Int
+    private(set) var cells: [Float16]
+    var byteCount: Int { cells.count * MemoryLayout<Float16>.stride }
+
+    /// For a picture `width` × `height`.
+    init(width: Int, height: Int) {
+        self.width = (width + 1) / 2; self.height = (height + 1) / 2
+        cells = [Float16](repeating: 1, count: self.width * self.height)
+    }
+
+    /// A tile's RGBA half floats, its alpha the gain, placed at (`x`, `y`). Tile origins are even, so no block straddles two tiles.
+    /// A NaN or infinite gain counts as 1.
+    mutating func add(_ px: UnsafeBufferPointer<Float16>, width w: Int, height h: Int, x: Int, y: Int) {
+        assert(x % 2 == 0 && y % 2 == 0, "a tile at an odd origin would split its blocks")
+        // Accelerate does the usual tile (even sides, every gain finite), so a 48 MP export stays fast in a Debug build.
+        let n = w * h, flags = vImage_Flags(kvImageNoFlags), stride = width
+        var bits = [UInt16](repeating: 0, count: n), a = [Float](repeating: 0, count: n), sum: Float = 0
+        bits.withUnsafeMutableBytes { b in a.withUnsafeMutableBytes { f in
+            var rgba = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: px.baseAddress!), height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 8)
+            var plane = vImage_Buffer(data: b.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 2)
+            var floats = vImage_Buffer(data: f.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+            vImageExtractChannel_ARGB16U(&rgba, &plane, 3, flags)
+            vImageConvert_Planar16FtoPlanarF(&plane, &floats, flags)
+        } }
+        vDSP_sve(a, 1, &sum, vDSP_Length(n))
+        cells.withUnsafeMutableBufferPointer { out in a.withUnsafeBufferPointer { a in
+            let g = a.baseAddress!
+            if sum.isFinite, w % 2 == 0, h % 2 == 0 {
+                let half = vDSP_Length(w / 2)
+                var row = [Float](repeating: 0, count: w / 2), quarter: Float = 0.25
+                row.withUnsafeMutableBufferPointer { r in
+                    let m = r.baseAddress!
+                    for cy in 0..<h / 2 {
+                        let r0 = g + 2 * cy * w, r1 = r0 + w
+                        vDSP_vadd(r0, 2, r0 + 1, 2, m, 1, half)
+                        vDSP_vadd(r1, 2, m, 1, m, 1, half)
+                        vDSP_vadd(r1 + 1, 2, m, 1, m, 1, half)
+                        vDSP_vsmul(m, 1, &quarter, m, 1, half)
+                        var src = vImage_Buffer(data: m, height: 1, width: half, rowBytes: w / 2 * 4)
+                        var dst = vImage_Buffer(data: out.baseAddress! + (y / 2 + cy) * stride + x / 2, height: 1, width: half, rowBytes: w / 2 * 2)
+                        vImageConvert_PlanarFtoPlanar16F(&src, &dst, flags)
+                    }
+                }
+                return
+            }
+            for cy in 0..<(h + 1) / 2 { for cx in 0..<(w + 1) / 2 {
+                var total: Float = 0, count: Float = 0
+                for py in 2 * cy..<min(2 * cy + 2, h) { for qx in 2 * cx..<min(2 * cx + 2, w) {
+                    let v = g[py * w + qx]
+                    total += v.isFinite ? v : 1; count += 1
+                } }
+                out[(y / 2 + cy) * stride + x / 2 + cx] = Float16(total / count)
+            } }
+        } }
     }
 }
 

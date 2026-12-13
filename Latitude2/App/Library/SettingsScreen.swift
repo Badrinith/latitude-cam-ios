@@ -5,10 +5,10 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, saved, frontScreen, haptics, storage, support, privacy, moreApps, about
+    case controls, frontScreen, display, haptics, storage, support, privacy, moreApps, about
 
     /// The list's plates, each under its header (`headers`, by index).
-    static let groups: [[SettingsCategory]] = [[.controls, .saved, .frontScreen], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
+    static let groups: [[SettingsCategory]] = [[.controls, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
     static let headers: [String?] = ["CAMERA", "THIS PHONE", "HELP", nil]
 
     /// The plates as shown: the front screen only on a foldable; More apps, Privacy and Support once AppInfo has something for them.
@@ -33,8 +33,8 @@ enum SettingsCategory: CaseIterable, Hashable {
     var title: String {
         switch self {
         case .controls: "Controls"
-        case .saved: "Saved layers"
         case .frontScreen: "Front screen"
+        case .display: "Display and HDR"
         case .haptics: "Haptics and sound"
         case .storage: "Storage"
         case .support: "Support"
@@ -46,8 +46,8 @@ enum SettingsCategory: CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .controls: "camera.aperture"
-        case .saved: "square.3.layers.3d"
         case .frontScreen: "rectangle.portrait.on.rectangle.portrait"
+        case .display: "sun.max"
         case .haptics: "iphone.radiowaves.left.and.right"
         case .storage: "externaldrive"
         case .support: "questionmark.circle"
@@ -70,10 +70,15 @@ struct SettingsScreen: View {
     @State private var clicks = Preferences.clicks
     @State private var quickPreview = Preferences.quickPreview
     @State private var frontScreen = Preferences.frontScreen
+    @State private var hdrOnScreen = Preferences.hdrOnScreen
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
+    @State private var keepDepth = Preferences.keepDepth
+    @State private var design = Preferences.design
+    @State private var autoWind = Preferences.autoWind
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
+    @State private var colourRows: [ColourRow] = []
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.requestReview) private var requestReview
@@ -91,9 +96,39 @@ struct SettingsScreen: View {
         _chosen = State(initialValue: pushed.first ?? .controls)
     }
 
+    struct ColourRow: Equatable, Identifiable {
+        let id: String, label: String, figure: String, spoken: String
+    }
+    static let colourAccuracy = "Colour accuracy"
+    static let uncalibrated = "This iPhone is not calibrated yet"
+
+    /// "6.86 mm" from "iPhone Duo back camera 6.86mm f/1.78"; the whole name when it holds no focal length.
+    static func lensShortName(_ lens: String) -> String {
+        guard let m = lens.firstMatch(of: /(\d+(?:\.\d+)?)\s?mm/) else { return lens }
+        return "\(m.1) mm"
+    }
+
+    /// One row per profile for `model`; nothing when none matches (the page then says the phone is not calibrated).
+    static func colourRows(_ profiles: [CameraProfile], model: String?, locale: Locale = .current) -> [ColourRow] {
+        guard let model else { return [] }
+        return profiles.filter { $0.model == model }.map {
+            ColourRow(id: "\($0.lens)|\($0.kind.rawValue)", label: lensShortName($0.lens),
+                      figure: NegativeSheet.figure($0, locale: locale),
+                      spoken: "\(lensShortName($0.lens)), \(NegativeSheet.figure($0, locale: locale, delta: "Delta E"))")
+        }
+    }
+
     static func deleteTitle(_ roll: String) -> String { "Delete the RAWs of \(roll)?" }
     /// `notInPhotos`: how many of the frames have no copy in Apple Photos; those are gone for good once deleted.
-    static func deleteMessage(frames n: Int, notInPhotos k: Int) -> String {
+    /// `importedNotInPhotos`: how many of those were imported from Photos; their originals stay there, so they are not lost.
+    static func deleteMessage(frames n: Int, notInPhotos k: Int, importedNotInPhotos m: Int = 0) -> String {
+        guard m > 0 else { return deleteMessage(frames: n, notInPhotos: k) }
+        // Every frame not in Photos is an import: nothing is lost, so no "Apple Photos stay" line beside the originals one.
+        if k == m { return n == 1 ? "It leaves Film-Prograph. " + originalStays : "Its \(n) frames leave Film-Prograph. The originals stay in your Photos library." }
+        return deleteMessage(frames: n, notInPhotos: k - m) + " " + originalStays
+    }
+    static let originalStays = "The original stays in your Photos library."
+    private static func deleteMessage(frames n: Int, notInPhotos k: Int) -> String {
         let leave = "Its \(n) \(n == 1 ? "frame leaves" : "frames leave") Film-Prograph."
         if k == 0 { return leave + " The photos in Apple Photos stay." }
         if k >= n { return leave + (n == 1 ? " It is not in Photos, so it will be gone for good." : " None of them are in Photos, so they will be gone for good.") }
@@ -101,11 +136,11 @@ struct SettingsScreen: View {
     }
 
     /// What a category is set to, shown muted at the end of its row.
-    static func value(_ c: SettingsCategory, hand: Hand, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false) -> String {
+    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false, hdrOnScreen: Bool = true) -> String {
         switch c {
-        case .controls: hand == .left ? "Dial left" : "Dial right"
-        case .saved: kept
+        case .controls: kept      // what each shot keeps; the dial side is on the page
         case .frontScreen: frontScreen ? "On" : "Off"
+        case .display: hdrOnScreen ? "HDR on" : "HDR off"
         case .haptics: clicks ? "Clicks on" : "Clicks off"
         case .storage: bytes.map(Self.bytes) ?? ""
         case .support, .privacy, .moreApps: ""
@@ -120,11 +155,19 @@ struct SettingsScreen: View {
     }
     private var chosenSize: StillSize { capture?.size ?? size }
     private var chosenFormat: StillFormat { capture?.format ?? format }
+
+    static let depthTitle = "Depth"
+    /// Why Settings → Depth is greyed out; nil where it can be used.
+    static func depthReason(_ format: StillFormat, _ size: StillSize, abilities: StillAbilities) -> String? {
+        if !abilities.depthCamera { return "This iPhone has no depth camera." }
+        if format == .raw || format == .rawJPEG { return "Depth is saved with HEIF and JPEG shots only." }
+        return size == .full ? "Depth is saved with 12 MP shots only." : nil      // StillPlan keeps no depth at full size
+    }
     private var kept: String { Self.kept(chosenFormat, chosenSize, abilities: abilities) }
 
     private func value(_ c: SettingsCategory) -> String {
-        Self.value(c, hand: hand, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
-                   version: AppInfo.version, frontScreen: frontScreen)
+        Self.value(c, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
+                   version: AppInfo.version, frontScreen: frontScreen, hdrOnScreen: hdrOnScreen)
     }
 
     /// A new mail to support, with the app's version and the phone's model under the space for the message.
@@ -211,20 +254,27 @@ struct SettingsScreen: View {
 
     private func list(two: Bool) -> some View {
         page {
+            // The top rail: title over caption; Close is a 52 pt key here on a phone and goes to the Duo's side strip by itself.
             HStack(alignment: .top) {
-                largeTitle("Settings")
+                VStack(alignment: .leading, spacing: 4) {
+                    largeTitle("Settings")
+                    Text("\(AppInfo.name) \(AppInfo.version)".uppercased()).galleryLabel()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 BarGlyph(symbol: "xmark", label: "Close", action: onClose)
             }
-            .padding(.leading, 4).padding(.bottom, 16)
-            VStack(alignment: .leading, spacing: 22) {
+            .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
+            VStack(alignment: .leading, spacing: 20) {
                 ForEach(SettingsCategory.shown(hinged: hinged), id: \.items) { group in
                     VStack(alignment: .leading, spacing: 0) {
                         if let header = group.header { sectionLabel(header) }
                         VStack(spacing: 0) {
                             ForEach(group.items, id: \.self) { c in
                                 if c != group.items.first { divider }
-                                categoryRow(c, value: value(c), selected: two && chosen == c, chevron: !two) {
+                                categoryRow(c, value: value(c), selected: two && chosen == c, chevron: !two,
+                                            first: c == group.items.first, last: c == group.items.last) {
                                     if two { chosen = c } else { path.append(c) }
                                 }
                             }
@@ -246,7 +296,7 @@ struct SettingsScreen: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .padding(.leading, 4).padding(.top, 6).padding(.bottom, 20)
+            .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
             content(c)
         }
         .id(c)     // a new category starts at its top
@@ -270,7 +320,7 @@ struct SettingsScreen: View {
 
     /// A group's small capitals, over its plate.
     private func sectionLabel(_ text: String) -> some View {
-        Text(text).galleryLabel().padding(.horizontal, 6).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+        Text(text).galleryLabel().padding(.horizontal, 16).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
     }
 
     /// A sentence under a plate.
@@ -278,34 +328,37 @@ struct SettingsScreen: View {
         Text(text).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
     }
 
-    /// A category: its glyph, its name, what it is set to and a chevron; in two panes the one shown beside it is marked
-    /// with a raised plate and an amber edge. At AX3 and above the value moves under the name.
-    private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, chevron: Bool = true, action: @escaping () -> Void) -> some View {
+    /// A category: its glyph, its name, what it is set to (Mono) and a chevron. In two panes the one shown beside it is the app's
+    /// selected plate (raised, amber edge) with an amber glyph. At AX3 and above the value moves under the name.
+    private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, chevron: Bool = true, first: Bool = true, last: Bool = true,
+                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: c.symbol).font(.system(size: 17)).frame(width: 26).foregroundStyle(selected ? Color.amberText : ControlStyle.text)
+            HStack(spacing: 14) {
+                Image(systemName: c.symbol).font(.system(size: 18)).frame(width: 22).foregroundStyle(selected ? Color.amber : ControlStyle.muted)
                 RowStack {
                     Text(c.title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    if let value, !value.isEmpty { Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted) }
+                    if let value, !value.isEmpty { Text(value).font(Self.mono).foregroundStyle(ControlStyle.muted) }
                 }
                 if chevron {
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted)
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 56)
-            .background {
-                if selected {
-                    ControlStyle.plateRaised.overlay(alignment: .leading) { Color.amberText.frame(width: 3) }
-                }
-            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            // The plate's 22 pt corners where the row meets the plate's edge, 8 pt inside it.
+            .selectedPlate(selected, in: UnevenRoundedRectangle(topLeadingRadius: first ? 22 : 8, bottomLeadingRadius: last ? 22 : 8,
+                                                                bottomTrailingRadius: last ? 22 : 8, topTrailingRadius: first ? 22 : 8),
+                           check: false)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+
+    /// A row's value: 13 pt Mono, scaling with Dynamic Type.
+    private static let mono = Font.system(.footnote, design: .monospaced)
 
     /// A row that does something or opens somewhere: amber text and a glyph at the end.
     private func actionRow(_ title: String, symbol: String, hint: String = "", action: @escaping () -> Void) -> some View {
@@ -331,8 +384,8 @@ struct SettingsScreen: View {
     @ViewBuilder private func content(_ c: SettingsCategory) -> some View {
         switch c {
         case .controls: controls
-        case .saved: saved
         case .frontScreen: front
+        case .display: display
         case .haptics: haptics
         case .storage: storage
         case .support: support
@@ -344,6 +397,24 @@ struct SettingsScreen: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if Self.showsDesignPicker(offered: CameraDesign.offered) {
+                sectionLabel("CAMERA DESIGN")
+                SettingsGroup {
+                    ForEach(CameraDesign.offered, id: \.self) { d in
+                        choiceRow(d.title, detail: d.line, on: design == d, design: d) { design = d; Preferences.design = d }
+                    }
+                }
+                .padding(.bottom, 22)
+            }
+            if Self.showsAutoWind(chosen: design) {
+                SettingsGroup {
+                    Toggle("Wind on automatically", isOn: $autoWind)
+                        .frame(minHeight: 52)
+                        .onChange(of: autoWind) { _, on in Preferences.autoWind = on }
+                }
+                note("Loaded's wind lever: on, each shot winds the film on by itself.")
+                    .padding(.bottom, 22)
+            }
             sectionLabel("DIAL SIDE")
             Segmented(options: [Hand.left, .right], selected: hand, title: { $0 == .left ? "Left" : "Right" }) {
                 hand = $0
@@ -355,6 +426,8 @@ struct SettingsScreen: View {
                     .frame(minHeight: 52)
                     .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
             }
+            .padding(.bottom, 22)
+            saved
         }
     }
 
@@ -369,6 +442,8 @@ struct SettingsScreen: View {
             note("While the phone is open and the camera is running, the outside screen shows the viewfinder, so the people you photograph can see the picture.")
         }
     }
+
+    private var display: some View { DisplayPage(on: $hdrOnScreen) }
 
     private var haptics: some View {
         SettingsGroup {
@@ -394,31 +469,52 @@ struct SettingsScreen: View {
                 }
             }
             if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) { self.note(note) }
+            depthSwitch.padding(.top, 22)
         }
     }
 
+    /// Beside the format: a greyed-out switch shows off and says why.
+    @ViewBuilder private var depthSwitch: some View {
+        let reason = Self.depthReason(chosenFormat, chosenSize, abilities: abilities)
+        SettingsGroup {
+            Toggle(Self.depthTitle, isOn: Binding(get: { (capture?.keepDepth ?? keepDepth) && reason == nil }, set: { setKeepDepth($0) }))
+                .frame(minHeight: 52)
+                .disabled(reason != nil)
+                .accessibilityHint(reason ?? "Keeps the camera's depth beside HEIF and JPEG shots on the 1× lens.")
+        }
+        if let reason { note(reason) }
+    }
+
+    /// The design choice is worth a section only once there is something to choose between.
+    static func showsDesignPicker(offered: [CameraDesign]) -> Bool { offered.count > 1 }
+    /// "Wind on automatically" sets Loaded's lever, so it shows only while Loaded is chosen.
+    static func showsAutoWind(chosen: CameraDesign) -> Bool { chosen == .loaded }
+
     private static func detail(_ f: StillFormat) -> String {
         switch f {
-        case .heif: "Processed by Apple, small files"
-        case .jpeg: "Processed by Apple, opens anywhere"
-        case .raw: "Untouched sensor data (DNG)"
-        case .rawJPEG: "Both files for each shot"
+        // Short tags, as the board's Mono values are; the plate's footnote says what falls back.
+        case .heif: "Small files"
+        case .jpeg: "Opens anywhere"
+        case .raw: "DNG"
+        case .rawJPEG: "DNG + JPEG"
         }
     }
 
     private func setSize(_ s: StillSize) { size = s; if let capture { capture.size = s } else { Preferences.size = s } }
     private func setFormat(_ f: StillFormat) { format = f; if let capture { capture.format = f } else { Preferences.format = f } }
+    private func setKeepDepth(_ on: Bool) { keepDepth = on; if let capture { capture.keepDepth = on } else { Preferences.keepDepth = on } }
 
     /// A choice with a check when chosen. At AX3 and above the detail moves under the title.
-    private func choiceRow(_ title: String, detail: String?, on: Bool, action: @escaping () -> Void) -> some View {
+    private func choiceRow(_ title: String, detail: String?, on: Bool, design: CameraDesign? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
+                if let design { DesignThumbnail(design: design) }
                 RowStack {
                     Text(title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    if let detail { Text(detail).font(.subheadline).foregroundStyle(ControlStyle.muted) }
+                    if let detail { Text(detail).font(Self.mono).foregroundStyle(ControlStyle.muted) }
                 }
-                Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.amberText).opacity(on ? 1 : 0)
+                Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).frame(width: 22).foregroundStyle(Color.amber).opacity(on ? 1 : 0)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 52)
@@ -439,7 +535,7 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Used by Film-Prograph")
                     Spacer(minLength: 8)
-                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(.subheadline).foregroundStyle(ControlStyle.muted)
+                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(Self.mono).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
@@ -487,7 +583,8 @@ struct SettingsScreen: View {
                                 titleVisibility: .visible) {
                 Button("Delete RAWs", role: .destructive) { delete(roll) }
             } message: {
-                Text(Self.deleteMessage(frames: roll.frames.count, notInPhotos: roll.frames.filter { !gallery.inPhotos($0) }.count))
+                Text(Self.deleteMessage(frames: roll.frames.count, notInPhotos: roll.frames.filter { !gallery.inPhotos($0) }.count,
+                                           importedNotInPhotos: roll.frames.filter { $0.imported != nil && !gallery.inPhotos($0) }.count))
             }
         }
         .padding(.vertical, 10)
@@ -588,7 +685,7 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Film-Prograph")
                     Spacer(minLength: 8)
-                    Text(AppInfo.version).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                    Text(AppInfo.version).font(Self.mono).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
@@ -603,6 +700,24 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            VStack(alignment: .leading, spacing: 0) {
+                sectionLabel(Self.colourAccuracy.uppercased())
+                SettingsGroup {
+                    if colourRows.isEmpty {
+                        RowStack { Text(Self.uncalibrated).foregroundStyle(GalleryStyle.labelColour); Spacer(minLength: 8) }
+                            .frame(minHeight: 52).accessibilityElement(children: .combine)
+                    }
+                    ForEach(colourRows) { row in
+                        RowStack {
+                            Text(row.label)
+                            Spacer(minLength: 8)
+                            Text(row.figure).font(Self.mono).foregroundStyle(ControlStyle.muted)
+                        }
+                        .frame(minHeight: 52)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
+                    }
+                }
+            }
             SettingsGroup {
                 rateRow
                 actionRow("Show the tour again", symbol: "arrow.counterclockwise", hint: "Closes Settings") {
@@ -612,6 +727,7 @@ struct SettingsScreen: View {
                 }
             }
         }
+        .task { let rows = await gallery.colourAccuracy(); if !Task.isCancelled { colourRows = rows } }
     }
 
     private func accessRow(_ name: String, allowed: Bool) -> some View {
@@ -623,6 +739,25 @@ struct SettingsScreen: View {
         }
         .frame(minHeight: 52)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The Display and HDR page: the one switch, and what it does.
+struct DisplayPage: View {
+    @Binding var on: Bool
+    static let note = "Bright highlights in the editor and viewfinder shine brighter, as they will in an HDR export. Off uses less battery."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                Toggle("HDR on screen", isOn: $on)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                    .onChange(of: on) { _, on in Preferences.hdrOnScreen = on }
+            }
+            Text(Self.note).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
+        }
     }
 }
 
@@ -653,5 +788,155 @@ enum SettingsStyle {
         shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),
                                           .init(color: .amberDeep, location: 1)], startPoint: .top, endPoint: .bottom))
             .shadow(color: Color.amberDeep.opacity(0.35), radius: 9, y: 5)
+    }
+}
+
+/// A design drawn small for its picker row: a phone-shaped sketch of its camera screen, not a screenshot. Decorative; the row says it.
+struct DesignThumbnail: View {
+    static let size = CGSize(width: 36, height: 52)
+    let design: CameraDesign
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        ZStack {
+            switch design {
+            case .classic: classic
+            case .pop: pop
+            case .loaded: loaded
+            case .sheet: sheet
+            case .strata: strata
+            case .wellglass: wellglass
+            case .drop: drop
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(ControlStyle.hairline, lineWidth: 1))
+        .accessibilityHidden(true)
+    }
+
+    /// The same small landscape stands in for the picture in every design.
+    private var picture: some View {
+        // The hill is an overlay so its width never widens the sketch.
+        LinearGradient(colors: [Color(hex: 0x7FB6D9), Color(hex: 0xF2C89B)], startPoint: .top, endPoint: .bottom)
+            .overlay(alignment: .bottom) { Ellipse().fill(Color(hex: 0x3F6B4A)).frame(width: 60, height: 16).offset(x: 10, y: 9) }
+            .clipped()
+    }
+
+    /// The dial's arc over the shutter, with a key either side.
+    private var classic: some View {
+        VStack(spacing: 3) {
+            picture.frame(height: 28).clipShape(.rect(cornerRadius: 2))
+            ZStack {
+                Circle().trim(from: 0.55, to: 0.95).stroke(Color.amber, style: StrokeStyle(lineWidth: 1.5, dash: [1, 1.5]))
+                    .frame(width: 30, height: 30).offset(y: 9)
+                HStack(spacing: 5) {
+                    Circle().fill(ControlStyle.hairline).frame(width: 5)
+                    Circle().fill(.white).frame(width: 9)
+                    Circle().fill(ControlStyle.hairline).frame(width: 5)
+                }
+                .offset(y: 4)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(3)
+        .background(Color.black)
+    }
+
+    /// Cream plastic: the picture in a dark rim, three chunky round keys under it.
+    private var pop: some View {
+        VStack(spacing: 4) {
+            picture.frame(height: 26).clipShape(.rect(cornerRadius: 4)).padding(1.5).background(Pop.recess, in: .rect(cornerRadius: 5))
+            HStack(spacing: 2.5) {
+                Circle().fill(Pop.teal).frame(width: 7)
+                Circle().fill(Pop.accent).overlay(Circle().stroke(Pop.creamEdge, lineWidth: 1.5)).frame(width: 11)
+                Circle().fill(Pop.yellow).frame(width: 7)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(3)
+        .background(Pop.cream)
+    }
+
+    /// A dark camera back: the film-memo window, a chrome shutter and the wind lever under the thumb.
+    private var loaded: some View {
+        VStack(spacing: 3) {
+            picture.frame(height: 26).clipShape(.rect(cornerRadius: 1))
+            HStack(spacing: 0) {
+                Rectangle().fill(Loaded.cream).frame(width: 12, height: 7).overlay(alignment: .leading) { Rectangle().fill(Loaded.amber).frame(width: 3) }
+                Spacer(minLength: 0)
+                Circle().fill(Loaded.chrome).frame(width: 7)
+            }
+            Capsule().fill(Loaded.chrome).frame(width: 14, height: 3).rotationEffect(.degrees(-30)).frame(maxWidth: .infinity, alignment: .trailing)
+            Spacer(minLength: 0)
+        }
+        .padding(3)
+        .background(Loaded.ink)
+    }
+
+    /// Near-black body: the mirrored picture down in its hood between two knurled edge wheels, the cream meter and the ruby window.
+    private var wellglass: some View {
+        let knurl = RoundedRectangle(cornerRadius: 1.5).fill(Wellglass.knurl).frame(width: 3.5, height: 16)
+        return VStack(spacing: 3) {
+            HStack(spacing: 2) {
+                knurl
+                picture.scaleEffect(x: -1, y: 1).frame(width: 21, height: 28).clipShape(.rect(cornerRadius: 1))
+                    .padding(1.5).background(Wellglass.hood, in: .rect(cornerRadius: 2.5))
+                knurl
+            }
+            HStack(spacing: 2) {
+                Circle().fill(Wellglass.ruby).frame(width: 5)
+                RoundedRectangle(cornerRadius: 1.5).fill(Wellglass.cream).frame(width: 14, height: 5)
+                Circle().fill(Wellglass.cream.opacity(0.8)).frame(width: 5)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 5)
+        .background(Wellglass.body)
+    }
+
+    /// The picture to the edges, and one glass bead low on the right with its amber roll ring.
+    private var drop: some View {
+        ZStack(alignment: .bottomTrailing) {
+            picture
+            ZStack {
+                Circle().fill(.white.opacity(0.3)).overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 0.6))
+                Circle().trim(from: 0, to: 0.6).stroke(Color(hex: 0xFFB347), lineWidth: 1.2).rotationEffect(.degrees(-90)).padding(1.2)
+                Circle().fill(.white).padding(3.5)
+            }
+            .frame(width: 13, height: 13)
+            .padding(.trailing, 6).padding(.bottom, 12)
+        }
+    }
+
+    /// The picture to the edges, and at the foot three tinted sheet edges (Glass, Film, Light) beside the white shutter.
+    private var strata: some View {
+        ZStack(alignment: .bottom) {
+            picture
+            HStack(spacing: 1.5) {
+                ForEach([StrataSheet.light, .film, .glass], id: \.self) { s in
+                    RoundedRectangle(cornerRadius: 1.5).fill(StrataInk.tint(s).opacity(0.85)).frame(width: 6.5, height: 5)
+                }
+                Circle().fill(.white).frame(width: 8, height: 8).padding(.leading, 1)
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
+    /// Near-black: the picture up top, the orange settings line, and the strip ending in the empty frame with its white shutter.
+    private var sheet: some View {
+        VStack(spacing: 2.5) {
+            picture.frame(width: 22, height: 31).clipShape(.rect(cornerRadius: 2.5))
+            Capsule().fill(Sheet.accent.opacity(0.8)).frame(width: 24, height: 1.5)
+            HStack(spacing: 2) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Sheet.paper.opacity(0.35)).frame(width: 8, height: 9)
+                RoundedRectangle(cornerRadius: 1.5).fill(Sheet.paper.opacity(0.5)).frame(width: 8, height: 9)
+                RoundedRectangle(cornerRadius: 1.5).strokeBorder(Sheet.accent, lineWidth: 0.8)
+                    .overlay(Circle().fill(.white).frame(width: 4.5)).frame(width: 8, height: 9)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(3)
+        .background(Sheet.ground)
     }
 }

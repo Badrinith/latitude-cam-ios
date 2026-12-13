@@ -21,7 +21,7 @@ final class ExportMetadataTests: XCTestCase {
         XCTAssertEqual(exif[kCGImagePropertyExifExposureTime] as? Double ?? 0, 0.008, accuracy: 1e-6)
         XCTAssertEqual((exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first, 400)
         XCTAssertEqual(exif[kCGImagePropertyExifFNumber] as? Double ?? 0, 1.78, accuracy: 0.001)
-        XCTAssertEqual(tiff[kCGImagePropertyTIFFSoftware] as? String, "Latitude")
+        XCTAssertEqual(tiff[kCGImagePropertyTIFFSoftware] as? String, "Film-Prograph")
         XCTAssertEqual(tiff[kCGImagePropertyTIFFModel] as? String, "iPhone Duo")
         XCTAssertEqual((props[kCGImagePropertyOrientation] as? Int) ?? 1, 1)
     }

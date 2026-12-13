@@ -2,7 +2,7 @@ import LatitudeKit
 import SwiftUI
 import UIKit
 
-/// Where a photo is going, and what that does to it; then the export itself, handed to the share sheet.
+/// Where a photo is going, and what that does to it; then the export itself, handed to the share sheet (Share) or saved to Files (Export).
 struct ExportSheet: View {
     static func buttonTitle(photos n: Int, state: ExportState) -> String {
         if case .exporting(let done, let of) = state { return "Exporting \(done) of \(of)…" }
@@ -23,6 +23,8 @@ struct ExportSheet: View {
     static func formatName(_ f: ExportFormat) -> String {
         switch f { case .jpeg: "JPEG"; case .heif10: "HEIF 10-bit"; case .tiff16: "TIFF 16-bit" }
     }
+    /// The format line: HDR's single format is a HEIF carrying the gain map.
+    static func formatLine(_ d: Destination, _ f: ExportFormat) -> String { d == .hdr ? "HEIF with HDR" : formatName(f) }
 
     /// "1 FRAME · ROLL 04 / 12", or the count alone for more than one.
     static func caption(roll: String, numbers: [Int]) -> String {
@@ -39,6 +41,9 @@ struct ExportSheet: View {
     let model: ExportModel
     @State private var task: Task<Void, Never>?
     @State private var shared: [URL]?
+    @State private var saved: [URL]?
+    /// Where the finished files go: Share hands them to the share sheet, Export saves them to a folder in Files.
+    enum Goal { case share, save }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
@@ -46,60 +51,82 @@ struct ExportSheet: View {
 
     private var busy: Bool { if case .exporting = model.state { true } else { false } }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View { page }
+
+    /// A destination's key: "Wide" for wide colour, so four keys fit across a phone; the full name is read out.
+    static func keyTitle(_ d: Destination) -> String { d == .wideColour ? "Wide" : d.title }
 
     @ViewBuilder private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Export").font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
-                        Text(Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number))).galleryLabel()
+        VStack(spacing: 0) {
+            SheetRail(title: "Export", caption: Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number)), close: close)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    destinations
+                    options.padding(.top, 14)
+                    outOfRange.padding(.top, 14)
+                    if !model.skipped.isEmpty {
+                        Text(Self.skippedText(model.skipped)).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 12).padding(.top, 12)
                     }
-                    Spacer(minLength: 8)
-                    BarGlyph(symbol: "xmark", label: "Close", action: close)
+                    if case .failed(let why) = model.state {
+                        Text(why).font(.subheadline).foregroundStyle(.red).padding(.horizontal, 12).padding(.top, 12)
+                    }
                 }
-                Segmented(options: Destination.allCases, selected: model.destination, title: \.title,
-                          enabled: { $0.options != nil && !busy }, hint: { $0.options == nil ? "HDR export comes with HDR develop." : "" }) { model.choose($0) }
-                    .padding(.top, 18)
-                options.padding(.top, 14)
-                outOfRange.padding(.top, 14)
-                Text("The negative is always kept. Export makes a copy.").font(.subheadline).foregroundStyle(ControlStyle.muted)
-                    .padding(.horizontal, 2).padding(.vertical, 12)
-                if !model.skipped.isEmpty {
-                    Text(Self.skippedText(model.skipped)).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.bottom, 12)
-                }
-                if case .failed(let why) = model.state {
-                    Text(why).font(.subheadline).foregroundStyle(.red).padding(.bottom, 12)
-                }
-                WideKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state)) { start() }
-                    .opacity(busy ? 0.5 : 1)
-                    .disabled(busy)
-                if busy {
-                    WideKey(title: "Cancel", primary: false) { task?.cancel(); model.cancel() }.padding(.top, 10)
-                }
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 16)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 560, alignment: .leading)
-            .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 32)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.hidden)
+            footer.frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
         }
-        .scrollIndicators(.hidden)
-        .presentationDragIndicator(.visible)
+        .smokedSheet()
         .task { await model.loadSize() }
         .onDisappear { model.cancel() }
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
             if let shared { ShareSheet(urls: shared).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
         }
-        .onChange(of: shared == nil) { _, closed in if closed { model.cleanUp() } }     // the share sheet closed: the files go, the result stays
+        .sheet(isPresented: Binding(get: { saved != nil }, set: { if !$0 { saved = nil } })) {
+            if let saved { SaveToFiles(urls: saved).ignoresSafeArea() }
+        }
+        // The share sheet or the Files picker closed: the files go, the result stays.
+        .onChange(of: shared == nil && saved == nil) { _, closed in if closed { model.cleanUp() } }
+    }
+
+    /// The four destinations as 52 pt capsule keys, the chosen one lit.
+    private var destinations: some View {
+        HStack(spacing: 6) {
+            ForEach(Destination.allCases, id: \.self) { d in
+                CapsuleKey(title: Self.keyTitle(d), lit: d == model.destination, fill: true) { if d != model.destination { model.choose(d) } }
+                    .disabled(busy)
+                    .opacity(!busy || d == model.destination ? 1 : 0.4)
+                    .accessibilityLabel(d.title)
+            }
+        }
+    }
+
+    /// Share and Export, a pair of capsules with Export lit, as the board's negative footer. While a run goes, Cancel and its count take their place.
+    private var footer: some View {
+        HStack(spacing: 12) {
+            if busy {
+                CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
+                CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), lit: true, fill: true) {}
+                    .opacity(0.5).disabled(true)
+            } else {
+                CapsuleKey(title: "Share", symbol: "square.and.arrow.up", fill: true) { start(.share) }
+                    .accessibilityHint("Opens the share sheet.")
+                CapsuleKey(title: "Export", lit: true, fill: true) { start(.save) }
+                    .accessibilityLabel(Self.buttonTitle(photos: model.frames.count, state: model.state))
+                    .accessibilityHint("Saves to a folder in Files.")
+            }
+        }
     }
 
     private var options: some View {
         VStack(spacing: 0) {
             Menu {
                 ForEach(model.destination.formats, id: \.self) { f in
-                    Button(Self.formatName(f)) { model.options.format = f }
+                    Button(Self.formatLine(model.destination, f)) { model.options.format = f }
                 }
-            } label: { row("Format", Self.formatName(model.options.format), menu: true) }
+            } label: { row("Format", Self.formatLine(model.destination, model.options.format), menu: true) }
                 .disabled(busy)
             hairline
             if model.destination == .web {
@@ -123,21 +150,25 @@ struct ExportSheet: View {
 
     private var hairline: some View { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
 
+    /// The gamut warning on its own plate: the share fitted, a bar in the system red, and what export does to the negative.
     private var outOfRange: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("OUT OF RANGE AFTER RENDER").galleryLabel()
                 Spacer(minLength: 8)
                 Text(Self.outOfRangeText(model.state)).font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(ControlStyle.text)
             }
-            Capsule().fill(ControlStyle.plateRaised).frame(height: 8)
+            Capsule().fill(ControlStyle.plateRaised).frame(height: 4)
                 .overlay(alignment: .leading) {
                     GeometryReader { g in Capsule().fill(Color.red).frame(width: g.size.width * Self.outOfRangeFill(model.state)) }
                 }
                 .clipShape(.capsule)
                 .accessibilityHidden(true)
+            Text("The negative is always kept. Export makes a copy.").font(.subheadline).foregroundStyle(ControlStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 2)
+        .padding(14)
+        .plate(.rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }
 
@@ -146,21 +177,22 @@ struct ExportSheet: View {
             Text(title).foregroundStyle(ControlStyle.text)
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                Text(value).font(.system(.subheadline, design: .monospaced)).foregroundStyle(ControlStyle.muted)
                 if menu { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted) }
             }
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 62)
+        .frame(minHeight: 52)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
-
-    private func start() {
+    private func start(_ goal: Goal) {
         if case .finished = model.state { model.cancel() }       // exporting again starts from scratch
         task = Task {
             await model.run()
-            if case .finished = model.state, !Task.isCancelled, !model.files.isEmpty { shared = model.files }   // a stale run's late return must not open an empty share
+            // A stale run's late return must not open an empty share or picker.
+            guard case .finished = model.state, !Task.isCancelled, !model.files.isEmpty else { return }
+            switch goal { case .share: shared = model.files; case .save: saved = model.files }
         }
     }
 
@@ -172,4 +204,13 @@ struct ShareSheet: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: urls, applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// The Files picker, saving copies of the exported files to a folder the person picks.
+struct SaveToFiles: UIViewControllerRepresentable {
+    let urls: [URL]
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: urls, asCopy: true)
+    }
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }

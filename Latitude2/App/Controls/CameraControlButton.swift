@@ -37,13 +37,14 @@ extension ControlsModel {
 struct CameraControlButton: View {
     let model: ControlsModel
     let feed: CameraFeed?
+    @Binding var lensTurns: Int       // bumped whenever a lens is chosen, here or on the screen: the camera is not observable
 
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onChange(of: model.buttonLadder, initial: true) { _, ladder in
-                feed?.showOnButton(ladder, onSelect: Self.selecting(on: model))
+            .onChange(of: ladder, initial: true) { _, ladder in
+                feed?.showOnButton(ladder, onSelect: model.isPro ? Self.selecting(on: model) : zooming)
             }
             // The press is the lens: resting on it holds, letting go fires. The haptic is the app's own, so the system's sound is off.
             .onCameraCaptureEvent(defaultSoundDisabled: true) { event in
@@ -54,6 +55,28 @@ struct CameraControlButton: View {
                 @unknown default: break
                 }
             }
+    }
+
+    /// With Pro on, the lit key's ladder; with it off, the back lenses as a zoom ("0.5", "1×", "2×", ...), as in Apple's Camera.
+    /// `lensTurns` follows a lens chosen on the screen, so the picker's stop moves with it.
+    private var ladder: ButtonLadder {
+        _ = lensTurns
+        guard !model.isPro, let feed else { return model.buttonLadder }
+        let back = Self.back(feed)
+        return ButtonLadder(title: "Zoom", symbol: "plus.magnifyingglass", labels: back.map(\.label),
+                            selected: feed.lens.flatMap { back.firstIndex(of: $0) } ?? back.firstIndex { $0.zoom == 1 } ?? 0)
+    }
+
+    private static func back(_ feed: CameraFeed) -> [Lens] { Lens.sorted(feed.lenses).filter { !$0.front } }
+
+    private var zooming: @MainActor @Sendable (Int) -> Void {
+        { [weak feed, lensTurns = $lensTurns] i in
+            guard let feed else { return }
+            let back = Self.back(feed)
+            guard back.indices.contains(i) else { return }
+            feed.choose(back[i])
+            lensTurns.wrappedValue += 1
+        }
     }
 
     /// Weak: the feed keeps the callback, and the model keeps the feed.

@@ -1,3 +1,4 @@
+import LatitudeKit
 import SwiftUI
 import Observation
 
@@ -28,20 +29,24 @@ private struct RecipeNoticeModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 }
 
-/// The spec's notice: a glass plate with an amber leading bar, the title, the message and an OK.
+/// The board's notice: a glass plate with an amber recipe symbol, the title over its message, and an OK key.
 private struct NoticeCard: View {
     let title: String, message: String, dismiss: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Capsule().fill(Color.amber).frame(width: 4).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: "doc.text").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.amber).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(ControlStyle.text)
                 Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)
-                Button("OK", action: dismiss).font(.subheadline.weight(.semibold)).foregroundStyle(Color.amberText)
-                    .frame(minHeight: 44).buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: dismiss) {
+                Text("OK").font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
+                    .frame(minWidth: CameraLayout.toolSide, minHeight: CameraLayout.toolSide).contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .instrumentGlass(in: .capsule, interactive: true)
         }
         .padding(16)
         .instrumentGlass(in: .rect(cornerRadius: 22))

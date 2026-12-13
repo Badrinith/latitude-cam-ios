@@ -69,6 +69,18 @@ final class CropGeometryTests: XCTestCase {
         XCTAssertEqual(f.source(ofOutput: CGPoint(x: 0.5, y: 0.5)), CGPoint(x: 5.5, y: 0.5))
     }
 
+    func testOutputOfSourceInvertsSourceOfOutput() {
+        var rng = LCG()
+        let c = Crop(aspect: .fourFive, rect: CGRect(x: 0.2, y: 0.15, width: 0.5, height: 0.6), quarterTurns: 3, flipped: true,
+                     straighten: 7.5, vertical: 0.6, horizontal: -0.4)
+        let g = CropGeometry(crop: c, fullSize: frame)
+        for _ in 0..<50 {
+            let p = CGPoint(x: Double.random(in: 0...g.outputSize.width, using: &rng), y: Double.random(in: 0...g.outputSize.height, using: &rng))
+            let q = g.output(ofSource: g.source(ofOutput: p))
+            XCTAssertEqual(q.x, p.x, accuracy: 1e-6); XCTAssertEqual(q.y, p.y, accuracy: 1e-6)
+        }
+    }
+
     func testHomographyMatchesSourceOfOutput() {
         var rng = LCG()
         let c = Crop(aspect: .fourFive, rect: CGRect(x: 0.2, y: 0.15, width: 0.5, height: 0.6), quarterTurns: 3, flipped: true,

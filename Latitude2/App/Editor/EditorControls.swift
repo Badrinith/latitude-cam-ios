@@ -4,7 +4,7 @@ import UIKit
 
 /// The editor's groups of tools, in the mockup's order. The mockup's later eight groups come in later phases.
 enum EditorGroup: CaseIterable {
-    case film, light, curve, colour, mixer, grade, detail, optics, crop
+    case film, light, curve, colour, mixer, grade, detail, optics, crop, masks, effects, retouch
 
     var title: String {
         switch self {
@@ -17,6 +17,9 @@ enum EditorGroup: CaseIterable {
         case .detail: "Detail"
         case .optics: "Optics"
         case .crop: "Crop"
+        case .masks: "Masks"
+        case .effects: "Effects"
+        case .retouch: "Retouch"
         }
     }
 }
@@ -29,6 +32,12 @@ struct Tool {
     let step: Double
     /// VoiceOver: what the slider does, where the label alone cannot say.
     var hint: String?
+    /// How the reading is written, where the key path alone cannot say (a mask's).
+    var reads: Readout? = nil
+    /// Where a double tap puts it, where that is not the neutral recipe's value (a Depth mask starts on the near half).
+    var resetsTo: Double? = nil
+
+    enum Readout { case stops, percent, degrees }
 
     /// The group's sliders. Curve has none; Colour's temperature is drawn on its own above these, as it may be "as shot".
     static func tools(_ g: EditorGroup) -> [Tool] {
@@ -44,7 +53,7 @@ struct Tool {
             return [Tool(label: "Exposure", key: \.exposure, range: -3...3, step: 0.05),
                     signed("Contrast", \.contrast), signed("Highlights", \.highlights), signed("Shadows", \.shadows),
                     signed("Whites", \.whites), signed("Blacks", \.blacks)]
-        case .curve, .mixer:
+        case .curve, .mixer, .masks, .retouch:
             return []
         case .colour:
             return [signed("Tint", \.tint), signed("Vibrance", \.vibrance), signed("Saturation", \.saturation)]
@@ -64,6 +73,10 @@ struct Tool {
             return [Tool(label: "Straighten", key: \.crop.straighten, range: -45...45, step: 0.1),
                     Tool(label: "Vertical", key: \.crop.vertical, range: -1...1, step: 0.01, hint: "Higher widens the top."),
                     Tool(label: "Horizontal", key: \.crop.horizontal, range: -1...1, step: 0.01, hint: "Higher makes the right edge taller.")]
+        case .effects:
+            return [Tool(label: "Light leak", key: \.effects.leak, range: 0...1, step: 0.01),
+                    Tool(label: "Dust and scratches", key: \.effects.dust, range: 0...1, step: 0.01),
+                    Tool(label: "Glow", key: \.effects.glow, range: 0...1, step: 0.01)]
         }
     }
 
@@ -77,11 +90,15 @@ struct Tool {
     /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of
     /// 100 ("+12", "18").
     static func readout(_ v: Double, _ t: Tool) -> String {
-        let v = min(max(v, t.range.lowerBound), t.range.upperBound)   // a recipe file may hold any finite value; Int() traps on a huge one
-        if t.key == \Recipe.exposure {
-            let r = (v * 100).rounded() / 100
-            return sign(r) + String(format: "%.2f", abs(r))
+        // A recipe file may hold any value; Int() traps on a huge one or NaN.
+        let v = v.isFinite ? min(max(v, t.range.lowerBound), t.range.upperBound) : 0
+        switch t.reads {
+        case .stops?: return stops(v)
+        case .percent?: return "\(Int((v * 100).rounded()))%"
+        case .degrees?: return "\(Int(v.rounded()))°"
+        case nil: break
         }
+        if t.key == \Recipe.exposure { return stops(v) }
         if t.key == \Recipe.film.push {
             let thirds = Int((v * 3).rounded()), whole = abs(thirds) / 3
             let s = (whole > 0 ? "\(whole)" : "") + ["", "⅓", "⅔"][abs(thirds) % 3]
@@ -102,6 +119,11 @@ struct Tool {
     static func snap(_ v: Double, _ t: Tool) -> Double {
         let perUnit = (1 / t.step).rounded()
         return min(t.range.upperBound, max(t.range.lowerBound, (v * perUnit).rounded() / perUnit))
+    }
+
+    private static func stops(_ v: Double) -> String {
+        let r = (v * 100).rounded() / 100
+        return sign(r) + String(format: "%.2f", abs(r))
     }
 
     private static func sign(_ v: Double) -> String { v > 0 ? "+" : v < 0 ? "\u{2212}" : "" }
@@ -133,9 +155,10 @@ struct GlassKey: View {
     var fill = false
     var quiet = false
     let action: () -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
-        Button(action: action) {
+        Button { feel(.keyClick); action() } label: {
             Text(title).font(.system(size: size, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundStyle(on ? SettingsStyle.onAmber : quiet ? ControlStyle.muted : ControlStyle.text)
                 .padding(.horizontal, fill ? 6 : 14)
@@ -148,18 +171,21 @@ struct GlassKey: View {
     }
 }
 
-/// One word of the editor's bottom row (Recipes, Copy, Paste, Reset): plain text, the row's width shared out.
-struct ActionWord: View {
-    let title: String
+/// One round key of the editor's bottom row (Recipes, Copy, Paste, Reset): the camera's 52 pt glass key with a glyph. Not a
+/// `BarGlyph`, which on the Duo would leave the row for the side strip.
+struct RoundKey: View {
+    let symbol: String, label: String
+    var hint = ""
     let action: () -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(ControlStyle.text)
-                .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        Button { feel(.keyClick); action() } label: { BarGlyph.face(symbol) }
+            .buttonStyle(.plain)
+            .foregroundStyle(ControlStyle.text)
+            .instrumentGlass(in: .circle, interactive: true)
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
     }
 }
 
@@ -168,9 +194,10 @@ struct LabelledGlyph: View {
     let symbol: String, title: String
     var on = false
     let action: () -> Void
+    @Environment(\.feel) private var feel
 
     var body: some View {
-        Button(action: action) {
+        Button { feel(.keyClick); action() } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 18))
                     .foregroundStyle(on ? Color.amberText : ControlStyle.text)
@@ -216,6 +243,7 @@ struct ToolSlider: View {
 
     @State private var dragging = false
     @State private var width: CGFloat = 0
+    @Environment(\.feel) private var feel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.isEnabled) private var enabled
@@ -242,7 +270,7 @@ struct ToolSlider: View {
                              moved: { x in move(at: x) },
                              ended: { dragging = false; end() }))
         .onDisappear { if dragging { dragging = false; end() } }   // removed mid-drag: UIKit may never send .cancelled
-        .onTapGesture(count: 2, perform: reset)
+        .onTapGesture(count: 2) { feel(.autoStop); reset() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(readout)
@@ -260,7 +288,9 @@ struct ToolSlider: View {
     private func move(at x: CGFloat) {
         let span = width - 2 * Self.inset
         guard span > 0 else { return }
-        move(min(1, max(0, Double((x - Self.inset) / span))))
+        let p = min(1, max(0, Double((x - Self.inset) / span)))
+        if let f = EditorFeel.slider(from: position, to: p, origin: origin) { feel(f) }
+        move(p)
     }
 
     private var track: some View {
@@ -376,6 +406,7 @@ struct CurvePlate: View {
     @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.feel) private var feel
 
     static let pointNames = ["Blacks", "Shadows", "Midtones", "Highlights", "Whites"]
     private static let pad: CGFloat = 14
@@ -440,15 +471,18 @@ struct CurvePlate: View {
                     if held == nil {
                         held = (0..<5).min { abs(Self.x($0, w) - g.startLocation.x) < abs(Self.x($1, w) - g.startLocation.x) }
                         focus = held ?? focus
+                        feel(.lockBump)
                         begin()
                     }
                     guard let i = held, h > 2 * Self.pad else { return }
-                    move(i, min(1, max(0, Double((h - Self.pad - g.location.y) / (h - 2 * Self.pad)))))
+                    let v = min(1, max(0, Double((h - Self.pad - g.location.y) / (h - 2 * Self.pad))))
+                    if let f = EditorFeel.curve(i, from: points[i], to: v) { feel(f) }
+                    move(i, v)
                 }
             )
             .onChange(of: touching) { _, t in if !t, held != nil { held = nil; end() } }
             .onDisappear { if held != nil { held = nil; end() } }
-            .onTapGesture(count: 2, perform: reset)
+            .onTapGesture(count: 2) { feel(.autoStop); reset() }
         }
         .plate(.rect(cornerRadius: 22))          // a solid plate, not glass, so the curve reads clearly
         .clipShape(.rect(cornerRadius: 22))

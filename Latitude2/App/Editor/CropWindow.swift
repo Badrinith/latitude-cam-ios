@@ -92,6 +92,8 @@ struct CropWindow: View {
     @State private var start: (rect: CGRect, corner: Int?)?
     /// Clears itself when the touch ends or is cancelled; onEnded is not called on cancel.
     @GestureState private var touching = false
+    @State private var atEdge = false            // the last move was held back by the picture's edge
+    @Environment(\.feel) private var feel
 
     private static let minimum = 0.05, step = 0.05
 
@@ -155,6 +157,7 @@ struct CropWindow: View {
                     let corner: Int? = hypot(corners[near].x - p.x, corners[near].y - p.y) <= 22 ? near : nil
                     guard corner != nil || frame.contains(p), s.width > 0, s.height > 0 else { return }
                     start = (model.recipe.crop.rect, corner)
+                    atEdge = false
                     model.beginGesture()
                 }
                 guard let st = start else { return }
@@ -170,6 +173,8 @@ struct CropWindow: View {
 
     private func set(_ rect: CGRect) {
         let c = model.recipe.crop, kept = CropWindowMath.kept(rect, from: c.rect, crop: c, fullSize: fullSize)
+        if kept != rect, !atEdge { feel(.wall) }
+        atEdge = kept != rect
         if kept != c.rect { model.change { $0.crop.rect = kept } }
     }
 }

@@ -45,6 +45,28 @@ import LatitudeKit
         XCTAssertEqual(m.keys[2].value, "ƒ1.8"); XCTAssertEqual(feels.played, [.keyClick, .wall])
         XCTAssertEqual(m.refusal, "This lens's aperture is fixed at ƒ1.8")   // the toast says why
     }
+    /// Every design's Pro keys come through one rule: aperture is offered on a lens with more than one stop, and hidden on a fixed
+    /// one, in the design's own order. The lens changing moves it.
+    func testProKeysOfferApertureOnlyWhereItVaries() {
+        let order: [ControlKey] = [.shutter, .aperture, .iso, .whiteBalance]
+        XCTAssertEqual(ControlsModel.proKeys(order, apertureVaries: true), order)
+        XCTAssertEqual(ControlsModel.proKeys(order, apertureVaries: false), [.shutter, .iso, .whiteBalance])
+        let (fixed, _, _) = spied()
+        XCTAssertFalse(fixed.apertureVaries)
+        XCTAssertEqual(fixed.proKeys(order), [.shutter, .iso, .whiteBalance])
+        let spy = Spy(); spy.limits.apertureStops = [1.4, 2, 2.8, 4]; spy.limits.abilities.hasVariableAperture = true
+        let variable = ControlsModel(camera: spy, feel: Feels(), reduceMotion: { false })
+        XCTAssertTrue(variable.apertureVaries)
+        XCTAssertEqual(variable.proKeys(order), order)
+        // Lit and stepped like any other key: the readout is an ƒ-number.
+        variable.light(.aperture); variable.step(2)
+        XCTAssertEqual(variable.keys[ControlKey.aperture.rawValue].value, "ƒ2")
+        XCTAssertEqual(ControlStyle.spoken(variable.keys[ControlKey.aperture.rawValue].value), "f 2")
+        spy.onLimits?(CameraLimits(abilities: spy.limits.abilities, shutterFastest: 1.0 / 8000, shutterSlowest: 1.0 / 30, isoLowest: 32,
+                                   isoHighest: 6400, apertureStops: [2.2, 2.2], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true))
+        XCTAssertFalse(variable.apertureVaries, "one stop twice is still one stop")
+        XCTAssertEqual(variable.proKeys(order), [.shutter, .iso, .whiteBalance])
+    }
     func testTurningRaisesTheValueChipUntilShortlyAfterTheLastStep() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
         XCTAssertFalse(m.isTurning); XCTAssertNil(m.refusal)
@@ -177,6 +199,8 @@ import LatitudeKit
         var onRefused: (@MainActor (ControlKey) -> Void)?
         var exposures: [ExposureCommand] = [], focuses: [Double?] = [], kelvins: [Double?] = [], tints: [Double] = [], measured: [SIMD3<Double>] = [], measureResult: (kelvin: Double, tint: Double)?
         func setExposure(_ command: ExposureCommand) { exposures.append(command) }
+        var biases: [Double] = []
+        func setBias(_ stops: Double) { biases.append(stops) }
         func setFocus(lensPosition: Double?) { focuses.append(lensPosition) }
         func setWhiteBalance(kelvin: Double?, tint: Double) { kelvins.append(kelvin); tints.append(tint) }
         /// While true, `measureWhite` waits until the test calls `release`.
@@ -193,6 +217,43 @@ import LatitudeKit
     }
     private func reading(shutter: Double) -> CameraReadback {
         CameraReadback(shutter: shutter, iso: 100, aperture: 1.78, lensPosition: 0.5, kelvin: 5500, meterOffset: 0, isLocked: false)
+    }
+    func testBiasStepsInThirdsAndStopsAtThree() {
+        let (m, spy, feels) = spied()
+        m.nudgeBias(1)
+        XCTAssertEqual(m.bias, 1.0 / 3, accuracy: 1e-9); XCTAssertEqual(spy.biases.last ?? 0, 1.0 / 3, accuracy: 1e-9)
+        XCTAssertEqual(feels.played, [.tick])
+        m.nudgeBias(20)
+        XCTAssertEqual(m.bias, 3); XCTAssertEqual(spy.biases.last, 3); XCTAssertEqual(feels.played.last, .wall)
+        m.nudgeBias(-30)
+        XCTAssertEqual(m.bias, -3); XCTAssertEqual(spy.biases.last, -3)
+    }
+    /// The bias is observed, so a view showing it redraws when it moves, with no timer polling it; the camera is still told.
+    func testBiasIsObserved() {
+        let (m, spy, _) = spied()
+        final class Flag: @unchecked Sendable { var up = false }
+        let flag = Flag()
+        withObservationTracking { _ = m.biasLabel } onChange: { flag.up = true }
+        m.nudgeBias(1)
+        XCTAssertTrue(flag.up)
+        XCTAssertEqual(spy.biases.last ?? 0, 1.0 / 3, accuracy: 1e-9)
+    }
+    func testBiasLabel() {
+        let (m, _, _) = spied()
+        XCTAssertEqual(m.biasLabel, "0 EV")
+        m.nudgeBias(2); XCTAssertEqual(m.biasLabel, "+⅔ EV")
+        m.nudgeBias(1); XCTAssertEqual(m.biasLabel, "+1 EV")
+        m.nudgeBias(-8); XCTAssertEqual(m.biasLabel, "−1⅔ EV")
+        m.nudgeBias(-9); XCTAssertEqual(m.biasLabel, "−3 EV")
+        m.nudgeBias(17); XCTAssertEqual(m.biasLabel, "+2⅔ EV")
+    }
+    func testBiasSurvivesProToggleAndResetClearsIt() {
+        let (m, spy, _) = spied()
+        m.nudgeBias(3)
+        m.isPro = false; m.isPro = true
+        XCTAssertEqual(m.bias, 1)
+        m.resetToAutomatic()
+        XCTAssertEqual(m.bias, 0); XCTAssertEqual(spy.biases.last, 0)
     }
     func testTheSlowestStopIsSentAsTheLongExposureNotClamped() {
         let (m, spy, _) = spied(slowest: 1)

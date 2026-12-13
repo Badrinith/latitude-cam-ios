@@ -39,7 +39,7 @@ struct DialView: View {
         let automatic = model.dial.stop.value == nil && model.dial.ladders[lit]?.autoIndex != nil   // on its automatic stop: "A" over the camera's live value
         let scale = ControlStyle.dialScale(layout), strong = contrast == .increased
         ZStack(alignment: .topLeading) {
-            plate(band)
+            backing(drawn)
                 .frame(width: screen.width, height: screen.height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -197,18 +197,22 @@ struct DialView: View {
 
     // MARK: - Collar
 
-    /// The ring's glass. Its curved edges (the lip and the rim) are drawn by `CollarEdge`, so the straight ends carry no line.
-    @ViewBuilder private func plate(_ shape: Band) -> some View {
-        let strong = contrast == .increased
-        ZStack {
-            if reduceTransparency {
-                shape.fill(ControlStyle.plate)
-            } else {
-                Color.clear.glassEffect(.instrument, in: shape)
-                shape.fill(LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom))
+    /// What the ring sits on. Under the picture it has no plate: its ticks and keys sit straight on the room colour. Where it lies over
+    /// the picture (the open Duo's quarter ring, the folded Duo's half ring) it gets a smoked glass disc, enough to hold its ticks over
+    /// a bright sky.
+    @ViewBuilder private func backing(_ drawn: CGRect) -> some View {
+        if layout.dial == .quarter || layout.frame.maxY > layout.dialCentre.y - layout.dialRadius + 1 {
+            let c = layout.dialCentre, R = layout.dialRadius
+            let disc = Path(ellipseIn: CGRect(x: c.x - R, y: c.y - R, width: 2 * R, height: 2 * R)).intersection(Path(drawn))
+            ZStack {
+                if reduceTransparency {
+                    disc.fill(ControlStyle.plate)
+                } else {
+                    Rectangle().fill(.ultraThinMaterial).clipShape(disc)
+                    disc.fill(Color(hex: 0x05070A).opacity(0.45))
+                }
             }
         }
-        .outerShadow(shape, color: strong ? nil : .black.opacity(0.35), radius: 16, y: -8)
     }
 
     /// The ring's extent, as the mockup draws it: a half ring rising from the bottom edge, or a quarter ring in a bottom corner.

@@ -15,7 +15,12 @@ public struct RawDecoder: Sendable {
         public var longEdge: Int? = nil
         /// false switches Core Image's lens correction off; true leaves the file's own default alone.
         public var lensCorrection = true
-        public init(longEdge: Int? = nil, lensCorrection: Bool = true) { self.longEdge = longEdge; self.lensCorrection = lensCorrection }
+        /// The store's layer the file is read from (.sensorRAW or .proRAW): the authority on which kind of profile applies.
+        /// Nil falls back to the file's own local-tone-map flag.
+        public var kind: Source? = nil
+        public init(longEdge: Int? = nil, lensCorrection: Bool = true, kind: Source? = nil) {
+            self.longEdge = longEdge; self.lensCorrection = lensCorrection; self.kind = kind
+        }
         init(classicDecoder: Bool, longEdge: Int? = nil, lensCorrection: Bool = true) {
             self.classicDecoder = classicDecoder
             self.longEdge = longEdge
@@ -32,8 +37,12 @@ public struct RawDecoder: Sendable {
     private let context: CIContext
     private static let space = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!  // a built-in named space, present on every OS we support
 
-    public init(gpu: GPU) {
+    /// The profiles a RAW is matched against; `CameraProfiles.shipped` unless a test passes its own.
+    private let profiles: [CameraProfile]
+
+    public init(gpu: GPU, profiles: [CameraProfile] = CameraProfiles.shipped) {
         self.gpu = gpu
+        self.profiles = profiles
         context = CIContext(mtlCommandQueue: gpu.developQueue, options: [
             .workingColorSpace: Self.space, .outputColorSpace: Self.space,
             .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false,
@@ -64,22 +73,36 @@ public struct RawDecoder: Sendable {
 
     /// A file that is not a RAW (the camera's own HEIF or JPEG), upright, with its extent at the origin; nil for a RAW file,
     /// which takes the RAW path unchanged. Rendering through `context` colour-manages it from its embedded profile into the
-    /// working space, so it lands as linear light like a RAW does.
+    /// working space, so it lands as linear light like a RAW does. The camera already gave it a tone curve, so the develop
+    /// pass's curve is undone here, as the viewfinder's frames are, or the still would get two curves and come out dark.
     /// Told apart by the file's name (the store names the layers), not its bytes: CIRAWFilter opens HEIF and JPEG too, and a
     /// file named as a RAW, or with no image type in its name, keeps the RAW path whatever it holds.
     func processed(_ url: URL) throws -> CIImage? {
-        guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image), !type.conforms(to: .rawImage)
-        else { return nil }
+        guard Self.isProcessed(url) else { return nil }
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
               !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
-        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        return try DisplayCurveUndo.apply(to: image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY)))
+    }
+
+    /// True for a file named as a non-RAW image (see `processed`).
+    static func isProcessed(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) && !type.conforms(to: .rawImage)
+    }
+
+    /// The profile for a RAW already open: its model and lens from the filter's own properties, its kind from `kind` (the store's
+    /// layer) or, when none is given, from the local tone map.
+    func profile(for f: CIRAWFilter, kind: Source? = nil) -> CameraProfile? {
+        guard !profiles.isEmpty, let id = CameraProfiles.identity(f.properties, kind: kind ?? CameraProfiles.guessedKind(of: f))
+        else { return nil }
+        return CameraProfiles.profile(model: id.model, lens: id.lens, kind: id.kind, in: profiles)
     }
 
     /// The whole frame from a file already open. Leaves the filter at full scale, ready for `upright`.
     func decode(_ f: CIRAWFilter, _ options: Options) throws -> LinearImage {
-        let full = try upright(f).extent.size
+        let full = try upright(f, kind: options.kind).extent.size
         guard let longEdge = options.longEdge, longEdge > 0 else {
-            return try render(upright(f), size: full, fullSize: full, wholeFrame: true)
+            return try render(upright(f, kind: options.kind), size: full, fullSize: full, wholeFrame: true)
         }
         let scale = CGFloat(longEdge) / max(full.width, full.height)
         let size = full.width >= full.height
@@ -87,7 +110,7 @@ public struct RawDecoder: Sendable {
             : CGSize(width: max(1, (full.width * scale).rounded()), height: CGFloat(longEdge))
         f.scaleFactor = Float(min(1, scale))            // let the decoder do the work at the smaller size
         defer { f.scaleFactor = 1 }
-        let image = try upright(f)
+        let image = try upright(f, kind: options.kind)
         // Clamp first so edge pixels sample real neighbours, not transparent ones, then crop back to the target.
         let fit = image.clampedToExtent()
             .transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width, y: size.height / image.extent.height))
@@ -109,7 +132,7 @@ public struct RawDecoder: Sendable {
     /// The upright full size `decode` reports as `fullSize`, from the same filter and orientation, without rendering.
     public func fullSize(_ url: URL, _ options: Options = .init()) throws -> CGSize {
         if let image = try processed(url) { return image.extent.size }
-        return try upright(open(url, options)).extent.size
+        return try upright(open(url, options), kind: options.kind).extent.size
     }
 
     /// One tile of the full-size image, in full-size pixel coordinates with the origin top-left.
@@ -118,7 +141,7 @@ public struct RawDecoder: Sendable {
     public func decode(_ url: URL, region: CGRect, _ options: Options = .init()) throws -> LinearImage {
         let region = try Self.pixelAligned(region)     // checked before opening the file
         if let image = try processed(url) { return try decode(image, region: region) }
-        return try decode(upright(open(url, options)), region: region)
+        return try decode(upright(open(url, options), kind: options.kind), region: region)
     }
 
     /// One tile, as above, from the upright image of a file already open. A CIImage is a recipe for pixels, not pixels:
@@ -148,22 +171,26 @@ public struct RawDecoder: Sendable {
         return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
-    /// Opens the file: one CIRAWFilter with the camera's look switched off. Its `upright` image renders any number of regions.
+    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets a fixed +0.7. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
         Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
         guard let f = CIRAWFilter(imageURL: url), f.nativeSize.width > 0, f.nativeSize.height > 0 else {
             throw RawError.unreadable
         }
-        f.baselineExposure = 0
         f.shadowBias = 0
         f.boostAmount = 0
-        f.localToneMapAmount = 0
         f.isGamutMappingEnabled = false
         f.extendedDynamicRangeAmount = 1
-        // With Apple's boost off, a RAW lands about 0.7 stop darker than the camera's own rendering of the same shot, which
-        // is what the viewfinder showed. shortcut: measured on one iPhone 12 MP RAW; recheck with ProRAW and more scenes.
-        f.exposure = 0.7
+        // Boost stays off: it is the camera's global tone curve, and the develop pass draws its own.
+        // A ProRAW (it has a local tone map) carries the camera's rendering intent: its baselineExposure is the gain applied past
+        // the sensor (several stops in dim light) and its tone map lifts the mid tones. The viewfinder showed both, so both stay;
+        // the map is per pixel, so tiles agree. A Bayer RAW carries no such intent (its baselineExposure is near zero), so it
+        // gets the +0.7 stop measured on iPhone Bayer RAWs instead.
+        if !f.isLocalToneMapSupported {
+            f.baselineExposure = 0
+            f.exposure = 0.7
+        }
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {
             // The header does not say which version is the machine-learning one. Version 9 is assumed because it arrived
@@ -178,8 +205,9 @@ public struct RawDecoder: Sendable {
     }
 
     /// The filter's output, already turned upright by its orientation, moved so its extent starts at zero.
-    func upright(_ f: CIRAWFilter) throws -> CIImage {
-        guard let image = f.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
+    func upright(_ f: CIRAWFilter, kind: Source? = nil) throws -> CIImage {
+        guard var image = f.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
+        if let profile = profile(for: f, kind: kind) { image = profile.apply(to: image) }   // the one place a RAW is profiled: every path goes through here
         return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 

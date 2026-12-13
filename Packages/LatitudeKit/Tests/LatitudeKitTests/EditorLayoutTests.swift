@@ -23,9 +23,11 @@ final class EditorLayoutTests: XCTestCase {
         for i in rects.indices { for j in rects.indices where j > i {
             XCTAssertFalse(rects[i].1.intersects(rects[j].1), "\(tag): \(rects[i].0) overlaps \(rects[j].0)")
         } }
-        // The key row (close, undo, redo, compare, save) is 48 pt everywhere: the owner asked for bigger, easier keys.
-        for (n, r) in rects.prefix(5) { XCTAssertGreaterThanOrEqual(r.width, 48, "\(tag): \(n) narrow"); XCTAssertGreaterThanOrEqual(r.height, 48, "\(tag): \(n) short") }
-        XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 44, tag)
+        // Every round key is the camera's 52 pt tool size, Save too at its narrowest (it then shows its check alone).
+        for (n, r) in rects.prefix(5) { XCTAssertGreaterThanOrEqual(r.width, 52, "\(tag): \(n) narrow"); XCTAssertGreaterThanOrEqual(r.height, 52, "\(tag): \(n) short") }
+        XCTAssertEqual(L.actions.width, 4 * 52 + 3 * 8, accuracy: 0.01, "\(tag): action keys")
+        XCTAssertEqual(L.done.minY, L.actions.minY, "\(tag): Save sits in the bottom row")
+        XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 52, tag)
         XCTAssertEqual(L.picture.width / L.picture.height, aspect, accuracy: 0.01, "\(tag): picture shape")
         XCTAssertEqual(L.twoPanes, s.size.width > s.size.height, tag)
         // The minimums hold on every screen but the synthetic 640x300, which gets the fallback (the panel keeps what is left).
@@ -33,10 +35,10 @@ final class EditorLayoutTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(L.panel.height, 132, "\(tag): panel")
             XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 200, "\(tag): picture short edge")
         } else {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 96, "\(tag): panel fallback")   // 4 pt went to the 48 pt key row
+            XCTAssertGreaterThanOrEqual(L.panel.height, 84, "\(tag): panel fallback")   // 16 pt went to the 52 pt key and bottom rows
             XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 180, "\(tag): picture fallback")
         }
-        if !L.twoPanes { XCTAssertGreaterThanOrEqual(L.actions.maxY, limit - 8 - 0.01, "\(tag): column leaves height unused") }
+        if !L.twoPanes { XCTAssertGreaterThanOrEqual(L.done.maxY, limit - 8 - 0.01, "\(tag): column leaves height unused") }
         if s.name == "Duo open 951x669" {
             XCTAssertLessThanOrEqual(L.picture.maxX, s.fold!.minX, tag)
             XCTAssertGreaterThanOrEqual(L.panel.minX, s.fold!.maxX, tag)
@@ -56,12 +58,13 @@ final class EditorLayoutTests: XCTestCase {
         XCTAssertEqual(L.picture.width, 201, accuracy: 1.5)   // the panel takes all but what the picture's short edge needs
     }
 
-    func testTheKeyRowIsCloseLeftSaveRightAndTheRestCentred() {
+    func testCloseLeftTheRestRightAndSaveAtTheFoot() {
         let s = CameraLayoutTests.screens.first { $0.name == "402x874" }!
         let L = EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 4.0 / 3.0)
-        XCTAssertEqual(L.redo.midX, s.size.width / 2, accuracy: 0.5)
-        XCTAssertLessThan(L.back.maxX, L.undo.minX); XCTAssertLessThan(L.compare.maxX, L.done.minX)
-        XCTAssertEqual(L.picture.width, s.size.width, accuracy: 0.5)   // edge to edge
+        XCTAssertEqual(L.back.minX, 12, accuracy: 0.5); XCTAssertEqual(L.compare.maxX, s.size.width - 12, accuracy: 0.5)
+        XCTAssertEqual(L.redo.minX - L.undo.minX, 60, accuracy: 0.01); XCTAssertEqual(L.compare.minX - L.redo.minX, 60, accuracy: 0.01)
+        XCTAssertEqual(L.done.maxX, s.size.width - 12, accuracy: 0.5); XCTAssertGreaterThan(L.done.minY, L.panel.maxY)
+        XCTAssertGreaterThanOrEqual(L.picture.width, s.size.width - 16)   // all but edge to edge: the panel keeps its 300 pt
     }
 
     func testNonsenseInputReturns() {

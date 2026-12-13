@@ -1,4 +1,5 @@
 import Foundation
+import LatitudeKit
 
 /// Everything about the app and its maker that Settings, the review prompt and the support pages show, in one place.
 /// Values the owner has not given yet are nil or empty, and whatever shows them stays hidden until they are filled in.
@@ -60,16 +61,22 @@ enum AppInfo {
         Section(title: "Contact",
                 body: "Use Email support in Settings › Support, or write to badrinathgovindan2026@gmail.com. Your mail app opens with a new message, and we only get what you choose to send."),
     ]
+    /// Support's sentence on what the films are: it says so once any stock is modelled on its real film.
+    static func filmStyle(_ stocks: [FilmStock]) -> String {
+        stocks.contains(where: \.isModelled) ? "Most films are in the style of classic stocks; a few are modelled on the real film and named for it."
+            : "The films are in the style of classic stocks, not exact copies."
+    }
+
     /// Support: questions and answers, shown in Settings. Written in docs/support.md too.
     static let support: [Section] = [
         Section(title: "Changing film",
-                body: "Swipe up or down on the film key to change film, or double-tap it to see every stock. The films are in the style of classic stocks, not exact copies.\n\nPartway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit."),
+                body: "Swipe up or down on the film key to change film, or double-tap it to see every stock. \(filmStyle(FilmStock.all))\n\nPartway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit."),
         Section(title: "Pro controls and the dial",
                 body: "With Pro on, the manual controls show. With it off, the camera sets exposure, focus and white balance itself.\n\nTap a key (shutter speed, ISO, aperture, focus or white balance), then turn the glass ring. It ticks at each third of a stop. The reset key sets every key back to automatic. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.\n\nRest a finger on the lens to lock exposure and focus, and press it to take the picture. To move the dial to the other hand, use Settings › Controls › Dial side."),
         Section(title: "Where your photographs are saved",
-                body: "Every shot is kept twice. Film-Prograph keeps the negative in its own rolls, and adds the developed photograph to Apple Photos, in an album called Film-Prograph. When you shoot RAW, the RAW file is attached to that photo.\n\nWhen you edit a frame in Film-Prograph, the photo in Photos is updated to match. The negative itself is never changed.\n\nIf Photos access is off, or Photos can't take a picture, the frame is still kept in Film-Prograph and shows as not in Photos."),
+                body: "Every shot is kept twice. Film-Prograph keeps the negative in its own rolls, and adds the developed photograph to Apple Photos, in an album called Film-Prograph. When you shoot RAW, the RAW file is attached to that photo.\n\nWhen you edit a frame in Film-Prograph, the photo in Photos is updated to match. The negative itself is never changed.\n\nIf Photos access is off, or Photos can't take a picture, the frame is still kept in Film-Prograph and shows as not in Photos.\n\nImport opens photos from your library. Film-Prograph keeps its own copy, and your originals are never changed."),
         Section(title: "RAW, JPEG, HEIF and full resolution",
-                body: "Choose in Settings › Saved layers.\n• RAW keeps the untouched sensor data, as a DNG file.\n• RAW + JPEG keeps both files for each shot.\n• HEIF makes small files; JPEG opens anywhere. Both are processed by Apple.\n\nIn Photos, a shot kept as RAW shows as RAW + JPEG even if you chose RAW alone: the photo is the film-developed picture, and the untouched RAW is attached to it.\n\nResolution is 12 MP or full resolution. RAW at full resolution needs ProRAW. Where this iPhone can't keep exactly what you chose, Film-Prograph uses the nearest it can and says so under the choices."),
+                body: "Choose in Settings › Controls.\n• RAW keeps the untouched sensor data, as a DNG file.\n• RAW + JPEG keeps both files for each shot.\n• HEIF makes small files; JPEG opens anywhere. Both are processed by Apple.\n\nIn Photos, a shot kept as RAW shows as RAW + JPEG even if you chose RAW alone: the photo is the film-developed picture, and the untouched RAW is attached to it.\n\nResolution is 12 MP or full resolution. RAW at full resolution needs ProRAW. Where this iPhone can't keep exactly what you chose, Film-Prograph uses the nearest it can and says so under the choices."),
         Section(title: "Lenses and the front camera",
                 body: "Tap the lens key to step through the back lenses. Swipe up or down on it to reach every lens, the front camera included."),
         Section(title: "The iPhone Duo",
@@ -77,7 +84,7 @@ enum AppInfo {
         Section(title: "Recipes",
                 body: "A recipe is a film and a set of edits. In the editor, save an edit as a recipe, then put it on other frames.\n\nTo share one, open a roll and tap Share recipe: it sends a .latrecipe file with the film and edits of the roll's newest frame. To add a recipe someone sent you, open the .latrecipe file from Messages, Mail, Files or AirDrop and choose Film-Prograph. It appears in your recipes. A recipe file holds no picture and nothing about you."),
         Section(title: "Exporting photographs",
-                body: "In a roll, select the frames you want and tap Export, then choose Web, Wide colour or Print. Export makes copies for the share sheet; the negatives are always kept."),
+                body: "In a roll, select the frames you want and tap Export, then choose Web, Wide colour, HDR or Print. Export makes copies for the share sheet; the negatives are always kept."),
         Section(title: "Freeing storage",
                 body: "Settings › Storage shows how much space Film-Prograph uses, roll by roll. Delete RAWs removes a roll's frames from Film-Prograph; their photos in Apple Photos stay. Frames that are not in Photos would be gone for good, and Film-Prograph tells you before deleting them.\n\nTo remove one frame, open it and tap Delete. Developed previews are a cache that iOS can clear on its own when space runs low."),
         Section(title: "Camera or Photos access refused",

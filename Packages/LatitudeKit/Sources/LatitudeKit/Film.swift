@@ -14,15 +14,16 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
     public let mono: SIMD3<Double>?      // nil for colour; black and white mixes to luminance times this
     public let grain: Double, halation: Double   // 0...1; halation is stored, not yet drawn
     public let shoulder: Double          // white point in multiples of mid grey; larger keeps more highlight
+    public let model: FilmModel?         // nil unless a passed, valid model of the real film ships for this stock
 
     init(id: String, name: String, contrast: Double, shoulder: Double, gains: SIMD3<Double>,
          family: FilmFamily = .negative, character: String = "", saturation: Double = 1,
          shadowTint: SIMD3<Double> = .zero, highlightTint: SIMD3<Double> = .zero, fade: Double = 0,
-         mono: SIMD3<Double>? = nil, grain: Double = 0.18, halation: Double = 0) {
+         mono: SIMD3<Double>? = nil, grain: Double = 0.18, halation: Double = 0, model: FilmModel? = nil) {
         self.id = id; self.name = name; self.family = family; self.character = character
         self.gains = gains; self.contrast = contrast; self.saturation = saturation
         self.shadowTint = shadowTint; self.highlightTint = highlightTint; self.fade = fade
-        self.mono = mono; self.grain = grain; self.halation = halation; self.shoulder = shoulder
+        self.mono = mono; self.grain = grain; self.halation = halation; self.shoulder = shoulder; self.model = model
     }
 
     /// One row in the mockup's order; grain and halation as the mockup gives them, 0...100.
@@ -34,7 +35,8 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
                   highlightTint: highlightTint, fade: fade, mono: mono, grain: grain / 100, halation: halation / 100)
     }
 
-    public static let all: [FilmStock] = [
+    /// The 21 stocks before any model is attached.
+    static let base: [FilmStock] = [
         FilmStock("Neutral 200", .negative, [1, 1, 1], 1, 1, [0, 0, 0], [0, 0, 0], 0, nil, 18, 10, "Film-Prograph's own clean base"),
         FilmStock("Petal 160", .negative, [1.03, 1, 0.95], 0.9, 0.9, [0, 0.005, 0.01], [0.03, 0.01, -0.01], 0.06, nil, 12, 12, "Soft contrast, gentle and a little warm"),
         FilmStock("Blush 400", .negative, [1.05, 1, 0.93], 0.94, 0.95, [-0.005, 0.005, 0.015], [0.04, 0.02, -0.02], 0.05, nil, 22, 18, "Warm pastel colour with open shadows"),
@@ -57,6 +59,21 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
         FilmStock("Snap 640", .instant, [0.98, 1.02, 1.04], 0.86, 0.82, [0.02, 0.04, 0.06], [0.04, 0.04, 0], 0.3, nil, 16, 14, "Faded and soft, a little cyan"),
         FilmStock("Snap Cream", .instant, [1.08, 1, 0.9], 0.88, 0.9, [0.05, 0.03, 0], [0.05, 0.04, -0.02], 0.26, nil, 16, 14, "Faded, with a cream cast"),
     ]
+
+    public static let all: [FilmStock] = base.map { $0.attaching(FilmModels.shipped) }
+
+    /// The stock shows the real film's name only when its model passed and the owner cleared it; `id` never changes.
+    public var isModelled: Bool { model.map { $0.passed && $0.cleared } ?? false }
+
+    /// This stock with the model for its id from `models`, if any; the lookup is injectable for tests.
+    /// A passed and cleared model also gives the stock the real film's name and "Modelled on <name>".
+    public func attaching(_ models: [FilmModel]) -> FilmStock {
+        guard let m = models.first(where: { $0.stockID == id }) else { return self }
+        let real = m.passed && m.cleared
+        return FilmStock(id: id, name: real ? m.realName : name, contrast: contrast, shoulder: shoulder, gains: gains, family: family,
+                         character: real ? "Modelled on \(m.realName)" : character, saturation: saturation, shadowTint: shadowTint, highlightTint: highlightTint, fade: fade, mono: mono,
+                         grain: grain, halation: halation, model: m)
+    }
 
     public static let neutral200 = all[0]
 

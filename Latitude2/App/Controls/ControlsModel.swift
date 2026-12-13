@@ -28,6 +28,27 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         didSet { guard isPro != oldValue else { return }; Preferences.pro = isPro; send() }
     }
 
+    /// Exposure compensation in thirds of a stop, within ±3 EV. Kept whether or not Pro is on; only the reset clears it. Observed, so
+    /// a design's wheel or edge print redraws when it moves.
+    private var biasThirds = 0 { didSet { send() } }
+    var bias: Double { Double(biasThirds) / 3 }
+    /// "0 EV", "+⅓ EV", "−1⅔ EV", "+3 EV".
+    var biasLabel: String { Self.biasNumber(biasThirds) + " EV" }
+    /// "0", "+⅓", "−1⅔", "+3": a bias in thirds, without its unit.
+    static func biasNumber(_ thirds: Int) -> String {
+        let (whole, third) = (abs(thirds) / 3, abs(thirds) % 3)
+        let number = (whole == 0 && third != 0 ? "" : String(whole)) + ["", "⅓", "⅔"][third]
+        return thirds == 0 ? "0" : (thirds < 0 ? "−" : "+") + number
+    }
+    /// Moves the bias by `thirds` (negative for darker), a tick for each third it moves and a wall at ±3.
+    func nudgeBias(_ thirds: Int) {
+        let moved = min(max(biasThirds + thirds, -9), 9)
+        for _ in 0..<abs(moved - biasThirds) { feel.play(.tick) }
+        if moved != biasThirds + thirds { feel.play(.wall) }   // asked for more than is left
+        biasThirds = moved
+    }
+    @ObservationIgnored private var sentBias = 0.0
+
     private var limits: CameraLimits
     /// The tint a grey-card reading found; kept while the WB dial turns, cleared on AUTO.
     @ObservationIgnored var whiteTint = 0.0
@@ -114,6 +135,16 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             return KeyFace(name: Self.name(key), value: value, mark: mark, isLit: key == dial.lit)
         }
     }
+
+    /// The lens has more than one aperture to choose (the iPhone 18 Pro's variable aperture): its ladder has an automatic stop.
+    var apertureVaries: Bool { dial.ladders[.aperture]?.autoIndex != nil }
+
+    /// A design's Pro keys, in its own order, with aperture only where the lens's aperture varies: a fixed one is no key to turn.
+    nonisolated static func proKeys(_ keys: [ControlKey], apertureVaries: Bool) -> [ControlKey] { apertureVaries ? keys : keys.filter { $0 != .aperture } }
+    func proKeys(_ keys: [ControlKey]) -> [ControlKey] { Self.proKeys(keys, apertureVaries: apertureVaries) }
+
+    /// The meter's offset in stops (positive is over); nil until the camera reports.
+    var meterStops: Double? { readback?.meterOffset.isFinite == true ? readback?.meterOffset : nil }
 
     /// The meter's offset in thirds of a stop, as the readout shows it: "EV 0", "EV −⅓", "EV +1⅔"; "EV —" until the camera reports.
     var ev: String {
@@ -249,6 +280,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// dropped, the lens rest's hold released. The lit key stays lit; Pro stays on. A light click, a toast, and VoiceOver hears it.
     func resetToAutomatic() {
         dial = DialModel(ladders: dial.ladders, lit: dial.lit)
+        biasThirds = 0
         restrict()
         greyCard = false; cardKelvin = nil; whiteTint = 0; cardRefusal = nil
         holdTask?.cancel(); holdFired = false
@@ -270,6 +302,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// A swipe passing a detent, such as the next film on the cartridge.
     func detent() { feel.play(.tick) }
+    /// A step asked past the end of a list, such as the last film: the end stop.
+    func wall() { feel.play(.wall) }
 
     func lensRested() {
         guard !isLocked else { return }
@@ -407,6 +441,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         if kelvin == nil { whiteTint = 0 }             // automatic has no tint to keep
         let orders = isPro ? Orders(exposure: plan.command, focus: dial.stop(for: .focus).value, kelvin: kelvin, tint: whiteTint)
                            : Orders(exposure: .automatic, focus: nil, kelvin: nil, tint: 0)
+        if sentBias != bias { sentBias = bias; camera.setBias(bias) }
         let last = sent
         sent = orders
         if last?.exposure != orders.exposure { camera.setExposure(orders.exposure) }

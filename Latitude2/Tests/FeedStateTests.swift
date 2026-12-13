@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Latitude2
 
@@ -32,4 +33,15 @@ final class FeedStateTests: XCTestCase {
         XCTAssertEqual(FeedState.next(.failed("x"), .interrupted("y")), .failed("x"))
     }
     func testNoCameraIgnoresAStart() { XCTAssertEqual(FeedState.next(.noCamera, .started), .noCamera) }
+}
+
+
+/// The camera's gains, read just after a switch to the front camera, can lie outside 1...max; converting those threw and ended the app.
+final class WhiteBalanceGainsTests: XCTestCase {
+    func testGainsAreClampedIntoTheDevicesRangeAndNotANumberBecomesOne() {
+        let g = AVCaptureDevice.WhiteBalanceGains(redGain: 0, greenGain: .nan, blueGain: 9).clamped(max: 4)
+        XCTAssertEqual(g.redGain, 1); XCTAssertEqual(g.greenGain, 1); XCTAssertEqual(g.blueGain, 4)
+        let ok = AVCaptureDevice.WhiteBalanceGains(redGain: 1.8, greenGain: 1, blueGain: 2.2).clamped(max: 4)
+        XCTAssertEqual(ok.redGain, 1.8); XCTAssertEqual(ok.blueGain, 2.2)
+    }
 }
