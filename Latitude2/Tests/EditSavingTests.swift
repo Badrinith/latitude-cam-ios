@@ -201,4 +201,27 @@ import LatitudeKit
         _ = try await d.saveEdit(n.id, recipe: { var r = edited(); r.exposure = -0.4; return r }()).value
         XCTAssertEqual(lib.saved.count, 1); XCTAssertNotNil(lib.edits[lib.saved[0].id])
     }
+
+    func testChangingFilmLeavesUnsavedImportedFramesOutOfPhotos() async throws {
+        let (d, lib, root) = try make()
+        let roll = try await d.rolls.startImport(at: Date())
+        var made: [Negative] = []
+        for i in 0..<3 {
+            let file = try ProcessedHEIF.grey(UInt8(100 + i), in: root)
+            // The last one was saved once, so it has a photo of its own in Photos.
+            let asset = i == 2 ? try await lib.save(photo: file, raw: nil, shotAt: Date()) : nil
+            var n = Negative(id: UUID(), rollID: roll.id, shotAt: Date(timeIntervalSince1970: 1_000 + Double(i)), recipe: .neutral,
+                             layers: [.processed], processed: true, photosAssetID: asset)
+            n.imported = ImportedFrom(assetID: "picked-\(i)", at: Date())
+            try await d.store.add(n, files: [.processed: file])
+            made.append(n)
+        }
+        let changed = try await d.changeFilm(of: roll.id, to: FilmStock.stock(id: "harvest-200"))
+        XCTAssertEqual(changed, 3)
+        for _ in 0..<100 where lib.edits.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(lib.saved.count, 1)                                  // nothing new written for the unsaved imports
+        XCTAssertEqual(Array(lib.edits.keys), [try XCTUnwrap(made[2].photosAssetID)])
+        for n in made.prefix(2) { let back = try await d.store.negative(n.id); XCTAssertNil(back.photosAssetID) }
+    }
 }

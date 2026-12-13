@@ -123,6 +123,8 @@ struct SettingsScreen: View {
     /// `importedNotInPhotos`: how many of those were imported from Photos; their originals stay there, so they are not lost.
     static func deleteMessage(frames n: Int, notInPhotos k: Int, importedNotInPhotos m: Int = 0) -> String {
         guard m > 0 else { return deleteMessage(frames: n, notInPhotos: k) }
+        // Every frame not in Photos is an import: nothing is lost, so no "Apple Photos stay" line beside the originals one.
+        if k == m { return n == 1 ? "It leaves Film-Prograph. " + originalStays : "Its \(n) frames leave Film-Prograph. The originals stay in your Photos library." }
         return deleteMessage(frames: n, notInPhotos: k - m) + " " + originalStays
     }
     static let originalStays = "The original stays in your Photos library."

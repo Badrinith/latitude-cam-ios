@@ -21,6 +21,10 @@ struct NegativeSheet: View {
     static func sourceLines(_ n: Negative) -> [String] {
         (n.imported != nil ? [importedLine] : []) + (n.processed ? [processedLine] : [])
     }
+    /// "In Photos · Yes/No"; nil for an imported frame never saved, whose source line already says it came from Photos.
+    static func inPhotosLine(_ n: Negative, inPhotos: Bool) -> String? {
+        n.imported != nil && n.photosAssetID == nil ? nil : "In Photos · \(inPhotos ? "Yes" : "No")"
+    }
     static let processedLine = "Processed negative: the camera's own photo, with less room to change."
     /// The measured colour error of a frame's RAW profile as the app words it, one decimal in the reader's locale.
     static func profileLine(_ p: CameraProfile?, locale: Locale = .current) -> String {
@@ -216,10 +220,12 @@ struct NegativeSheet: View {
         let sources = [Source.sensorRAW, .proRAW, .processed].filter { n.layers.contains($0.layer) }
         let chosen = Source.chosen(for: n)
         return HStack(spacing: 12) {
-            Text("In Photos · \(model.inPhotos(n) ? "Yes" : "No")").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(ControlStyle.text)
-                .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: CameraLayout.toolSide)
-                .instrumentGlass(in: .capsule)
+            if let line = Self.inPhotosLine(n, inPhotos: model.inPhotos(n)) {
+                Text(line).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .foregroundStyle(ControlStyle.text)
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: CameraLayout.toolSide)
+                    .instrumentGlass(in: .capsule)
+            }
             Menu {
                 Picker("Develop from", selection: Binding(get: { chosen }, set: { if $0 != chosen { develop($0) } })) {
                     ForEach(sources, id: \.self) { Text(Self.name($0)).tag($0) }

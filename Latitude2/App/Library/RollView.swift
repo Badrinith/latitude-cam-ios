@@ -169,10 +169,14 @@ struct RollView: View {
         .padding(.bottom, 24)
     }
 
+    /// The NOT IN PHOTOS tag; an imported frame never saved has its original in Photos, so it has none.
+    static func showsNotInPhotos(_ n: Negative, inPhotos: Bool) -> Bool { !inPhotos && (n.imported == nil || n.photosAssetID != nil) }
+
     /// A frame with its number on the photo, a red LOST tag (or a quiet NOT IN PHOTOS one), and while choosing a ring that
     /// turns into the amber check, with the amber edge round a chosen frame.
     private func cell(_ n: Negative, number: Int) -> some View {
         let inPhotos = model.inPhotos(n), lost = Self.lostHighlights(n), on = selected.contains(n.id)
+        let notInPhotos = Self.showsNotInPhotos(n, inPhotos: inPhotos)
         let shape = RoundedRectangle(cornerRadius: 12)
         return FrameThumb(negative: n, images: images, corner: 12)
             .overlay(alignment: .bottomLeading) {
@@ -181,7 +185,7 @@ struct RollView: View {
                     .padding(.leading, 7).padding(.bottom, 6)
             }
             .overlay(alignment: .bottomTrailing) {
-                if lost || !inPhotos {
+                if lost || notInPhotos {
                     Text(lost ? Self.lostTag(n) : "NOT IN PHOTOS").font(.system(size: 9, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                         .padding(.horizontal, 5).padding(.vertical, 2)

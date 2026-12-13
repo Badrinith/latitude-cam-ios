@@ -24,6 +24,8 @@ When you edit a frame in Film-Prograph, the photo in Photos is updated to match.
 
 If Photos access is off, or Photos can't take a picture, the frame is still kept in Film-Prograph and shows as not in Photos.
 
+Import opens photos from your library. Film-Prograph keeps its own copy, and your originals are never changed.
+
 ## RAW, JPEG, HEIF and full resolution
 
 Choose in Settings › Saved layers.

@@ -33,7 +33,7 @@ struct FrameViewer: View {
 
     static func deleteTitle(frame number: Int) -> String { "Delete Frame \(String(format: "%02d", number))?" }
     static func deleteMessage(inPhotos: Bool, imported: Bool = false) -> String {
-        if imported && !inPhotos { return "Film-Prograph's copy is removed. \(SettingsScreen.originalStays)" }
+        if imported { return "Film-Prograph's copy is removed. " + (inPhotos ? "The photo in Apple Photos stays." : SettingsScreen.originalStays) }
         return inPhotos ? "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays."
                  : "This frame is not in Photos. Deleting it removes it for good."
     }

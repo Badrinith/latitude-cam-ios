@@ -38,6 +38,7 @@ extension Darkroom {
     /// frame's Photos update. A failed store write stops the run and throws; frames already written stay changed.
     /// shortcut: the update starts for unlinked frames too (the queue adds them, as a saved edit does), so a frame whose develop is
     /// under way, with the old film already read, still ends as one photo with the new film.
+    /// An imported frame never saved to Photos is not sent: a film change is not a save of that frame.
     @discardableResult func changeFilm(of roll: UUID, to stock: FilmStock, forgetting: (UUID) async -> Void = { _ in }) async throws -> Int {
         _ = try await rolls.setStock(stock.id, for: roll)
         var changed = 0
@@ -46,7 +47,7 @@ extension Darkroom {
             recipe.film.stockID = stock.id; recipe.film.grain = stock.grain
             try await store.setRecipe(recipe, for: n.id)
             await forgetting(n.id)
-            updatePhotos(n.id)
+            if n.photosAssetID != nil || n.imported == nil { updatePhotos(n.id) }
             changed += 1
         }
         return changed

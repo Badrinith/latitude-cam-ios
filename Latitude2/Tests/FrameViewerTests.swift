@@ -49,7 +49,8 @@ final class FrameViewerTests: XCTestCase {
     func testDeleteMessageForImportedFrames() {
         XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false, imported: true),
                        "Film-Prograph's copy is removed. The original stays in your Photos library.")
-        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true, imported: true), FrameViewer.deleteMessage(inPhotos: true))
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true, imported: true),
+                       "Film-Prograph's copy is removed. The photo in Apple Photos stays.")      // an imported JPEG or HEIC has no RAW
         XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false, imported: false), FrameViewer.deleteMessage(inPhotos: false))
     }
 }
