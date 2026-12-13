@@ -7,7 +7,7 @@ final class LoadedLayoutTests: XCTestCase {
     private func all(_ l: LoadedLayout) -> [(String, CGRect)] {
         [("picture", l.picture), ("memo", l.memo), ("counter", l.counter), ("lever", l.lever), ("shutter", l.shutter),
          ("edgeLine", l.edgeLine), ("ruler", l.ruler), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings),
-         ("proSwitch", l.proSwitch)]
+         ("pro", l.pro)]
     }
 
     func testLoadedFitsEveryPhone() {
@@ -24,7 +24,7 @@ final class LoadedLayoutTests: XCTestCase {
                 XCTAssertTrue(safeRect.contains(p), "\(tag) picture")
                 let centre = CGRect(x: p.minX + p.width / 3, y: p.minY + p.height / 3, width: p.width / 3, height: p.height / 3)
                 let targets = [("memo", l.memo), ("counter", l.counter), ("lever", l.lever), ("shutter", l.shutter), ("edgeLine", l.edgeLine),
-                               ("ruler", l.ruler), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings), ("proSwitch", l.proSwitch)]
+                               ("ruler", l.ruler), ("lens", l.lens), ("gallery", l.gallery), ("settings", l.settings), ("pro", l.pro)]
                 for (name, r) in targets {
                     XCTAssertGreaterThanOrEqual(r.width, 44, "\(tag) \(name)")
                     XCTAssertGreaterThanOrEqual(r.height, 44, "\(tag) \(name)")
@@ -37,7 +37,7 @@ final class LoadedLayoutTests: XCTestCase {
                     XCTAssertFalse(targets[i].1.intersects(targets[j].1), "\(tag) \(targets[i].0) overlaps \(targets[j].0)")
                 } }
             }
-            for ((name, r), (_, m)) in zip(all(right), all(left)) {
+            for ((name, r), (_, m)) in zip(all(right), all(left)) where !["settings", "pro"].contains(name) {   // those two stay put: DesignKeysTests
                 XCTAssertEqual(m.minX, phone.size.width - r.maxX, accuracy: 0.001, "\(phone.name) \(name) mirrors")
                 XCTAssertEqual(m.minY, r.minY, accuracy: 0.001, "\(phone.name) \(name)")
                 XCTAssertEqual(m.size, r.size, "\(phone.name) \(name)")

@@ -31,9 +31,7 @@ struct SheetScreen: View {
                 .simultaneousGesture(TapGesture().onEnded { close() })
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.14), lineWidth: 1).allowsHitTesting(false))
                 .offset(x: l.picture.minX, y: l.picture.minY)
-            key(l.settings, label: "Settings", action: deck.openSettings) {
-                Image(systemName: "gearshape.fill").font(.system(size: 18, weight: .semibold))
-            }
+            SettingsKey(press: c.press) { close(); deck.openSettings() }.place(l.settings)
             header.place(l.header)
             key(l.gallery, label: "Photos", action: deck.openGallery) {
                 Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .semibold))
@@ -41,7 +39,7 @@ struct SheetScreen: View {
             SheetSlip(controls: c).place(CGRect(x: l.picture.minX + 12, y: l.picture.minY + 12, width: l.picture.width - 24, height: 64))
             Leaf { readout.place(l.readout) }
             lensKey.place(l.lens)
-            proKey.place(l.pro)
+            ProKey(on: c.isPro, press: c.press) { deck.setPro(!c.isPro) }.place(l.pro)
             if let ruling {
                 Leaf { ruler(ruling).place(l.ruler) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 autoKey.place(l.auto)
@@ -174,26 +172,6 @@ struct SheetScreen: View {
             switch direction { case .increment: deck.stepLens(1); case .decrement: deck.stepLens(-1); @unknown default: break }
         }
         .accessibilityShowsLargeContentViewer { Text(deck.lens?.spoken ?? "Lens") }
-    }
-
-    /// Auto or Pro: a small key at the end of the settings line.
-    private var proKey: some View {
-        let pro = deck.controls.isPro
-        return Button { deck.setPro(!pro) } label: {
-            Text(pro ? "PRO" : "AUTO")
-                .font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(0.8)
-                .foregroundStyle(pro ? Sheet.ground : Sheet.accent)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .dynamicTypeSize(...DynamicTypeSize.large)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(pro ? AnyShapeStyle(Sheet.accent) : AnyShapeStyle(Sheet.glass), in: .rect(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Sheet.accent.opacity(0.6), lineWidth: 1))
-        }
-        .buttonStyle(SheetPress { deck.controls.press() })
-        .accessibilityLabel("Pro controls")
-        .accessibilityValue(pro ? "on" : "off, automatic")
-        .accessibilityHint("Shows the manual settings under the frame. Off, the camera sets exposure, focus and white balance itself.")
-        .accessibilityShowsLargeContentViewer { Text(pro ? "PRO" : "AUTO") }
     }
 
     /// TAP FOR AUTO, above the shrunk shutter while the ruler is out: every setting back to automatic.

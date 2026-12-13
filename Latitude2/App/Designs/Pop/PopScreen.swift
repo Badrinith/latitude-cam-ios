@@ -19,9 +19,7 @@ struct PopScreen: View {
                 .frame(width: deck.size.width, height: deck.size.height)
                 .accessibilityHidden(true)
             finder(l)
-            key(l.settings, face: Pop.cream, edge: Pop.creamEdge, label: "Settings", action: deck.openSettings) {
-                Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .bold))
-            }
+            SettingsKey(press: deck.controls.press, action: deck.openSettings).place(l.settings)
             key(l.gallery, face: Pop.cream, edge: Pop.creamEdge, label: "Photos", action: deck.openGallery) {
                 Image(systemName: "photo.on.rectangle").font(.system(size: 20, weight: .bold))
             }
@@ -29,7 +27,10 @@ struct PopScreen: View {
             flapTab.place(l.flap)
             filmKey.place(l.film)
             PopShutter(controls: c).place(l.shutter)
-            proKey.place(l.pro)
+            ProKey(on: c.isPro, press: c.press) {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.2)) { deck.setPro(!c.isPro) }
+            }
+            .place(l.pro)
             if flapOpen {
                 Leaf { flap(l) }.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -152,30 +153,6 @@ struct PopScreen: View {
             }
             .accessibilityActions { Button("All films") { deck.openFilmSheet() } }
             .accessibilityShowsLargeContentViewer { Text(deck.film.name) }
-    }
-
-    /// Auto or Pro, with its A/M switch.
-    private var proKey: some View {
-        let pro = deck.controls.isPro
-        return Button {
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.2)) { deck.setPro(!pro) }
-        } label: {
-            VStack(spacing: 8) {
-                Text(pro ? "PRO" : "AUTO").font(.system(size: 16, weight: .black, design: .rounded))
-                ZStack(alignment: pro ? .trailing : .leading) {
-                    Capsule().fill(Pop.recess).frame(width: 52, height: 24)
-                    Text(pro ? "M" : "A").font(.system(size: 11, weight: .black, design: .rounded)).foregroundStyle(Pop.cream)
-                        .frame(width: 26, height: 18).background(pro ? Pop.accent : Pop.teal, in: .capsule).padding(3)
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.large)
-        }
-        .buttonStyle(PopKey(face: pro ? Color(hex: 0xFFB48F) : Pop.cream, edge: pro ? Color(hex: 0xA8380A) : Pop.creamEdge,
-                            shape: RoundedRectangle(cornerRadius: 18)) { deck.controls.press() })
-        .accessibilityLabel("Pro controls")
-        .accessibilityValue(pro ? "on" : "off, automatic")
-        .accessibilityHint("Shows the manual controls on the wheels. Off, the camera sets exposure, focus and white balance itself.")
-        .accessibilityShowsLargeContentViewer { Text(pro ? "PRO" : "AUTO") }
     }
 
     /// The lens turret: the lens in use; a tap turns to the next, round every lens and the front camera.

@@ -47,7 +47,7 @@ final class PopLayoutTests: XCTestCase {
                         XCTAssertFalse(targets[i].1.intersects(targets[j].1), "\(tag) \(targets[i].0) overlaps \(targets[j].0)")
                     } }
                 }
-                for ((name, r), (_, m)) in zip(all(right), all(left)) {
+                for ((name, r), (_, m)) in zip(all(right), all(left)) where !["settings", "pro"].contains(name) {   // those two stay put: DesignKeysTests
                     XCTAssertEqual(m.minX, r.width == 0 ? 0 : phone.size.width - r.maxX, accuracy: 0.001, "\(phone.name) \(name) mirrors")
                     XCTAssertEqual(m.minY, r.minY, accuracy: 0.001, "\(phone.name) \(name)")
                     XCTAssertEqual(m.size, r.size, "\(phone.name) \(name)")

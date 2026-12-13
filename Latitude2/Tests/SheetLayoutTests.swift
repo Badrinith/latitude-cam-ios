@@ -37,7 +37,7 @@ final class SheetLayoutTests: XCTestCase {
                         XCTAssertGreaterThanOrEqual(r.height, 44, "\(tag) \(name)")
                         XCTAssertTrue(safeRect.contains(r), "\(tag) \(name) \(r) outside \(safeRect)")
                         XCTAssertFalse(r.contains(centre), "\(tag) \(name) over the picture's centre")
-                        if name != "header" && name != "settings" {   // all the hand reaches for is in the bottom 260 pt
+                        if !["header", "settings", "pro"].contains(name) {   // all the hand reaches for is in the bottom 260 pt; settings and Pro are every design's, at the top
                             XCTAssertGreaterThanOrEqual(r.minY, reach, "\(tag) \(name) out of reach")
                         }
                     }
@@ -51,14 +51,14 @@ final class SheetLayoutTests: XCTestCase {
                     }
                     XCTAssertFalse(l.readout.intersects(l.pro), tag)
                     XCTAssertFalse(l.lens.intersects(l.gallery), tag)
-                    // The lens is printed on the settings line, between the readout and the Pro key.
+                    // The lens is printed at the end of the settings line, after the readout.
                     XCTAssertEqual(l.lens.minY, l.readout.minY, tag)
                     XCTAssertFalse(l.lens.intersects(l.readout) || l.lens.intersects(l.pro), tag)
                 }
                 // The shutter is on the hand's side.
                 XCTAssertGreaterThan(right.shutter.midX, phone.size.width / 2)
                 XCTAssertLessThan(left.shutter.midX, phone.size.width / 2)
-                for ((name, r), (_, m)) in zip(all(right), all(left)) {
+                for ((name, r), (_, m)) in zip(all(right), all(left)) where !["settings", "pro"].contains(name) {   // those two stay put: DesignKeysTests
                     XCTAssertEqual(m.minX, r == .zero ? 0 : phone.size.width - r.maxX, accuracy: 0.001, "\(phone.name) \(name) mirrors")
                     XCTAssertEqual(m.minY, r.minY, accuracy: 0.001, "\(phone.name) \(name)")
                     XCTAssertEqual(m.size, r.size, "\(phone.name) \(name)")

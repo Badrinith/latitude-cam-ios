@@ -34,11 +34,11 @@ final class DropLayoutTests: XCTestCase {
                 XCTAssertLessThan(l.pro.maxY, size.height / 4, tag)
             }
             XCTAssertGreaterThan(right.bead.midX, size.width / 2, phone.name)
-            // The left hand mirrors.
-            for (name, a, b) in [("bead", left.bead, right.bead), ("settings", left.settings, right.settings), ("pro", left.pro, right.pro)] {
-                XCTAssertEqual(a.minX, size.width - b.maxX, accuracy: 0.001, "\(phone.name) \(name)")
-                XCTAssertEqual(a.minY, b.minY, accuracy: 0.001, "\(phone.name) \(name)")
-            }
+            // The left hand mirrors the bead; settings and Pro stay where every design has them.
+            XCTAssertEqual(left.bead.minX, size.width - right.bead.maxX, accuracy: 0.001, phone.name)
+            XCTAssertEqual(left.bead.minY, right.bead.minY, accuracy: 0.001, phone.name)
+            XCTAssertEqual(left.settings, right.settings, phone.name)
+            XCTAssertEqual(left.pro, right.pro, phone.name)
         }
     }
 

@@ -38,12 +38,8 @@ struct DropScreen: View {
         ZStack(alignment: .topLeading) {
             deck.picture.frame(width: deck.size.width, height: deck.size.height)
 
-            corner(l.settings, label: "Settings", action: deck.openSettings) {
-                Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .semibold))
-            }
-            corner(l.pro, label: "Pro controls", value: pro ? "on" : "off, automatic", action: { deck.setPro(!pro) }) {
-                Text("PRO").font(.system(size: 12, weight: .bold)).tracking(1.2).foregroundStyle(pro ? Drop.amber : .white)
-            }
+            SettingsKey(press: deck.controls.press, action: deck.openSettings).place(l.settings)
+            ProKey(on: pro, press: deck.controls.press) { deck.setPro(!pro) }.place(l.pro)
 
             // Spacing: close enough to morph, apart enough that the beads stay beads.
             GlassEffectContainer(spacing: 4) {
@@ -335,23 +331,6 @@ struct DropScreen: View {
         case .key(let k): switch k { case .shutter: "S"; case .iso: "ISO"; case .focus: "F"; case .whiteBalance: "WB"; case .aperture: "A" }
         }
     }
-
-    // MARK: - The corners
-
-    private func corner<Label: View>(_ rect: CGRect, label: String, value: String? = nil, action: @escaping () -> Void,
-                                     @ViewBuilder content: () -> Label) -> some View {
-        Button(action: action) {
-            content().frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(DropGlass(shape: Capsule()))
-                .contentShape(.capsule)
-        }
-        .buttonStyle(DropPress { deck.controls.press() })
-        .dynamicTypeSize(...DynamicTypeSize.large)
-        .accessibilityLabel(label)
-        .accessibilityValue(value ?? "")
-        .accessibilityShowsLargeContentViewer { Text(label) }
-        .place(rect)
-    }
 }
 
 /// Drop's colour: the amber of the roll ring and the lit bead.
@@ -497,15 +476,5 @@ private struct DropBeadFace: View {
     private var rollValue: String {
         guard let cap = capture else { return "" }
         return "Frame \(cap.frame + 1)" + (cap.roll?.length.map { " of \($0)" } ?? "") + (lens.map { ", " + $0.spoken } ?? "")
-    }
-}
-
-/// A plain press: dims a little, `onPress` as the finger lands.
-private struct DropPress: ButtonStyle {
-    var onPress: () -> Void = {}
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .onChange(of: configuration.isPressed) { _, now in if now { onPress() } }
     }
 }

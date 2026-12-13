@@ -25,11 +25,9 @@ struct WellglassScreen: View {
                 .place(l.picture)
             groundGlass.place(l.picture).allowsHitTesting(false)
 
-            key(l.settings, label: "Settings", action: deck.openSettings) {
-                Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .semibold))
-            }
+            SettingsKey(press: c.press, action: deck.openSettings).place(l.settings)
             mirrorKey(on: mirrored).place(l.mirror)
-            proKey(pro).place(l.pro)
+            ProKey(on: pro, press: c.press) { deck.setPro(!pro) }.place(l.pro)
 
             WellglassWheel(name: "Focus", controls: c, read: focusReading, step: stepFocus).place(l.wheelLeft)
             WellglassWheel(name: rightName(pro), controls: c, read: rightReading, step: stepRight).place(l.wheelRight)
@@ -179,33 +177,6 @@ struct WellglassScreen: View {
         .accessibilityLabel("Mirror")
         .accessibilityValue(reduceMotion ? "off, Reduce Motion is on" : on ? "on, the picture is reversed as on a waist-level finder" : "off")
         .accessibilityHint(reduceMotion ? "" : "Turns the picture round. The photo is never mirrored.")
-    }
-
-    private func proKey(_ pro: Bool) -> some View {
-        Button { deck.setPro(!pro) } label: {
-            Text("PRO").font(.system(size: 12, weight: .bold)).tracking(1.2)
-                .foregroundStyle(pro ? Color.black : Wellglass.etch)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(pro ? AnyShapeStyle(Wellglass.chrome) : AnyShapeStyle(Color.white.opacity(0.08)), in: .capsule)
-                .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
-                .contentShape(.capsule)
-        }
-        .buttonStyle(WellglassPress { deck.controls.press() })
-        .dynamicTypeSize(...DynamicTypeSize.large)
-        .accessibilityLabel("Pro controls")
-        .accessibilityValue(pro ? "on" : "off, automatic")
-        .accessibilityHint("Focus by hand on the left wheel; shutter, ISO and white balance on the right. Off, the camera sets them itself.")
-    }
-
-    private func key<Label: View>(_ rect: CGRect, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
-        Button(action: action) {
-            content().frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.white.opacity(0.08), in: .circle).contentShape(.circle)
-        }
-        .buttonStyle(WellglassPress { deck.controls.press() })
-        .accessibilityLabel(label)
-        .accessibilityShowsLargeContentViewer { Text(label) }
-        .place(rect)
     }
 
     // MARK: - Under the hood
