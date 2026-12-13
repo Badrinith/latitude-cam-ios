@@ -33,7 +33,7 @@ import LatitudeKit
         XCTAssertEqual(FilmSheet.countLine(one), "21 stocks · 1 modelled on their film, the rest in the style of")
         let notCleared = [modelled("petal-160", cleared: false)] + all.filter { $0.id != "petal-160" }
         XCTAssertEqual(FilmSheet.countLine(notCleared), "21 stocks · in the style of, not a match")
-        XCTAssertEqual(FilmSheet.speed(one[0]), "ISO 160")   // the ISO reads from the id, not the real name "Real 400"
+        XCTAssertEqual(FilmSheet.speed(one[0]), "ISO 400")   // a modelled stock reads the real film's speed from its name
     }
 
     /// The built-in looks name their stocks by id, so a stock renamed to its real film is still found, not Neutral 200.
