@@ -12,6 +12,13 @@ struct RollsList: View {
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
     @State private var exporting: ExportModel?
+    @State private var importModel: ImportModel
+    @State private var picking = false
+
+    init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, onCamera: @escaping () -> Void, onSettings: (() -> Void)? = nil) {
+        self.model = model; self.images = images; self.darkroom = darkroom; self.onCamera = onCamera; self.onSettings = onSettings
+        _importModel = State(initialValue: ImportModel(darkroom: darkroom) { await model.load() })
+    }
 
     static func caption(rolls n: Int, bytes: Int64) -> String {
         "\(n) \(n == 1 ? "ROLL" : "ROLLS") · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file).uppercased())"
@@ -34,7 +41,8 @@ struct RollsList: View {
     @ViewBuilder private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header.padding(.bottom, 20)
+                header.padding(.bottom, importModel.line == nil ? 20 : 8)
+                if let line = importModel.line { Text(line).galleryLabel().padding(.bottom, 20) }
                 if !model.rolls.isEmpty { grid }
             }
             .padding(.horizontal, 16)
@@ -43,12 +51,20 @@ struct RollsList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .onScrollPhaseChange { _, new in if new == .interacting { importModel.clearResult() } }
+        .sheet(isPresented: $picking) {
+            PhotoPicker { items, folder in
+                Task { await importModel.run(items); try? FileManager.default.removeItem(at: folder) }
+            }
+            .ignoresSafeArea()
+        }
         .safeAreaBar(edge: .top) { rail }
         .safeAreaInset(edge: .bottom) { if selecting { exportBar } }
         .overlay {
             if model.loaded, model.rolls.isEmpty {
                 EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
-                           action: "Open camera", perform: onCamera)
+                           action: "Open camera", perform: onCamera,
+                           second: ("Import photos", { picking = true }))
             }
         }
         .background(GalleryStyle.background)
@@ -63,6 +79,8 @@ struct RollsList: View {
         HStack(spacing: 8) {
             BarGlyph(symbol: "camera", label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
+            BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }
+                .disabled(importModel.progress != nil)
             if !model.rolls.isEmpty {
                 SelectKey(selecting: selecting, hint: "Choose rolls to export.") { selecting.toggle(); selected = [] }
             }

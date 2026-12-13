@@ -16,6 +16,9 @@ public struct ImportResult: Equatable, Sendable {
     public var unreadable: Int
     /// The import roll; nil when nothing was imported, so no roll was made.
     public var rollID: UUID?
+    public init(imported: [UUID], alreadyHere: Int, unreadable: Int, rollID: UUID?) {
+        self.imported = imported; self.alreadyHere = alreadyHere; self.unreadable = unreadable; self.rollID = rollID
+    }
 }
 
 /// Brings picked files into the store as negatives, each all-or-nothing, in one import roll opened on the first success.
