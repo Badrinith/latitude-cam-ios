@@ -126,9 +126,9 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(CurvePlate.caption(0, [-3, 0.25, 0.5, 0.75, 1]), "Black point · in 0 · out 0")   // clamped
     }
 
-    func testTheFilmSheetReadsTheSpeedFromTheName() {
+    func testTheFilmSheetReadsTheSpeedFromTheID() {
         XCTAssertEqual(FilmSheet.speed(FilmStock.stock(id: "harvest-200")), "ISO 200")
-        XCTAssertNil(FilmSheet.speed(FilmStock.all.first { $0.name == "Snap Cream" }!))   // no speed in the name: no line
+        XCTAssertNil(FilmSheet.speed(FilmStock.stock(id: "snap-cream")))   // no speed in the id: no line
     }
 
     @MainActor func testARecipeRowSaysItsFilmStrengthAndWhatElseItChanges() {

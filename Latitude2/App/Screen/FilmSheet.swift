@@ -46,9 +46,9 @@ struct FilmSheet: View {
     private var shownStocks: [FilmStock] { family.map { f in FilmStock.all.filter { $0.family == f } } ?? FilmStock.all }
     private var selection: String { picked ?? chosen }
 
-    /// "ISO 200" from a stock named "Harvest 200"; nil for a name without a speed.
+    /// "ISO 200" from the stock id "harvest-200"; nil for an id without a speed. The id, as a modelled stock's name is the real film's.
     static func speed(_ stock: FilmStock) -> String? {
-        guard let last = stock.name.split(separator: " ").last, Int(last) != nil else { return nil }
+        guard let last = stock.id.split(separator: "-").last, Int(last) != nil else { return nil }
         return "ISO \(last)"
     }
 

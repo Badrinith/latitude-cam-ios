@@ -1,4 +1,5 @@
 import Foundation
+import LatitudeKit
 
 /// Everything about the app and its maker that Settings, the review prompt and the support pages show, in one place.
 /// Values the owner has not given yet are nil or empty, and whatever shows them stays hidden until they are filled in.
@@ -60,10 +61,16 @@ enum AppInfo {
         Section(title: "Contact",
                 body: "Use Email support in Settings › Support, or write to badrinathgovindan2026@gmail.com. Your mail app opens with a new message, and we only get what you choose to send."),
     ]
+    /// Support's sentence on what the films are: it says so once any stock is modelled on its real film.
+    static func filmStyle(_ stocks: [FilmStock]) -> String {
+        stocks.contains(where: \.isModelled) ? "Most films are in the style of classic stocks; a few are modelled on the real film and named for it."
+            : "The films are in the style of classic stocks, not exact copies."
+    }
+
     /// Support: questions and answers, shown in Settings. Written in docs/support.md too.
     static let support: [Section] = [
         Section(title: "Changing film",
-                body: "Swipe up or down on the film key to change film, or double-tap it to see every stock. The films are in the style of classic stocks, not exact copies.\n\nPartway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit."),
+                body: "Swipe up or down on the film key to change film, or double-tap it to see every stock. \(filmStyle(FilmStock.all))\n\nPartway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit."),
         Section(title: "Pro controls and the dial",
                 body: "With Pro on, the manual controls show. With it off, the camera sets exposure, focus and white balance itself.\n\nTap a key (shutter speed, ISO, aperture, focus or white balance), then turn the glass ring. It ticks at each third of a stop. The reset key sets every key back to automatic. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.\n\nRest a finger on the lens to lock exposure and focus, and press it to take the picture. To move the dial to the other hand, use Settings › Controls › Dial side."),
         Section(title: "Where your photographs are saved",

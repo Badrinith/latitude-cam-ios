@@ -33,7 +33,26 @@ import LatitudeKit
         XCTAssertEqual(FilmSheet.countLine(one), "21 stocks · 1 modelled on their film, the rest in the style of")
         let notCleared = [modelled("petal-160", cleared: false)] + all.filter { $0.id != "petal-160" }
         XCTAssertEqual(FilmSheet.countLine(notCleared), "21 stocks · in the style of, not a match")
-        XCTAssertEqual(FilmSheet.speed(one[0]), "ISO 400")   // the ISO still reads from a real name
+        XCTAssertEqual(FilmSheet.speed(one[0]), "ISO 160")   // the ISO reads from the id, not the real name "Real 400"
+    }
+
+    /// The built-in looks name their stocks by id, so a stock renamed to its real film is still found, not Neutral 200.
+    func testBuiltInLooksFindTheirStockWhenItIsModelled() {
+        XCTAssertEqual(NamedRecipe.builtIn.map(\.recipe.film.stockID), ["marquee-250", "harvest-200", "onyx-100", "glacier-100", "canyon-50"])
+        let renamed = modelled("marquee-250", cleared: true)
+        XCTAssertEqual(renamed.name, "Real 400")
+        let stocks = [renamed] + FilmStock.all.filter { $0.id != "marquee-250" }
+        for look in NamedRecipe.builtIn { XCTAssertTrue(stocks.contains { $0.id == look.recipe.film.stockID }, look.name) }
+        XCTAssertEqual(stocks.first { $0.id == NamedRecipe.builtIn[0].recipe.film.stockID }?.name, "Real 400")
+    }
+
+    func testTheHelpSaysWhenAFilmIsModelled() {
+        let style = "The films are in the style of classic stocks, not exact copies."
+        XCTAssertEqual(AppInfo.filmStyle(FilmStock.all), style)
+        XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: false)] + FilmStock.all), style)
+        XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: true)] + FilmStock.all),
+                       "Most films are in the style of classic stocks; a few are modelled on the real film and named for it.")
+        XCTAssertTrue(AppInfo.support.contains { $0.title == "Changing film" && $0.body.contains(AppInfo.filmStyle(FilmStock.all)) })
     }
 
     func testRecipesKeepTheID() throws {
