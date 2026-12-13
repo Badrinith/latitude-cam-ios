@@ -188,4 +188,17 @@ import LatitudeKit
         for n in frames { after.append(try await d.store.negative(n.id).recipe.film.stockID) }
         XCTAssertEqual(after, ["harvest-200", "neutral-200", "neutral-200"])
     }
+
+    func testFirstSaveOfAnImportedFrameWritesANewPhoto() async throws {
+        let (d, lib, root) = try make()
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        n.imported = ImportedFrom(assetID: "picked", at: Date())
+        try await d.store.add(n, files: [.processed: try ProcessedHEIF.grey(100, in: root)])
+        _ = try await d.saveEdit(n.id, recipe: edited()).value
+        XCTAssertEqual(lib.saved.count, 1); XCTAssertNil(lib.saved[0].raw)
+        let back = try await d.store.negative(n.id)
+        XCTAssertEqual(back.photosAssetID, lib.saved[0].id)
+        _ = try await d.saveEdit(n.id, recipe: { var r = edited(); r.exposure = -0.4; return r }()).value
+        XCTAssertEqual(lib.saved.count, 1); XCTAssertNotNil(lib.edits[lib.saved[0].id])
+    }
 }

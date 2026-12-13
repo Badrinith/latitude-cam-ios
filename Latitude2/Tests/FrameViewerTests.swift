@@ -45,4 +45,11 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true), "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays.")
         XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false), "This frame is not in Photos. Deleting it removes it for good.")
     }
+
+    func testDeleteMessageForImportedFrames() {
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false, imported: true),
+                       "Film-Prograph's copy is removed. The original stays in your Photos library.")
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: true, imported: true), FrameViewer.deleteMessage(inPhotos: true))
+        XCTAssertEqual(FrameViewer.deleteMessage(inPhotos: false, imported: false), FrameViewer.deleteMessage(inPhotos: false))
+    }
 }

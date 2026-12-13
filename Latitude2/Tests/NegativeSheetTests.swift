@@ -134,4 +134,11 @@ import LatitudeKit
         let rows = await gallery.colourAccuracy()
         XCTAssertTrue(rows.isEmpty)
     }
+
+    func testNegativeSheetSaysImported() {
+        var n = negative([.processed]); n.processed = true
+        XCTAssertEqual(NegativeSheet.sourceLines(n), [NegativeSheet.processedLine])
+        n.imported = ImportedFrom(assetID: nil, at: Date())
+        XCTAssertEqual(NegativeSheet.sourceLines(n), ["Imported from Photos", NegativeSheet.processedLine])
+    }
 }

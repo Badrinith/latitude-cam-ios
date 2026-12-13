@@ -32,8 +32,9 @@ struct FrameViewer: View {
     }
 
     static func deleteTitle(frame number: Int) -> String { "Delete Frame \(String(format: "%02d", number))?" }
-    static func deleteMessage(inPhotos: Bool) -> String {
-        inPhotos ? "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays."
+    static func deleteMessage(inPhotos: Bool, imported: Bool = false) -> String {
+        if imported && !inPhotos { return "Film-Prograph's copy is removed. \(SettingsScreen.originalStays)" }
+        return inPhotos ? "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays."
                  : "This frame is not in Photos. Deleting it removes it for good."
     }
 
@@ -246,7 +247,8 @@ struct FrameViewer: View {
                                     titleVisibility: .visible) {
                     Button("Delete Frame", role: .destructive) { [doomed] in delete(doomed) }
                 } message: {
-                    Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false))
+                    Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false,
+                                            imported: frames.first { $0.id == doomed }?.imported != nil))
                 }
             if let current {
                 if inStrip || right != nil {

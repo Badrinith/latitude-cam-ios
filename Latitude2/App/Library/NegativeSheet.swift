@@ -16,6 +16,11 @@ struct NegativeSheet: View {
 
     static let deleteMessage = "This frame keeps its other layers. This can't be undone."
     static func deleteTitle(_ p: Plate) -> String { "Delete the \(p.title)?" }
+    static let importedLine = "Imported from Photos"
+    /// The lines under the layers about where the frame came from: its import, then a processed negative's limit.
+    static func sourceLines(_ n: Negative) -> [String] {
+        (n.imported != nil ? [importedLine] : []) + (n.processed ? [processedLine] : [])
+    }
     static let processedLine = "Processed negative: the camera's own photo, with less room to change."
     /// The measured colour error of a frame's RAW profile as the app words it, one decimal in the reader's locale.
     static func profileLine(_ p: CameraProfile?, locale: Locale = .current) -> String {
@@ -197,8 +202,8 @@ struct NegativeSheet: View {
                     .padding(.horizontal, 12).padding(.top, 12)
                     .accessibilityLabel(Self.profileSpoken(colour))
             }
-            if n.processed {
-                Text(Self.processedLine).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 12).padding(.top, 12)
+            ForEach(Self.sourceLines(n), id: \.self) { line in
+                Text(line).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.horizontal, 12).padding(.top, 12)
             }
             Text(Self.neverChanged).font(.subheadline).foregroundStyle(ControlStyle.muted)
                 .fixedSize(horizontal: false, vertical: true)
