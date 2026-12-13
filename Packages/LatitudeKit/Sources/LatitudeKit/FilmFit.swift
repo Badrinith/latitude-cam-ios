@@ -7,7 +7,8 @@ import simd
 public struct FilmFit: Sendable {
     /// From the fit on every frame, row-major, rows summing to 1.
     public var sensitivity: [Double], dye: [Double]
-    /// Per held-out frame: its exposure (stops, found with S and C held), and its 24 grey-matched predictions, measurements and ΔE 2000.
+    /// Per held-out frame: its exposure (stops, found with S and C held), and its 24 grey-matched predictions and measurements
+    /// (linear Display P3) and ΔE 2000.
     public var stops: [Double]
     public var predicted: [[SIMD3<Double>]], measured: [[SIMD3<Double>]], perPatch: [[Double]]
     /// Over every held-out patch.
@@ -40,8 +41,10 @@ public struct FilmFit: Sendable {
         return greyMatched(ColourChart.referenceLinear.map { m.apply($0 * k, strength: 1, table: table, gamma: gamma) })
     }
 
-    static func deltaE(_ a: [SIMD3<Double>], _ b: [SIMD3<Double>]) -> [Double] {
-        zip(a, b).map { MatchFigure.deltaE2000(ColourChart.lab(linearP3: $0), ColourChart.lab(linearP3: $1)) }
+    /// ΔE 2000 between grey-matched values in the scan's linear primaries, taken to linear Display P3 by `toP3` first:
+    /// an honest colour error whatever the scanner's channels.
+    static func deltaE(_ a: [SIMD3<Double>], _ b: [SIMD3<Double>], _ toP3: simd_double3x3) -> [Double] {
+        zip(a, b).map { MatchFigure.deltaE2000(ColourChart.lab(linearP3: toP3 * $0), ColourChart.lab(linearP3: toP3 * $1)) }
     }
 
     static func mean(_ v: [Double]) -> Double { v.reduce(0, +) / Double(v.count) }
@@ -64,12 +67,13 @@ public struct FilmFit: Sendable {
 
     /// S, C (six free entries each, from identity) and one exposure per frame (from `stops`), minimising the mean ΔE 2000
     /// between the model's grey-matched print and each grey-matched frame.
-    static func fit(_ curves: FilmModel.Curves, _ frames: [[SIMD3<Double>]], stops: [Double]) -> (model: FilmModel, stops: [Double], meanDeltaE: Double) {
+    static func fit(_ curves: FilmModel.Curves, _ frames: [[SIMD3<Double>]], _ toP3: [simd_double3x3], stops: [Double])
+        -> (model: FilmModel, stops: [Double], meanDeltaE: Double) {
         let blank = model(curves, s: [], c: [])
         let table = blank.table().map(Double.init), gamma = FilmModel.gamma(table)
         func cost(_ p: [Double]) -> Double {
             let m = model(curves, s: rows(p[0..<6]), c: rows(p[6..<12]))
-            return mean(frames.indices.flatMap { deltaE(predict(m, table, gamma, stops: p[12 + $0]), frames[$0]) })
+            return mean(frames.indices.flatMap { deltaE(predict(m, table, gamma, stops: p[12 + $0]), frames[$0], toP3[$0]) })
         }
         let identity: [Double] = [1, 0, 0, 1, 0, 0]
         let best = minimise(identity + identity + stops, cost)
@@ -77,20 +81,22 @@ public struct FilmFit: Sendable {
     }
 
     /// Fits on every frame for S and C; then, for each frame, fits on the others and predicts it (its exposure found alone).
-    /// `frames` are the measured positives (24 patches each); `stops` the starting exposure per frame.
-    public static func check(curves: FilmModel.Curves, frames: [[SIMD3<Double>]], stops: [Double]) -> FilmFit {
-        precondition(frames.count >= 2 && frames.count == stops.count && frames.allSatisfy { $0.count == 24 })
+    /// `frames` are the measured positives (24 patches each) in their scans' linear primaries, `toP3` each scan's matrix to linear
+    /// Display P3 (identity for scans read as P3); `stops` the starting exposure per frame.
+    public static func check(curves: FilmModel.Curves, frames: [[SIMD3<Double>]], toP3: [simd_double3x3]? = nil, stops: [Double]) -> FilmFit {
+        let toP3 = toP3 ?? Array(repeating: matrix_identity_double3x3, count: frames.count)
+        precondition(frames.count >= 2 && frames.count == stops.count && frames.count == toP3.count && frames.allSatisfy { $0.count == 24 })
         let measured = frames.map(greyMatched)
-        let (all, _, inSample) = fit(curves, measured, stops: stops)
+        let (all, _, inSample) = fit(curves, measured, toP3, stops: stops)
         let table = all.table().map(Double.init), gamma = FilmModel.gamma(table)
-        var out = FilmFit(sensitivity: all.sensitivity, dye: all.dye, stops: [], predicted: [], measured: measured, perPatch: [],
+        var out = FilmFit(sensitivity: all.sensitivity, dye: all.dye, stops: [], predicted: [], measured: measured.indices.map { f in measured[f].map { toP3[f] * $0 } }, perPatch: [],
                           meanDeltaE: 0, worstDeltaE: 0, inSampleMeanDeltaE: inSample)
         for held in frames.indices {
             let others = frames.indices.filter { $0 != held }
-            let m = fit(curves, others.map { measured[$0] }, stops: others.map { stops[$0] }).model
-            let k = minimise([stops[held]]) { mean(deltaE(predict(m, table, gamma, stops: $0[0]), measured[held])) }[0]
+            let m = fit(curves, others.map { measured[$0] }, others.map { toP3[$0] }, stops: others.map { stops[$0] }).model
+            let k = minimise([stops[held]]) { mean(deltaE(predict(m, table, gamma, stops: $0[0]), measured[held], toP3[held])) }[0]
             let p = predict(m, table, gamma, stops: k)
-            out.stops.append(k); out.predicted.append(p); out.perPatch.append(deltaE(p, measured[held]))
+            out.stops.append(k); out.predicted.append(p.map { toP3[held] * $0 }); out.perPatch.append(deltaE(p, measured[held], toP3[held]))
         }
         let every = out.perPatch.flatMap { $0 }
         out.meanDeltaE = mean(every)
@@ -124,6 +130,7 @@ public enum FilmToolError: Error, LocalizedError, Equatable {
     case baseOffImage(file: String)
     case baseNotPositive(file: String)
     case clipped(file: String)
+    case whiteOff(file: String)
     case badFit
 
     public var errorDescription: String? {
@@ -140,6 +147,7 @@ public enum FilmToolError: Error, LocalizedError, Equatable {
         case .baseOffImage(let f): "\(f): the --base rectangle is empty or lies off the image."
         case .baseNotPositive(let f): "\(f): the base reads 0 or less in a channel; --base must cover clear, unexposed film (the rebate)."
         case .clipped(let f): "\(f): the scan is clipped (the rebate or a patch reads white); ask the lab for a flat scan with headroom"
+        case .whiteOff(let f): "\(f): its colour profile does not carry white to white, so its colours cannot be compared."
         case .badFit: "The fit did not produce usable matrices."
         }
     }
@@ -149,7 +157,11 @@ extension FilmFit {
     private static let linearP3 = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
 
     /// A scan decoded to linear light in its own primaries (the scanner's channels): RGBA floats, top row first.
-    struct Scan { var width: Int, height: Int, pixels: [Float] }
+    struct Scan {
+        var width: Int, height: Int, pixels: [Float]
+        /// The scan's linear primaries to linear Display P3 (identity when read as linear P3).
+        var toP3 = matrix_identity_double3x3
+    }
 
     /// Decodes through the embedded colour profile to the linearized form of the file's own colour space, so density is taken
     /// per scanner channel and C's mixing models dye crosstalk as the scanner saw it. An untagged file is read as linear in its own
@@ -175,7 +187,22 @@ extension FilmFit {
             context.render(CIImage(cgImage: image), toBitmap: $0.baseAddress!, rowBytes: w * 16, bounds: CGRect(x: 0, y: 0, width: w, height: h),
                            format: .RGBAf, colorSpace: own)
         }
-        return Scan(width: w, height: h, pixels: pixels)
+        return Scan(width: w, height: h, pixels: pixels, toP3: try toP3(from: own, file: name))
+    }
+
+    /// The 3x3 taking `space` to linear Display P3: the three unit primaries rendered through Core Image's colour management.
+    /// White must come out white (within 1e-3), as ICC adaptation makes it.
+    static func toP3(from space: CGColorSpace, file: String) throws -> simd_double3x3 {
+        var px: [Float] = [1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1], out = [Float](repeating: 0, count: 12)
+        let unit = CIImage(bitmapData: Data(bytes: &px, count: 48), bytesPerRow: 48, size: CGSize(width: 3, height: 1), format: .RGBAf, colorSpace: space)
+        let context = CIContext(options: [.workingColorSpace: linearP3, .outputColorSpace: linearP3])
+        out.withUnsafeMutableBytes {
+            context.render(unit, toBitmap: $0.baseAddress!, rowBytes: 48, bounds: CGRect(x: 0, y: 0, width: 3, height: 1), format: .RGBAf, colorSpace: linearP3)
+        }
+        let m = simd_double3x3(columns: (SIMD3(Double(out[0]), Double(out[1]), Double(out[2])), SIMD3(Double(out[4]), Double(out[5]), Double(out[6])),
+                                         SIMD3(Double(out[8]), Double(out[9]), Double(out[10]))))
+        guard simd_length(m * SIMD3(repeating: 1) - SIMD3(repeating: 1)) < 1e-3 else { throw FilmToolError.whiteOff(file: file) }
+        return m
     }
 
     /// The mean of `rect` (pixels, y down) per channel: the unexposed film's own transmittance.
@@ -253,7 +280,7 @@ extension FilmFit {
         }
 
         let gamma = FilmModel.gamma(entry.table().map(Double.init))
-        var frames: [[SIMD3<Double>]] = []
+        var frames: [[SIMD3<Double>]] = [], toP3: [simd_double3x3] = []
         for (i, file) in files.enumerated() {
             let name = file.lastPathComponent
             let scan = try loadScan(file, assumeLinear: assumeLinear)
@@ -263,9 +290,10 @@ extension FilmFit {
             // The positive is rescaled, so clipping is judged on the raw scan's patches.
             do { _ = try ColourChart.sample(image(scan.pixels, scan), corners: at) } catch ChartError.clipped { throw FilmToolError.clipped(file: name) }
             frames.append(s.map { $0 * SIMD3(repeating: 0.18) / s[21] })
+            toP3.append(scan.toP3)
         }
 
-        let check = FilmFit.check(curves: sheet.curves, frames: frames, stops: bracket ?? Array(repeating: 0, count: files.count))
+        let check = FilmFit.check(curves: sheet.curves, frames: frames, toP3: toP3, stops: bracket ?? Array(repeating: 0, count: files.count))
         guard (check.sensitivity + check.dye + [check.meanDeltaE, check.worstDeltaE]).allSatisfy(\.isFinite) else { throw FilmToolError.badFit }
         entry.sensitivity = check.sensitivity; entry.dye = check.dye
         entry.meanDeltaE = check.meanDeltaE; entry.worstDeltaE = check.worstDeltaE; entry.passed = check.passed

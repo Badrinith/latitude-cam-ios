@@ -47,8 +47,9 @@ final class FilmFitTests: XCTestCase {
     }
 
     /// Writes a 16-bit TIFF of RGB `pixel(x, y)`, tagged linear Display P3 unless `tagged` is false.
-    private func writeTIFF(_ url: URL, tagged: Bool = true, float: Bool = false, _ pixel: (Int, Int) -> SIMD3<Double>) throws {
-        let space = tagged ? CGColorSpace(name: CGColorSpace.linearDisplayP3)! : CGColorSpaceCreateDeviceRGB()
+    private func writeTIFF(_ url: URL, tagged: Bool = true, space name: CFString = CGColorSpace.linearDisplayP3, float: Bool = false,
+                           _ pixel: (Int, Int) -> SIMD3<Double>) throws {
+        let space = tagged ? CGColorSpace(name: name)! : CGColorSpaceCreateDeviceRGB()
         let bits = float ? 32 : 16
         var data = Data(count: w * h * 4 * bits / 8)
         data.withUnsafeMutableBytes { raw in
@@ -73,11 +74,13 @@ final class FilmFitTests: XCTestCase {
 
     /// A negative of the chart exposed `stops` off: rebate strip, grey surround, the chart's black frame and its 24 flat patches.
     private func negative(_ dir: URL, _ name: String, stops: Double, tagged: Bool = true, clearRebate: SIMD3<Double>? = nil,
-                          blackBorder: Bool = false) throws -> URL {
+                          blackBorder: Bool = false, space: CFString = CGColorSpace.linearDisplayP3) throws -> URL {
+        // The same light, encoded in `space`'s primaries.
+        let fromP3 = try FilmFit.toP3(from: CGColorSpace(name: space)!, file: name).inverse
         let patches = ColourChart.referenceLinear.map { transmittance($0, stops: stops) }
         let frame = transmittance(SIMD3(repeating: 0.03), stops: stops), surround = transmittance(SIMD3(repeating: 0.2), stops: stops)
         let url = dir.appendingPathComponent(name)
-        try writeTIFF(url, tagged: tagged) { x, y in
+        func pixel(_ x: Int, _ y: Int) -> SIMD3<Double> {
             if blackBorder, y < 12 { return .zero }   // 2% of the picture: the carrier's edge
             if x < 40 { return clearRebate ?? filmBase }
             let u = (Double(x) + 0.5 - origin.x) / pitch, v = (Double(y) + 0.5 - origin.y) / pitch
@@ -88,6 +91,7 @@ final class FilmFitTests: XCTestCase {
             }
             return frame
         }
+        try writeTIFF(url, tagged: tagged, space: space, float: space != CGColorSpace.linearDisplayP3) { x, y in fromP3 * pixel(x, y) }
         return url
     }
 
@@ -220,6 +224,27 @@ final class FilmFitTests: XCTestCase {
         let fit = FilmFit.check(curves: trueCurves, frames: frames, stops: [-1, 0, 1])
         // About 0.736 against 0.719; checking with the all-frames fit in place of the held-out one gives ≤ 0.719, and fails.
         XCTAssertGreaterThan(fit.meanDeltaE, fit.inSampleMeanDeltaE + 0.01)
+    }
+
+    /// The figure is a colour error in linear P3, whatever primaries the scan was tagged with.
+    func testColourErrorIsTakenInP3() throws {
+        let p3 = try FilmFit.toP3(from: CGColorSpace(name: CGColorSpace.linearDisplayP3)!, file: "p3")
+        XCTAssertLessThan(simd_length(p3.columns.0 - SIMD3(1, 0, 0)) + simd_length(p3.columns.1 - SIMD3(0, 1, 0)) + simd_length(p3.columns.2 - SIMD3(0, 0, 1)), 1e-4)
+        let srgb = try FilmFit.toP3(from: CGColorSpace(name: CGColorSpace.linearSRGB)!, file: "srgb")
+        let published = simd_double3x3(rows: [SIMD3(0.8225, 0.1774, 0), SIMD3(0.0332, 0.9669, 0), SIMD3(0.0171, 0.0724, 0.9108)])
+        for c in 0..<3 { XCTAssertLessThan(simd_length(srgb[c] - published[c]), 2e-3) }
+        // The same two P3 colours, encoded in sRGB primaries, give the same ΔE once taken back to P3.
+        let a = ColourChart.referenceLinear, b = a.map { $0 * SIMD3(1.05, 0.97, 1) }
+        let inP3 = FilmFit.deltaE(a, b, matrix_identity_double3x3)
+        let inSRGB = FilmFit.deltaE(a.map { srgb.inverse * $0 }, b.map { srgb.inverse * $0 }, srgb)
+        for (x, y) in zip(inP3, inSRGB) { XCTAssertEqual(x, y, accuracy: 1e-6) }
+        // End to end, a scan tagged linear sRGB (float, so out-of-gamut light survives) still fits and passes.
+        let dir = try temporaryDirectory()
+        let files = try [(-1.0, "m1.tif"), (0, "0.tif"), (1, "p1.tif")].map { try negative(dir, $0.1, stops: $0.0, space: CGColorSpace.linearSRGB) }
+        let made = try FilmFit.run(files, stock: "petal-160", curves: try curvesFile(dir, trueCurves), base: [rebate], corners: [corners],
+                                   bracket: [-1, 0, 1], models: dir.appendingPathComponent("m.json"), dryRun: true, out: { _ in })
+        XCTAssertTrue(made.passed)
+        XCTAssertLessThan(made.meanDeltaE, 1)
     }
 
     func testClearedSurvivesARefit() throws {

@@ -11,7 +11,7 @@ Usage: latitude-film --stock <id> --curves <entry.json> --base x,y,w,h <tiff>…
   --corners        the chart's four outer corners, clockwise from top-left, in pixels; skips detection; once, or once per frame
   --bracket        each frame's exposure as shot, in stops, in order; where the fit starts (default 0 for every frame)
   --models         the model list to update (default: Packages/LatitudeKit/Sources/LatitudeKit/FilmModels.json)
-  --assume-linear  read a TIFF with no embedded colour profile as linear light
+  --assume-linear  read a TIFF with no embedded colour profile as linear light in Display P3 primaries
   --dry-run        print the report and write the overlays, but leave the model list alone
 Give 3 or more flat 16-bit TIFF scans of the chart (−1, 0 and +1 stops). The entry is written passed or not; `cleared` is never set.
 \(ChartTool.checkOverlays)
