@@ -64,6 +64,8 @@ struct CheckBadge: View {
 /// A small drawn landscape in a stock's look, for where no frame is at hand (the camera's film sheet, the recipes).
 /// shortcut: the look is a per-colour approximation of the stock (balance, mono mix, saturation, contrast, fade, tints), not the
 /// render graph; upgrade to a GPU thumbnail of a fixed card if the swatches must match the developed frame exactly.
+/// shortcut: the swatch draws from the stage-A values only and ignores a stock's film model, so a modelled stock's swatch is its
+/// old look; revisit in the owner's design pass.
 struct FilmSwatch: View {
     let stock: FilmStock
 

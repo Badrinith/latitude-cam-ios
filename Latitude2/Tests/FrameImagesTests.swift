@@ -40,6 +40,22 @@ final class FrameImagesTests: XCTestCase {
         XCTAssertNotEqual(k1, k3)
     }
 
+    /// A newly shipped film model changes a stock's render, so it must change the key; an empty list leaves the key as it was.
+    func testTheCacheKeyFollowsTheShippedFilmModels() async {
+        let id = UUID()
+        let none = FrameImages(developer: developer, store: store, cacheFolder: cache, profiles: [], models: [])
+        let a = await none.key(id, 256, .neutral, .sensorRAW)
+        XCTAssertEqual(a, "\(id.uuidString)-256-\(FrameImages.digest(.neutral)!)-d\(FrameImages.developVersion)-sensorRAW")
+        let line = (0..<4).map { [Double($0) - 2, 0.3 * Double($0)] }
+        let m = FilmModel(stockID: "petal-160", realName: "Real 160", cleared: false, dataSheet: "Sheet", curves: .init(r: line, g: line, b: line),
+                          sensitivity: [1, 0, 0, 0, 1, 0, 0, 0, 1], dye: [1, 0, 0, 0, 1, 0, 0, 0, 1], meanDeltaE: 1, worstDeltaE: 2, shots: 3,
+                          passed: true, fitted: "2026-01-02")
+        let with = FrameImages(developer: developer, store: store, cacheFolder: cache, profiles: [], models: [m])
+        let b = await with.key(id, 256, .neutral, .sensorRAW)
+        XCTAssertNotEqual(b, a)
+        XCTAssertEqual(b, a.map { $0 + FrameImages.fingerprint([m], tag: "-m") })
+    }
+
     func testDevelopsToDisplayP3AtTheLongEdgeAndKeepsTheBrightness() async throws {
         let id = try await add(try grey(119)), fi = images()
         let got = await fi.image(id, recipe: .neutral, longEdge: 256); let img = try XCTUnwrap(got)

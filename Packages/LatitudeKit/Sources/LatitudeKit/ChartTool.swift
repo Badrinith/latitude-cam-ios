@@ -138,9 +138,19 @@ public enum ChartTool {
     /// tried in its four orientations (as found, turned 180°, and the two mirrors) and the first that passes is kept.
     /// Given `--corners` are trusted only if they run clockwise (y down) and pass the same check.
     public static func measure(_ shot: ChartShot, corners given: [CGPoint]?, detect: Detector, overlay: URL?) throws -> [SIMD3<Double>] {
-        let name = shot.url.lastPathComponent
-        let extent = shot.image.extent
-        guard let picture = display(shot.image) else { throw ChartToolError.noChart(file: name) }
+        try measure(shot.image, name: shot.url.lastPathComponent, corners: given, detect: detect, overlay: overlay)
+    }
+
+    /// As above, on any linear Display P3 picture (top row at the top), `name` labelling the errors: the film tool measures a scan's positive.
+    public static func measure(_ image: CIImage, name: String, corners given: [CGPoint]?, detect: Detector, overlay: URL?) throws -> [SIMD3<Double>] {
+        try located(image, name: name, corners: given, detect: detect, overlay: overlay).samples
+    }
+
+    /// As above, with the corners the samples were read at (in the chart's own orientation), for sampling another picture of the same scene.
+    static func located(_ image: CIImage, name: String, corners given: [CGPoint]?, detect: Detector, overlay: URL?) throws
+        -> (samples: [SIMD3<Double>], corners: [CGPoint]) {
+        let extent = image.extent
+        guard let picture = display(image) else { throw ChartToolError.noChart(file: name) }
         var found = given
         if found == nil { found = detect(picture) }
         guard let found else {
@@ -158,7 +168,7 @@ public enum ChartTool {
         } else if inside(candidates[0]) {
             for c in candidates {
                 do {
-                    let s = try ColourChart.sample(shot.image, corners: c)
+                    let s = try ColourChart.sample(image, corners: c)
                     if s.allSatisfy({ max($0.x, $0.y, $0.z) <= 1e-4 }) { failure = ChartToolError.tooDark(file: name); break }
                     if greysFall(s) { chosen = c; result = s; break }
                 } catch ChartError.clipped(let patch) {
@@ -169,7 +179,7 @@ public enum ChartTool {
         if let overlay { try writeOverlay(picture, corners: chosen, to: overlay) }
         guard let samples = result else { throw failure }
         guard (19...22).allSatisfy({ samples[$0].x > 1e-4 && samples[$0].y > 1e-4 && samples[$0].z > 1e-4 }) else { throw ChartToolError.tooDark(file: name) }
-        return samples
+        return (samples, chosen)
     }
 
     /// Clockwise in y-down picture coordinates (a positive shoelace sum).
@@ -236,7 +246,7 @@ public enum ChartTool {
     }
 
     /// Pretty-printed, keys sorted, one trailing newline.
-    public static func encode(_ list: [CameraProfile]) throws -> Data {
+    public static func encode<Entry: Encodable>(_ list: [Entry]) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(list) + Data("\n".utf8)

@@ -18,6 +18,52 @@ import LatitudeKit
                        "\(stock.family.rawValue) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased())
     }
 
+    private func modelled(_ id: String, cleared: Bool) -> FilmStock {
+        let c: [[Double]] = [[-3, 0.1], [-1, 0.4], [0, 0.8], [2, 1.8]]
+        let m = FilmModel(stockID: id, realName: "Real 400", cleared: cleared, dataSheet: "", curves: .init(r: c, g: c, b: c),
+                          sensitivity: [1, 0, 0, 0, 1, 0, 0, 0, 1], dye: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                          meanDeltaE: 1, worstDeltaE: 2, shots: 3, passed: true, fitted: "")
+        return FilmStock.stock(id: id).attaching([m])
+    }
+
+    func testCountLine() {
+        let all = FilmStock.all
+        XCTAssertEqual(FilmSheet.countLine(all), "21 stocks · in the style of, not a match")
+        let one = [modelled("petal-160", cleared: true)] + all.filter { $0.id != "petal-160" }
+        XCTAssertEqual(FilmSheet.countLine(one), "21 stocks · 1 modelled on their film, the rest in the style of")
+        let notCleared = [modelled("petal-160", cleared: false)] + all.filter { $0.id != "petal-160" }
+        XCTAssertEqual(FilmSheet.countLine(notCleared), "21 stocks · in the style of, not a match")
+        XCTAssertEqual(FilmSheet.speed(one[0]), "ISO 400")   // a modelled stock reads the real film's speed from its name
+    }
+
+    /// The built-in looks name their stocks by id, so a stock renamed to its real film is still found, not Neutral 200.
+    func testBuiltInLooksFindTheirStockWhenItIsModelled() {
+        XCTAssertEqual(NamedRecipe.builtIn.map(\.recipe.film.stockID), ["marquee-250", "harvest-200", "onyx-100", "glacier-100", "canyon-50"])
+        let renamed = modelled("marquee-250", cleared: true)
+        XCTAssertEqual(renamed.name, "Real 400")
+        let stocks = [renamed] + FilmStock.all.filter { $0.id != "marquee-250" }
+        for look in NamedRecipe.builtIn { XCTAssertTrue(stocks.contains { $0.id == look.recipe.film.stockID }, look.name) }
+        XCTAssertEqual(stocks.first { $0.id == NamedRecipe.builtIn[0].recipe.film.stockID }?.name, "Real 400")
+    }
+
+    func testTheHelpSaysWhenAFilmIsModelled() {
+        let style = "The films are in the style of classic stocks, not exact copies."
+        XCTAssertEqual(AppInfo.filmStyle(FilmStock.all), style)
+        XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: false)] + FilmStock.all), style)
+        XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: true)] + FilmStock.all),
+                       "Most films are in the style of classic stocks; a few are modelled on the real film and named for it.")
+        XCTAssertTrue(AppInfo.support.contains { $0.title == "Changing film" && $0.body.contains(AppInfo.filmStyle(FilmStock.all)) })
+    }
+
+    func testRecipesKeepTheID() throws {
+        let stock = modelled("petal-160", cleared: true)
+        XCTAssertEqual(stock.name, "Real 400")
+        let setting = FilmSetting.picking(stock)
+        XCTAssertEqual(setting.stockID, "petal-160")
+        let back = try JSONDecoder().decode(FilmSetting.self, from: JSONEncoder().encode(setting))
+        XCTAssertEqual(back.stockID, "petal-160")
+    }
+
     func testTheNegativesBracketNamesWhatTheFilmHolds() {
         XCTAssertEqual(NegativeSheet.bracket(FilmStock.stock(id: "harvest-200"), band: -6.2...4.9), "HARVEST 200 HOLDS 11 ST")
     }

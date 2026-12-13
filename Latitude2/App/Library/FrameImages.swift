@@ -24,8 +24,8 @@ actor FrameImages {
 
     /// `matteMaker` makes a look's Subject and Depth mattes; nil reads them as empty (a look without those masks needs none).
     init(developer: Developer, store: NegativeStore, cacheFolder: URL, memoryLimit: Int = 200 << 20, matteMaker: MatteMaker? = nil,
-         profiles: [CameraProfile] = CameraProfiles.shipped) {
-        profileKey = Self.fingerprint(profiles)
+         profiles: [CameraProfile] = CameraProfiles.shipped, models: [FilmModel] = FilmModels.shipped) {
+        profileKey = Self.fingerprint(profiles) + Self.fingerprint(models, tag: "-m")
         self.developer = developer; self.store = store; folder = cacheFolder; self.memoryLimit = memoryLimit; self.matteMaker = matteMaker
         try? FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
     }
@@ -36,19 +36,21 @@ actor FrameImages {
     /// (Entries from before the source was keyed have no source suffix and are never read.)
     /// `developVersion` is in the key too: bump it when the develop itself changes, so stale pictures are never shown.
     /// The shipped profiles are in the key too (when there are any): shipping one changes the decode without changing anything else.
+    /// So are the shipped film models (when there are any): shipping one changes a stock's render without changing the recipe.
+    /// Photos is not re-sent for either (`sentDigest` is the recipe's alone): a new build would otherwise rewrite every sent photo.
     func key(_ id: UUID, _ longEdge: Int, _ recipe: Recipe, _ source: Source) -> String? {
         Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)\(profileKey)" }
     }
 
-    /// "" for no profiles (keys stay as they were); else "-p" and the FNV-1a 64 of the list's sorted-keys JSON (never `hashValue`, which is seeded per launch).
-    static func fingerprint(_ list: [CameraProfile]) -> String {
+    /// "" for an empty list (keys stay as they were); else `tag` and the FNV-1a 64 of the list's sorted-keys JSON (never `hashValue`, which is seeded per launch).
+    static func fingerprint<T: Encodable>(_ list: [T], tag: String = "-p") -> String {
         guard !list.isEmpty else { return "" }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard let bytes = try? encoder.encode(list) else { return "" }
         var h: UInt64 = 0xcbf29ce484222325
         for b in bytes { h = (h ^ UInt64(b)) &* 0x100000001b3 }
-        return "-p" + String(h, radix: 16)
+        return tag + String(h, radix: 16)
     }
 
     /// 2: stills keep the camera's own exposure and undo its tone curve once. 3: RAW keeps its local tone map. 4: Bayer RAW keeps its +0.7.

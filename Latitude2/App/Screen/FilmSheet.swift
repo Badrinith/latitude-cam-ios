@@ -46,9 +46,14 @@ struct FilmSheet: View {
     private var shownStocks: [FilmStock] { family.map { f in FilmStock.all.filter { $0.family == f } } ?? FilmStock.all }
     private var selection: String { picked ?? chosen }
 
-    /// "ISO 200" from a stock named "Harvest 200"; nil for a name without a speed.
+    /// "ISO 200" from the stock id "harvest-200"; nil for an id without a speed. A modelled stock reads the real film's speed
+    /// from its name's last word ("… 400H" is ISO 400), falling back to the id when that word has no number.
     static func speed(_ stock: FilmStock) -> String? {
-        guard let last = stock.name.split(separator: " ").last, Int(last) != nil else { return nil }
+        if stock.isModelled, let word = stock.name.split(separator: " ").last {
+            let digits = word.prefix { $0.isNumber }
+            if !digits.isEmpty { return "ISO \(digits)" }
+        }
+        guard let last = stock.id.split(separator: "-").last, Int(last) != nil else { return nil }
         return "ISO \(last)"
     }
 
@@ -91,7 +96,13 @@ struct FilmSheet: View {
 
     private var caption: String {
         if let span { return "Scene \(Int((span.upperBound - span.lowerBound).rounded())) st · metered now" }
-        return "\(FilmStock.all.count) stocks · in the style of, not a match"
+        return Self.countLine(FilmStock.all)
+    }
+
+    static func countLine(_ stocks: [FilmStock]) -> String {
+        let m = stocks.filter(\.isModelled).count
+        return m > 0 ? "\(stocks.count) stocks · \(m) modelled on their film, the rest in the style of"
+                     : "\(stocks.count) stocks · in the style of, not a match"
     }
 
     @ViewBuilder private var page: some View {

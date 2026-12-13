@@ -142,7 +142,7 @@ struct LoadedScreen: View {
     /// steps to the film either side.
     private var memo: some View {
         let stock = deck.film
-        let speed = stock.name.split(separator: " ").last.flatMap { Int($0) }.map { "ISO \($0)" }
+        let speed = FilmSheet.speed(stock)
         return Button { deck.openFilmSheet() } label: {
             HStack(spacing: 0) {
                 Loaded.band(stock.family).frame(width: 12)

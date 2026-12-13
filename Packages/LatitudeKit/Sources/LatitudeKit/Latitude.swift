@@ -1,9 +1,18 @@
 import Foundation
 import simd
 
+/// A Swift copy of Develop.metal's stage 6 S-curve, scene linear to display linear, for a shoulder white point `white`.
+func displayCurve(white: Double) -> (Double) -> Double {
+    let c = 1.5, a = pow(0.18, c), b = pow(white, c), k = 0.82 * a * b / (0.18 * b - a)
+    return { x in let xc = pow(x, c); return min(max(xc / (xc + k) * ((b + k) / b), 0), 1) }
+}
+
+/// The sRGB encoding of a display-linear value, as the kernel writes it.
+func srgbEncode(_ y: Double) -> Double { y <= 0.0031308 ? 12.92 * y : 1.055 * pow(y, 1 / 2.4) - 0.055 }
+
 extension FilmStock {
     /// The film's latitude: the range of grey it prints with detail, in stops from mid grey, black limit to white limit.
-    /// A Swift copy of Develop.metal's stages 4 (exposure by push, colour balance, contrast round the pushed pivot, mono)
+    /// A Swift copy of Develop.metal's stages 4 (exposure by push, colour balance, contrast round the pushed pivot or the film model, mono)
     /// and 6 (the display S-curve), run over a wedge from −10 to +6 stops in 1/16 steps. The black limit is the first stop
     /// whose encoded print is at least 0.02, the white limit the last at most 0.98. Both are measured against the print's own
     /// black and white: the fade (and print tints) only lift black and lower white, the negative still holding the detail,
@@ -13,17 +22,21 @@ extension FilmStock {
         let s = min(max(strength, 0), 1), push = min(max(push, -2), 2), whites = min(max(whites, -1), 1)
         let gains = (1 - s) + self.gains * s
         let contrast = (1 + (self.contrast - 1) * s) * (1 + push * 0.08), pivot = 0.18 * pow(2, push)
-        let shoulderWhite = max(shoulder * 0.18 * pow(2, -whites), 0.6)
-        let c = 1.5, a = pow(0.18, c), b = pow(shoulderWhite, c), k = 0.82 * a * b / (0.18 * b - a)
+        let curve = displayCurve(white: max(shoulder * 0.18 * pow(2, -whites), 0.6))
         let luma = SIMD3(0.2290, 0.6917, 0.0793)
-        func curve(_ x: Double) -> Double { let xc = pow(x, c); return min(max(xc / (xc + k) * ((b + k) / b), 0), 1) }
+        // A modelled stock develops through its model instead of the gains and power curve, as the kernel does; off at strength 0.
+        let film = s > 0 ? model.map { m in let t = m.table().map(Double.init); return (m, t, FilmModel.gamma(t)) } : nil   // once per call
         func printed(_ stop: Double) -> Double {
-            var rgb = 0.18 * pow(2, stop + push) * gains
-            rgb = SIMD3(pivot * pow(rgb.x / pivot, contrast), pivot * pow(rgb.y / pivot, contrast), pivot * pow(rgb.z / pivot, contrast))
+            var rgb: SIMD3<Double>
+            if let (m, table, gamma) = film {
+                rgb = m.apply(SIMD3(repeating: 0.18 * pow(2, stop + push)), strength: s, table: table, gamma: gamma)
+            } else {
+                rgb = 0.18 * pow(2, stop + push) * gains
+                rgb = SIMD3(pivot * pow(rgb.x / pivot, contrast), pivot * pow(rgb.y / pivot, contrast), pivot * pow(rgb.z / pivot, contrast))
+            }
             rgb = simd_clamp(rgb, .zero, SIMD3(repeating: 65504))
             if let m = mono { rgb += ((rgb * luma).sum() * m - rgb) * s }
-            let y = (SIMD3(curve(rgb.x), curve(rgb.y), curve(rgb.z)) * luma).sum()
-            return y <= 0.0031308 ? 12.92 * y : 1.055 * pow(y, 1 / 2.4) - 0.055
+            return srgbEncode((SIMD3(curve(rgb.x), curve(rgb.y), curve(rgb.z)) * luma).sum())
         }
         let wedge = (-160...96).map { Double($0) / 16 }
         let black = wedge.first { printed($0) >= 0.02 } ?? wedge.last!

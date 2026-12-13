@@ -57,6 +57,12 @@ struct DevelopParams {
     int showMask;          // the mask tinted red, -1 for none
     float hdrStops;        // > 0: alpha carries the HDR gain, up to 2^hdrStops (HDRGain.headroomStops); 0: the source's alpha
     uint screen;           // 1: write srgbDecode(encoded) * gain with alpha 1 (Display.screen)
+    // Film model, plan 9B. 0 takes stage 4b's gains and power curve exactly as before.
+    uint modelOn;
+    float modelStrength;   // 0...1, the film's strength
+    float3x3 S;            // sensitivity: layer exposure from linear P3
+    float3x3 C;            // dye: the density each dye layer prints from the three layers
+    float gamma;           // the green curve's slope at mid grey, >= 0.1 for a valid model
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -152,9 +158,25 @@ static float4 fetch(texture2d<float, access::sample> t, uint2 gid, uint2 size) {
     return all(size == uint2(t.get_width(), t.get_height())) ? t.read(gid) : t.sample(smooth, (float2(gid) + 0.5) / float2(size));
 }
 
+// A layer's density at log exposure l: the 256-entry curve over l in [-3, 2], linearly interpolated, clamped at the ends.
+static float density(constant float* film, uint layer, float l) {
+    float x = saturate((l + 3.0) / 5.0) * 255.0;
+    uint i = min(uint(x), 254u);
+    return mix(film[layer * 256 + i], film[layer * 256 + i + 1], x - float(i));
+}
+
+// The film model, a copy of FilmModel.apply: exposure through S, density off the curves, dyes through C, printed as a positive
+// (density rises with exposure) at contrast 1 round mid grey, which stays 0.18. The render path assumes a valid model: only FilmModels.shipped, which are validated, are ever attached.
+static float3 filmModel(constant DevelopParams& p, constant float* film, float3 rgb) {
+    float3 l = log10(max(p.S * rgb, 1e-6) / 0.18);
+    float3 d = p.C * float3(density(film, 0, l.x), density(film, 1, l.y), density(film, 2, l.z));
+    float3 g = p.C * float3(density(film, 0, 0.0), density(film, 1, 0.0), density(film, 2, 0.0));
+    return mix(rgb, 0.18 * exp10((d - g) / p.gamma), p.modelStrength);
+}
+
 // One development of a pixel, stage 3 to the Curve: the base with its own tone, and each mask's variant with the mask's.
 static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, constant float4* curve, constant float4* bands,
-                          float2 framePos, thread float& gain) {
+                          constant float* film, float2 framePos, thread float& gain) {
     // Stages in the order of spec section 8. Stages 1 and 2 (RAW to linear colour in the working space) are the decoder's work.
 
     // Stage 3. White balance, a chromatic adaptation from the as-shot white. Infinite light is capped first: inf * 0 is NaN.
@@ -174,13 +196,19 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
     // (Halation in linear light and the separate print stage of section 9 belong here too, when they come.)
     // The scene's colour before the film's balance and saturation: on black and white the Mixer reads its bands from it.
     float3 scene = min(max(rgb, 0.0), 65504.0);
-    rgb = max(rgb * p.gains.rgb, 0.0);
-    rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
+    if (p.modelOn != 0) {
+        // A modelled stock: its own curves and dyes replace the balance, the power curve and the film saturation. Push is
+        // already in the exposure, so it shifts the light the model sees. The model reads the capped light: inf * 0 is NaN.
+        rgb = filmModel(p, film, scene);
+    } else {
+        rgb = max(rgb * p.gains.rgb, 0.0);
+        rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
+    }
 
     // Cap at the largest finite half so a blown pixel goes white and stage 5 never sees infinity.
     rgb = min(max(rgb, 0.0), 65504.0);
     // Film saturation around luminance, after the cap so infinity never meets itself.
-    if (p.filmSaturation != 1.0) {
+    if (p.modelOn == 0 && p.filmSaturation != 1.0) {
         float y = dot(rgb, luma), fs = p.filmSaturation;
         // A boost eases off as a colour nears pure, so strong reds and yellows keep their shading instead of clipping flat.
         if (fs > 1.0) {
@@ -359,6 +387,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     constant float4* bands [[buffer(2)]],   // mixer: x centre in radians; y, z, w hue, saturation, brightness shifts
                     constant MaskParams* masks [[buffer(3)]],
                     constant float4* maskCurves [[buffer(4)]],   // 256 rows per mask
+                    constant float* film [[buffer(5)]],          // the film model's curves, 3 x 256 densities; unread with modelOn 0
                     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
     uint2 size = uint2(target.get_width(), target.get_height());
@@ -367,7 +396,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     LocalTone baseTone = { p.whiteBalance, p.exposure, p.white, p.toneContrast, p.highlights, p.shadows, p.blacks, p.saturation,
                            p.vibrance, p.curveOn };
     float gain;
-    float3 encoded = developCore(px, p, baseTone, curve, bands, framePos, gain);
+    float3 encoded = developCore(px, p, baseTone, curve, bands, film, framePos, gain);
 
     // Masks add: each moves the base towards its own development by its weight. A mask's core runs only where it selects.
     float shown = 0.0;
@@ -379,7 +408,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             if (int(i) == p.showMask) shown = selected;
             if (masks[i].apply == 0 || w <= 0.0) continue;
             float maskGain;
-            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, framePos, maskGain) - base);
+            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, film, framePos, maskGain) - base);
             accGain += w * (maskGain - baseGain);
         }
         encoded = saturate(base + acc);
