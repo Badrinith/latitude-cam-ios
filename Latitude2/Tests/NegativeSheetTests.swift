@@ -154,4 +154,14 @@ import LatitudeKit
         XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "In Photos · No")
         XCTAssertTrue(RollView.showsNotInPhotos(n, inPhotos: false))
     }
+
+    func testVoiceOverMatchesTheTags() {
+        var n = negative([.processed])
+        XCTAssertEqual(RollView.spokenValue(n, inPhotos: false, lost: false), "not in Photos")          // camera frames unchanged
+        XCTAssertEqual(RollView.spokenValue(n, inPhotos: true, lost: true), "Lost highlights, in Photos")
+        n.imported = ImportedFrom(assetID: "p", at: Date())
+        XCTAssertEqual(RollView.spokenValue(n, inPhotos: false, lost: false), "imported from Photos")
+        n.photosAssetID = "saved"
+        XCTAssertEqual(RollView.spokenValue(n, inPhotos: false, lost: false), "not in Photos")
+    }
 }
