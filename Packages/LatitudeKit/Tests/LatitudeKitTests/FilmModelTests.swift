@@ -103,4 +103,18 @@ final class FilmModelTests: XCTestCase {
         XCTAssertEqual(stocks.first { $0.id == "petal-160" }?.model, m)
         for (s, b) in zip(stocks, FilmStock.base) where s.id != "petal-160" { XCTAssertEqual(s, b) }
     }
+
+    func testNamesFollowPassedAndCleared() {
+        let base = FilmStock.base[1], id = base.id   // petal-160
+        for (passed, cleared) in [(true, true), (true, false), (false, true), (false, false)] {
+            var m = model(id: id, passed: passed); m.cleared = cleared; m.realName = "Real 400"
+            let s = base.attaching([m]), shown = passed && cleared
+            XCTAssertEqual(s.id, id)
+            XCTAssertEqual(s.name, shown ? "Real 400" : base.name)
+            XCTAssertEqual(s.character, shown ? "Modelled on Real 400" : base.character)
+            XCTAssertEqual(s.isModelled, shown)
+        }
+        // the app only ever receives valid, so passed, models
+        XCTAssertTrue(FilmModels.shipped.allSatisfy { $0.passed })
+    }
 }

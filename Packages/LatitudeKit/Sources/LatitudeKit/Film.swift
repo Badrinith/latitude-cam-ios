@@ -62,11 +62,16 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
 
     public static let all: [FilmStock] = base.map { $0.attaching(FilmModels.shipped) }
 
+    /// The stock shows the real film's name only when its model passed and the owner cleared it; `id` never changes.
+    public var isModelled: Bool { model.map { $0.passed && $0.cleared } ?? false }
+
     /// This stock with the model for its id from `models`, if any; the lookup is injectable for tests.
-    func attaching(_ models: [FilmModel]) -> FilmStock {
+    /// A passed and cleared model also gives the stock the real film's name and "Modelled on <name>".
+    public func attaching(_ models: [FilmModel]) -> FilmStock {
         guard let m = models.first(where: { $0.stockID == id }) else { return self }
-        return FilmStock(id: id, name: name, contrast: contrast, shoulder: shoulder, gains: gains, family: family, character: character,
-                         saturation: saturation, shadowTint: shadowTint, highlightTint: highlightTint, fade: fade, mono: mono,
+        let real = m.passed && m.cleared
+        return FilmStock(id: id, name: real ? m.realName : name, contrast: contrast, shoulder: shoulder, gains: gains, family: family,
+                         character: real ? "Modelled on \(m.realName)" : character, saturation: saturation, shadowTint: shadowTint, highlightTint: highlightTint, fade: fade, mono: mono,
                          grain: grain, halation: halation, model: m)
     }
 

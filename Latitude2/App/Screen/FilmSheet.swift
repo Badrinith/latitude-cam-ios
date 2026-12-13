@@ -91,7 +91,13 @@ struct FilmSheet: View {
 
     private var caption: String {
         if let span { return "Scene \(Int((span.upperBound - span.lowerBound).rounded())) st · metered now" }
-        return "\(FilmStock.all.count) stocks · in the style of, not a match"
+        return Self.countLine(FilmStock.all)
+    }
+
+    static func countLine(_ stocks: [FilmStock]) -> String {
+        let m = stocks.filter(\.isModelled).count
+        return m > 0 ? "\(stocks.count) stocks · \(m) modelled on their film, the rest in the style of"
+                     : "\(stocks.count) stocks · in the style of, not a match"
     }
 
     @ViewBuilder private var page: some View {
