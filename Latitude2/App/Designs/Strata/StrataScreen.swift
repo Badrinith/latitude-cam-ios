@@ -30,6 +30,12 @@ struct StrataScreen: View {
             key(l.gallery, label: "Photos", action: deck.openGallery) {
                 Image(systemName: "photo.on.rectangle").font(.system(size: 17, weight: .semibold))
             }
+            if c.isPro {
+                key(l.reset, label: ControlsModel.resetSentence, clicks: false, action: { c.resetToAutomatic() }) {   // plays its own click
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 17, weight: .semibold))
+                }
+                .accessibilityHint("Sets every key back to automatic.")
+            }
             if let lifted {
                 Leaf { panel(lifted) }
                     .place(l.panel)
@@ -405,11 +411,12 @@ struct StrataScreen: View {
 
     // MARK: - Keys
 
-    private func key<Label: View>(_ rect: CGRect, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
+    private func key<Label: View>(_ rect: CGRect, label: String, clicks: Bool = true, action: @escaping () -> Void,
+                                  @ViewBuilder content: () -> Label) -> some View {
         Button { lower(); action() } label: {
             content().frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.45), in: .capsule).contentShape(.capsule)
         }
-        .buttonStyle(StrataPress { deck.controls.press() })
+        .buttonStyle(StrataPress { if clicks { deck.controls.press() } })
         .accessibilityLabel(label)
         .accessibilityShowsLargeContentViewer { Text(label) }
         .place(rect)

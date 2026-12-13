@@ -35,10 +35,7 @@ struct WellglassScreen: View {
             WellglassWheel(name: rightName(pro), controls: c, read: rightReading, step: stepRight).place(l.wheelRight)
             if pro {
                 self.picker(l, keys: picker)
-                key(l.reset, label: ControlsModel.resetSentence, clicks: false, action: { c.resetToAutomatic() }) {   // the reset plays its own click
-                    Image(systemName: "arrow.counterclockwise").font(.system(size: 17, weight: .semibold))
-                }
-                .accessibilityHint("Sets every key back to automatic.")
+                resetKey.place(l.reset)
             }
 
             ruby.place(l.ruby)
@@ -185,6 +182,22 @@ struct WellglassScreen: View {
         .accessibilityLabel("Mirror")
         .accessibilityValue(reduceMotion ? "off, Reduce Motion is on" : on ? "on, the picture is reversed as on a waist-level finder" : "off")
         .accessibilityHint(reduceMotion ? "" : "Turns the picture round. The photo is never mirrored.")
+    }
+
+    /// Every key back to automatic: an edged key like the picker's above the wheel, unlit (it acts, it does not stay on).
+    private var resetKey: some View {
+        Button { deck.controls.resetToAutomatic() } label: {   // the reset plays its own click
+            Image(systemName: "arrow.counterclockwise").font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Wellglass.etch)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white.opacity(0.08), in: .rect(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .contentShape(.rect)
+        }
+        .buttonStyle(WellglassPress())
+        .accessibilityLabel(ControlsModel.resetSentence)
+        .accessibilityHint("Sets every key back to automatic.")
+        .accessibilityShowsLargeContentViewer { Text(ControlsModel.resetSentence) }
     }
 
     private func proKey(_ pro: Bool) -> some View {

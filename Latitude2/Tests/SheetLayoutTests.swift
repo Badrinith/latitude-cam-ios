@@ -6,7 +6,7 @@ import LatitudeKit
 final class SheetLayoutTests: XCTestCase {
     private func all(_ l: SheetLayout) -> [(String, CGRect)] {
         [("picture", l.picture), ("header", l.header), ("settings", l.settings), ("readout", l.readout), ("pro", l.pro), ("lens", l.lens),
-         ("gallery", l.gallery), ("strip", l.strip), ("shutter", l.shutter), ("ruler", l.ruler), ("auto", l.auto)]
+         ("gallery", l.gallery), ("strip", l.strip), ("shutter", l.shutter), ("reset", l.reset), ("ruler", l.ruler), ("auto", l.auto)]
             + l.frames.enumerated().map { ("frame \($0.offset)", $0.element) }
     }
 
@@ -28,7 +28,7 @@ final class SheetLayoutTests: XCTestCase {
                     XCTAssertLessThanOrEqual(p.maxY, l.readout.minY, tag)
                     let centre = CGPoint(x: p.midX, y: p.midY)
                     var controls = [("header", l.header), ("settings", l.settings), ("readout", l.readout), ("pro", l.pro), ("lens", l.lens),
-                                    ("gallery", l.gallery), ("strip", l.strip), ("shutter", l.shutter)]
+                                    ("gallery", l.gallery), ("strip", l.strip), ("shutter", l.shutter), ("reset", l.reset)]
                         + l.frames.enumerated().map { ("frame \($0.offset)", $0.element) }
                     if open { controls += [("ruler", l.ruler), ("auto", l.auto)] }
                     else { XCTAssertEqual(l.ruler, .zero, tag); XCTAssertEqual(l.auto, .zero, tag) }
