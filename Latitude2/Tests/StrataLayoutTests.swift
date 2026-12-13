@@ -5,7 +5,7 @@ import LatitudeKit
 
 final class StrataLayoutTests: XCTestCase {
     private func all(_ l: StrataLayout) -> [(String, CGRect)] {
-        [("picture", l.picture), ("shutter", l.shutter), ("gallery", l.gallery), ("settings", l.settings), ("panel", l.panel)]
+        [("picture", l.picture), ("shutter", l.shutter), ("gallery", l.gallery), ("settings", l.settings), ("reset", l.reset), ("panel", l.panel)]
             + l.edges.enumerated().map { ("edge \($0.offset)", $0.element) }
     }
 
@@ -23,7 +23,7 @@ final class StrataLayoutTests: XCTestCase {
                     let tag = "\(phone.name) \(hand) \(lifted.map { "\($0)" } ?? "rest")"
                     XCTAssertEqual(l.picture, CGRect(origin: .zero, size: size), tag)   // full bleed
                     XCTAssertEqual(l.edges.count, 3, tag)
-                    var controls = [("shutter", l.shutter), ("gallery", l.gallery), ("settings", l.settings)]
+                    var controls = [("shutter", l.shutter), ("gallery", l.gallery), ("settings", l.settings), ("reset", l.reset)]
                         + l.edges.enumerated().map { ("edge \($0.offset)", $0.element) }
                     if lifted != nil { controls.append(("panel", l.panel)) } else { XCTAssertEqual(l.panel, .zero, tag) }
                     for (name, r) in controls {

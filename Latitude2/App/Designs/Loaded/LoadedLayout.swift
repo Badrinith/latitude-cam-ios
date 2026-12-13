@@ -29,7 +29,7 @@ struct LoadedLayout: Equatable {
         let settings = CGRect(x: left, y: plate, width: 48, height: 48)
         let lens = CGRect(x: right - 56, y: plate, width: 56, height: 48)
         let proSwitch = CGRect(x: size.width / 2 - 52, y: plate, width: 104, height: 48)
-        let reset = CGRect(x: proSwitch.maxX + 8, y: plate, width: 48, height: 48)
+        let reset = CGRect(x: (proSwitch.maxX + lens.minX) / 2 - 24, y: plate, width: 48, height: 48)   // centred between the switch and the lens
         let top = settings.maxY + 10, bottom = windows - 14
         let width = min(right - left, (bottom - top) * 3 / 4), height = width * 4 / 3
         let picture = CGRect(x: size.width / 2 - width / 2, y: top + (bottom - top - height) / 2, width: width, height: height)

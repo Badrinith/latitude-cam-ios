@@ -7,9 +7,9 @@ enum StrataSheet: CaseIterable { case glass, film, light }
 /// Where Strata's parts go on an upright phone, for the right hand; the left hand mirrors it. The picture fills the screen. At the foot
 /// the shutter sits on the hand's side, and beside it the edges of the three sheets: Glass, Film, Light, reading away from the hand.
 /// A lifted sheet's controls lie in the panel, the full width above the foot row and below the picture's centre; the gallery key sits
-/// just above the panel, settings at the top. y grows downward.
+/// just above the panel, settings at the top with Pro's reset across from it. y grows downward.
 struct StrataLayout: Equatable {
-    let picture, shutter, gallery, settings: CGRect
+    let picture, shutter, gallery, settings, reset: CGRect
     /// Glass, Film, Light, from the hand's side.
     let edges: [CGRect]
     /// Zero while every sheet is down.
@@ -31,7 +31,8 @@ struct StrataLayout: Equatable {
         let slot = CGRect(x: left, y: shutter.minY - 12 - panelHeight, width: right - left, height: panelHeight)
         let gallery = CGRect(x: left, y: slot.minY - 10 - 44, width: 52, height: 44)
         let settings = CGRect(x: left, y: safe.top + 8, width: 44, height: 44)
-        let l = StrataLayout(picture: CGRect(origin: .zero, size: size), shutter: shutter, gallery: gallery, settings: settings,
+        let reset = CGRect(x: right - 44, y: settings.minY, width: 44, height: 44)
+        let l = StrataLayout(picture: CGRect(origin: .zero, size: size), shutter: shutter, gallery: gallery, settings: settings, reset: reset,
                              edges: edges, panel: lifted == nil ? .zero : slot)
         return hand == .right ? l : l.mirrored(width: size.width)
     }
@@ -60,6 +61,7 @@ struct StrataLayout: Equatable {
 
     private func mirrored(width: CGFloat) -> StrataLayout {
         func m(_ r: CGRect) -> CGRect { r == .zero ? r : CGRect(x: width - r.maxX, y: r.minY, width: r.width, height: r.height) }
-        return StrataLayout(picture: picture, shutter: m(shutter), gallery: m(gallery), settings: m(settings), edges: edges.map(m), panel: m(panel))
+        return StrataLayout(picture: picture, shutter: m(shutter), gallery: m(gallery), settings: m(settings), reset: m(reset), edges: edges.map(m),
+                            panel: m(panel))
     }
 }
