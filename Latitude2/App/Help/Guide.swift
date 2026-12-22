@@ -38,7 +38,7 @@ enum Guide {
                   tip: "Red means on. Tap again to turn one off.", demo: .helpers),
             Topic(title: "Camera Control", mark: .button, line: "The button on the side of the iPhone can do more than shoot.",
                   steps: ["Press it to take a picture.", "Slide on it to change zoom, exposure, film or the control you used last.", "Choose what it changes in Settings, Camera Control: Everyday, Manual, Zoom only or Your own.", "To open the app with it, choose Film-Prograph in the iPhone’s Settings, Camera, Camera Control."],
-                  tip: "It works from a locked iPhone too. Those photos join your roll when you next open the app.", demo: .button, needs: .button),
+                  tip: "It works from a locked iPhone too, with your film on the picture. Those photos join your roll when you next open the app.", demo: .button, needs: .button),
             Topic(title: "On the iPhone Duo", mark: .duo, line: "Closed, half open or flat, the camera follows.",
                   steps: ["Stand it half open like a laptop: picture above, controls below.", "Hold it open sideways: the controls and the editor’s tools stand in a column at your thumb. Slide up or down.", "Turn on Front to show people how they look on the front screen.", "Choose the side of the shutter in Settings, Controls, Shutter hand."],
                   tip: "The front screen needs iOS 27.1 or later.", demo: .duo, needs: .foldable),

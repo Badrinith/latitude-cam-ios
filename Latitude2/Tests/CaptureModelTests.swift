@@ -126,6 +126,9 @@ enum ProcessedHEIF {
         for ms in ["1700000002000", "1700000001000"] {
             try fm.moveItem(at: ProcessedHEIF.grey(120, in: dir), to: dir.appendingPathComponent(ms + ".heic"))
         }
+        let place = try XCTUnwrap(Place(latitude: -33.8568, longitude: 151.2153, at: Date()))
+        try fm.removeItem(at: dir.appendingPathComponent("1700000002000.heic"))
+        try fm.moveItem(at: ProcessedHEIF.grey(120, in: dir, properties: [kCGImagePropertyGPSDictionary: place.gps]), to: dir.appendingPathComponent("1700000002000.heic"))
         let m = CaptureModel(camera: PairStub(), darkroom: try Darkroom(root: fm.temporaryDirectory.appendingPathComponent(UUID().uuidString),
                                                                         library: MemoryPhotoLibrary(access: .refused)),
                              freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
@@ -135,6 +138,7 @@ enum ProcessedHEIF {
         let roll = try XCTUnwrap(m.roll), kept = await m.darkroom.store.negatives(inRoll: roll.id)
         XCTAssertEqual(kept.map(\.shotAt.timeIntervalSince1970), [1_700_000_001, 1_700_000_002])
         XCTAssertEqual(kept.map(\.recipe.film.stockID), [roll.stockID, roll.stockID])
+        XCTAssertNil(kept[0].place); XCTAssertEqual(try XCTUnwrap(kept[1].place).latitude, -33.8568, accuracy: 1e-4)      // only what the file says
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [])
         let again = await m.takeIn(dir)
         XCTAssertTrue(again); XCTAssertEqual(m.frame, 2)
@@ -478,8 +482,8 @@ enum ProcessedHEIF {
     }
     func testAPlaceIsKeptOnlyWithLocationOnAndOnlyWhileItIsFresh() async throws {
         let now = Date(), here = CLLocation(coordinate: .init(latitude: 12.9716, longitude: 77.5946), altitude: 900, horizontalAccuracy: 5, verticalAccuracy: 3, timestamp: now)
-        XCTAssertEqual(Whereabouts.place(here, now: now)?.latitude, 12.9716)
-        XCTAssertNil(Whereabouts.place(here, now: now.addingTimeInterval(121))); XCTAssertNil(Whereabouts.place(nil, now: now))
+        XCTAssertEqual(Place(here, now: now)?.latitude, 12.9716)
+        XCTAssertNil(Place(here, now: now.addingTimeInterval(121))); XCTAssertNil(Place(nil, now: now))
         let was = Preferences.defaults; defer { Preferences.defaults = was }
         Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
         XCTAssertFalse(Preferences.location); XCTAssertNil(Whereabouts.shared.place)
@@ -488,7 +492,7 @@ enum ProcessedHEIF {
         let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }; try await Task.sleep(for: .milliseconds(300))
         let m = CaptureModel(camera: feed, darkroom: darkroom, freeSpace: { 10_000_000_000 })
         await m.start()
-        m.whereabouts = { Whereabouts.place(here, now: now) }
+        m.whereabouts = { Place(here, now: now) }
         _ = await m.fire(); try await drain(m)
         let kept = await darkroom.store.allNegatives()
         XCTAssertEqual(kept.first?.place?.longitude, 77.5946)

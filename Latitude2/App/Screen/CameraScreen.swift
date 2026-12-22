@@ -439,7 +439,8 @@ struct CameraScreen: View {
                 .offset(x: deck.wind * layout.travel.width, y: deck.wind * layout.travel.height)
                 .accessibilityHidden(deck.isWound)
                 WindTouch(deck: deck, layout: layout)
-                if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && told != nil && told?.id == deck.shown?.id, model: gallery) }.place(p) }
+                if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && told != nil && told?.id == deck.shown?.id, model: gallery) }
+                    .place(p.insetBy(dx: min(0, (p.width - min(444, layout.film.width)) / 2), dy: 0)) }      // a small picture's card takes the film's width
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: -layout.film.minX).frame(width: layout.film.width, alignment: .topLeading).clipped().offset(x: layout.film.minX)

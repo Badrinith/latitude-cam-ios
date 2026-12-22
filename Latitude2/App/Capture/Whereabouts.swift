@@ -31,13 +31,8 @@ import Observation
     }
     private func read() { isRefused = [.denied, .restricted].contains(manager.authorizationStatus) }
 
-    /// Nil when off, not allowed, or not known in the last two minutes: a wrong place is worse than none.
-    var place: Place? { Preferences.location ? Self.place(manager.location, now: Date()) : nil }
-    static func place(_ l: CLLocation?, now: Date) -> Place? {
-        guard let l, l.horizontalAccuracy >= 0, now.timeIntervalSince(l.timestamp) < 120 else { return nil }
-        return Place(latitude: l.coordinate.latitude, longitude: l.coordinate.longitude, altitude: l.verticalAccuracy > 0 ? l.altitude : nil,
-                     accuracy: l.horizontalAccuracy, at: l.timestamp)
-    }
+    /// Nil when off, not allowed, or not known in the last two minutes.
+    var place: Place? { Preferences.location ? Place(manager.location, now: Date()) : nil }
 
     // Core Location calls back on the thread the manager was made on: the main one.
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { MainActor.assumeIsolated { read(); follow() } }

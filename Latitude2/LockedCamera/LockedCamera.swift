@@ -1,4 +1,6 @@
 @preconcurrency import AVFoundation
+import CoreLocation
+import LatitudeKit
 import os
 
 /// The back camera on a locked phone. Each photograph is written to the folder iOS keeps for the app, which puts it on the roll when it
@@ -7,6 +9,9 @@ import os
 final class LockedCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
     let session = AVCaptureSession()
     private let folder: URL, queue = DispatchQueue(label: "com.latitude.cam.two.locked"), photo = AVCapturePhotoOutput()
+    private let film: LockedFilm?      // nil: the picture as the camera sees it
+    /// The place to write in each photograph, when the owner turned that on. Only read on the main actor.
+    @MainActor private let whereabouts: CLLocationManager?
     private let onKept: @MainActor @Sendable (Bool) -> Void
     private var isMade = false
     @MainActor private var coordinator: AVCaptureDevice.RotationCoordinator?, watching: NSKeyValueObservation?
@@ -16,7 +21,14 @@ final class LockedCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     static let device = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera],
                                                          mediaType: .video, position: .back).devices.first
 
-    init(folder: URL, onKept: @escaping @MainActor @Sendable (Bool) -> Void) { self.folder = folder; self.onKept = onKept }
+    @MainActor init(folder: URL, film: LockedFilm?, places: Bool, onKept: @escaping @MainActor @Sendable (Bool) -> Void) {
+        self.folder = folder; self.film = film; self.onKept = onKept
+        let manager = places ? CLLocationManager() : nil
+        manager?.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        whereabouts = manager
+        // The app asks for location, never this: not allowed here, the photographs have no place.
+        if let manager, [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) { manager.startUpdatingLocation() }
+    }
 
     func start() {
         queue.async { [self] in
@@ -24,7 +36,7 @@ final class LockedCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
             if isMade, !session.isRunning { session.startRunning() }
         }
     }
-    func stop() { queue.async { [self] in if session.isRunning { session.stopRunning() } } }
+    @MainActor func stop() { whereabouts?.stopUpdatingLocation(); queue.async { [self] in if session.isRunning { session.stopRunning() } } }
 
     private func make() -> Bool {
         guard let device = Self.device, let input = try? AVCaptureDeviceInput(device: device) else { return false }
@@ -33,6 +45,7 @@ final class LockedCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         session.sessionPreset = .photo
         guard session.canAddInput(input), session.canAddOutput(photo) else { return false }
         session.addInput(input); session.addOutput(photo)
+        if let film, session.canAddOutput(film.output) { session.addOutput(film.output) }
         // A set of lenses starts on its widest: 1x is where it changes to the next.
         if device.deviceType != .builtInWideAngleCamera, device.deviceType != .builtInDualCamera,
            let one = device.virtualDeviceSwitchOverVideoZoomFactors.first, (try? device.lockForConfiguration()) != nil {
@@ -58,15 +71,20 @@ final class LockedCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     }
     @MainActor private func level(_ angle: CGFloat) {
         if let to = picture?.connection, to.isVideoRotationAngleSupported(angle) { to.videoRotationAngle = angle }
+        queue.async { [self] in
+            if let to = film?.output.connection(with: .video), to.isVideoRotationAngleSupported(angle) { to.videoRotationAngle = angle }
+        }
     }
 
     @MainActor func take() {
-        let angle = coordinator?.videoRotationAngleForHorizonLevelCapture ?? 90
+        let angle = coordinator?.videoRotationAngleForHorizonLevelCapture ?? 90, place = Place(whereabouts?.location, now: Date())
         queue.async { [self] in
             guard session.isRunning, let connection = photo.connection(with: .video), connection.isActive else { return tell(false) }
             if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
             let hevc = photo.availablePhotoCodecTypes.contains(.hevc)
-            photo.capturePhoto(with: hevc ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings(), delegate: self)
+            let settings = hevc ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
+            if let place { settings.metadata = [kCGImagePropertyGPSDictionary as String: place.gps] }
+            photo.capturePhoto(with: settings, delegate: self)
         }
     }
 

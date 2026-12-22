@@ -99,7 +99,7 @@ The button on the side of the iPhone can do more than shoot.
 3. Choose what it changes in Settings, Camera Control: Everyday, Manual, Zoom only or Your own.
 4. To open the app with it, choose Film-Prograph in the iPhone’s Settings, Camera, Camera Control.
 
-It works from a locked iPhone too. Those photos join your roll when you next open the app.
+It works from a locked iPhone too, with your film on the picture. Those photos join your roll when you next open the app.
 
 ### On the iPhone Duo
 

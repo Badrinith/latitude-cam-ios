@@ -96,7 +96,7 @@ struct InfoCard: View {
         HStack(alignment: .top, spacing: 9) {
             CameraMark(f.mark, size: 18).foregroundStyle(ControlStyle.muted)
             VStack(alignment: .leading, spacing: 2) {
-                Text(f.value).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
+                Text(f.value).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text).lineLimit(type.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
                 if !f.note.isEmpty { Text(f.note).font(.caption).foregroundStyle(f.isOff ? Color.accentText : ControlStyle.muted) }
             }
             .monospacedDigit().fixedSize(horizontal: false, vertical: true)

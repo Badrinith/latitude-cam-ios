@@ -65,6 +65,7 @@ public struct Importer: Sendable {
             var n = Negative(id: UUID(), rollID: reserved, shotAt: Importer.shotDate(item.file, created: item.created, now: now),
                              recipe: recipe, layers: [layer], processed: layer == .processed, photosAssetID: nil)
             n.imported = ImportedFrom(assetID: item.assetID, at: now)
+            n.place = Place(file: item.file, at: n.shotAt)
             do {
                 try await store.add(n, files: [layer: item.file], moving: false, keepingExtensions: true)
                 if result.rollID == nil { result.rollID = try await importer.rolls.startImport(at: now, id: reserved).id }

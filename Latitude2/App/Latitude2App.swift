@@ -61,6 +61,8 @@ struct Latitude2App: App {
                 .task(id: capture != nil) { if let capture { await Self.takeInLocked(capture) } }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active, captureFailed { Task { await openCapture() } }
+                    // Before the phone can lock: the film and the location switch, for the locked camera.
+                    if phase != .active, let film = capture?.roll?.stockID { Task { try? await CaptureIntent.updateAppContext(.init(film: film, places: Preferences.location)) } }
                 }
         } else {
             Text("This device cannot draw the viewfinder.")

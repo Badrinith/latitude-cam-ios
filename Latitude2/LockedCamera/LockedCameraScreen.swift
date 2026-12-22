@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import ExtensionKit
+import LatitudeKit
 import LockedCameraCapture
 import SwiftUI
 
@@ -21,12 +22,16 @@ struct LockedCameraScreen: View {
     @State private var busy = 0
     @State private var blink = false
     @State private var sentence: String?
+    @State private var film: LockedFilm?
+    @State private var filmName = ""
+    @State private var shape = CGSize.zero           // the film's frames, for its layer
     private let red = Color(red: 0xF0 / 255, green: 0x32 / 255, blue: 0x2B / 255)
 
     var body: some View {
         VStack(spacing: 24) {
+            Text(filmName.uppercased()).font(.custom("DINAlternate-Bold", fixedSize: 13)).padding(.bottom, -14)
             ZStack {
-                if let camera { LockedPicture(camera: camera) }
+                if let camera { LockedPicture(camera: camera, film: film, shape: shape) }
                 Color.black.opacity(blink ? 1 : 0)
                 if let sentence {
                     Text(sentence).font(.callout.weight(.semibold)).multilineTextAlignment(.center).padding(20)
@@ -59,12 +64,18 @@ struct LockedCameraScreen: View {
 
     private func begin() {
         guard camera == nil else { camera?.start(); return }
-        let made = LockedCamera(folder: session.sessionContentURL) { kept in
-            busy -= 1
-            if kept { withAnimation { taken += 1 } } else { refused += 1; sentence = "The photograph could not be kept." }
-        }
-        camera = made
         Task {
+            let told = (try? await CaptureIntent.appContext) ?? nil       // nil until the app has been opened once
+            guard camera == nil else { return }
+            if let told {
+                let stock = FilmStock.stock(id: told.film)
+                film = LockedFilm(stock) { shape = $0 }; filmName = stock.name
+            }
+            let made = LockedCamera(folder: session.sessionContentURL, film: film, places: told?.places == true) { kept in
+                busy -= 1
+                if kept { withAnimation { taken += 1 } } else { refused += 1; sentence = "The photograph could not be kept." }
+            }
+            camera = made
             // Asking also keeps iOS from closing the extension; a locked phone sends the person to the app to answer.
             guard await AVCaptureDevice.requestAccess(for: .video) else { sentence = "Open Film-Prograph to allow the camera."; return }
             made.start()
@@ -88,16 +99,29 @@ struct LockedCameraScreen: View {
 
 /// The live picture, whole, as the app's viewfinder shows it.
 private struct LockedPicture: UIViewRepresentable {
-    let camera: LockedCamera
+    let camera: LockedCamera, film: LockedFilm?, shape: CGSize
     final class Picture: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        weak var film: CAMetalLayer?
+        var shape = CGSize.zero { didSet { if shape != oldValue { setNeedsLayout() } } }
+        /// The film lies exactly over the plain picture, which fits its view the same way.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let film, shape.width > 0, !bounds.isEmpty else { return }
+            let scale = window?.screen.scale ?? traitCollection.displayScale
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            film.frame = AVMakeRect(aspectRatio: shape, insideRect: bounds); film.contentsScale = scale
+            film.drawableSize = CGSize(width: (film.frame.width * scale).rounded(), height: (film.frame.height * scale).rounded())
+            CATransaction.commit()
+        }
     }
     func makeUIView(context: Context) -> Picture {
         let view = Picture()
         view.preview.session = camera.session; view.preview.videoGravity = .resizeAspect
+        if let film { view.preview.addSublayer(film.layer); view.film = film.layer }
         camera.follow(view.preview)
         return view
     }
-    func updateUIView(_ view: Picture, context: Context) {}
+    func updateUIView(_ view: Picture, context: Context) { view.shape = shape }
 }

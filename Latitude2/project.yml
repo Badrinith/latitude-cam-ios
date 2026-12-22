@@ -50,6 +50,9 @@ targets:
     type: extensionkit-extension
     platform: iOS
     sources: [LockedCamera, Shared]
+    dependencies:
+      - package: LatitudeKit
+        product: LatitudeKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.latitude.cam.two.locked
@@ -59,6 +62,7 @@ targets:
         CURRENT_PROJECT_VERSION: "3"         # both as the app's
         INFOPLIST_KEY_CFBundleDisplayName: "Film-Prograph"
         INFOPLIST_KEY_NSCameraUsageDescription: "Film-Prograph uses the camera to take photographs."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Film-Prograph adds where you are to the photographs you take, as you chose in its settings."
         SKIP_INSTALL: YES
   # Its button for the Lock Screen, Control Center and the Action button.
   CaptureWidget:
@@ -77,7 +81,7 @@ targets:
   Latitude2Tests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources: [Tests, LockedCamera/LockedFilm.swift]
     dependencies:
       - target: Latitude2
       - package: LatitudeKit

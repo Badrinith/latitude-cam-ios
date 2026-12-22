@@ -135,7 +135,7 @@ struct FrameViewer: View {
 
     /// "Frame 12" and "12 of 24", the only words under a photo until its info is asked for.
     @ViewBuilder private var meta: some View {
-        if let negative, let index {
+        if negative != nil, let index {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Frame \(String(format: "%02d", index + 1))").font(Barrel.title(24)).foregroundStyle(ControlStyle.text)

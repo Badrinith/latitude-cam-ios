@@ -232,8 +232,9 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
                 var recipe = Recipe.neutral
                 recipe.film = .picking(FilmStock.stock(id: roll.stockID))
                 let at = Double(file.deletingPathExtension().lastPathComponent).map { Date(timeIntervalSince1970: $0 / 1000) } ?? now()   // named by its time
-                try await store.add(Negative(id: UUID(), rollID: roll.id, shotAt: at, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil),
-                                    files: [.processed: file], moving: true)
+                var n = Negative(id: UUID(), rollID: roll.id, shotAt: at, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+                n.place = Place(file: file, at: at)
+                try await store.add(n, files: [.processed: file], moving: true)
                 frame += 1; takenIn += 1
             } catch {
                 log.error("a photograph from the locked camera could not be kept: \(error, privacy: .public)")

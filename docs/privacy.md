@@ -15,7 +15,7 @@ Nothing leaves your iPhone unless you send it yourself, for example by exporting
 - The camera, to show the viewfinder and take photographs. Film-Prograph doesn't use the microphone and doesn't record sound or video.
 - Your Photos library, to add each photograph to an album called Film-Prograph and to update that photo when you edit it in Film-Prograph. Film-Prograph asks for full access because it reads its own photographs back, to check they are still there and to update them after an edit. It doesn't browse, read, upload or change your other photos. Limited access works too.
 - Haptics, for the clicks you feel when you turn the dial. Turn them off in Settings › Haptics and sound.
-- Your location, only if you turn on Add location to photos in Settings › Controls. It is off until you do. Film-Prograph then reads where you are while the camera is open, and writes it into the photographs you take. It isn't sent to us or to anyone. Turn it off there at any time; photographs already taken keep theirs, and Export can leave it out.
+- Your location, only if you turn on Add location to photos in Settings › Controls. It is off until you do. Film-Prograph then reads where you are while its camera is open, on a locked iPhone too, and writes it into the photographs you take. It isn't sent to us or to anyone. Turn it off there at any time; photographs already taken keep theirs, and Export can leave it out. A photograph you import keeps the place already in its file.
 
 ## What stays on your iPhone
 
