@@ -12,6 +12,7 @@ struct FrameViewer: View {
     @State private var editing: Negative?
     @State private var failure: String?
     @State private var exposure: CaptureMetadata?
+    @State private var file: [(name: String, value: String)] = []      // the kept file's resolution and size
     @State private var reading: MeterReading?   // the frame's own meter reading, for the info panel
     @State private var right: CGFloat?          // where the open Duo's right pane starts
     @State private var details = false          // the info panel is out; it stays out from frame to frame
@@ -106,10 +107,11 @@ struct FrameViewer: View {
         }
         // The exposure is in the file's own metadata, read for the frame shown.
         .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
-            exposure = nil
+            exposure = nil; file = []
             guard let n = negative, let url = try? await darkroom.store.url(for: Source.chosen(for: n).layer, of: n.id) else { return }
             let read = await Task.detached { CaptureModel.metadata(of: url, for: n) }.value
-            if !Task.isCancelled { exposure = read }
+            let measured = await Task.detached { Self.fileFacts(url) }.value
+            if !Task.isCancelled { exposure = read; file = measured }
         }
         // The scene's range, from the frame's own meter reading, for the info panel.
         .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
@@ -152,7 +154,7 @@ struct FrameViewer: View {
             VStack(alignment: .leading, spacing: 9) {
                 Text(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)).font(.headline).foregroundStyle(ControlStyle.text)
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 7) {
-                    ForEach(Self.facts(exposure, of: negative, scene: scene), id: \.name) { fact in
+                    ForEach(Self.facts(exposure, of: negative, scene: scene, file: file), id: \.name) { fact in
                         GridRow {
                             Text(fact.name).foregroundStyle(ControlStyle.muted).fixedSize()
                             Text(fact.value).foregroundStyle(ControlStyle.text).monospacedDigit().fixedSize(horizontal: false, vertical: true)
@@ -182,14 +184,28 @@ struct FrameViewer: View {
     }
 
     /// The rows of the info panel, leaving out what neither the file nor the record says.
-    static func facts(_ m: CaptureMetadata?, of n: Negative, scene: String?) -> [(name: String, value: String)] {
+    static func facts(_ m: CaptureMetadata?, of n: Negative, scene: String?, file: [(name: String, value: String)] = []) -> [(name: String, value: String)] {
         var all = [("Exposure", exposureLine(seconds: m?.exposureSeconds, fNumber: m?.fNumber, iso: m?.iso, kelvin: n.white?.kelvin))]
         if let ev = m?.numbers["ExposureBiasValue"], abs(ev) >= 0.05 { all.append(("Compensation", String(format: "%+.1f EV", ev))) }
         all.append(("Lens", m?.lensModel ?? "")); all.append(("Camera", m?.model ?? ""))
         if let flash = m?.numbers["Flash"], Int(flash) & 1 == 1 { all.append(("Flash", "Fired")) }
+        all += file
         all.append(("Film", filmBadge(n.recipe.film))); all.append(("Scene", scene ?? ""))
         if let p = n.place { all.append(("Location", placeLine(p))) }
         return all.filter { !$0.1.isEmpty }
+    }
+    /// The file kept for the frame, as it was taken: "4032 × 3024, 12 MP", the way up it is seen, and "14.2 MB, DNG".
+    nonisolated static func fileFacts(_ url: URL) -> [(name: String, value: String)] {
+        var all: [(name: String, value: String)] = []
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int {
+            let turned = (5...8).contains(p[kCGImagePropertyOrientation] as? Int ?? 1), mp = Double(w * h) / 1e6
+            all.append(("Resolution", "\(turned ? h : w) × \(turned ? w : h), \(mp < 1 ? String(format: "%.1f", mp) : "\(Int(mp.rounded()))") MP"))
+        }
+        if let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+            all.append(("File size", "\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)), \(url.pathExtension.uppercased())"))
+        }
+        return all
     }
     /// "12.97160° N, 77.59460° E"
     static func placeLine(_ p: Place) -> String {

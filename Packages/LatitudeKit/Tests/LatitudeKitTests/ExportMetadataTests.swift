@@ -46,6 +46,7 @@ final class ExportMetadataTests: XCTestCase {
             let exif = try XCTUnwrap(props[kCGImagePropertyExifDictionary] as? [CFString: Any]), what = "\(options.format) hdr \(options.hdr)"
             XCTAssertEqual(exif[kCGImagePropertyExifExposureBiasValue] as? Double ?? 0, -0.7, accuracy: 0.001, what)
             XCTAssertEqual(exif[kCGImagePropertyExifFocalLenIn35mmFilm] as? Int, 24, what); XCTAssertEqual(exif[kCGImagePropertyExifFlash] as? Int, 16, what)
+            XCTAssertEqual(exif[kCGImagePropertyExifPixelXDimension] as? Int, props[kCGImagePropertyPixelWidth] as? Int, what); XCTAssertNotNil(exif[kCGImagePropertyExifPixelYDimension], what)
             for (tag, n) in meta.numbers { XCTAssertEqual((exif[tag as CFString] as? NSNumber)?.doubleValue ?? .nan, n, accuracy: 0.001, "\(tag) \(what)") }
             XCTAssertEqual(exif[kCGImagePropertyExifUserComment] as? String, "Film: Harvest 200, 80%", what)
             let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any]

@@ -21,6 +21,17 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertEqual(facts[1].value, "-0.7 EV"); XCTAssertEqual(facts.last?.value, "33.85680° S, 151.21530° E")
     }
 
+    func testTheFilesResolutionAndSize() throws {
+        let url = try ProcessedHEIF.grey(119, in: FileManager.default.temporaryDirectory, properties: [kCGImagePropertyOrientation: 6])
+        let src = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil)), p = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
+        let w = try XCTUnwrap(p[kCGImagePropertyPixelWidth] as? Int), h = try XCTUnwrap(p[kCGImagePropertyPixelHeight] as? Int)
+        let facts = FrameViewer.fileFacts(url)
+        XCTAssertEqual(facts.map(\.name), ["Resolution", "File size"])
+        XCTAssertTrue(facts[0].value.hasPrefix("\(h) × \(w), "), facts[0].value)       // on its side in the file, upright to look at
+        XCTAssertTrue(facts[1].value.hasSuffix(", HEIC"), facts[1].value)
+        XCTAssertTrue(FrameViewer.fileFacts(URL(filePath: "/nowhere.heic")).isEmpty)
+    }
+
     func testTheFramesDetails() {
         XCTAssertEqual(FrameViewer.position(12, of: 24), "12 of 24")
         var film = Recipe.neutral.film

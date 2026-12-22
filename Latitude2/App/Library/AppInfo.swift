@@ -88,7 +88,7 @@ enum AppInfo {
         Section(title: "Camera Control opens another camera",
                 body: "In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone."),
         Section(title: "What is written into my photos?",
-                body: "Every photo carries its date, shutter, ISO, aperture, lens and film. Open a photo and tap the i to see them, and again to put them away. The place is added only if you turn on Add location to photos in Settings, Controls. Export can leave it out."),
+                body: "Every photo carries its date, shutter, ISO, aperture, lens and film. Open a photo and tap the i to see them, with its resolution and file size. Tap again to put them away. The place is added only if you turn on Add location to photos in Settings, Controls. Export can leave it out."),
         Section(title: "Is there a faster way in?",
                 body: "Hold the app’s icon on the Home Screen for Take a selfie, Choose a film, Pro controls and Edit the last photo. There is a button for the Lock Screen and Control Centre too."),
         Section(title: "Someone sent me a .latrecipe file",

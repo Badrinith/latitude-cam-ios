@@ -175,7 +175,12 @@ public struct Exporter: Sendable {
         properties[kCGImagePropertyOrientation] = 1           // the pixels are already upright
         if var metadata {
             if !options.place { metadata.place = nil }
-            properties.merge(metadata.properties) { $1 }
+            var written = metadata.properties
+            // ImageIO adds the resolution itself to a JPEG, but not to a HEIF.
+            var exif = written[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+            exif[kCGImagePropertyExifPixelXDimension] = image.width; exif[kCGImagePropertyExifPixelYDimension] = image.height
+            written[kCGImagePropertyExifDictionary] = exif
+            properties.merge(written) { $1 }
         }
         // Write beside the destination, then swap it in, so a failed write never touches a file already at `url`.
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".export-\(UUID().uuidString).\(url.pathExtension)")

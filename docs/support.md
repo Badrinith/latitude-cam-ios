@@ -283,7 +283,7 @@ In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Pr
 
 ### What is written into my photos?
 
-Every photo carries its date, shutter, ISO, aperture, lens and film. Open a photo and tap the i to see them, and again to put them away. The place is added only if you turn on Add location to photos in Settings, Controls. Export can leave it out.
+Every photo carries its date, shutter, ISO, aperture, lens and film. Open a photo and tap the i to see them, with its resolution and file size. Tap again to put them away. The place is added only if you turn on Add location to photos in Settings, Controls. Export can leave it out.
 
 ### Is there a faster way in?
 
