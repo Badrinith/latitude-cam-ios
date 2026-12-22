@@ -122,12 +122,7 @@ struct ToolRing: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded { home() })
         .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: -Self.height * 0.16) }
         .overlay(alignment: .trailing) {
-            Button(action: home) {
-                CameraMark(.reset, size: 18).foregroundStyle(Barrel.paper)
-                    .frame(width: 27, height: 27).background(Circle().fill(Barrel.ink).stroke(Barrel.quiet, lineWidth: 1.5))
-                    .frame(width: 48).frame(maxHeight: .infinity).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
+            RingEnd(action: home) { CameraMark(.reset, size: 16) }
             .opacity(changed ? 1 : 0).scaleEffect(changed ? 1 : 0.6).animation(Motion.of(Motion.key, reduceMotion), value: changed)
             .allowsHitTesting(changed)
         }

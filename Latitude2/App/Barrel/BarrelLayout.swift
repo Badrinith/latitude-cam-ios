@@ -36,7 +36,7 @@ struct BarrelLayout: Equatable {
             let parted = fold.flatMap { $0.height > $0.width ? $0 : nil }, foldLeft = parted.map { $0.minX - 8 } ?? .infinity, foldRight = parted.map { $0.maxX + 8 } ?? 0
             if right { x1 = min(x1, foldLeft) } else { x0 = max(x0, foldRight) }
             let top = max(40, safe.top), picture = fit(box(x0, top, x1, bottom - 88))
-            let columnX = right ? size.width - 18 - 302 : max(18, safe.left), panel = box(columnX, 240, columnX + 302, bottom)
+            let columnX = right ? size.width - 18 - 302 : max(18, safe.left), panel = box(columnX, 212, columnX + 302, bottom)
             return BarrelLayout(picture: picture, deck: deck, deckTurn: right ? -90 : 90,
                                 readouts: box(x0, picture.maxY + 12, x1, bottom),
                                 panel: panel, panelPicture: fit(right ? box(x0, top, min(panel.minX - 16, foldLeft), bottom) : box(max(panel.maxX + 16, foldRight), top, x1, bottom)))
@@ -48,7 +48,7 @@ struct BarrelLayout: Equatable {
             let picture = fit(box(76, safe.top, size.width - 76, min(deckTop - 4, folded?.minY ?? .infinity)))
             let deck = CGRect(x: x, y: deckTop, width: 348, height: deckHeight)
             let options = CGRect(x: right ? size.width - 68 : 20, y: deckTop - 60, width: 48, height: 48)
-            let panel = CGRect(x: right ? size.width - 18 - 302 : 18, y: max(bottom - 369, (folded?.maxY ?? 0) + 8), width: 302, height: 0)
+            let panel = CGRect(x: right ? size.width - 18 - 302 : 18, y: max(bottom - 397, (folded?.maxY ?? 0) + 8), width: 302, height: 0)
             let panelBox = box(panel.minX, panel.minY, panel.maxX, bottom)
             return BarrelLayout(picture: picture, deck: deck, readouts: right ? box(28, deckTop + 20, x - 16, bottom) : box(deck.maxX + 16, deckTop + 20, size.width - 20, bottom),
                                 options: options, panel: panelBox, panelPicture: fit(box(20, safe.top, size.width - 20, min(panelBox.minY - 12, folded?.minY ?? .infinity))))

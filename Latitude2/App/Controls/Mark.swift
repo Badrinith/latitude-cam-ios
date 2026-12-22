@@ -10,7 +10,7 @@ enum Mark: String, CaseIterable, Sendable {
     // Places
     case camera, menu, settings, slide, caption, photo
     // Shooting
-    case film, negative, flipCamera, timer, bracket, peaking, grid, zebra, depth, duo, leftHand, lock, greyCard
+    case film, negative, size, flipCamera, timer, bracket, peaking, grid, zebra, depth, duo, leftHand, lock, greyCard
     // Editing
     case light, colour, crop, area, heal, clone, curve, mixer, grade, turn, rotate, flip, drop, brush, subject, erase, clear, invert, eye
     // Settings
@@ -53,6 +53,7 @@ enum Mark: String, CaseIterable, Sendable {
 
         case .film: ("R3.2 6 9.6 15 1.8 M12.8 9 L21 9 L21 18 L12.8 18", "R5.8 2.4 4.4 3.6 0.8 R5.8 10 4.4 7 0.8 R15 10.8 1.9 1.9 0.4 R18 10.8 1.9 1.9 0.4 R15 14.4 1.9 1.9 0.4 R18 14.4 1.9 1.9 0.4")
         case .negative: ("R2.5 3.5 19 17 1.8", "R5 5.6 2.2 2 0.5 R9 5.6 2.2 2 0.5 R12.8 5.6 2.2 2 0.5 R16.8 5.6 2.2 2 0.5 R5 16.4 2.2 2 0.5 R9 16.4 2.2 2 0.5 R12.8 16.4 2.2 2 0.5 R16.8 16.4 2.2 2 0.5 R5 9.4 14 5.2 0.8")
+        case .size: ("R3 3 18 18 2.8 M12.6 11.4 L16.6 7.4 M13.4 7 L17 7 L17 10.6", "R6 11.6 6.4 6.4 1.2")     // the small frame inside the full one
         case .flipCamera: ("A12 12 8.6 195 318 A12 12 8.6 15 138", "O12 12 3 M21.4 9.6 L21 4 L15.7 8.7 Z M2.6 14.4 L3 20 L8.3 15.3 Z")
         case .timer: ("O12 13.6 7.8 M12 13.6 L15 10.6 M18.6 6.2 L20 4.8", "R9.4 1.8 5.2 3 1")
         case .bracket: ("R2.4 5.5 5 13 1.4 R9.2 5.5 5 13 1.4", "R16.2 4.55 6 14.9 1.8 M9.2 12 L14.2 12 L14.2 18 L9.2 18 Z")   // the same frame three times, darker to lighter

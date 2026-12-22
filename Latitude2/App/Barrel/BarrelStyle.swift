@@ -134,6 +134,9 @@ struct RingFace: View, Animatable {
     var reading: String?            // stands under the index instead of the nearest mark's own
     var clear: CGFloat = 86         // kept free of figures for the ring's name
 
+    /// The part of its height that is engraved; the rest is the grip.
+    static func face(sideways: Bool) -> CGFloat { sideways ? 0.78 : 0.66 }
+
     nonisolated var animatableData: Double {
         get { position }
         set { position = newValue }
@@ -146,7 +149,7 @@ struct RingFace: View, Animatable {
 
     private func draw(_ c: GraphicsContext, _ size: CGSize) {
         let W = size.width, H = size.height, R = W / 2, sideways = Int(turned) % 180 != 0
-        let face = H * (sideways ? 0.78 : 0.66), steel = look.metal == .steel, ink = steel ? Barrel.ink : Barrel.paper
+        let face = H * Self.face(sideways: sideways), steel = look.metal == .steel, ink = steel ? Barrel.ink : Barrel.paper
         func across(_ g: Gradient) -> GraphicsContext.Shading { .linearGradient(g, startPoint: .zero, endPoint: CGPoint(x: W, y: 0)) }
         c.fill(Path(CGRect(x: 0, y: 0, width: W, height: face)), with: across(steel ? Barrel.metal : Barrel.black))
         c.fill(Path(CGRect(x: 0, y: face, width: W, height: H - face)), with: across(Barrel.knurl))
@@ -215,5 +218,29 @@ struct RingTitle: View {
             .font(Barrel.din(14)).foregroundStyle(.white).shadow(color: .black, radius: 1.5, y: 1).shadow(color: .black.opacity(0.8), radius: 3)
             .fixedSize().upright()
             .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The round key at a ring's right end: its A, or the way home. It stands on the engraved face, level with the name and the figures,
+/// not on the grip below, and in the same column on every ring.
+struct RingEnd<Label: View>: View {
+    var lit = false
+    let action: () -> Void
+    @ViewBuilder var label: Label
+    @Environment(\.uprightDegrees) private var degrees
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var noColour
+
+    var body: some View {
+        let lift = RingFace.face(sideways: Int(degrees) % 180 != 0) / 2 - 0.5
+        Button(action: action) {
+            label.foregroundStyle(lit ? Barrel.amberInk : Barrel.paper)
+                .frame(width: 25, height: 25)
+                .background(Circle().fill(lit ? Color.amber : Barrel.ink).stroke(lit ? .black.opacity(0.5) : Barrel.quiet, lineWidth: lit && !noColour ? 1 : 1.5))
+                .upright()
+                .visualEffect { c, geo in c.offset(y: (geo.bounds(of: .named("ringEnd"))?.height ?? 0) * lift) }
+                .frame(width: 48).frame(maxHeight: .infinity).contentShape(.rect)
+        }
+        .coordinateSpace(.named("ringEnd"))
+        .buttonStyle(.plain)
     }
 }

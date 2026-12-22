@@ -12,7 +12,6 @@ struct ControlRing: View {
     @State private var moved = false             // it has gone far enough to be a turn, not a tap
     @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var noColour
 
     private var look: RingLook { RingLook(key) }
     /// Brings every ring's name and A to the same two lines, though the rings themselves taper.
@@ -62,22 +61,9 @@ struct ControlRing: View {
     /// The A key, amber while the camera sets the value; on exposure the return to 0. Tint has none: Kelvin's A takes both.
     @ViewBuilder private func end(automatic: Bool) -> some View {
         if key == .exposure {
-            Button { model.toggleAutomatic(key) } label: {
-                CameraMark(.reset, size: 18).foregroundStyle(Barrel.paper)
-                    .frame(width: 27, height: 27).background(Circle().fill(Barrel.ink).stroke(Barrel.quiet, lineWidth: 1.5)).upright()
-                    .opacity(model.bias == 0 ? 0.45 : 1)
-                    .frame(width: 52).frame(maxHeight: .infinity).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
+            RingEnd(action: { model.toggleAutomatic(key) }) { CameraMark(.reset, size: 16) }.opacity(model.bias == 0 ? 0.45 : 1)
         } else if key != .tint, !isFixed {
-            Button { model.toggleAutomatic(key) } label: {
-                Text("A").font(Barrel.din(16)).foregroundStyle(automatic ? Barrel.amberInk : Barrel.paper)
-                    .frame(width: 27, height: 27)
-                    .background(Circle().fill(automatic ? Color.amber : Barrel.ink).stroke(automatic ? .black.opacity(0.5) : Barrel.quiet, lineWidth: automatic && !noColour ? 1 : 1.5))
-                    .upright()
-                    .frame(width: 46).frame(maxHeight: .infinity).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
+            RingEnd(lit: automatic, action: { model.toggleAutomatic(key) }) { Text("A").font(Barrel.din(15)) }
         }
     }
 

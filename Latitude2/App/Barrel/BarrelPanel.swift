@@ -215,77 +215,120 @@ struct FilmsPanel: View {
     }
 }
 
-/// What changes from one shoot to the next, in one short list; the rest is in Settings.
+/// What changes from one shoot to the next, on one plate with nothing to scroll: four dials that show their setting, the open one's
+/// choices in the slot under them, and a round switch for each thing that is on or off. The rest is in Settings.
 struct OptionsPanel: View {
     let capture: CaptureModel?, abilities: StillAbilities
     @Binding var hand: Hand
     /// The front-screen viewfinder, where the phone has a front screen to show it on; nil elsewhere.
     let front: Binding<Bool>?
     let openSettings: () -> Void, close: () -> Void
+    @State private var open: Dial?
     @State private var timer = Preferences.timer
     @State private var bracket = Preferences.bracket
     @State private var peaking = Preferences.peaking
     @State private var grid = Preferences.grid
     @State private var warn = Preferences.warnClipping
     @State private var showsPhoto = Preferences.quickPreview
+    @Namespace private var space
     @Environment(\.feel) private var feel
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    enum Dial: Int, CaseIterable { case format, size, timer, bracket }
+
+    private static let formats: [(value: StillFormat, title: String)] = [(.heif, "HEIF"), (.jpeg, "JPEG"), (.raw, "RAW"), (.rawJPEG, "RAW+J")]
+    private static let timers: [(value: Int, title: String)] = [(0, "Off"), (3, "3 s"), (10, "10 s")]
+    private static let brackets: [(value: Int, title: String)] = [(0, "Off"), (1, "±1"), (2, "±2")]
+    private var sizes: [(value: StillSize, title: String)] { [(.twelve, "12 MP"), (.full, "\(max(48, abilities.fullMegapixels)) MP")] }
 
     var body: some View {
+        let dials = Dial.allCases.filter { capture != nil || $0 == .timer || $0 == .bracket }, chosen = open ?? dials[0]
         BarrelPanel(title: "Menu", close: close) {
-            VStack(spacing: 10) {
-                if let capture {
-                    BarrelSegments(label: "Format", options: [(.heif, "HEIF"), (.jpeg, "JPEG"), (.raw, "RAW"), (.rawJPEG, "RAW+J")], selection: Bindable(capture).format).arrives(0)
-                    BarrelSegments(label: "Resolution", options: [(.twelve, "12 MP"), (.full, "\(max(48, abilities.fullMegapixels)) MP")],
-                                   disabled: abilities.fullMegapixels > 12 ? [] : [.full], selection: Bindable(capture).size).arrives(1)
+            VStack(spacing: 16) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 6) { ForEach(dials, id: \.self) { dial($0, open: $0 == chosen) } }
+                        // One amber plate over the wells and under all the words, so it passes beneath them.
+                        .background { RoundedRectangle(cornerRadius: 12).fill(Barrel.face(lit: true)).matchedGeometryEffect(id: chosen, in: space, isSource: false) }
+                        .background { HStack(spacing: 6) { ForEach(dials, id: \.self) { _ in RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x0E0F10)) } } }
+                        .arrives(0)
+                    // Every dial's choices lie on one strip that slides along under the slot.
+                    ZStack {
+                        ForEach(dials, id: \.self) { d in
+                            let away = CGFloat(d.rawValue - chosen.rawValue)
+                            choices(d).visualEffect { [reduceMotion] c, geo in c.offset(x: reduceMotion ? 0 : away * geo.size.width).opacity(reduceMotion && away != 0 ? 0 : 1) }
+                                .allowsHitTesting(away == 0).accessibilityHidden(away != 0)
+                        }
+                    }
+                    .clipShape(.rect(cornerRadius: 12)).arrives(1)
                 }
-                group {
-                    choice("Self-timer", .timer, [(0, "Off"), (3, "3 s"), (10, "10 s")], $timer) { Preferences.timer = $0 }
-                    line
-                    choice("Bracket", .bracket, [(0, "Off"), (1, "±1"), (2, "±2")], $bracket) { Preferences.bracket = $0 }
-                }
-                .arrives(2)
-                group {
-                    toggle("Focus peaking", .peaking, $peaking) { Preferences.peaking = $0 }
-                    line
-                    toggle("Grid and level", .grid, $grid) { Preferences.grid = $0 }
-                    line
-                    toggle("Warn on lost highlights", .zebra, $warn) { Preferences.warnClipping = $0 }
-                    line
-                    toggle("Show each photo", .slide, $showsPhoto) { Preferences.quickPreview = $0 }
-                    if let capture, abilities.depthCamera { line; toggle("Keep depth", .depth, Bindable(capture).keepDepth) { _ in } }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: type.isAccessibilitySize ? 3 : 4), spacing: 12) {
+                    toggle("Peaking", "Focus peaking", .peaking, $peaking) { Preferences.peaking = $0 }
+                    toggle("Grid", "Grid and level", .grid, $grid) { Preferences.grid = $0 }
+                    toggle("Highlights", "Warn on lost highlights", .zebra, $warn) { Preferences.warnClipping = $0 }
+                    toggle("Preview", "Show each photo", .slide, $showsPhoto) { Preferences.quickPreview = $0 }
+                    if let capture, abilities.depthCamera { toggle("Depth", "Keep depth", .depth, Bindable(capture).keepDepth) { _ in } }
                     if let front {
-                        line; toggle("Viewfinder on the front screen", .duo, front) { _ in }
-                        line     // on a phone the shutter is in the middle for either hand
-                        toggle("Left hand", .leftHand, Binding { hand == .left } set: { hand = $0 ? .left : .right }) { _ in Preferences.hand = hand }
+                        toggle("Front", "Viewfinder on the front screen", .duo, front) { _ in }
+                        // on a phone the shutter is in the middle for either hand
+                        toggle("Left hand", "Left hand", .leftHand, Binding { hand == .left } set: { hand = $0 ? .left : .right }) { _ in Preferences.hand = hand }
                     }
                 }
-                .arrives(3)
-                Button(action: openSettings) {
-                    HStack(spacing: 12) { CameraMark(.settings, size: CameraMark.row).foregroundStyle(ControlStyle.muted); Text("Settings"); Spacer(); CameraMark(.forward, size: 18).foregroundStyle(Barrel.quiet) }
-                        .font(.body).foregroundStyle(.white).padding(.horizontal, 14).frame(minHeight: ControlStyle.rowHeight).background(Color(hex: 0x0E0F10), in: .rect(cornerRadius: 14))
-                }
-                .buttonStyle(PressStyle(click: .keyClick)).arrives(4)
+                .arrives(2)
             }
-        } foot: { BarrelAction(title: "Done", action: close) }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        } foot: { CapsuleKey(title: "Settings", symbol: .settings, fill: true, action: openSettings) }
+        .onChange(of: timer) { _, v in Preferences.timer = v }
+        .onChange(of: bracket) { _, v in Preferences.bracket = v }
     }
 
-    private var line: some View { Rectangle().fill(.white.opacity(0.09)).frame(height: 1).padding(.leading, 50) }
-    private func group(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(spacing: 0, content: content).background(Color(hex: 0x0E0F10), in: .rect(cornerRadius: 14))
-    }
-    private func row(_ title: String, _ mark: Mark) -> some View {
-        HStack(spacing: 12) { CameraMark(mark, size: CameraMark.row).foregroundStyle(ControlStyle.muted); Text(title).font(.body).foregroundStyle(.white) }
-    }
-    private func choice(_ title: String, _ mark: Mark, _ options: [(Int, String)], _ value: Binding<Int>, _ save: @escaping (Int) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            row(title, mark)
-            BarrelSegments(label: title, options: options.map { (value: $0.0, title: $0.1) }, selection: value)
+    private func dial(_ d: Dial, open isOpen: Bool) -> some View {
+        let (name, mark, value): (String, Mark, String?) = switch d {
+        case .format: ("Format", .negative, Self.formats.first(where: { $0.value == capture?.format })?.title)
+        case .size: ("Size", .size, sizes.first(where: { $0.value == capture?.size })?.title)
+        case .timer: ("Timer", .timer, Self.timers.first(where: { $0.value == timer })?.title)
+        case .bracket: ("Bracket", .bracket, Self.brackets.first(where: { $0.value == bracket })?.title)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .onChange(of: value.wrappedValue) { _, v in save(v) }
+        return Button {
+            guard !isOpen else { return }
+            feel(.keyClick)
+            withAnimation(Motion.of(Motion.slide, reduceMotion)) { open = d }
+        } label: {
+            VStack(spacing: 3) {
+                CameraMark(mark, size: CameraMark.row)
+                Roller(text: value ?? "").font(Barrel.din(18)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(name).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.75)
+            }
+            .foregroundStyle(isOpen ? Barrel.amberInk : .white)
+            .padding(.vertical, 9).padding(.horizontal, 4).frame(maxWidth: .infinity)
+            .matchedGeometryEffect(id: d, in: space)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(d == .size ? "Resolution" : d == .timer ? "Self-timer" : name).accessibilityValue(value ?? "").accessibilityHint("Shows its choices below.")
+        .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
     }
-    private func toggle(_ title: String, _ mark: Mark, _ value: Binding<Bool>, _ save: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: value) { row(title, mark) }.tint(.amber).padding(.horizontal, 14).frame(minHeight: ControlStyle.rowHeight)
-            .onChange(of: value.wrappedValue) { _, v in feel(v ? .fullStop : .tick); save(v) }
+
+    @ViewBuilder private func choices(_ d: Dial) -> some View {
+        switch d {
+        case .format: if let capture { BarrelSegments(label: "Format", options: Self.formats, selection: Bindable(capture).format) }
+        case .size: if let capture { BarrelSegments(label: "Resolution", options: sizes, disabled: abilities.fullMegapixels > 12 ? [] : [.full], selection: Bindable(capture).size) }
+        case .timer: BarrelSegments(label: "Self-timer", options: Self.timers, selection: $timer)
+        case .bracket: BarrelSegments(label: "Bracket", options: Self.brackets, selection: $bracket)
+        }
+    }
+
+    /// `name` stands under the key; `label` says it in full.
+    private func toggle(_ name: String, _ label: String, _ mark: Mark, _ value: Binding<Bool>, _ save: @escaping (Bool) -> Void) -> some View {
+        VStack(spacing: 5) {
+            BarrelIcon(symbol: mark, label: label, lit: value.wrappedValue) { value.wrappedValue.toggle() }
+                .accessibilityAddTraits(.isToggle).accessibilityValue(value.wrappedValue ? "On" : "Off")
+            Text(name).font(.system(.caption, weight: .medium)).foregroundStyle(value.wrappedValue ? .white : ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.75)
+                .onTapGesture { value.wrappedValue.toggle() }.accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+        .animation(Motion.of(Motion.key, reduceMotion), value: value.wrappedValue)
+        .onChange(of: value.wrappedValue) { _, v in feel(v ? .fullStop : .tick); save(v) }
     }
 }
