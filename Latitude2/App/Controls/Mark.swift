@@ -14,13 +14,14 @@ enum Mark: String, CaseIterable, Sendable {
     case film, negative, size, flipCamera, timer, bracket, peaking, grid, zebra, depth, duo, lock, greyCard
     // Editing
     case light, colour, crop, area, heal, clone, curve, mixer, grade, turn, rotate, flip, drop, brush, subject, erase, clear, invert, eye
+    case detail, gradient, oval, auto, picker, level, find
     // Settings
     case shutter, screen, haptics, reel, speech, iris, contact, about, star, postcard
     // The maker's other apps
     case book, balloon, pin, window
 
     /// The line, then the solid part. M, L, C and Z as in SVG; O circle (x y r); R rounded rectangle (x y w h r); P pill (x y length width
-    /// angle, about its middle); A arc (x y r from to, in degrees).
+    /// angle, about its middle); A arc (x y r from to, in degrees); Q as in SVG; E ellipse (x y rx ry).
     private var drawing: (line: String, solid: String) {
         let corners = "M3.5 8 L3.5 5.5 C3.5 4.4 4.4 3.5 5.5 3.5 L8 3.5 M16 3.5 L18.5 3.5 C19.6 3.5 20.5 4.4 20.5 5.5 L20.5 8 M20.5 16 L20.5 18.5 C20.5 19.6 19.6 20.5 18.5 20.5 L16 20.5 M8 20.5 L5.5 20.5 C4.4 20.5 3.5 19.6 3.5 18.5 L3.5 16"
         return switch self {
@@ -86,6 +87,14 @@ enum Mark: String, CaseIterable, Sendable {
         case .invert: ("O12 12 9", "A12 12 9 -90 90 Z")
         case .eye: ("M2.2 12 C6.4 4.6 17.6 4.6 21.8 12 C17.6 19.4 6.4 19.4 2.2 12 Z O12 12 3", "")
 
+        case .detail: ("M12 3 L20.6 12 L12 21 L3.4 12 Z M3.4 12 L20.6 12 M12 3 L12 21", "")
+        case .gradient: ("R3 4 18 16 2.6 M5.6 8 L18.4 8 M7 12 L17 12 M9 16 L15 16", "")
+        case .oval: ("E12 12 9 6.6", "O12 12 1.5")
+        case .auto: ("O12 12 9 M8.4 16 L12 7.4 L15.6 16 M9.7 13.2 L14.3 13.2", "")
+        case .picker: ("M3.6 20.4 L4.6 16.8 L12.6 8.8 L15.2 11.4 L7.2 19.4 Z M10.8 7 L17 13.2 M13.6 7.8 L16.4 5 C18.2 3.2 20.8 5.8 19 7.6 L16.2 10.4", "")
+        case .level: ("M3 12 L7.4 12 M16.6 12 L21 12 A12 12 9 200 340 A12 12 9 20 160", "O12 12 2")
+        case .find: ("O10.4 10.4 6.8 M15.4 15.4 L20.8 20.8", "O8.6 9 1.1 O12 11.8 1.1")
+
         case .shutter: ("O12 12 9 O12 12 5.6", "")
         case .screen: ("R2.5 4 19 13 2.4 M8 20.6 L16 20.6", "")
         case .haptics: ("R7.6 3.4 8.8 17.2 2.2 M4 9 L4 15 M20 9 L20 15 M1.8 10.8 L1.8 13.2 M22.2 10.8 L22.2 13.2", "")
@@ -109,13 +118,15 @@ enum Mark: String, CaseIterable, Sendable {
 
     static func path(_ s: String) -> Path {
         var p = Path()
-        for m in s.matches(of: /([MLCZORPA])([^MLCZORPA]*)/) {
+        for m in s.matches(of: /([MLCQZOERPA])([^MLCQZOERPA]*)/) {
             let n = m.2.split(separator: " ").compactMap { Double($0) }
             func at(_ i: Int) -> CGPoint { CGPoint(x: n[i], y: n[i + 1]) }
             switch m.1 {
             case "M": p.move(to: at(0))
             case "L": p.addLine(to: at(0))
             case "C": p.addCurve(to: at(4), control1: at(0), control2: at(2))
+            case "Q": p.addQuadCurve(to: at(2), control: at(0))
+            case "E": p.addEllipse(in: CGRect(x: n[0] - n[2], y: n[1] - n[3], width: 2 * n[2], height: 2 * n[3]))
             case "O": p.addEllipse(in: CGRect(x: n[0] - n[2], y: n[1] - n[2], width: 2 * n[2], height: 2 * n[2]))
             case "R": p.addRoundedRect(in: CGRect(x: n[0], y: n[1], width: n[2], height: n[3]), cornerSize: CGSize(width: n[4], height: n[4]))
             case "P": p.addPath(Path(roundedRect: CGRect(x: -n[2] / 2, y: -n[3] / 2, width: n[2], height: n[3]), cornerRadius: n[3] / 2)

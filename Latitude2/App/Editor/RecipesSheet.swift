@@ -60,7 +60,7 @@ struct RecipesSheet: View {
     static func summary(_ r: Recipe) -> String {
         var parts = ["\(FilmStock.stock(id: r.film.stockID).name)", "\(Int((min(max(r.film.strength, 0), 1) * 100).rounded()))%"]
         if r.exposure != 0 { parts.append(Tool.readout(r.exposure, Tool.tools(.light)[0]) + " EV") }
-        if r.film.push != 0 { parts.append("push " + Tool.readout(r.film.push, Tool.tools(.film)[4])) }
+        if r.film.push != 0 { parts.append("push " + Tool.readout(r.film.push, Tool.tools(.film)[1])) }
         return parts.joined(separator: ", ")
     }
 

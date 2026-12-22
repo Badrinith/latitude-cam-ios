@@ -1,13 +1,14 @@
 import Foundation
 
 public enum FilmBorder: String, CaseIterable, Sendable {
-    case none, black, white
+    case none, black, white, film
 
     public var title: String {
         switch self {
         case .none: "None"
         case .black: "Black"
         case .white: "White"
+        case .film: "Film"
         }
     }
 }
@@ -15,22 +16,24 @@ public enum FilmBorder: String, CaseIterable, Sendable {
 /// The film-look effects. Each amount is 0...1; neutral is all zero, no border, no stamp.
 public struct Effects: Codable, Equatable, Sendable {
     public var leak = 0.0, dust = 0.0, glow = 0.0
+    /// Format 11, added to the stock's own; 0 is not written.
+    public var halation = 0.0
     public var border = FilmBorder.none
     public var dateStamp = false
     public var unknown: [String: JSONValue] = [:]
 
-    public init(leak: Double = 0, dust: Double = 0, glow: Double = 0, border: FilmBorder = .none, dateStamp: Bool = false,
+    public init(leak: Double = 0, dust: Double = 0, glow: Double = 0, border: FilmBorder = .none, dateStamp: Bool = false, halation: Double = 0,
                 unknown: [String: JSONValue] = [:]) {
-        self.leak = leak; self.dust = dust; self.glow = glow; self.border = border; self.dateStamp = dateStamp; self.unknown = unknown
+        self.leak = leak; self.dust = dust; self.glow = glow; self.border = border; self.dateStamp = dateStamp; self.halation = halation; self.unknown = unknown
     }
 
-    public var isNeutral: Bool { leak == 0 && dust == 0 && glow == 0 && border == .none && !dateStamp }
+    public var isNeutral: Bool { leak == 0 && dust == 0 && glow == 0 && halation == 0 && border == .none && !dateStamp }
 
     /// Every amount inside 0...1; a non-finite one reads as 0.
     public func clamped() -> Effects {
         func unit(_ v: Double) -> Double { v.isFinite ? min(max(v, 0), 1) : 0 }
         var e = self
-        e.leak = unit(leak); e.dust = unit(dust); e.glow = unit(glow)
+        e.leak = unit(leak); e.dust = unit(dust); e.glow = unit(glow); e.halation = unit(halation)
         return e
     }
 
@@ -48,8 +51,9 @@ public struct Effects: Codable, Equatable, Sendable {
         case .bool(let b)?: stamp = b
         default: return nil
         }
-        guard let leak = take("leak", from: &rest), let dust = take("dust", from: &rest), let glow = take("glow", from: &rest) else { return nil }
-        self.init(leak: leak, dust: dust, glow: glow, border: border, dateStamp: stamp, unknown: rest)
+        guard let leak = take("leak", from: &rest), let dust = take("dust", from: &rest), let glow = take("glow", from: &rest),
+              let halation = take("halation", from: &rest) else { return nil }
+        self.init(leak: leak, dust: dust, glow: glow, border: border, dateStamp: stamp, halation: halation, unknown: rest)
         self = clamped()
     }
 
@@ -63,6 +67,7 @@ public struct Effects: Codable, Equatable, Sendable {
         try c.encode(border.rawValue, forKey: Key("border"))
         try c.encode(dateStamp, forKey: Key("dateStamp"))
         try c.encode(glow, forKey: Key("glow"))
+        if halation != 0 { try c.encode(halation, forKey: Key("halation")) }
     }
 }
 

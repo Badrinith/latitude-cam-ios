@@ -3,37 +3,10 @@ import LatitudeKit
 @testable import Latitude2
 
 final class EditorScreenTests: XCTestCase {
-    func testGroupsInTheMockupsOrder() {
-        XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop", "Masks", "Effects", "Retouch"])
-    }
-
-    func testEveryGroupHasOneTab() {
-        XCTAssertEqual(EditorTab.allCases.map(\.title), ["Film", "Light", "Colour", "Crop", "Area", "Repair"])
-        for g in EditorGroup.allCases { XCTAssertEqual(EditorTab.allCases.filter { $0.groups.contains(g) }.count, 1, "\(g)") }
-        XCTAssertEqual(Set(EditorTab.allCases.map(\.symbol)).count, EditorTab.allCases.count)
-    }
-
-    /// A ring's marks lie where its values do: end to end, evenly, with home on a numbered mark.
-    func testEveryRingIsEngravedOverItsWholeRun() {
-        for g in EditorGroup.allCases {
-            for t in Tool.tools(g) {
-                let s = t.scale, home = (Recipe.neutral[keyPath: t.key] - t.range.lowerBound) / (t.range.upperBound - t.range.lowerBound) * s.units
-                XCTAssertEqual(s.marks.first?.at, 0, t.label); XCTAssertEqual(s.marks.last?.at ?? 0, s.units, accuracy: 1e-9, t.label)
-                XCTAssertTrue(home >= 0 && home <= s.units, t.label)
-                if t.range.lowerBound < 0 { XCTAssertEqual(s.marks.first { abs($0.at - home) < 1e-6 }?.label, "0", t.label) }
-            }
-        }
-        XCTAssertEqual(RingScale.kelvin.marks.last?.at ?? 0, RingScale.kelvin.units, accuracy: 1e-6)
-    }
-
-    func testTheBorderCellGoesRoundEveryBorder() {
-        XCTAssertEqual(EditorScreen.next(border: .none), .black); XCTAssertEqual(EditorScreen.next(border: .white), .none)
-    }
-
     func testToolsOfEachGroup() {
-        XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Grain", "Grain size", "Fade", "Push / pull"])
-        XCTAssertEqual(Tool.tools(.light).map(\.label), ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
-        XCTAssertEqual(Tool.tools(.colour).map(\.label), ["Tint", "Vibrance", "Saturation"])
+        XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Push", "Grain", "Grain size", "Roughness", "Fade"])
+        XCTAssertEqual(Tool.tools(.light).map(\.label), ["Exposure", "Contrast", "Brightness", "Highlights", "Shadows", "Whites", "Blacks"])
+        XCTAssertEqual(Tool.tools(.colour).map(\.label), ["Tint", "Vibrance", "Saturation", "Black and white"])
         XCTAssertTrue(Tool.tools(.curve).isEmpty)
     }
 
@@ -47,13 +20,13 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(Tool.readout(-0.4, contrast), "−40")
         XCTAssertEqual(Tool.readout(0, contrast), "0")
         XCTAssertEqual(Tool.readout(1, film[0]), "100%")
-        XCTAssertEqual(Tool.readout(0.18, film[1]), "18")
         XCTAssertEqual(Tool.readout(0.18, film[2]), "18")
+        XCTAssertEqual(Tool.readout(0.18, film[3]), "18")
         XCTAssertEqual(Tool.readout(kelvin: 3150), "3150 K")
     }
 
     func testFadeReadsInPercentAndPushInThirds() {
-        let film = Tool.tools(.film), fade = film[3], push = film[4]
+        let film = Tool.tools(.film), fade = film[5], push = film[1]
         XCTAssertEqual(Tool.readout(0.25, fade), "25%")
         XCTAssertEqual(push.range, -2...2)
         let thirds = (-6...6).map { Tool.readout(Tool.snap(Double($0) / 3, push), push) }
@@ -108,15 +81,15 @@ final class EditorScreenTests: XCTestCase {
 
     func testDetailTools() {
         let tools = Tool.tools(.detail)
-        XCTAssertEqual(tools.map(\.label), ["Sharpen", "Clarity", "Texture", "Dehaze", "Noise", "Colour noise"])
+        XCTAssertEqual(tools.map(\.label), ["Sharpen", "Texture", "Clarity", "Dehaze", "Noise", "Colour noise", "Lens blur", "Focus"])
         var r = Recipe.neutral
         r[keyPath: tools[3].key] = 0.4
         XCTAssertEqual(r.detail.dehaze, 0.4)
     }
 
     func testOpticsTools() {
-        XCTAssertEqual(Tool.tools(.optics).map(\.label), ["Fringe removal", "Distortion", "Vignette", "Midpoint"])
-        XCTAssertEqual(Tool.readout(Recipe.neutral.optics.midpoint, Tool.tools(.optics)[3]), "50")
+        XCTAssertEqual(Tool.tools(.optics).map(\.label), ["Distortion", "Vignette", "Vignette size", "Fringe"])
+        XCTAssertEqual(Tool.readout(Recipe.neutral.optics.midpoint, Tool.tools(.optics)[2]), "50")
     }
 
     @MainActor func testMidpointResetsToHalf() throws {
@@ -144,11 +117,6 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(Tool.tools(.grade).map(\.label), ["Balance"])
     }
 
-    func testTheCurveCaptionReadsTheTouchedPointIn255Steps() {
-        XCTAssertEqual(CurvePlate.caption(2, [0, 0.25, 0.6, 0.75, 1]), "Midtone point, 128 to 153")
-        XCTAssertEqual(CurvePlate.caption(0, [-3, 0.25, 0.5, 0.75, 1]), "Black point, 0 to 0")   // clamped
-    }
-
     @MainActor func testARecipeRowSaysItsFilmStrengthAndWhatElseItChanges() {
         var r = Recipe.neutral
         r.film = FilmSetting.picking(FilmStock.stock(id: "harvest-200")); r.film.strength = 0.8; r.film.push = 1
@@ -169,14 +137,8 @@ final class EditorScreenTests: XCTestCase {
 }
 
 extension EditorScreenTests {
-    func testSwatchValueSaysWhatTheBandIsSetTo() {
-        XCTAssertEqual(EditorScreen.swatchValue(MixerShift(), selected: false), "Unchanged")
-        XCTAssertEqual(EditorScreen.swatchValue(MixerShift(), selected: true), "Selected, Unchanged")
-        XCTAssertEqual(EditorScreen.swatchValue(MixerShift(hue: 0.1, brightness: -0.2), selected: false), "hue 10, brightness -20")
-    }
-
     /// A recipe file may hold any finite value; Int(Double) traps past Int's range, so every readout clamps first.
-    func testHugeValuesFromARecipeFileDoNotCrashTheReadouts() throws {
+    @MainActor func testHugeValuesFromARecipeFileDoNotCrashTheReadouts() throws {
         let json = #"{"version":4,"film":{"stockID":"neutral-200","strength":1,"grain":0.18,"grainSize":0.4},"exposure":1e19,"#
             + #""contrast":-1e19,"temperature":1e19,"curve":{"all":[0,0.25,1e19,0.75,1],"red":[0,0.25,0.5,0.75,1],"#
             + #""green":[0,0.25,0.5,0.75,1],"blue":[0,0.25,0.5,0.75,1]},"#
@@ -184,18 +146,14 @@ extension EditorScreenTests {
             + #""grade":{"shadows":{"hue":1e19,"amount":1e19},"midtones":{"hue":-1e300,"amount":0.5},"highlights":{"hue":0,"amount":0},"balance":1e19}}"#
         let r = try Recipe(data: Data(json.utf8))
         for b in MixerBand.allCases {
-            _ = EditorScreen.swatchValue(r.mixer[b], selected: b == .red)
             for t in Tool.mixer(b) { _ = Tool.readout(r[keyPath: t.key], t) }
         }
-        XCTAssertEqual(EditorScreen.swatchValue(r.mixer[.red], selected: false), "hue 100, saturation -100, brightness 100")
         for g in EditorGroup.allCases { for t in Tool.tools(g) { _ = Tool.readout(r[keyPath: t.key], t) } }
         for k in [\Recipe.effects.leak, \.effects.dust, \.effects.glow] { _ = Tool.readout(1e300, Tool(label: "", key: k, range: 0...1, step: 0.01)) }
         XCTAssertEqual(Tool.readout(r.mixer[.red].hue, Tool.mixer(.red)[0]), "+100")
+        XCTAssertEqual(Tool.readout(r.grade.shadows.amount, Tool.grade(\.grade.shadows)[1]), "100")
+        for t in Tool.tones.flatMap({ Tool.grade($0.key) }) { _ = Tool.readout(r[keyPath: t.key], t) }
         _ = Tool.readout(kelvin: r.temperature!)
-        XCTAssertEqual(GradeWheelView.value(hue: r.grade.shadows.hue, amount: r.grade.shadows.amount).hasSuffix("100%"), true)
-        _ = GradeWheelView.value(hue: r.grade.midtones.hue, amount: r.grade.midtones.amount)
-        XCTAssertEqual(GradeWheelView.value(hue: 200, amount: 0), "None")
-        XCTAssertEqual(GradeWheelView.value(hue: 375, amount: 0.25), "Hue 15\u{00B0}, 25%")
     }
 }
 
@@ -370,12 +328,10 @@ extension EditorScreenTests {
 
     func testEffectsTools() {
         let tools = Tool.tools(.effects)
-        XCTAssertEqual(tools.map(\.label), ["Light leak", "Dust", "Glow"])
-        XCTAssertEqual(tools.map(\.key), [\Recipe.effects.leak, \.effects.dust, \.effects.glow])
-        XCTAssertEqual(tools.map(\.range), [0...1, 0...1, 0...1])
-        XCTAssertEqual(tools.map(\.step), [0.01, 0.01, 0.01])
+        XCTAssertEqual(tools.map(\.label), ["Halation", "Glow", "Light leak", "Dust"])
+        XCTAssertEqual(tools.map(\.key), [\Recipe.effects.halation, \.effects.glow, \.effects.leak, \.effects.dust])
+        for t in tools { XCTAssertEqual(t.range, 0...1); XCTAssertEqual(t.step, 0.01) }
         XCTAssertEqual(Tool.readout(0.35, tools[0]), "35")
-        XCTAssertEqual(FilmBorder.allCases.map(\.title), ["None", "Black", "White"])
         XCTAssertEqual(EditorScreen.stampHint(shotAt: Date()), "Shows the day the photo was taken.")
         XCTAssertEqual(EditorScreen.stampHint(shotAt: .distantPast), "This photo has no date.")
     }
@@ -430,22 +386,22 @@ extension EditorScreenTests {
     func testMaskTools() {
         let id = UUID()
         let b = Tool.selection(id, .brightness)
-        XCTAssertEqual(b.map(\.label), ["Darkest", "Brightest", "Feather", "Amount"])
-        XCTAssertEqual(b[0].key, \Recipe.[mask: id].low)
-        XCTAssertEqual(b[1].key, \Recipe.[mask: id].high)
+        XCTAssertEqual(b.map(\.label), ["Amount", "Darkest", "Brightest", "Softness"])
+        XCTAssertEqual(b[1].key, \Recipe.[mask: id].low)
+        XCTAssertEqual(b[2].key, \Recipe.[mask: id].high)
         for t in b { XCTAssertEqual(t.range, 0...1); XCTAssertEqual(t.step, 0.01) }
-        XCTAssertEqual(Tool.readout(1, b[3]), "100%")
-        XCTAssertEqual(Tool.readout(0.6, b[0]), "60")
+        XCTAssertEqual(Tool.readout(1, b[0]), "100%")
+        XCTAssertEqual(Tool.readout(0.6, b[1]), "60")
         let c = Tool.selection(id, .colour)
-        XCTAssertEqual(c.map(\.label), ["Hue", "Range", "Feather", "Amount"])
-        XCTAssertEqual(c[0].range, 0...360); XCTAssertEqual(c[0].step, 1)
-        XCTAssertEqual(Tool.readout(220, c[0]), "220°")
-        XCTAssertEqual(c[1].range, 1...90); XCTAssertEqual(c[1].step, 1)
-        XCTAssertEqual(Tool.readout(30, c[1]), "30°")
+        XCTAssertEqual(c.map(\.label), ["Amount", "Colour", "Reach", "Softness"])
+        XCTAssertEqual(c[1].range, 0...360); XCTAssertEqual(c[1].step, 1)
+        XCTAssertEqual(Tool.readout(220, c[1]), "220°")
+        XCTAssertEqual(c[2].range, 1...90); XCTAssertEqual(c[2].step, 1)
+        XCTAssertEqual(Tool.readout(30, c[2]), "30°")
         XCTAssertEqual(Tool.selection(id, .brush).map(\.label), ["Amount"])
 
         let light = Tool.local(id, .light)
-        XCTAssertEqual(light.map(\.label), ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
+        XCTAssertEqual(light.map(\.label), ["Exposure", "Contrast", "Brightness", "Highlights", "Shadows", "Whites", "Blacks"])
         XCTAssertEqual(light[0].key, \Recipe.[mask: id].local.exposure)
         XCTAssertEqual(light[0].range, -3...3); XCTAssertEqual(light[0].step, 0.05)
         XCTAssertEqual(Tool.readout(0.35, light[0]), "+0.35")
@@ -453,11 +409,10 @@ extension EditorScreenTests {
         XCTAssertEqual(colour.map(\.label), ["Temperature", "Tint", "Vibrance", "Saturation"])
         for t in colour { XCTAssertEqual(t.range, -1...1) }
         let detail = Tool.local(id, .detail)
-        XCTAssertEqual(detail.map(\.label), ["Clarity", "Texture", "Dehaze", "Sharpen"])
-        for t in detail.prefix(3) { XCTAssertEqual(t.range, -1...1) }
-        XCTAssertEqual(detail[3].range, 0...1)
+        XCTAssertEqual(detail.map(\.label), ["Sharpen", "Texture", "Clarity", "Dehaze"])
+        for t in detail.suffix(3) { XCTAssertEqual(t.range, -1...1) }
+        XCTAssertEqual(detail[0].range, 0...1)
         XCTAssertTrue(Tool.local(id, .curve).isEmpty)
-        XCTAssertEqual(LocalSection.allCases.map(\.title), ["Light", "Colour", "Curve", "Detail"])
         XCTAssertTrue(Tool.tools(.masks).isEmpty)
 
         let every = MaskKind.allCases.flatMap { Tool.selection(id, $0) } + LocalSection.allCases.flatMap { Tool.local(id, $0) }
@@ -471,17 +426,17 @@ extension EditorScreenTests {
         var r = Recipe.neutral; r.masks = [m]
         let exposure = Tool.local(id, .light)[0], c = Tool.selection(id, .colour)
         XCTAssertEqual(Tool.readout(r[keyPath: exposure.key], exposure), "+3.00")
-        XCTAssertEqual(Tool.readout(r[keyPath: c[0].key], c[0]), "0°")
-        XCTAssertEqual(Tool.readout(r[keyPath: c[3].key], c[3]), "0%")
+        XCTAssertEqual(Tool.readout(r[keyPath: c[1].key], c[1]), "0°")
+        XCTAssertEqual(Tool.readout(r[keyPath: c[0].key], c[0]), "0%")
         for t in c + LocalSection.allCases.flatMap({ Tool.local(id, $0) }) { _ = Tool.readout(.nan, t); _ = Tool.readout(-.infinity, t) }
     }
 
     @MainActor func testMaskTitlesCountFromOne() {
         var r = Recipe.neutral
         r.masks = [Mask(kind: .colour), Mask(kind: .brush)]
-        XCTAssertEqual(MaskPanel.title(r, r.masks[0].id), "Colour 1")
-        XCTAssertEqual(MaskPanel.title(r, r.masks[1].id), "Brush 2")
-        XCTAssertEqual(MaskPanel.addHint(count: 7), "")
+        XCTAssertEqual(AreaWords.title(r, r.masks[0].id), "One colour")
+        XCTAssertEqual(AreaWords.title(r, r.masks[1].id), "Brush")
+        XCTAssertEqual(AreaWords.addHint(count: 7), "")
     }
 
     func testCanvasPointsMapToTheSource() throws {

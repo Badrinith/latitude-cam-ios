@@ -300,8 +300,8 @@ final class FrameImagesTests: XCTestCase {
     }
     func testFormatNineLookKeepsItsDigest() {
         var r = formatEightLook()
-        XCTAssertEqual(r.version, 10)
-        XCTAssertEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9", "no spots: 10 lowers to 9, then 8")
+        XCTAssertEqual(r.version, 11)
+        XCTAssertEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9", "no new tools or spots: 11 lowers to 10, 9, then 8")
         r.spots = [RetouchSpot()]
         XCTAssertNotEqual(FrameImages.digest(r), "c5fa4e89e8d3b1d9")
     }

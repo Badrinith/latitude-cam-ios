@@ -37,11 +37,11 @@ final class EditorLayoutTests: XCTestCase {
               pictureIsWide: false),
     ]
 
-    private func check(_ s: Screen, aspect: CGFloat, hand: Hand) {
-        let L = EditorLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, pictureAspect: aspect, hand: hand)
-        let tag = "\(s.name) aspect \(aspect) \(hand)"
-        let rects: [(String, CGRect)] = [("done", L.done),
-                                         ("picture", L.picture), ("groups", L.groups), ("panel", L.panel), ("actions", L.actions)]
+    private func check(_ s: Screen, aspect: CGFloat, hand: Hand, open: Bool) {
+        let L = EditorLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, pictureAspect: aspect, hand: hand, open: open)
+        let tag = "\(s.name) aspect \(aspect) \(hand) \(open ? "open" : "closed")"
+        // Closed, the strip and its words are not there and the picture may use their room.
+        let rects: [(String, CGRect)] = [("picture", L.picture), ("keys", L.keys), ("bar", L.bar)] + (open ? [("words", L.words), ("strip", L.strip)] : [])
         let screen = CGRect(origin: .zero, size: s.size)
         let limit = s.size.height - s.safe.bottom
         for (n, r) in rects {
@@ -57,52 +57,32 @@ final class EditorLayoutTests: XCTestCase {
         for i in rects.indices { for j in rects.indices where j > i {
             XCTAssertFalse(rects[i].1.intersects(rects[j].1), "\(tag): \(rects[i].0) overlaps \(rects[j].0)")
         } }
-        let side = 44.0
-        XCTAssertGreaterThanOrEqual(L.done.width, 44, "\(tag): Save")
-        XCTAssertEqual(L.actions.width, 5 * side + 4 * 6, accuracy: 0.01, "\(tag): action keys")
-        XCTAssertEqual(L.done.minY, L.actions.minY, "\(tag): Save sits in the bottom row")
-        XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 44, tag)
         XCTAssertEqual(L.picture.width / L.picture.height, aspect, accuracy: 0.01, "\(tag): picture shape")
         XCTAssertEqual(L.twoPanes, s.size.width > s.size.height, tag)
-        // The minimums hold on every screen but the synthetic 640x300, which gets the fallback (the panel keeps what is left).
-        if s.name != "wide 640x300, tall picture" {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 132, "\(tag): panel")
-            XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 200, "\(tag): picture short edge")
-        } else {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 84, "\(tag): panel fallback")
-            XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 180, "\(tag): picture fallback")
-        }
-        if !L.twoPanes { XCTAssertGreaterThanOrEqual(L.done.maxY, limit - 8 - 0.01, "\(tag): column leaves height unused") }
+        XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), s.homeBar && s.size.height < 320 ? 180 : 200, "\(tag): picture short edge")
+        // Six groups and the part-of-the-photo key, each at least a finger wide.
+        XCTAssertGreaterThanOrEqual((L.bar.width - 73) / 6, s.size.width < 700 && s.size.height < 400 ? 38 : 44, "\(tag): bar")
+        XCTAssertGreaterThanOrEqual(L.keys.width, 4 * 44 + 3 * 8, "\(tag): keys")
+        XCTAssertEqual(L.bar.midX, L.strip.midX, accuracy: s.safe.left == s.safe.right || L.twoPanes ? 0.01 : 0.6, "\(tag): the strip's middle is over the dial")
+        if L.twoPanes { XCTAssertEqual(L.bar.midX > L.picture.midX, hand == .right, tag) }
         if s.name == "Duo open 951x669", hand == .right {
             XCTAssertLessThanOrEqual(L.picture.maxX, s.fold!.minX, tag)
-            XCTAssertGreaterThanOrEqual(L.panel.minX, s.fold!.maxX, tag)
+            XCTAssertGreaterThanOrEqual(L.bar.minX, s.fold!.maxX, tag)
         }
     }
 
     func testEveryScreenAndPictureShape() {
-        for s in Self.screens { for a in [0.75 as CGFloat, 4.0 / 3.0 as CGFloat] { for hand in [Hand.right, .left] { check(s, aspect: a, hand: hand) } } }
+        for s in Self.screens { for a in [0.75 as CGFloat, 4.0 / 3.0 as CGFloat] { for hand in [Hand.right, .left] { for open in [true, false] { check(s, aspect: a, hand: hand, open: open) } } } }
     }
 
-    func testPanelIsIdealWhereItFitsAndGivesWayOnASmallPhone() {
-        let big = Self.screens.first { $0.name == "402x874" }!
-        XCTAssertEqual(EditorLayout.resolve(size: big.size, safe: big.safe, pictureAspect: 0.75).panel.height, 300)
-        let low = EditorLayout.resolve(size: big.size, safe: big.safe, pictureAspect: 0.75, panelHeight: 200)
-        XCTAssertEqual(low.panel.height, 200); XCTAssertGreaterThan(low.picture.height, 400)      // a low panel gives its height to the picture
-        let small = Self.screens.first { $0.name == "small 375x667" }!
-        let L = EditorLayout.resolve(size: small.size, safe: small.safe, pictureAspect: 0.75)
-        XCTAssertLessThan(L.panel.height, 300)
-        XCTAssertEqual(L.picture.width, 201, accuracy: 1.5)   // the panel takes all but what the picture's short edge needs
-    }
-
-    /// One column with one pair of edges: the panel, the tabs and the row of keys line up, under the thumb, and change sides with the hand.
-    func testTheControlsAreOneAlignedColumnAtTheHand() {
-        for s in Self.screens { for hand in [Hand.right, .left] {
-            let L = EditorLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, pictureAspect: 4.0 / 3.0, hand: hand), tag = "\(s.name) \(hand)"
-            XCTAssertEqual(L.groups.minX, L.panel.minX, accuracy: 0.01, tag); XCTAssertEqual(L.groups.maxX, L.panel.maxX, accuracy: 0.01, tag)
-            XCTAssertEqual(L.actions.minX, L.panel.minX, accuracy: 0.01, tag); XCTAssertEqual(L.done.maxX, L.panel.maxX, accuracy: 0.01, tag)
-            XCTAssertLessThan(L.panel.maxY, L.groups.minY, tag); XCTAssertLessThan(L.groups.maxY, L.actions.minY, tag)
-            if L.twoPanes { XCTAssertEqual(L.panel.midX > L.picture.midX, hand == .right, tag) }
-        } }
+    /// Opening a group moves the picture; it does not shrink it on a phone with the room.
+    func testOpeningAGroupKeepsThePicturesSize() {
+        for name in ["402x874", "440x956"] {
+            let s = Self.screens.first { $0.name == name }!
+            let at = { EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 0.75, open: $0).picture }
+            XCTAssertEqual(at(true).width, s.size.width, accuracy: 6, name); XCTAssertEqual(at(false).width, s.size.width, accuracy: 0.01, name)
+            XCTAssertLessThan(at(true).midY, at(false).midY, name)
+        }
     }
 
     func testNonsenseInputReturns() {

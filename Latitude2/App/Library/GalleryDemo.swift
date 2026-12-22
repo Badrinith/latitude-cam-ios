@@ -32,6 +32,7 @@ struct GalleryDemo: View {
                 }
             } else if let (_, images, darkroom, first) = parts, editor {
                 EditorScreen(negative: first, darkroom: darkroom, images: images, onClose: {})
+                    .onAppear { OrientationPolicy.pageIsUp = true }          // turns with the phone, as it does over the camera
             } else if let (model, _, _, _) = parts, settings {
                 SettingsScreen(gallery: model, capture: nil, abilities: StillAbilities(sensorRAW: true, proRAW: false), hand: $hand, onClose: {})
             } else if let (model, images, darkroom, _) = parts {

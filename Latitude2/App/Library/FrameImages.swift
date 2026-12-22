@@ -68,6 +68,8 @@ actor FrameImages {
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
         guard var bytes = try? r.encoded() else { return nil }
+        // Format 11 only added tools it writes when they are set, so a look without one hashes as format 10 did.
+        if !r.usesFormat11 { bytes = lowerVersion(bytes, from: 11, to: 10) ?? bytes }
         // Format 10 only added retouch spots, so a look without one hashes as format 9 did, and then as below.
         if r.spots.isEmpty { bytes = lowerVersion(bytes, from: 10, to: 9) ?? bytes }
         // Format 9 only added the Subject and Depth mask kinds, so a look without one hashes as format 8 did.

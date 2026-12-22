@@ -14,6 +14,7 @@ struct SpotParams {                      // must match RetouchPass.SpotParams: 6
     float radius;
     uint clone;
     uint base;                           // this spot's first d_k in the buffer
+    float opacity;
 };
 
 // Bilinear, with reads past the texture clamped to its edge; `q` is absolute, pixel centres at .5.
@@ -54,7 +55,7 @@ kernel void retouchSpot(texture2d<float, access::read> src [[texture(0)]],
     float2 v = p.copyOrigin + float2(pix) + 0.5 - p.centre;
     float r = length(v), R = p.radius;
     if (r >= R) return;
-    float alpha = 1 - smoothstep(p.clone != 0 ? 0.7 * R : 0.85 * R, R, r);
+    float alpha = p.opacity * (1 - smoothstep(p.clone != 0 ? 0.7 * R : 0.85 * R, R, r));
     if (alpha <= 0) return;                // nothing to add, and rho may round to 1 here
     float4 out = sampleAt(src, p.source + v - p.srcOrigin);
     if (p.clone == 0) {

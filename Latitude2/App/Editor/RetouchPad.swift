@@ -106,7 +106,7 @@ struct RetouchTouching {
             if let on { model.selectedSpotID = on.id; return }
             guard let p = BrushMath.point(s, in: c.picture, crop: model.recipe.crop, fullSize: c.fullSize),
                   (0.0...1).contains(p.x), (0.0...1).contains(p.y) else { return }      // a straightened corner has no picture under it
-            model.addSpot(at: p, radius: c.settings.radius, kind: c.settings.kind, luma: c.luma, aspect: Double(c.fullSize.width / c.fullSize.height))
+            model.addSpot(at: p, radius: c.settings.radius, opacity: c.settings.opacity, kind: c.settings.kind, luma: c.luma, aspect: Double(c.fullSize.width / c.fullSize.height))
         case .dragging: model.endGesture()
         case .idle, .ignoring: break
         }
@@ -149,7 +149,7 @@ struct RetouchPad: View {
                     // VoiceOver cannot aim a touch: its default action adds a spot at the centre, selected, so the spot's own actions can move, switch or delete it.
                     .accessibilityAction {
                         guard let p = BrushMath.point(CGPoint(x: g.size.width / 2, y: g.size.height / 2), in: g.size, crop: crop, fullSize: fullSize) else { return }
-                        model.addSpot(at: SIMD2(min(max(p.x, 0), 1), min(max(p.y, 0), 1)), radius: settings.radius, kind: settings.kind, luma: luma,
+                        model.addSpot(at: SIMD2(min(max(p.x, 0), 1), min(max(p.y, 0), 1)), radius: settings.radius, opacity: settings.opacity, kind: settings.kind, luma: luma,
                                       aspect: Double(fullSize.width / fullSize.height))
                     }
                 Canvas { ctx, _ in

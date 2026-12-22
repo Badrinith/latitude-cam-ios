@@ -1,66 +1,6 @@
 import LatitudeKit
 import SwiftUI
 
-/// The Film group's stocks in one sideways strip, as the mockup: a small picture of the frame in each, its name
-/// under it, and a 2 pt amber edge and a check on the one chosen. A tap picks it.
-struct StockStrip: View {
-    let chosen: String
-    /// One per stock in `FilmStock.all` order; empty or nil until rendered.
-    let thumbnails: [CGImage?]
-    let pick: (FilmStock) -> Void
-    @Environment(\.feel) private var feel
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(FilmStock.all) { card($0).id($0.id) }
-                }
-                .padding(.top, 6)
-            }
-            .scrollIndicators(.hidden)
-            .onAppear { proxy.scrollTo(chosen, anchor: .center) }     // the chosen card is in view, even at the strip's far end
-        }
-    }
-
-    private func card(_ stock: FilmStock) -> some View {
-        let on = stock.id == chosen
-        let i = FilmStock.all.firstIndex(of: stock) ?? 0
-        let image = i < thumbnails.count ? thumbnails[i] : nil
-        return Button { feel(.fullStop); pick(stock) } label: {
-            VStack(spacing: 3) {
-                ZStack {
-                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } else { FilmSwatch(stock: stock) }
-                }
-                .frame(width: 72, height: 46)
-                .clipShape(.rect(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? Color.amber : ControlStyle.hairline, lineWidth: on ? 2 : 1))
-                .overlay(alignment: .topTrailing) { if on { CheckBadge().offset(x: 5, y: -5) } }
-                Text(stock.name).font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(width: 76)
-            .contentShape(.rect)
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(stock.name), \(stock.family.rawValue), \(stock.character)")
-        .accessibilityValue(on ? "chosen" : "")
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// The chosen stock's mark: an amber disc with a check, so the choice is not told by the edge's colour alone.
-struct CheckBadge: View {
-    var body: some View {
-        CameraMark(.check, size: 12).foregroundStyle(Color.onAmber)
-            .frame(width: 20, height: 20)
-            .background(Circle().fill(Color.amber))
-            .overlay(Circle().strokeBorder(ControlStyle.plate, lineWidth: 1.5))
-            .accessibilityHidden(true)
-    }
-}
-
 /// A small drawn landscape in a stock's look, for where no frame is at hand (the camera's film sheet, the recipes).
 /// shortcut: the look is a per-colour approximation of the stock (balance, mono mix, saturation, contrast, fade, tints), not the
 /// render graph; upgrade to a GPU thumbnail of a fixed card if the swatches must match the developed frame exactly.

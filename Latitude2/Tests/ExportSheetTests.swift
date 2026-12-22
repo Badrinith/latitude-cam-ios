@@ -4,7 +4,7 @@ import SwiftUI
 @testable import Latitude2
 
 final class ExportSheetTests: XCTestCase {
-    /// SwiftUI builds its accessibility tree only while an assistive client is on (see `MaskPanelTests`).
+    /// SwiftUI builds its accessibility tree only while an assistive client is on.
     private typealias SetAutomation = @convention(c) (Bool) -> Void
     nonisolated(unsafe) private static var automation: (set: SetAutomation, was: Bool)?
     override class func setUp() {

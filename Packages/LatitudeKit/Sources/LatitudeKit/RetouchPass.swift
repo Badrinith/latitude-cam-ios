@@ -22,6 +22,7 @@ struct RetouchPass: Sendable {
         var radius: Float
         var clone: UInt32
         var base: UInt32
+        var opacity: Float
     }
 
     private let gpu: GPU
@@ -70,7 +71,7 @@ struct RetouchPass: Sendable {
             work.append(Work(params: SpotParams(centre: SIMD2(Float(c.x * kx), Float(c.y * ky)), source: SIMD2(Float(from.x * kx), Float(from.y * ky)),
                                                 dstOrigin: dstOrigin, srcOrigin: srcOrigin, copyOrigin: copyOrigin,
                                                 gridOrigin: SIMD2(Int32(lo.x), Int32(lo.y)), radius: Float(r * kx),
-                                                clone: s.kind == .clone ? 1 : 0, base: UInt32(work.count * Self.k)),
+                                                clone: s.kind == .clone ? 1 : 0, base: UInt32(work.count * Self.k), opacity: Float(s.opacity)),
                              dst: dst, src: src, grid: MTLSize(width: hi.x - lo.x, height: hi.y - lo.y, depth: 1)))
         }
         guard !work.isEmpty else { return source }
