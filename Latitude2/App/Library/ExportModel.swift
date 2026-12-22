@@ -44,6 +44,8 @@ enum ExportState: Equatable {
     private var generation = 0          // each run and each cancel moves it on; a loop from an older one touches nothing
     private var loopGeneration: Int?    // the run whose loop is still going, if any
 
+    /// A frame with a place in it: the sheet asks whether the files should carry it.
+    var hasPlace: Bool { frames.contains { $0.negative.place != nil } }
     var ids: [UUID] { frames.map(\.negative.id) }
 
     init(darkroom: Darkroom, rollTitle: String, frames: [Frame], write: Writer? = nil) {
@@ -52,7 +54,7 @@ enum ExportState: Equatable {
         self.write = write ?? { [darkroom] f, url, options in
             let n = f.negative, source = Source.chosen(for: n)
             let file = try await darkroom.store.url(for: source.layer, of: n.id)
-            let metadata = CaptureModel.metadata(of: file, shotAt: n.shotAt)
+            let metadata = CaptureModel.metadata(of: file, for: n)
             var options = options
             options.mattes = await darkroom.matteMaker.mattes(for: n, recipe: n.recipe)     // .none, and no Vision, without Subject or Depth masks
             return try await darkroom.exporter.export(n.id, recipe: n.recipe, source: source, options: options, to: url, metadata: metadata).outOfRange
@@ -60,7 +62,8 @@ enum ExportState: Equatable {
     }
 
     func choose(_ d: Destination) {
-        destination = d; options = d.options
+        let place = options.place
+        destination = d; options = d.options; options.place = place
     }
 
     func loadSize() async {

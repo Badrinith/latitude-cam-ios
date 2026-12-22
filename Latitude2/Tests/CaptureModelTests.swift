@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 import os
 import CoreGraphics
@@ -475,6 +476,27 @@ enum ProcessedHEIF {
         for url in gone { XCTAssertFalse(fm.fileExists(atPath: url.path), url.lastPathComponent) }
         XCTAssertTrue(fm.fileExists(atPath: kept.path)); try fm.removeItem(at: kept)
     }
+    func testAPlaceIsKeptOnlyWithLocationOnAndOnlyWhileItIsFresh() async throws {
+        let now = Date(), here = CLLocation(coordinate: .init(latitude: 12.9716, longitude: 77.5946), altitude: 900, horizontalAccuracy: 5, verticalAccuracy: 3, timestamp: now)
+        XCTAssertEqual(Whereabouts.place(here, now: now)?.latitude, 12.9716)
+        XCTAssertNil(Whereabouts.place(here, now: now.addingTimeInterval(121))); XCTAssertNil(Whereabouts.place(nil, now: now))
+        let was = Preferences.defaults; defer { Preferences.defaults = was }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        XCTAssertFalse(Preferences.location); XCTAssertNil(Whereabouts.shared.place)
+
+        let lib = MemoryPhotoLibrary(), darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: lib)
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }; try await Task.sleep(for: .milliseconds(300))
+        let m = CaptureModel(camera: feed, darkroom: darkroom, freeSpace: { 10_000_000_000 })
+        await m.start()
+        m.whereabouts = { Whereabouts.place(here, now: now) }
+        _ = await m.fire(); try await drain(m)
+        let kept = await darkroom.store.allNegatives()
+        XCTAssertEqual(kept.first?.place?.longitude, 77.5946)
+        let props = CGImageSourceCopyPropertiesAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(try XCTUnwrap(lib.saved.first?.photo) as CFData, nil)), 0, nil) as? [CFString: Any]
+        let gps = try XCTUnwrap(props?[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+        XCTAssertEqual(gps[kCGImagePropertyGPSLatitude] as? Double ?? 0, 12.9716, accuracy: 0.0001)
+    }
+
     func testAShotQueuedAgainCarriesTheMetadataOfItsFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let lib = MemoryPhotoLibrary(), darkroom = try Darkroom(root: root, library: lib), store = darkroom.store, rolls = darkroom.rolls
@@ -488,7 +510,7 @@ enum ProcessedHEIF {
         try await store.add(n, files: [.processed: file])
 
         let kept = try await store.url(for: .processed, of: n.id)
-        let read = try XCTUnwrap(CaptureModel.metadata(of: kept, shotAt: n.shotAt))
+        let read = try XCTUnwrap(CaptureModel.metadata(of: kept, for: n))
         XCTAssertEqual(read.timeZone.secondsFromGMT(), 19_800); XCTAssertEqual(read.shotAt, Date(timeIntervalSince1970: 1_796_097_600))
         XCTAssertEqual(read.iso, 400); XCTAssertEqual(read.fNumber, 1.8); XCTAssertEqual(read.exposureSeconds ?? 0, 1.0 / 125, accuracy: 1e-9)
         XCTAssertEqual(read.model, "iPhone Duo"); XCTAssertNil(read.lensModel); XCTAssertNil(read.focalLengthMM)
@@ -615,7 +637,7 @@ enum ProcessedHEIF {
     }
     func testLoadIsRefusedBeforeStartAndWhileAShotIsInFlight() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }; try await Task.sleep(for: .milliseconds(300))
         try await Task.sleep(for: .milliseconds(300))
         let m = CaptureModel(camera: feed, darkroom: try Darkroom(root: root, library: MemoryPhotoLibrary()), freeSpace: { 10_000_000_000 })
         try await m.load(FilmStock.stock(id: "grit-400"))       // start() has not counted the frames

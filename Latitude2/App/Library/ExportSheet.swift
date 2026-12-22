@@ -147,6 +147,14 @@ struct ExportSheet: View {
                 Button("Clip") { model.options.fit = .clip }
             } label: { row("Fit colours", model.options.fit == .keepHue ? "Keep hue" : "Clip", menu: true) }
                 .disabled(busy)
+            if model.hasPlace {
+                hairline
+                Menu {
+                    Button("Included") { model.options.place = true }
+                    Button("Left out") { model.options.place = false }
+                } label: { row("Location", model.options.place ? "Included" : "Left out", menu: true) }
+                    .disabled(busy)
+            }
         }
         .plate(.rect(cornerRadius: 22))
     }

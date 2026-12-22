@@ -106,7 +106,7 @@ It works from a locked iPhone too. Those photos join your roll when you next ope
 Closed, half open or flat, the camera follows.
 
 1. Stand it half open like a laptop: picture above, controls below.
-2. Open it flat for the whole picture, with the gallery and Settings on the right.
+2. Hold it open sideways: the controls and the editor’s tools stand in a column at your thumb. Slide up or down.
 3. Turn on Front to show people how they look on the front screen.
 4. Choose the side of the shutter in Settings, Controls, Shutter hand.
 
@@ -118,8 +118,8 @@ The front screen needs iOS 27.1 or later.
 
 Negatives are always kept, so nothing is final.
 
-1. Pull the film’s printed top edge to the right to wind back.
-2. Tap Roll for the contact sheet, or Edit to change the frame.
+1. Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.
+2. Tap Roll for the contact sheet, or Edit to change the frame. In a frame, tap the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
 
@@ -280,6 +280,10 @@ Turn on Depth before you shoot: pull the film up and tap it. It uses the 1× len
 ### Camera Control opens another camera
 
 In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone.
+
+### What is written into my photos?
+
+Every photo carries its date, shutter, ISO, aperture, lens and film. Open a photo and tap the i to see them, and again to put them away. The place is added only if you turn on Add location to photos in Settings, Controls. Export can leave it out.
 
 ### Is there a faster way in?
 

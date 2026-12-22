@@ -21,6 +21,8 @@ public struct ExportOptions: Equatable, Sendable {
     public var mattes: MaskMattes
     /// A HEIF whose base is the normal picture, with an ISO 21496-1 gain map for HDR screens; written as HEIF whatever `format` says.
     public var hdr: Bool
+    /// The file carries where the frame was taken, when that is known.
+    public var place = true
     public init(space: Space, format: ExportFormat, longEdge: Int?, fit: Fit, mattes: MaskMattes = .none, hdr: Bool = false) {
         self.space = space; self.format = format; self.longEdge = longEdge; self.fit = fit; self.mattes = mattes; self.hdr = hdr
     }
@@ -48,13 +50,30 @@ public struct CaptureMetadata: Sendable, Equatable {
     public var lensModel: String?
     public var make: String          // "Apple"
     public var model: String         // e.g. "iPhone Duo"
+    public var lensMake: String?
+    /// The camera's other EXIF numbers (`numberTags`), by their tag names.
+    public var numbers: [String: Double] = [:]
+    /// The film and its strength, as the user comment.
+    public var film: String?
+    /// Written as GPS tags; nil leaves them out.
+    public var place: Place?
     public init(shotAt: Date, timeZone: TimeZone = .current, exposureSeconds: Double? = nil, iso: Double? = nil, fNumber: Double? = nil,
                 focalLengthMM: Double? = nil, lensModel: String? = nil, make: String = "Apple", model: String) {
         self.shotAt = shotAt; self.timeZone = timeZone; self.exposureSeconds = exposureSeconds; self.iso = iso
         self.fNumber = fNumber; self.focalLengthMM = focalLengthMM; self.lensModel = lensModel; self.make = make; self.model = model
     }
 
-    /// The ImageIO property dictionaries: EXIF and TIFF, with the shot's local time and its offset from UTC.
+    static var numberTags: [CFString] { [kCGImagePropertyExifExposureBiasValue, kCGImagePropertyExifFocalLenIn35mmFilm, kCGImagePropertyExifMeteringMode,
+                             kCGImagePropertyExifFlash, kCGImagePropertyExifWhiteBalance, kCGImagePropertyExifExposureProgram, kCGImagePropertyExifExposureMode,
+                             kCGImagePropertyExifBrightnessValue, kCGImagePropertyExifMaxApertureValue, kCGImagePropertyExifSensingMethod,
+                             kCGImagePropertyExifSceneCaptureType, kCGImagePropertyExifDigitalZoomRatio] }
+    /// The camera's EXIF, as ImageIO or AVFoundation gives it: what this type has no field of its own for.
+    public mutating func readTags(_ exif: [String: Any]) {
+        for tag in Self.numberTags { numbers[tag as String] = (exif[tag as String] as? NSNumber)?.doubleValue }
+        lensMake = exif[kCGImagePropertyExifLensMake as String] as? String
+    }
+
+    /// The ImageIO property dictionaries: EXIF and TIFF (and GPS with a place), with the shot's local time and its offset from UTC.
     var properties: [CFString: Any] {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
@@ -68,9 +87,17 @@ public struct CaptureMetadata: Sendable, Equatable {
         exif[kCGImagePropertyExifFNumber] = fNumber
         exif[kCGImagePropertyExifFocalLength] = focalLengthMM
         exif[kCGImagePropertyExifLensModel] = lensModel
+        exif[kCGImagePropertyExifLensMake] = lensMake
+        exif[kCGImagePropertyExifDateTimeDigitized] = date
+        exif[kCGImagePropertyExifOffsetTimeDigitized] = offsetText
+        exif[kCGImagePropertyExifUserComment] = film.map { "Film: \($0)" }
+        // ImageIO drops a whole-number tag (flash, 35 mm focal length…) given as a Double from a JPEG or HEIF.
+        for (tag, n) in numbers { exif[tag as CFString] = Int(exactly: n) as Any? ?? n }
         let tiff: [CFString: Any] = [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: model,
                                      kCGImagePropertyTIFFSoftware: "Film-Prograph", kCGImagePropertyTIFFDateTime: date]
-        return [kCGImagePropertyExifDictionary: exif, kCGImagePropertyTIFFDictionary: tiff]
+        var all: [CFString: Any] = [kCGImagePropertyExifDictionary: exif, kCGImagePropertyTIFFDictionary: tiff]
+        all[kCGImagePropertyGPSDictionary] = place?.gps
+        return all
     }
 }
 
@@ -146,7 +173,10 @@ public struct Exporter: Sendable {
         case .tiff16: break                        // the image is 16 bits a channel, and TIFF keeps it
         }
         properties[kCGImagePropertyOrientation] = 1           // the pixels are already upright
-        if let metadata { properties.merge(metadata.properties) { $1 } }
+        if var metadata {
+            if !options.place { metadata.place = nil }
+            properties.merge(metadata.properties) { $1 }
+        }
         // Write beside the destination, then swap it in, so a failed write never touches a file already at `url`.
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".export-\(UUID().uuidString).\(url.pathExtension)")
         defer { try? FileManager.default.removeItem(at: temporary) }     // gone already after a successful move

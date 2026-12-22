@@ -81,6 +81,7 @@ struct SettingsScreen: View {
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
     @State private var keepDepth = Preferences.keepDepth
+    @State private var location = Preferences.location
     @State private var buttonMode = Preferences.buttonMode
     @State private var buttonOwn = Preferences.buttonOwn
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
@@ -501,6 +502,7 @@ struct SettingsScreen: View {
             }
             if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) { self.note(note) }
             VStack(alignment: .leading, spacing: 0) { depthSwitch }.padding(.top, 22)
+            VStack(alignment: .leading, spacing: 0) { locationSwitch }.padding(.top, 22)
         }
     }
 
@@ -514,6 +516,20 @@ struct SettingsScreen: View {
                 .accessibilityHint(reason ?? "Keeps the camera's depth beside HEIF and JPEG shots on the 1× lens.")
         }
         if let reason { note(reason) }
+    }
+
+    /// Off until turned on; iOS asks then. Refused in iPhone Settings, the switch stays off and says where to allow it.
+    @ViewBuilder private var locationSwitch: some View {
+        let refused = Whereabouts.shared.isRefused
+        SettingsGroup {
+            Toggle("Add location to photos", isOn: Binding(get: { location && !refused }, set: { ControlHaptics.shared.play($0 ? .fullStop : .tick); location = $0; Whereabouts.shared.set($0) }))
+                .frame(minHeight: ControlStyle.rowHeight)
+                .disabled(refused)
+            if refused {
+                actionRow("Allow it in iPhone Settings", symbol: .outside) { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+            }
+        }
+        note(refused ? "Location is not allowed for Film-Prograph." : "New shots remember where they were taken. Only the photo carries it, and Export can leave it out.")
     }
 
     private static func detail(_ f: StillFormat) -> String {

@@ -12,12 +12,11 @@ struct FrameViewer: View {
     @State private var editing: Negative?
     @State private var failure: String?
     @State private var exposure: CaptureMetadata?
-    @State private var reading: MeterReading?   // the frame's own meter reading, for the band badge
+    @State private var reading: MeterReading?   // the frame's own meter reading, for the info panel
     @State private var right: CGFloat?          // where the open Duo's right pane starts
-    @State private var details = false          // the Details dialog
+    @State private var details = false          // the info panel is out; it stays out from frame to frame
     @State private var showingNegative = false  // the open Duo: the negative in the right pane, the frame still beside it
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.sideStrip) private var inStrip   // the Duo: the bottom rail's round keys go to the side strip
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -83,7 +82,7 @@ struct FrameViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
-            .overlay(alignment: .bottom) { if chrome { bandBadge.padding(12).transition(reduceMotion ? .opacity : .offset(y: 60).combined(with: .opacity)) } }     // under the photo's middle, on the photo
+            .overlay(alignment: .bottom) { if chrome, details { info.padding(12).transition(reduceMotion ? .opacity : .offset(y: 60).combined(with: .opacity)) } }
             if chrome {
                 VStack(spacing: 0) {
                     meta
@@ -109,10 +108,10 @@ struct FrameViewer: View {
         .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
             exposure = nil
             guard let n = negative, let url = try? await darkroom.store.url(for: Source.chosen(for: n).layer, of: n.id) else { return }
-            let read = await Task.detached { CaptureModel.metadata(of: url, shotAt: n.shotAt) }.value
+            let read = await Task.detached { CaptureModel.metadata(of: url, for: n) }.value
             if !Task.isCancelled { exposure = read }
         }
-        // The scene's range, from the frame's own meter reading, for the band badge.
+        // The scene's range, from the frame's own meter reading, for the info panel.
         .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
             reading = nil
             guard let id = negative?.id else { return }
@@ -129,24 +128,15 @@ struct FrameViewer: View {
         }
     }
 
-    /// The top rail navigates: back on the left, details and share on the right. On the Duo back and share go to the side strip.
+    /// The top rail navigates: back on the left, info and share on the right. On the Duo back and share go to the side strip.
     private var topBar: some View {
         HStack(spacing: 8) {
             BarGlyph(symbol: .back, label: "Roll", action: { dismiss() })
             Spacer(minLength: 0)
-            if let negative {
-                let inPhotos = model.inPhotos(negative)
-                // A key, not a menu, so on the Duo it can go to the side strip; the details come up as a dialog.
-                BarGlyph(symbol: .caption, label: "Details", hint: inPhotos ? "In Photos" : "Not in Photos") { details = true }
-                    .confirmationDialog(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current),
-                                        isPresented: $details, titleVisibility: .visible) {
-                        if inPhotos {
-                            // iOS lets an app open Photos but not one photo in it, so the button does not promise the frame.
-                            Button("Open Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
-                        }
-                    } message: {
-                        Text(Self.filmBadge(negative.recipe.film) + ", " + (inPhotos ? "In Photos" : "Not in Photos"))
-                    }
+            if negative != nil {
+                BarGlyph(symbol: .caption, label: "Info", hint: details ? "Hides how the photo was taken." : "Shows how the photo was taken.") {
+                    withAnimation(Motion.of(Motion.slide, reduceMotion)) { details.toggle() }
+                }
             }
             BarGlyph(symbol: .share, label: "Share", action: share)
         }
@@ -154,26 +144,59 @@ struct FrameViewer: View {
         .padding(.vertical, 4)
     }
 
-    /// How the scene sat in the film: "Scene 9 stops, Harvest 200 holds 11" and "Fits", or how far it ran past; the film and its strength
-    /// until the frame has been read.
-    @ViewBuilder private var bandBadge: some View {
+    /// How the photo was taken, over its foot, until it is put away: what its file says, and what the film made of it.
+    @ViewBuilder private var info: some View {
         if let negative {
-            let band = Self.band(reading: reading, film: negative.recipe)
-            HStack(spacing: 6) {
-                Text(band.text).galleryLabel().lineLimit(2).minimumScaleFactor(0.8)
-                if let verdict = band.verdict {
-                    Text(verdict).font(GalleryStyle.label).foregroundStyle(Color.accentText)
+            let band = Self.band(reading: reading, film: negative.recipe), inPhotos = model.inPhotos(negative)
+            let scene = reading == nil ? nil : band.text.replacing("Scene ", with: "", maxReplacements: 1) + (band.verdict.map { ". \($0)" } ?? "")
+            VStack(alignment: .leading, spacing: 9) {
+                Text(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)).font(.headline).foregroundStyle(ControlStyle.text)
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 7) {
+                    ForEach(Self.facts(exposure, of: negative, scene: scene), id: \.name) { fact in
+                        GridRow {
+                            Text(fact.name).foregroundStyle(ControlStyle.muted).fixedSize()
+                            Text(fact.value).foregroundStyle(ControlStyle.text).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)      // the values take all the width left, so few of them wrap
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                 }
+                .font(.subheadline)
+                HStack {
+                    Text(inPhotos ? "In Photos" : "Not in Photos").foregroundStyle(ControlStyle.muted)
+                    Spacer(minLength: 8)
+                    if inPhotos {
+                        // iOS lets an app open Photos but not one photo in it, so the button does not promise the frame.
+                        Button("Open Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
+                            .buttonStyle(PressStyle(click: .tick)).foregroundStyle(Color.accentText).frame(minHeight: 44).contentShape(.rect)
+                    }
+                }
+                .font(.subheadline)
             }
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .keyMetal(in: .capsule)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityElement(children: .combine)
+            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, inPhotos ? 6 : 16)
+            .frame(maxWidth: 420, alignment: .leading)
+            .glassEffect(.regular.tint(Film.base.opacity(0.62)), in: .rect(cornerRadius: 24))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityElement(children: .contain)
         }
     }
 
-    /// The badge's words: "Scene 9 stops, Harvest 200 holds 11" and "Fits", "2 stops over", "1 stop under" or "Lost 2.0%".
+    /// The rows of the info panel, leaving out what neither the file nor the record says.
+    static func facts(_ m: CaptureMetadata?, of n: Negative, scene: String?) -> [(name: String, value: String)] {
+        var all = [("Exposure", exposureLine(seconds: m?.exposureSeconds, fNumber: m?.fNumber, iso: m?.iso, kelvin: n.white?.kelvin))]
+        if let ev = m?.numbers["ExposureBiasValue"], abs(ev) >= 0.05 { all.append(("Compensation", String(format: "%+.1f EV", ev))) }
+        all.append(("Lens", m?.lensModel ?? "")); all.append(("Camera", m?.model ?? ""))
+        if let flash = m?.numbers["Flash"], Int(flash) & 1 == 1 { all.append(("Flash", "Fired")) }
+        all.append(("Film", filmBadge(n.recipe.film))); all.append(("Scene", scene ?? ""))
+        if let p = n.place { all.append(("Location", placeLine(p))) }
+        return all.filter { !$0.1.isEmpty }
+    }
+    /// "12.97160° N, 77.59460° E"
+    static func placeLine(_ p: Place) -> String {
+        String(format: "%.5f° %@, %.5f° %@", abs(p.latitude), p.latitude < 0 ? "S" : "N", abs(p.longitude), p.longitude < 0 ? "W" : "E")
+    }
+
+    /// How the scene sat in the film: "Scene 9 stops, Harvest 200 holds 11" and "Fits", "2 stops over", "1 stop under" or "Lost 2.0%".
     static func band(reading: MeterReading?, film recipe: Recipe) -> (text: String, verdict: String?) {
         let latitude = recipe.latitude, bracket = Int((latitude.upperBound - latitude.lowerBound).rounded())
         let name = FilmStock.stock(id: recipe.film.stockID).name
@@ -188,7 +211,7 @@ struct FrameViewer: View {
 
     private static func stops(_ n: Double) -> String { let n = Int(n.rounded()); return "\(n) \(n == 1 ? "stop" : "stops")" }
 
-    /// "Frame 12" and "12 of 24", then the shot's settings in one line.
+    /// "Frame 12" and "12 of 24", the only words under a photo until its info is asked for.
     @ViewBuilder private var meta: some View {
         if let negative, let index {
             VStack(alignment: .leading, spacing: 4) {
@@ -198,10 +221,6 @@ struct FrameViewer: View {
                     Text(Self.position(index + 1, of: frames.count)).galleryLabel()
                         .accessibilityLabel("Frame \(index + 1) of \(frames.count)")
                 }
-                let line = Self.exposureLine(seconds: exposure?.exposureSeconds, fNumber: exposure?.fNumber, iso: exposure?.iso,
-                                             kelvin: negative.white?.kelvin)
-                Text([line, model.inPhotos(negative) ? "In Photos" : "Not in Photos"].filter { !$0.isEmpty }.joined(separator: "  "))
-                    .galleryLabel().fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
             .fixedSize(horizontal: false, vertical: true)     // the picture gives way, so the settings are never cut short
@@ -243,7 +262,7 @@ struct FrameViewer: View {
 
     /// The bottom rail acts: delete and the negative (a captioned key, like Edit) on the left, Edit lit on the right.
     private var bottomBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             BarGlyph(symbol: .bin, label: "Delete") { doomed = current }.padding(.leading, -BarGlyph.inset)
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
@@ -254,13 +273,14 @@ struct FrameViewer: View {
                                             imported: frames.first { $0.id == doomed }?.imported != nil))
                 }
             if let current {
-                if inStrip || right != nil {
-                    CapsuleKey(title: "Negative", symbol: .negative) { showingNegative = true }
+                if right != nil {
+                    CapsuleKey(title: "Negative", symbol: .negative) { showingNegative = true }.modifier(BesideBin())
                 } else {
                     NavigationLink(value: GalleryRoute.negative(current)) { CapsuleKey.face(title: "Negative", symbol: .negative) }
                         .buttonStyle(PressStyle(click: .tick))
                         .keyMetal(in: .capsule, interactive: true)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                        .modifier(BesideBin())
                 }
             }
             Spacer(minLength: 8)
@@ -345,23 +365,25 @@ private struct FramePage: View {
 }
 
 /// A picture in a scroll view: pinch from 1x to 4x, double-tap for 2x and back, a single tap passed on.
-private struct ZoomingImage: UIViewRepresentable {
+struct ZoomingImage: UIViewRepresentable {
     let image: UIImage?, animates: Bool
     let onTap: () -> Void, onDeep: () -> Void, onShallow: () -> Void
+    var onClose: (Bool) -> Void = { _ in }      // closer than its own size, or two fingers on the way there
 
     func makeUIView(context: Context) -> ZoomScroll { ZoomScroll() }
     func updateUIView(_ view: ZoomScroll, context: Context) {
-        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep; view.onShallow = onShallow
+        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep; view.onShallow = onShallow; view.onClose = onClose
         view.show(image)
     }
 }
 
-private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
+final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     private let imageView = UIImageView()
     var animates = true
     var onTap: () -> Void = {}
     var onDeep: () -> Void = {}                 // the zoom passed 1.5x
     var onShallow: () -> Void = {}              // the zoom came back to 1x: the large develop can go
+    var onClose: (Bool) -> Void = { _ in }
     private var laidOutFor: CGSize = .zero
 
     override init(frame: CGRect) {
@@ -415,9 +437,12 @@ private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centre()
+        if !isZooming { onClose(zoomScale > 1) }
         if zoomScale > 1.5 { onDeep() } else if zoomScale <= 1, !isZooming { onShallow() }   // a double-tap back to 1x
     }
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { onClose(true) }
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        onClose(scale > 1)
         if scale <= 1 { onShallow() }
     }
 
@@ -429,4 +454,10 @@ private final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
         let w = bounds.width / 2, h = bounds.height / 2
         zoom(to: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h), animated: animates)
     }
+}
+
+/// The gap after the bin; none on the Duo, where the bin is in the side strip.
+private struct BesideBin: ViewModifier {
+    @Environment(\.sideStrip) private var strip
+    func body(content: Content) -> some View { content.padding(.leading, strip ? 0 : 8) }
 }

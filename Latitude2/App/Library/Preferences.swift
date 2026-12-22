@@ -54,6 +54,11 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.keepDepth") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.keepDepth") }
     }
+    /// New shots remember where they were taken. Off until turned on.
+    static var location: Bool {
+        get { defaults.bool(forKey: "latitude2.location") }
+        set { defaults.set(newValue, forKey: "latitude2.location") }
+    }
     /// The chosen camera's id (`Lens.id`); nil until one is chosen, which is the back wide.
     static var lens: String? {
         get { defaults.string(forKey: "latitude2.lens") }

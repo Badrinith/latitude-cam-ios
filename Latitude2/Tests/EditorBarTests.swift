@@ -107,7 +107,7 @@ import XCTest
                     ToolWords(item: item, part: 0) { _ in }.frame(height: 44)
                     ToolStrip(items: s.items, selected: "Shadows", choose: { _ in }, rolling: { _ in }).frame(height: 56)
                 }
-                LiquidBar(tab: tab, inside: tab == .colour, item: tab == nil ? nil : item, part: tab == nil ? nil : item.parts[0], spin: DialSpin(), area: nil, rise: 100, go: { _ in }).frame(height: EditorLayout.barHeight)
+                LiquidBar(tab: tab, inside: tab == .colour, item: tab == nil ? nil : item, part: tab == nil ? nil : item.parts[0], spin: DialSpin(), area: nil, rise: CGSize(width: 0, height: -100), go: { _ in }).frame(height: EditorLayout.barHeight)
             }.frame(width: 335))
             window.makeKeyAndVisible(); window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(1))
             var found: [(label: String, frame: CGRect)] = [], seen = Set<ObjectIdentifier>()

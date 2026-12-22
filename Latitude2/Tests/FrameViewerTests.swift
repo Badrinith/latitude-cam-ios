@@ -10,6 +10,17 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertEqual(FrameViewer.clamp(-1, count: 3), 0)
     }
 
+    func testTheInfoPanelSaysOnlyWhatIsKnown() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        XCTAssertEqual(FrameViewer.facts(nil, of: n, scene: nil).map(\.name), ["Film"])
+        var m = CaptureMetadata(shotAt: Date(), exposureSeconds: 0.008, iso: 100, fNumber: 1.8, lensModel: "back camera", model: "iPhone Duo")
+        m.numbers = ["ExposureBiasValue": -0.7, "Flash": 16]      // 16: the flash did not fire
+        n.place = Place(latitude: -33.8568, longitude: 151.2153, at: Date())
+        let facts = FrameViewer.facts(m, of: n, scene: nil)
+        XCTAssertEqual(facts.map(\.name), ["Exposure", "Compensation", "Lens", "Camera", "Film", "Location"])
+        XCTAssertEqual(facts[1].value, "-0.7 EV"); XCTAssertEqual(facts.last?.value, "33.85680° S, 151.21530° E")
+    }
+
     func testTheFramesDetails() {
         XCTAssertEqual(FrameViewer.position(12, of: 24), "12 of 24")
         var film = Recipe.neutral.film

@@ -327,21 +327,22 @@ struct EditorScreen: View {
                 .animation(Motion.of(Liquid.spring(240, 18), reduceMotion), value: saving)
                 .place(layout.picture)
             if tab != nil, ready {
-                ToolWords(item: now, part: i) { n in if let now { words[now.id] = now.parts[n].label } }
+                ToolWords(item: now, part: i, pick: { n in if let now { words[now.id] = now.parts[n].label } },
+                          side: layout.standing ? (layout.words.midX < layout.strip.midX ? .trailing : .leading) : nil)
                     .place(layout.words)
                     .transition(.opacity)
                 ToolStrip(items: all, selected: now?.id ?? "", choose: { choose($0, all) }, say: say,
-                          rolling: { on in if tab == .film, folder == nil { if on { model.beginGesture() } else { model.endGesture() } } })
+                          rolling: { on in if tab == .film, folder == nil { if on { model.beginGesture() } else { model.endGesture() } } }, standing: layout.standing)
                     .id(place)
                     .modifier(Quiet(spin: spin))
                     .place(layout.strip)
                     .transition(.asymmetric(insertion: .identity, removal: reduceMotion ? .opacity : .offset(x: -70).combined(with: .opacity)))
             }
             LiquidBar(tab: tab, inside: folder != nil, item: now, part: part, spin: spin, area: area.map { AreaWords.symbol($0.kind) }, changed: changedTabs,
-                      rise: layout.twoPanes ? min(200, (layout.bar.minY - layout.keys.maxY) / 2 + 30) : 192, go: go)
+                      rise: Self.rise(layout), standing: layout.standing, go: go)
                 .disabled(!ready)
                 .place(layout.bar)
-            keys(ready).modifier(Quiet(spin: spin)).place(layout.keys)
+            keys(ready, standing: layout.standing).modifier(Quiet(spin: spin)).place(layout.keys)
             if let line {
                 Text(line).font(.system(size: 15, weight: .medium)).multilineTextAlignment(.center).foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -357,9 +358,15 @@ struct EditorScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func keys(_ ready: Bool) -> some View {
+    /// Over the tools, or on the open Duo sideways onto the photo beside them, clear of the finger.
+    private static func rise(_ l: EditorLayout) -> CGSize {
+        if l.standing { return CGSize(width: l.bar.midX > l.words.midX ? l.words.minX - 110 - l.bar.midX : l.words.maxX + 110 - l.bar.midX, height: 0) }
+        return CGSize(width: 0, height: -(l.twoPanes ? min(200, (l.bar.minY - l.keys.maxY) / 2 + 30) : 192))
+    }
+
+    private func keys(_ ready: Bool, standing: Bool) -> some View {
         GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 10) {
+            (standing ? AnyLayout(VStackLayout(spacing: EditorLayout.keyGap)) : AnyLayout(HStackLayout(spacing: 10))) {
                 key(.close, "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
                     // On the key, so the question points at the key that asked it.
                     .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
@@ -368,16 +375,16 @@ struct EditorScreen: View {
                         Text("The frame keeps its last saved look.")
                     }
                     .disabled(saving && !savedInLatitude)
-                Spacer(minLength: 0)
+                if standing { doneKey.disabled(saving || failed) } else { Spacer(minLength: 0) }        // standing, Save is far from the tools
                 // Undo and Redo come out of Save when there is something to take back.
-                if model.canUndo { key(.undo, "Undo") { spin.finish(); model.undo() }.disabled(!ready).transition(slid) }
-                if model.canRedo { key(.redo, "Redo") { spin.finish(); model.redo() }.disabled(!ready).transition(slid) }
-                doneKey.disabled(saving || failed)
+                if model.canUndo { key(.undo, "Undo") { spin.finish(); model.undo() }.disabled(!ready).transition(slid(standing)) }
+                if model.canRedo { key(.redo, "Redo") { spin.finish(); model.redo() }.disabled(!ready).transition(slid(standing)) }
+                if standing { Spacer(minLength: 0) } else { doneKey.disabled(saving || failed) }
             }
         }
         .animation(Motion.of(Liquid.key, reduceMotion), value: model.canUndo).animation(Motion.of(Liquid.key, reduceMotion), value: model.canRedo)
     }
-    private var slid: AnyTransition { reduceMotion ? .opacity : .offset(x: 54).combined(with: .opacity) }
+    private func slid(_ standing: Bool) -> AnyTransition { reduceMotion ? .opacity : .offset(x: standing ? 0 : 54, y: standing ? -50 : 0).combined(with: .opacity) }
 
     private func key(_ m: Mark, _ label: String, _ act: @escaping () -> Void) -> some View {
         Button { feel(.keyClick); act() } label: { CameraMark(m, size: 20).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(.circle) }

@@ -174,7 +174,7 @@ struct CameraScreen: View {
         // The camera stops while a page is over it, and the page turns with the phone.
         .onChange(of: cover != nil) { _, up in
             OrientationPolicy.pageIsUp = up
-            if up { tap?.stop() }
+            if up { tap?.stop(); Whereabouts.shared.camera(false) }
             else if let capture { Task { await capture.refreshRoll() } }   // the gallery may have changed this roll's film
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
@@ -224,6 +224,7 @@ struct CameraScreen: View {
                 controls?.cancelTimer()
                 HomeAction.waiting.action = nil        // one that never got its turn is not kept for next time
                 tap?.stop()
+                Whereabouts.shared.camera(false)
             default: break
             }
         }
@@ -236,7 +237,8 @@ struct CameraScreen: View {
         hdr = Preferences.hdrOnScreen
         deck?.read(); deck?.front = frontScreen
         firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
-        guard !firstRun, scenePhase == .active else { return }   // coming back to the app, or the tour's end, starts it instead
+        // Asked of the app itself: a cover's onDismiss keeps the scenePhase from when it was put up, which for the tour is before the app was active.
+        guard !firstRun, UIApplication.shared.applicationState == .active else { return }   // coming back to the app, or the tour's end, starts it instead
         if let tap { begin(tap) }
         if let capture { Task { await capture.resume() } }
         Task { await fillReel() }
@@ -274,9 +276,11 @@ struct CameraScreen: View {
             let was = deck.frames.first { $0.id == n.id && $0.recipe == n.recipe }
             reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image))
         }
-        deck.develop = { frame in
+        deck.develop = { frame, edge in
             guard let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == frame.id }) else { return nil }
-            return await images.image(n.id, recipe: n.recipe, longEdge: 1200)
+            // No more pixels than the picture has, and a large one is kept on disk only, as in the gallery.
+            let big = edge > 1200, full = big ? await images.fullLongEdge(n.id) : nil
+            return await images.image(n.id, recipe: n.recipe, longEdge: min(edge, full ?? edge), inMemory: !big)
         }
         deck.fill(Array(reel.suffix(FilmDeck.kept)))
         if let last = deck.frames.last { await deck.see(last.id) }
@@ -329,6 +333,7 @@ struct CameraScreen: View {
             }
         }
         tap.start()
+        Whereabouts.shared.camera(true)
         status = tap.status
     }
 
@@ -395,7 +400,7 @@ struct CameraScreen: View {
     }
 
     private func screen(_ layout: FilmLayout, _ tap: AmbientTap, _ deck: FilmDeck) -> some View {
-        let controls = deck.controls, live = status == .running, p = layout.picture, b = layout.band
+        let controls = deck.controls, live = status == .running, p = layout.picture
         let bins: () -> MeterReading = { [renderer] in renderer.reading }, slim = deck.isSlim
         return ZStack(alignment: .topLeading) {
             // The film, moving behind its own gate: the live frame, and the ones taken before it to its left.
@@ -403,11 +408,11 @@ struct CameraScreen: View {
                 ForEach(Array(deck.frames.enumerated()), id: \.element.id) { i, frame in
                     let back = CGFloat(deck.frames.count - i)
                     TakenFrame(deck: deck, frame: frame, layout: layout, isNear: abs(deck.wind - back) < 1.6)
-                        .offset(x: (deck.wind - back) * b.width)
+                        .offset(x: (deck.wind - back) * layout.travel.width, y: (deck.wind - back) * layout.travel.height)
                         .accessibilityHidden(deck.shown?.id != frame.id)
                 }
                 ZStack(alignment: .topLeading) {
-                    Film.base.place(CGRect(x: b.minX, y: layout.print.minY, width: b.width, height: layout.picture.maxY - layout.print.minY + 6))
+                    Film.base.place(layout.base)
                     LiveEdge(deck: deck, number: (capture?.frame ?? 0) + 1).place(layout.print)
                     ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
                         .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: deck.lensTurns) { feel(.keyClick); controls.focusesByTap() } }
@@ -423,16 +428,19 @@ struct CameraScreen: View {
                         .place(p)
                         .accessibilityHidden(deck.lift > 0)      // the sheet of controls lies over it
                         .transaction(value: p.width > p.height) { $0.animation = nil }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
-                    FilmSheetRows(deck: deck, layout: layout).offset(x: b.minX)
-                    FilmBand(deck: deck, layout: layout).offset(x: b.minX, y: b.minY)
-                    if deck.asks != nil { RollQuestion(deck: deck).place(p.insetBy(dx: min(0, (p.width - min(384, b.width)) / 2), dy: 0)).transition(.opacity) }
+                    ZStack(alignment: layout.flips ? .bottomLeading : .topLeading) {
+                        FilmSheetRows(deck: deck, layout: layout.lying)
+                        FilmBand(deck: deck, layout: layout.lying)
+                    }
+                    .onBand(layout)
+                    if deck.asks != nil { RollQuestion(deck: deck).place(p.insetBy(dx: min(0, (p.width - min(384, layout.film.width)) / 2), dy: 0)).transition(.opacity) }
                 }
-                .offset(x: deck.wind * b.width)
+                .offset(x: deck.wind * layout.travel.width, y: deck.wind * layout.travel.height)
                 .accessibilityHidden(deck.isWound)
                 WindTouch(deck: deck, layout: layout)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .offset(x: -b.minX).frame(width: b.width, alignment: .topLeading).clipped().offset(x: b.minX)
+            .offset(x: -layout.film.minX).frame(width: layout.film.width, alignment: .topLeading).clipped().offset(x: layout.film.minX)
             .offset(y: slim ? layout.drop : 0)
             FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, lastShot: deck.frames.last?.image, edit: edit,
                        openRoll: { frame in open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })

@@ -74,8 +74,10 @@ struct LiquidBar: View {
     /// The area being edited, or nil for the whole photo.
     let area: Mark?
     var changed: Set<EditorTab> = []
-    /// How far the figure rises while the dial turns.
-    let rise: CGFloat
+    /// Where the figure goes while the dial turns.
+    let rise: CGSize
+    /// It runs down the screen, its left end at the top.
+    var standing = false
     let go: (EditorTab?) -> Void
 
     @State private var arrived = false
@@ -83,41 +85,44 @@ struct LiquidBar: View {
     @Environment(\.feel) private var feel
 
     private static let h = EditorLayout.barHeight, drop: CGFloat = 72
+    /// A length along the bar and one across it, as a size; a place along it, as an offset.
+    private func size(_ along: CGFloat, _ across: CGFloat = h) -> CGSize { standing ? CGSize(width: across, height: along) : CGSize(width: along, height: across) }
+    private func at(_ along: CGFloat) -> CGSize { size(along, 0) }
 
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, open = tab != nil, slot = (w - 73) / 6
-            let at = CGFloat(EditorTab.docked.firstIndex { $0 == (tab ?? last) } ?? 0)
-            let dialWidth = open ? w - 2 * Self.drop : w - 73
-            ZStack(alignment: .leading) {
+            let w = standing ? g.size.height : g.size.width, open = tab != nil, slot = (w - 73) / 6
+            let mineAt = CGFloat(EditorTab.docked.firstIndex { $0 == (tab ?? last) } ?? 0)
+            let dialWidth = open ? w - 2 * Self.drop : w - 73, start: Alignment = standing ? .top : .leading, whole = size(w)
+            ZStack(alignment: start) {
                 GlassEffectContainer(spacing: 10) {
-                    ZStack(alignment: .leading) {
+                    ZStack(alignment: start) {
                         // The group's drop: inside the long glass until it opens.
                         Color.clear.frame(width: open ? Self.h : 48, height: open ? Self.h : 48)
-                            .glassEffect(.regular.interactive(), in: .circle).offset(x: open ? 0 : at * slot + (slot - 48) / 2)
-                        StretchedGlass(spin: spin, width: dialWidth).offset(x: open ? Self.drop : 0)
-                        Color.clear.frame(width: Self.h, height: Self.h).glassEffect(.regular.interactive(), in: .circle).offset(x: w - Self.h)
+                            .glassEffect(.regular.interactive(), in: .circle).offset(at(open ? 0 : mineAt * slot + (slot - 48) / 2))
+                        StretchedGlass(spin: spin, width: dialWidth, standing: standing).offset(at(open ? Self.drop : 0))
+                        Color.clear.frame(width: Self.h, height: Self.h).glassEffect(.regular.interactive(), in: .circle).offset(at(w - Self.h))
                     }
-                    .frame(width: w, height: Self.h, alignment: .leading)
+                    .frame(width: whole.width, height: whole.height, alignment: start)
                 }
                 .allowsHitTesting(false).accessibilityHidden(true)
 
                 if open {
-                    DialCapsule(item: item, part: part, spin: spin, rise: rise)
-                        .frame(width: w - 2 * Self.drop, height: Self.h).offset(x: Self.drop)
+                    DialCapsule(item: item, part: part, spin: spin, rise: rise, standing: standing)
+                        .frame(width: size(dialWidth).width, height: size(dialWidth).height).offset(at(Self.drop))
                         .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.08)), removal: .opacity.animation(.easeOut(duration: 0.1))))
                 }
                 ForEach(Array(EditorTab.docked.enumerated()), id: \.element) { i, t in
                     let mine = t == tab
                     Button { feel(.keyClick); go(open ? nil : t) } label: {
                         icon(mine && inside ? .back : t.symbol, dot: changed.contains(t) && !open)
-                            .frame(width: open ? Self.h : slot, height: Self.h).contentShape(.rect)
+                            .frame(width: size(open ? Self.h : slot).width, height: size(open ? Self.h : slot).height).contentShape(.rect)
                     }
                     .buttonStyle(PressStyle())
                     .scaleEffect(open && !mine && !reduceMotion ? 0.3 : arrived ? 1 : 0.4)
                     .opacity(open && !mine || !arrived ? 0 : 1)
                     .animation(reduceMotion ? .easeOut(duration: 0.15) : Liquid.key.delay(arrived ? 0 : Double(i) * 0.055), value: arrived)
-                    .offset(x: mine ? 0 : CGFloat(i) * slot)
+                    .offset(at(mine ? 0 : CGFloat(i) * slot))
                     .allowsHitTesting(!open || mine)
                     .accessibilityLabel(mine ? "Back" : t.title)
                     .accessibilityValue(changed.contains(t) && !open ? "Edited" : "")
@@ -136,12 +141,12 @@ struct LiquidBar: View {
                         .frame(width: Self.h, height: Self.h).contentShape(.circle)
                 }
                 .buttonStyle(PressStyle())
-                .offset(x: w - Self.h)
+                .offset(at(w - Self.h))
                 .accessibilityLabel("Area")
                 .accessibilityHint("Chooses the part of the photo the edits are for.")
                 .accessibilityHidden(tab == .area)          // the left drop does the same
             }
-            .frame(width: w, height: Self.h, alignment: .leading)
+            .frame(width: whole.width, height: whole.height, alignment: start)
             .animation(Motion.of(Liquid.open, reduceMotion), value: tab)
         }
         .foregroundStyle(.white)
@@ -161,12 +166,13 @@ struct LiquidBar: View {
 
 /// The dial's glass, pulled a little longer and thinner past either end.
 private struct StretchedGlass: View {
-    let spin: DialSpin, width: CGFloat
+    let spin: DialSpin, width: CGFloat, standing: Bool
     var body: some View {
         let over = spin.at.map { max(0, $0 - 1) + max(0, -$0) } ?? 0, pull = min(1, over * 6), left = (spin.at ?? 0) > 1
-        Color.clear.frame(width: width + 18 * pull, height: EditorLayout.barHeight - 7 * pull)
+        let long = width + 18 * pull, thin = EditorLayout.barHeight - 7 * pull, back = left ? -18 * pull : 0
+        Color.clear.frame(width: standing ? thin : long, height: standing ? long : thin)
             .glassEffect(.regular, in: .capsule)
-            .offset(x: left ? -18 * pull : 0)
+            .offset(x: standing ? 0 : back, y: standing ? back : 0)
             .animation(Liquid.rest, value: spin.at == nil)
     }
 }
@@ -175,7 +181,8 @@ private struct StretchedGlass: View {
 struct DialCapsule: View {
     let item: BarItem?, part: BarPart?
     let spin: DialSpin
-    let rise: CGFloat
+    let rise: CGSize
+    var standing = false
     /// Clears itself when the touch ends or is cancelled; onEnded is not called on cancel.
     @GestureState private var touching = false
     @State private var held = false
@@ -189,7 +196,7 @@ struct DialCapsule: View {
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.86).combined(with: .opacity), removal: .opacity))
             } else if let item, let word = item.word ?? item.run.map({ _ in item.label }) {
                 Button { item.run?() } label: {
-                    Text(word).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 14)
+                    Text(word).font(.system(size: standing ? 13 : 17, weight: .semibold)).lineLimit(standing ? 3 : 1).multilineTextAlignment(.center).minimumScaleFactor(0.7).padding(.horizontal, standing ? 4 : 14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.capsule)
                 }
                 .buttonStyle(PressStyle(click: item.run == nil ? nil : .keyClick))
@@ -208,14 +215,15 @@ struct DialCapsule: View {
             LiftedFace(lift: up ? 1 : 0, position: spin.at ?? d.position, moving: up, dial: d)
                 .animation(Motion.of(Liquid.lift, reduceMotion), value: up)
                 .mask { HStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 20); Color.clear.frame(width: d.changed && !up ? 34 : 0) } }
+                .modifier(Stood(standing: standing))
                 .contentShape(.capsule)
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($touching) { _, t, _ in t = true }
                     .onChanged { g in
                         if !held { held = true; spin.calm = reduceMotion; spin.feel = feel; spin.grab(d) }
-                        spin.pull(g.translation.width)
+                        spin.pull(standing ? g.translation.height : g.translation.width)
                     }
-                    .onEnded { g in held = false; spin.release(g.velocity.width) })
+                    .onEnded { g in held = false; spin.release(standing ? g.velocity.height : g.velocity.width) })
                 .simultaneousGesture(TapGesture(count: 2).onEnded { reset(d) })
                 .onChange(of: touching) { _, t in if !t, held { held = false; spin.finish() } }
             Text(d.readout)
@@ -225,14 +233,15 @@ struct DialCapsule: View {
                 .foregroundStyle(d.changed ? Color.accentText : .white)
                 .shadow(color: .black.opacity(up ? 0.45 : 0), radius: 14)
                 .fixedSize()
+                .scaleEffect(standing && !up ? min(1, 3.6 / CGFloat(d.readout.count)) : 1)       // it stays inside the narrow glass
                 .geometryGroup()                 // digits that roll while it lifts stay with the rest
-                .offset(y: up ? -rise : 0)
+                .offset(up ? rise : .zero)
                 .animation(Motion.of(Liquid.lift, reduceMotion), value: up)
                 .allowsHitTesting(false)
             if d.changed, !up {
-                Button { reset(d) } label: { CameraMark(.reset, size: 18).frame(width: 44, height: 60).contentShape(.rect) }
+                Button { reset(d) } label: { CameraMark(.reset, size: 18).frame(width: standing ? 60 : 44, height: standing ? 44 : 60).contentShape(.rect) }
                     .buttonStyle(PressStyle())
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: standing ? .bottom : .trailing)
                     .transition(reduceMotion ? .opacity : .modifier(active: TurnedIn(on: false), identity: TurnedIn(on: true)))
             }
         }
@@ -253,6 +262,17 @@ struct DialCapsule: View {
     }
 
     private func reset(_ d: Dial) { spin.finish(); feel(.autoStop); d.reset() }
+}
+
+/// The dial's marks running down their frame instead of along it.
+private struct Stood: ViewModifier {
+    let standing: Bool
+    func body(content: Content) -> some View {
+        GeometryReader { g in
+            let s = g.size
+            content.frame(width: standing ? s.height : s.width, height: standing ? s.width : s.height).rotationEffect(.degrees(standing ? 90 : 0)).position(x: s.width / 2, y: s.height / 2)
+        }
+    }
 }
 
 /// The reset key rolls in from under the glass's end.
@@ -281,6 +301,8 @@ struct ToolStrip: View {
     var say: (String) -> Void = { _ in }
     /// The wheel starts and stops under the finger: what it passes over is one undo step.
     let rolling: (Bool) -> Void
+    /// The wheel runs down the screen.
+    var standing = false
     @State private var centre: String?
     @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -290,16 +312,17 @@ struct ToolStrip: View {
 
     var body: some View {
         GeometryReader { g in
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
+            let row = standing ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0)), long = standing ? g.size.height : g.size.width
+            ScrollView(standing ? .vertical : .horizontal) {
+                row {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                         let on = item.id == selected
-                        Button { tap(item) } label: { face(item, on: on).frame(width: Self.pitch, height: g.size.height).contentShape(.rect) }
+                        Button { tap(item) } label: { face(item, on: on).frame(width: standing ? g.size.width : Self.pitch, height: standing ? Self.pitch : g.size.height).contentShape(.rect) }
                             .buttonStyle(PressStyle())
                             .opacity(item.enabled ? 1 : 0.38)         // still a button: a tap says why
-                            .scrollTransition(.interactive, axis: .horizontal) { [reduceMotion] c, p in
+                            .scrollTransition(.interactive, axis: standing ? .vertical : .horizontal) { [reduceMotion, standing] c, p in
                                 let d = min(1, abs(p.value))          // the visible part is the middle place alone: 1 is the next tool
-                                return c.scaleEffect(reduceMotion ? 1 : 1.12 - 0.3 * d).opacity(1 - 0.35 * d).offset(y: reduceMotion ? 0 : -3 * (1 - d))
+                                return c.scaleEffect(reduceMotion ? 1 : 1.12 - 0.3 * d).opacity(1 - 0.35 * d).offset(y: reduceMotion || standing ? 0 : -3 * (1 - d))
                             }
                             .modifier(Entering(delay: min(8, abs(Double(i - (items.firstIndex { $0.id == selected } ?? 0)))) * 0.035))
                             .accessibilityLabel(item.label)
@@ -310,12 +333,12 @@ struct ToolStrip: View {
                 }
                 .scrollTargetLayout()
             }
-            .contentMargins(.horizontal, max(0, (g.size.width - Self.pitch) / 2), for: .scrollContent)
+            .contentMargins(standing ? .vertical : .horizontal, max(0, (long - Self.pitch) / 2), for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $centre, anchor: .center)
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
-            .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.16), .init(color: .black, location: 0.84), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing).padding(.vertical, -20) }
+            .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.16), .init(color: .black, location: 0.84), .init(color: .clear, location: 1)], startPoint: standing ? .top : .leading, endPoint: standing ? .bottom : .trailing).padding(standing ? .horizontal : .vertical, -20) }
         }
         .onScrollPhaseChange { _, p in
             let now = p == .interacting || p == .decelerating || p == .tracking
@@ -378,6 +401,8 @@ struct ToolWords: View {
     let item: BarItem?
     let part: Int
     let pick: (Int) -> Void
+    /// Under each other, against this side of their column; nil: in a row.
+    var side: HorizontalAlignment?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.feel) private var feel
 
@@ -386,12 +411,12 @@ struct ToolWords: View {
             if let item {
                 Group {
                     if item.parts.count > 1 {
-                        ViewThatFits(in: .horizontal) {
+                        ViewThatFits(in: side == nil ? .horizontal : .vertical) {
                             words(item)
-                            ScrollView(.horizontal) { words(item) }.scrollIndicators(.hidden)
+                            ScrollView(side == nil ? .horizontal : .vertical) { words(item) }.scrollIndicators(.hidden)
                         }
                     } else {
-                        Text(item.label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 20)
+                        Text(item.label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(side == nil ? 1 : 2).multilineTextAlignment(side == .leading ? .leading : side == nil ? .center : .trailing).padding(.horizontal, side == nil ? 20 : 4)
                             .accessibilityHidden(true)       // the strip's item and the dial say it
                     }
                 }
@@ -400,18 +425,18 @@ struct ToolWords: View {
                 .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: 12).combined(with: .opacity), removal: .opacity.animation(.easeOut(duration: 0.08))))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side.map { Alignment(horizontal: $0, vertical: .center) } ?? .center)
         .animation(Motion.of(Liquid.wheel, reduceMotion), value: item?.id)
     }
 
     private func words(_ item: BarItem) -> some View {
-        HStack(spacing: 0) {
+        (side.map { AnyLayout(VStackLayout(alignment: $0, spacing: 0)) } ?? AnyLayout(HStackLayout(spacing: 0))) {
             ForEach(Array(item.parts.enumerated()), id: \.element.label) { i, p in
                 let on = i == part && p.dial != nil
                 Button { feel(p.run == nil ? .tick : .keyClick); if let run = p.run { run() } else { pick(i) } } label: {
                     Text(p.label).font(.system(size: 16, weight: on ? .semibold : .regular)).lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Color.white : p.on ? Color.accentText : .white.opacity(0.62))
-                        .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                        .padding(.horizontal, side == nil ? 10 : 4).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())
                 .disabled(!p.enabled).opacity(p.enabled ? 1 : 0.38)
@@ -421,7 +446,7 @@ struct ToolWords: View {
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, side == nil ? 10 : 0)
         .animation(Motion.of(Liquid.wheel, reduceMotion), value: item.parts.map(\.label))
     }
 }

@@ -61,9 +61,11 @@ final class EditorLayoutTests: XCTestCase {
         XCTAssertEqual(L.twoPanes, s.size.width > s.size.height, tag)
         XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), s.homeBar && s.size.height < 320 ? 180 : 200, "\(tag): picture short edge")
         // Six groups and the part-of-the-photo key, each at least a finger wide.
-        XCTAssertGreaterThanOrEqual((L.bar.width - 73) / 6, s.size.width < 700 && s.size.height < 400 ? 38 : 44, "\(tag): bar")
-        XCTAssertGreaterThanOrEqual(L.keys.width, 4 * 44 + 3 * 8, "\(tag): keys")
-        XCTAssertEqual(L.bar.midX, L.strip.midX, accuracy: s.safe.left == s.safe.right || L.twoPanes ? 0.01 : 0.6, "\(tag): the strip's middle is over the dial")
+        XCTAssertEqual(L.standing, s.size.width > s.size.height && s.size.height >= 600, tag)      // the open Duo sideways alone
+        XCTAssertGreaterThanOrEqual((max(L.bar.width, L.bar.height) - 73) / 6, s.size.width < 700 && s.size.height < 400 ? 38 : 44, "\(tag): bar")
+        XCTAssertGreaterThanOrEqual(max(L.keys.width, L.keys.height), 4 * 44 + 3 * 6, "\(tag): keys")
+        if L.standing { XCTAssertEqual(L.bar.midY, L.strip.midY, accuracy: 0.01, tag); XCTAssertEqual(L.words.midY, L.strip.midY, accuracy: 0.01, tag) }
+        else { XCTAssertEqual(L.bar.midX, L.strip.midX, accuracy: s.safe.left == s.safe.right || L.twoPanes ? 0.01 : 0.6, "\(tag): the strip's middle is over the dial") }
         if L.twoPanes { XCTAssertEqual(L.bar.midX > L.picture.midX, hand == .right, tag) }
         if s.name == "Duo open 951x669", hand == .right {
             XCTAssertLessThanOrEqual(L.picture.maxX, s.fold!.minX, tag)
@@ -77,6 +79,9 @@ final class EditorLayoutTests: XCTestCase {
 
     /// Opening a group moves the picture; it does not shrink it on a phone with the room.
     func testOpeningAGroupKeepsThePicturesSize() {
+        let duo = Self.screens.first { $0.name == "Duo unfolded 951x669 wide cut-out" }!
+        let sizes = [true, false].map { EditorLayout.resolve(size: duo.size, safe: duo.safe, cutouts: duo.cutouts, pictureAspect: 4 / 3, open: $0).picture }
+        XCTAssertEqual(sizes[0].size, sizes[1].size); XCTAssertGreaterThan(sizes[0].width, 550)
         for name in ["402x874", "440x956"] {
             let s = Self.screens.first { $0.name == name }!
             let at = { EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 0.75, open: $0).picture }

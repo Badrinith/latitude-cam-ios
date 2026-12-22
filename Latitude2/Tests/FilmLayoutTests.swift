@@ -29,7 +29,12 @@ final class FilmLayoutTests: XCTestCase {
                 XCTAssertTrue(all.insetBy(dx: -0.01, dy: -0.01).contains(r), what)
                 if let fold = s.fold { XCTAssertFalse(r.intersects(fold), what) }
             }
-            XCTAssertLessThanOrEqual(l.print.maxY, p.minY + 0.01, what); XCTAssertLessThanOrEqual(p.maxY, l.band.minY, what)
+            XCTAssertLessThanOrEqual(l.print.maxY, p.minY + 0.01, what); XCTAssertFalse(l.band.intersects(p.union(l.print)), what)
+            // On the open Duo sideways the controls stand between the picture and the button.
+            XCTAssertEqual(l.turn, s.size.width > s.size.height ? 90 : 0, what); XCTAssertEqual(l.flips, l.turn != 0 && hand == .right, what)      // pulled out, they lie over the picture
+            XCTAssertEqual(l.lying.pitch, l.pitch, accuracy: 0.001, what)
+            if l.turn != 0 { XCTAssertGreaterThan(l.band.height, 500, what); XCTAssertEqual(l.band.midX > p.midX, hand == .right, what); XCTAssertEqual(l.shutter.x > l.band.midX, hand == .right, what) }
+            else { XCTAssertLessThanOrEqual(p.maxY, l.band.minY, what) }
             XCTAssertGreaterThanOrEqual(l.hole.width, 44, what); XCTAssertGreaterThanOrEqual(l.hole.height, 44, what)
 
             // Nothing round the button lies on the film, on another key, or off the screen: a finger on the film never finds the shutter.

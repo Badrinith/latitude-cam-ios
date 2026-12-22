@@ -56,8 +56,9 @@ struct GalleryDemo: View {
             let shotAt = roll.startedAt.addingTimeInterval(Double(i) * 60)
             let card = try testCard(i, landscape: i == 9, in: URL.temporaryDirectory)
             let asset = i % 5 == 3 ? nil : try await library.save(photo: card, raw: nil, shotAt: shotAt)
-            let n = Negative(id: UUID(), rollID: roll.id, shotAt: shotAt, recipe: .neutral, layers: [.processed],
+            var n = Negative(id: UUID(), rollID: roll.id, shotAt: shotAt, recipe: .neutral, layers: [.processed],
                              processed: true, photosAssetID: asset)
+            n.place = Place(latitude: 51.47788, longitude: -0.00147, at: shotAt)
             try await darkroom.store.add(n, files: [.processed: card], moving: true)
             first = first ?? n
         }
@@ -99,7 +100,9 @@ struct GalleryDemo: View {
               let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        CGImageDestinationAddImage(dest, image, nil)
+        CGImageDestinationAddImage(dest, image, [kCGImagePropertyExifDictionary: [
+            kCGImagePropertyExifExposureTime: 1.0 / 125, kCGImagePropertyExifFNumber: 1.8, kCGImagePropertyExifISOSpeedRatings: [100], kCGImagePropertyExifExposureBiasValue: 0.3,
+            kCGImagePropertyExifLensModel: "iPhone 18 Pro Max back camera"], kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "iPhone 18 Pro Max"]] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
         return url
     }

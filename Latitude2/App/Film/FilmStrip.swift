@@ -36,6 +36,24 @@ struct Hole: View {
     }
 }
 
+/// Puts what is drawn on the lying edge where the edge is: turned with it, its words still upright.
+private struct OnBand: ViewModifier {
+    let layout: FilmLayout
+    @Environment(\.uprightDegrees) private var degrees
+    func body(content: Content) -> some View {
+        content
+            .environment(\.uprightDegrees, degrees - layout.turn).environment(\.filmLifts, layout.turn == 0 ? nil : layout.flips ? -1 : 1)
+            .frame(width: layout.length, height: layout.breadth, alignment: layout.flips ? .bottomLeading : .topLeading)
+            .rotationEffect(.degrees(layout.turn))
+            .offset(x: layout.band.midX - layout.length / 2, y: layout.band.midY - layout.breadth / 2)
+    }
+}
+extension View { func onBand(_ layout: FilmLayout) -> some View { modifier(OnBand(layout: layout)) } }
+extension EnvironmentValues {
+    /// The way the standing film pulls out over the picture, 1 to the right, -1 to the left; nil where it lies and pulls up.
+    @Entry var filmLifts: CGFloat?
+}
+
 /// The film's lower edge: a row of perforations pulled along with a finger, which slides away for one control's scale. In Auto it closes
 /// up to plain perforations.
 struct FilmBand: View {
@@ -100,7 +118,7 @@ struct FilmSheetRows: View {
                     .modifier(BandTouch(deck: deck, per: CGFloat(per), pitch: layout.pitch, off: false) { at in
                         let i = r * per + Int(at.x / layout.pitch); return items.indices.contains(i) ? items[i] : nil
                     })
-                    .offset(x: Self.aside(deck.lift, row: r) * b.width * (r % 2 == 1 ? 1 : -1), y: b.minY - CGFloat(r) * (b.height + FilmLayout.gap))
+                    .offset(x: Self.aside(deck.lift, row: r) * b.width * (r % 2 == 1 ? 1 : -1), y: (layout.flips ? 1 : -1) * CGFloat(r) * (b.height + FilmLayout.gap))
                     .transition(.identity)
                 }
             }
@@ -144,23 +162,29 @@ struct BandTouch: ViewModifier {
             }
     }
     @State private var origin = CGPoint.zero
+    @Environment(\.filmLifts) private var lifts
+    /// A move on the screen as one on the lying film.
+    private func lying(_ v: CGSize) -> CGSize {
+        lifts.map { CGSize(width: v.height, height: -v.width * $0) } ?? v
+    }
 
     private func moved(_ g: DragGesture.Value) {
         if !touch.isOn {
             touch = Touch()
             let t = touch
             t.isOn = true; t.along = deck.along; t.lift = deck.lift
-            t.item = item(CGPoint(x: g.startLocation.x - origin.x, y: g.startLocation.y - origin.y))
+            let at = lying(CGSize(width: g.startLocation.x - origin.x, height: g.startLocation.y - origin.y))
+            t.item = item(CGPoint(x: at.width, y: at.height))
             if let c = t.item, !c.isFlip, deck.lift == 0, !deck.isSlim {
                 t.hold = Task {
                     try? await Task.sleep(for: .milliseconds(230))
                     guard !Task.isCancelled, t.isOn, case .down = t.mode else { return }
-                    t.mode = .turn(c); t.last = g.startLocation.x
+                    t.mode = .turn(c); t.last = 0
                     deck.feel(.keyClick); deck.grab(c)
                 }
             }
         }
-        let x = g.translation.width, y = g.translation.height
+        let by = lying(g.translation), x = by.width, y = by.height
         if case .down = touch.mode {
             guard hypot(x, y) >= 7 else { return }
             touch.hold?.cancel()
@@ -169,15 +193,15 @@ struct BandTouch: ViewModifier {
         switch touch.mode {
         case .turn(let c):
             guard touch.slid || abs(x) >= 4 else { return }
-            if !touch.slid { touch.slid = true; touch.last = g.location.x; if deck.open != c { deck.unfold(c, per: per) }; return }
-            deck.turn(c, by: g.location.x - touch.last); touch.last = g.location.x
+            if !touch.slid { touch.slid = true; touch.last = x; if deck.open != c { deck.unfold(c, per: per) }; return }
+            deck.turn(c, by: x - touch.last); touch.last = x
         case .lift: deck.lift = min(1, max(0, touch.lift - y / 220))
         case .pull: deck.along = CGFloat(FilmDeck.give(Double(touch.along - x / pitch), last: Int(deck.furthest(per))))
         case .down: break
         }
     }
 
-    private func ended(_ g: DragGesture.Value) { if touch.isOn { finish(CGPoint(x: g.velocity.width, y: g.velocity.height)) } }
+    private func ended(_ g: DragGesture.Value) { if touch.isOn { let v = lying(g.velocity); finish(CGPoint(x: v.width, y: v.height)) } }
     private func finish(_ v: CGPoint) {
         let t = touch
         t.isOn = false; t.hold?.cancel()
@@ -276,8 +300,11 @@ struct ScaleFace: View, Animatable {
                 let fade = min(1, max(0, (x - inset - near + 26) / 52)) * min(1, max(0, (size.width - inset - near + 26 - x) / 52))
                 if item == .film {
                     c.fill(Path(CGRect(x: x - pitch / 2 - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.black))
-                    c.fill(Path(roundedRect: CGRect(x: x - 7, y: size.height * 0.24, width: 14, height: 14), cornerRadius: 4), with: .color(Barrel.film(ids[i].id).opacity(fade)))
-                    write(c, ids[i].name, at: CGPoint(x: x, y: size.height * 0.64), size: Int(degrees) % 180 == 0 ? 15 : 11, colour: Film.print.opacity((on ? 1 : 0.62) * fade))
+                    // Turned a quarter, the colour is still over the name: along the film, which is then up.
+                    let up: CGFloat = Int(degrees) % 180 == 0 ? 0 : degrees < 0 ? -1 : 1
+                    let dot = up == 0 ? CGPoint(x: x, y: size.height * 0.24 + 7) : CGPoint(x: x + up * 12, y: size.height / 2)
+                    c.fill(Path(roundedRect: CGRect(x: dot.x - 7, y: dot.y - 7, width: 14, height: 14), cornerRadius: 4), with: .color(Barrel.film(ids[i].id).opacity(fade)))
+                    write(c, ids[i].name, at: up == 0 ? CGPoint(x: x, y: size.height * 0.64) : CGPoint(x: x - up * 10, y: size.height / 2), size: up == 0 ? 15 : 11, colour: Film.print.opacity((on ? 1 : 0.62) * fade))
                 } else if few {
                     write(c, stops[i].label, at: CGPoint(x: x, y: size.height / 2), size: on ? 19 : 16, colour: (on ? Film.red : Film.print.opacity(0.6)).opacity(fade))
                 } else {
@@ -354,43 +381,71 @@ struct TakenFrame: View {
     var body: some View {
         let p = layout.picture, b = layout.band
         ZStack(alignment: .topLeading) {
-            Film.base.place(CGRect(x: b.minX, y: layout.print.minY, width: b.width, height: b.minY + (deck.isSlim ? FilmLayout.slim : b.height) - layout.print.minY))
+            Film.base.place(layout.turn == 0 ? CGRect(x: b.minX, y: layout.print.minY, width: b.width, height: b.minY + (deck.isSlim ? FilmLayout.slim : b.height) - layout.print.minY) : layout.base)
             EdgePrint(film: frame.film, number: frame.number).place(layout.print)
             ZStack {
                 Color.black
                 if let image = frame.image { Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit() }
             }
             .place(p)
-            if deck.isSlim { Perforations(pitch: layout.pitch).place(CGRect(x: b.minX, y: b.minY, width: b.width, height: FilmLayout.slim)) } else { Canvas { c, size in
+            ZStack(alignment: layout.flips ? .bottomLeading : .topLeading) { if deck.isSlim { Film.base.frame(height: FilmLayout.slim).overlay { Perforations(pitch: layout.pitch) } } else { Film.base; Canvas { c, size in
                 for i in 0..<layout.per {
                     c.fill(Path(roundedRect: CGRect(x: (CGFloat(i) + 0.5) * layout.pitch - layout.hole.width / 2, y: (size.height - layout.hole.height) / 2, width: layout.hole.width, height: layout.hole.height), cornerRadius: 10), with: .color(Film.hole))
                 }
-            }
-            .place(b) }
+            } } }
+            .onBand(layout)
         }
         .accessibilityElement().accessibilityLabel("Photo \(frame.number), \(frame.film)")
         .task(id: isNear) { if isNear { await deck.see(frame.id) } }
     }
 }
 
-/// Winding the film by hand: from its printed edge at any time, from anywhere on a frame already taken. Pulled right, it goes back.
+/// The photograph in the gate, with the film as it winds: pinch or tap twice to look closer.
+private struct GatePhoto: View {
+    let deck: FilmDeck, frame: ReelFrame
+    @Binding var isClose: Bool
+    @State private var sharp: UIImage?
+    @State private var deep = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        ZoomingImage(image: sharp ?? frame.image.map { UIImage(cgImage: $0) }, animates: !reduceMotion, onTap: {}, onDeep: { deep = true },
+                     onShallow: { deep = false; sharp = nil }, onClose: { isClose = $0 })
+            .task(id: deep ? frame.id : nil) {
+                sharp = nil
+                guard deep, let big = await deck.develop(frame, 4096), !Task.isCancelled else { return }
+                sharp = UIImage(cgImage: big)
+            }
+            .onDisappear { isClose = false }
+    }
+}
+
+/// Winding the film by hand: from its printed edge at any time, from anywhere on a frame already taken. Pulled right, or down where the film stands, it goes back.
 struct WindTouch: View {
     let deck: FilmDeck, layout: FilmLayout
     @State private var from: CGFloat?
+    @State private var isClose = false           // the photograph is being looked at closer, and a slide moves it, not the film
     @GestureState private var isDown = false
 
     var body: some View {
-        let b = layout.band, p = layout.print
-        Color.clear.contentShape(.rect)
-            .frame(width: b.width, height: deck.isWound ? b.maxY - p.minY : max(44, p.height + 8))
-            .offset(x: b.minX, y: deck.isWound ? p.minY : p.maxY + 8 - max(44, p.height + 8))
+        let p = layout.print, all = layout.film, edge = max(44, p.height + 8), standing = layout.turn != 0
+        let travel = standing ? layout.travel.height : layout.travel.width
+        ZStack(alignment: .topLeading) {
+            Color.clear.contentShape(.rect)
+                .place(deck.isWound ? all : CGRect(x: p.minX, y: p.maxY + 8 - edge, width: p.width, height: edge))
+            if let frame = deck.shown {
+                let off = deck.wind - deck.wind.rounded()
+                GatePhoto(deck: deck, frame: frame, isClose: $isClose).place(layout.picture)
+                    .offset(x: off * layout.travel.width, y: off * layout.travel.height)
+            }
+        }
             .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
                 .updating($isDown) { _, down, _ in down = true }
                 .onChanged { g in
                     if from == nil { from = deck.wind; if deck.open != nil { deck.fold() }; if deck.lift > 0 { deck.layOut(false) } }
-                    deck.wind = CGFloat(FilmDeck.give(Double(from! + g.translation.width / b.width), last: deck.frames.count))
+                    deck.wind = CGFloat(FilmDeck.give(Double(from! + (standing ? g.translation.height : g.translation.width) / travel), last: deck.frames.count))
                 }
-                .onEnded { g in let v = g.predictedEndTranslation.width / b.width; finish(from.map { min(max($0 + v, ($0 - 1)), $0 + 1) }) })
+                .onEnded { g in guard from != nil else { return }; let v = (standing ? g.predictedEndTranslation.height : g.predictedEndTranslation.width) / travel; finish(from.map { min(max($0 + v, ($0 - 1)), $0 + 1) }) }, isEnabled: !isClose)
+            .onChange(of: isClose) { _, close in if close, let was = from { finish(was) } }      // the first finger of a pinch had begun to wind
             .onChange(of: isDown) { _, down in if !down { Task { if from != nil { finish(nil) } } } }
             .accessibilityHidden(true)
     }

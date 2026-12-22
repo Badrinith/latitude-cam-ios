@@ -42,6 +42,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_NSCameraUsageDescription: "Film-Prograph uses the camera to take photographs."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Film-Prograph adds where you are to the photographs you take, as you chose in its settings."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Film-Prograph saves your photographs to your library and shows the ones it took."
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
   # The camera on a locked phone. iOS offers the app for the Camera Control only with this extension in it.

@@ -1133,7 +1133,7 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
     private func metadata(_ m: [String: Any]) -> CaptureMetadata {
         let exif = m[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
         let tiff = m[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
-        return CaptureMetadata(
+        var made = CaptureMetadata(
             shotAt: known.shotAt, timeZone: .current,
             exposureSeconds: exif[kCGImagePropertyExifExposureTime as String] as? Double ?? known.exposureSeconds,
             iso: (exif[kCGImagePropertyExifISOSpeedRatings as String] as? [Double])?.first ?? known.iso,
@@ -1142,6 +1142,8 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
             lensModel: exif[kCGImagePropertyExifLensModel as String] as? String ?? known.lens,
             make: tiff[kCGImagePropertyTIFFMake as String] as? String ?? "Apple",
             model: tiff[kCGImagePropertyTIFFModel as String] as? String ?? Self.modelIdentifier)
+        made.readTags(exif)
+        return made
     }
 
     /// The phone's model identifier (e.g. "iPhone18,1"), for a photograph whose metadata does not name it.

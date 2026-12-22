@@ -378,9 +378,9 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
 
     /// The roll as it is kept, newest last; the pictures come as they are wound past.
     func fill(_ kept: [ReelFrame]) { frames = kept; wind = min(wind, CGFloat(kept.count)) }
-    @ObservationIgnored var develop: (ReelFrame) async -> CGImage? = { _ in nil }
+    @ObservationIgnored var develop: (ReelFrame, Int) async -> CGImage? = { _, _ in nil }     // with the long edge in pixels
     func see(_ id: UUID) async {
-        guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame), let i = frames.firstIndex(where: { $0.id == id }) else { return }
+        guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }
         frames[i].image = image
     }
     /// A photograph was taken: the film winds on by one frame, and it goes with it.
