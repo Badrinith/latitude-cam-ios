@@ -10,26 +10,28 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertEqual(FrameViewer.clamp(-1, count: 3), 0)
     }
 
-    func testTheInfoPanelSaysOnlyWhatIsKnown() {
+    func testTheInfoCardSaysOnlyWhatIsKnown() {
         var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
-        XCTAssertEqual(FrameViewer.facts(nil, of: n, scene: nil).map(\.name), ["Film"])
-        var m = CaptureMetadata(shotAt: Date(), exposureSeconds: 0.008, iso: 100, fNumber: 1.8, lensModel: "back camera", model: "iPhone Duo")
+        XCTAssertTrue(InfoCard.windows(nil, of: n).isEmpty); XCTAssertTrue(InfoCard.facts(nil, of: n, reading: nil, file: nil).isEmpty)
+        var m = CaptureMetadata(shotAt: Date(), exposureSeconds: 0.008, iso: 100, fNumber: 1.78, lensModel: "iPhone Duo back dual wide camera 5.96mm f/1.6", model: "iPhone Duo")
         m.numbers = ["ExposureBiasValue": -0.7, "Flash": 16]      // 16: the flash did not fire
         n.place = Place(latitude: -33.8568, longitude: 151.2153, at: Date())
-        let facts = FrameViewer.facts(m, of: n, scene: nil)
-        XCTAssertEqual(facts.map(\.name), ["Exposure", "Compensation", "Lens", "Camera", "Film", "Location"])
-        XCTAssertEqual(facts[1].value, "-0.7 EV"); XCTAssertEqual(facts.last?.value, "33.85680° S, 151.21530° E")
+        XCTAssertEqual(InfoCard.windows(m, of: n).map(\.value), ["1/125", "ƒ1.8", "100", "-0.7"])
+        let facts = InfoCard.facts(m, of: n, reading: nil, file: nil)
+        XCTAssertEqual(facts.map(\.value), ["iPhone Duo", "33.85680° S"]); XCTAssertEqual(facts.map(\.note), ["Back dual wide camera", "151.21530° E"])
+        m.exposureSeconds = 2; m.numbers["Flash"] = 1
+        XCTAssertEqual(InfoCard.windows(m, of: n).first?.value, "2s"); XCTAssertEqual(InfoCard.facts(m, of: n, reading: nil, file: nil)[0].note, "Back dual wide camera, Flash fired")
+        XCTAssertEqual(InfoCard.lensName("EF24-70mm f/2.8L", model: "Canon EOS R5"), "EF24-70mm f/2.8L")
     }
 
     func testTheFilesResolutionAndSize() throws {
         let url = try ProcessedHEIF.grey(119, in: FileManager.default.temporaryDirectory, properties: [kCGImagePropertyOrientation: 6])
         let src = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil)), p = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
         let w = try XCTUnwrap(p[kCGImagePropertyPixelWidth] as? Int), h = try XCTUnwrap(p[kCGImagePropertyPixelHeight] as? Int)
-        let facts = FrameViewer.fileFacts(url)
-        XCTAssertEqual(facts.map(\.name), ["Resolution", "File size"])
-        XCTAssertTrue(facts[0].value.hasPrefix("\(h) × \(w), "), facts[0].value)       // on its side in the file, upright to look at
-        XCTAssertTrue(facts[1].value.hasSuffix(", HEIC"), facts[1].value)
-        XCTAssertTrue(FrameViewer.fileFacts(URL(filePath: "/nowhere.heic")).isEmpty)
+        let file = try XCTUnwrap(InfoCard.file(url))
+        XCTAssertEqual(file.value, "\(h) × \(w)")       // on its side in the file, upright to look at
+        XCTAssertTrue(file.note.hasSuffix(" HEIC"), file.note)
+        XCTAssertNil(InfoCard.file(URL(filePath: "/nowhere.heic")))
     }
 
     func testTheFramesDetails() {
@@ -37,9 +39,6 @@ final class FrameViewerTests: XCTestCase {
         var film = Recipe.neutral.film
         film.stockID = "harvest-200"; film.strength = 0.8
         XCTAssertEqual(FrameViewer.filmBadge(film), "Harvest 200, 80%")
-        XCTAssertEqual(FrameViewer.exposureLine(seconds: 1.0 / 125, fNumber: 1.78, iso: 400, kelvin: 5612), "1/125  ƒ1.8  ISO 400  5600 K")
-        XCTAssertEqual(FrameViewer.exposureLine(seconds: 2, fNumber: nil, iso: nil, kelvin: nil), "2s")
-        XCTAssertEqual(FrameViewer.exposureLine(seconds: nil, fNumber: nil, iso: nil, kelvin: nil), "")
         let date = Date(timeIntervalSince1970: 1_796_323_320)     // 3 Dec 2026, 18:42 UTC
         XCTAssertEqual(FrameViewer.dateLine(date, locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!), "3 Dec 2026, 18:42")
     }

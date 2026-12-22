@@ -119,7 +119,7 @@ The front screen needs iOS 27.1 or later.
 Negatives are always kept, so nothing is final.
 
 1. Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.
-2. Tap Roll for the contact sheet, or Edit to change the frame. In a frame, tap the i to see how it was taken.
+2. Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
 

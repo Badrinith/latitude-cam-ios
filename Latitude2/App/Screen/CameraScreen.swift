@@ -63,6 +63,7 @@ struct CameraScreen: View {
     @State private var hinge = Hinge.none
     @State private var frontScreen = Preferences.frontScreen
     @State private var hdr = Preferences.hdrOnScreen          // the viewfinder and the front mirror in HDR
+    @State private var told: Negative?               // the wound-back frame whose info is asked for
     @State private var blink = false                 // the shutter's black, over the picture
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
     @Environment(\.scenePhase) private var scenePhase
@@ -438,6 +439,7 @@ struct CameraScreen: View {
                 .offset(x: deck.wind * layout.travel.width, y: deck.wind * layout.travel.height)
                 .accessibilityHidden(deck.isWound)
                 WindTouch(deck: deck, layout: layout)
+                if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && told != nil && told?.id == deck.shown?.id, model: gallery) }.place(p) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: -layout.film.minX).frame(width: layout.film.width, alignment: .topLeading).clipped().offset(x: layout.film.minX)
@@ -447,6 +449,11 @@ struct CameraScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(CameraControlButton(deck: deck, feed: source as? CameraFeed))
+        .task(id: deck.tells ? deck.shown?.id : nil) {
+            guard deck.tells, let id = deck.shown?.id, let n = try? await capture?.darkroom.store.negative(id), !Task.isCancelled else { return }
+            told = n
+        }
+        .onChange(of: deck.isWound) { _, wound in if !wound { deck.tells = false } }
     }
 
     /// What the camera is doing, in the picture's centre, while it is not running.
@@ -484,7 +491,7 @@ struct CameraScreen: View {
     }
 
     /// LAT2_DEMO_FILM=<stock id> loads that film. LAT2_FILM then puts the screen in a state, for screenshots: open (every control laid
-    /// out), auto, back (wound back a frame), macro, ask, or a control's name to open its scale (film, iso, focus…).
+    /// out), auto, back (wound back a frame), info (and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
     private static func demoFilm(_ capture: CaptureModel, _ deck: FilmDeck) {
         let env = ProcessInfo.processInfo.environment
         guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM"] != nil else { return }
@@ -496,6 +503,7 @@ struct CameraScreen: View {
             case "open"?: deck.layOut(true)
             case "auto"?: deck.toggleAuto()
             case "back"?: deck.settle(wind: 1)
+            case "info"?: deck.settle(wind: 1); deck.tells = true
             case "macro"?: deck.toggleMacro()
             case "zoom"?: deck.zoom(to: 2.4, settled: true)
             case "ask"?: deck.unfold(.film); deck.choose(.film, 4); deck.fold()

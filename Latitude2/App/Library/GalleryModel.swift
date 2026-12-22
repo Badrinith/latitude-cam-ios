@@ -111,6 +111,8 @@ struct GalleryRoll: Identifiable, Equatable {
     /// What Latitude may do in Apple Photos, read fresh each time so a change in iPhone Settings shows on return.
     var photosAccess: LibraryAccess { darkroom.library.access }
 
+    /// The file the frame develops from.
+    func file(of n: Negative) async -> URL? { try? await darkroom.store.url(for: Source.chosen(for: n).layer, of: n.id) }
     func inPhotos(_ n: Negative) -> Bool { n.photosAssetID.map(inPhotosIDs.contains) ?? false }
 
     /// Gives the roll's frames the film, drops their developed pictures, and returns how many changed.

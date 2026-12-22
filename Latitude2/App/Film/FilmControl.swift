@@ -71,6 +71,8 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     /// How many frames back the film is wound; 0 is the live frame.
     var wind: CGFloat = 0
     private(set) var frames: [ReelFrame] = []
+    /// How the frame in the gate was taken lies over it.
+    var tells = false
     static let kept = 8
     /// What a hold on a perforation, or a slide on the picture, is turning without its scale.
     var held: FilmControl?

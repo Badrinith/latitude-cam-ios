@@ -216,6 +216,9 @@ struct FilmButton: View {
             } else {
                 word("Edit") { if let f = deck.shown { edit(f) } }.position(layout.place(.edit)).transition(.opacity)
                 word("Roll") { openRoll(deck.shown) }.position(layout.place(.roll)).transition(.opacity)
+                GlassKey(name: "Info", lit: deck.tells, action: { deck.feel(.keyClick); deck.tells.toggle() }) { CameraMark(.caption) }
+                    .accessibilityHint(deck.tells ? "Hides how the photo was taken." : "Shows how the photo was taken.")
+                    .position(layout.place(.flip)).transition(.opacity)
             }
             Button { deck.feel(.keyClick); if deck.frames.isEmpty { openRoll(nil) } else { deck.settle(wind: wound ? 0 : 1) } } label: {
                 ZStack {

@@ -11,9 +11,6 @@ struct FrameViewer: View {
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var editing: Negative?
     @State private var failure: String?
-    @State private var exposure: CaptureMetadata?
-    @State private var file: [(name: String, value: String)] = []      // the kept file's resolution and size
-    @State private var reading: MeterReading?   // the frame's own meter reading, for the info panel
     @State private var right: CGFloat?          // where the open Duo's right pane starts
     @State private var details = false          // the info panel is out; it stays out from frame to frame
     @State private var showingNegative = false  // the open Duo: the negative in the right pane, the frame still beside it
@@ -45,18 +42,6 @@ struct FrameViewer: View {
         "\(FilmStock.stock(id: film.stockID).name), \(Int((min(max(film.strength, 0), 1) * 100).rounded()))%"
     }
 
-    /// "1/125  ƒ1.8  ISO 400  5600 K", leaving out what the file does not say.
-    static func exposureLine(seconds: Double?, fNumber: Double?, iso: Double?, kelvin: Double?) -> String {
-        var parts: [String] = []
-        if let s = seconds, s > 0 {
-            parts.append(s < 1 ? "1/\(Int((1 / s).rounded()))" : (s.rounded() == s ? "\(Int(s))s" : String(format: "%.1fs", s)))
-        }
-        if let f = fNumber, f > 0 { parts.append(String(format: "ƒ%.1f", f)) }
-        if let iso, iso > 0 { parts.append("ISO \(Int(iso.rounded()))") }
-        if let kelvin, kelvin > 0 { parts.append("\(Int((kelvin / 100).rounded()) * 100) K") }
-        return parts.joined(separator: "  ")
-    }
-
     /// "3 Dec 2026, 18:42".
     static func dateLine(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
@@ -83,7 +68,9 @@ struct FrameViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
-            .overlay(alignment: .bottom) { if chrome, details { info.padding(12).transition(reduceMotion ? .opacity : .offset(y: 60).combined(with: .opacity)) } }
+            .overlay(alignment: .bottom) {
+                PhotoInfo(negative: negative, isOut: chrome && details, model: model) { if let url = URL(string: "photos-redirect://") { openURL(url) } }
+            }
             if chrome {
                 VStack(spacing: 0) {
                     meta
@@ -105,21 +92,6 @@ struct FrameViewer: View {
             guard let next = Self.clamp(old.firstIndex(of: current) ?? 0, count: new.count) else { return dismiss() }
             self.current = new[next]
         }
-        // The exposure is in the file's own metadata, read for the frame shown.
-        .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
-            exposure = nil; file = []
-            guard let n = negative, let url = try? await darkroom.store.url(for: Source.chosen(for: n).layer, of: n.id) else { return }
-            let read = await Task.detached { CaptureModel.metadata(of: url, for: n) }.value
-            let measured = await Task.detached { Self.fileFacts(url) }.value
-            if !Task.isCancelled { exposure = read; file = measured }
-        }
-        // The scene's range, from the frame's own meter reading, for the info panel.
-        .task(id: negative.map { [$0.id.uuidString, Source.chosen(for: $0).layer.rawValue] }) {
-            reading = nil
-            guard let id = negative?.id else { return }
-            let read = await model.reading(of: id)
-            if !Task.isCancelled { reading = read }
-        }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
@@ -137,79 +109,13 @@ struct FrameViewer: View {
             Spacer(minLength: 0)
             if negative != nil {
                 BarGlyph(symbol: .caption, label: "Info", hint: details ? "Hides how the photo was taken." : "Shows how the photo was taken.") {
-                    withAnimation(Motion.of(Motion.slide, reduceMotion)) { details.toggle() }
+                    details.toggle()
                 }
             }
             BarGlyph(symbol: .share, label: "Share", action: share)
         }
         .padding(.horizontal, BarGlyph.margin)
         .padding(.vertical, 4)
-    }
-
-    /// How the photo was taken, over its foot, until it is put away: what its file says, and what the film made of it.
-    @ViewBuilder private var info: some View {
-        if let negative {
-            let band = Self.band(reading: reading, film: negative.recipe), inPhotos = model.inPhotos(negative)
-            let scene = reading == nil ? nil : band.text.replacing("Scene ", with: "", maxReplacements: 1) + (band.verdict.map { ". \($0)" } ?? "")
-            VStack(alignment: .leading, spacing: 9) {
-                Text(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current)).font(.headline).foregroundStyle(ControlStyle.text)
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 7) {
-                    ForEach(Self.facts(exposure, of: negative, scene: scene, file: file), id: \.name) { fact in
-                        GridRow {
-                            Text(fact.name).foregroundStyle(ControlStyle.muted).fixedSize()
-                            Text(fact.value).foregroundStyle(ControlStyle.text).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)      // the values take all the width left, so few of them wrap
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .font(.subheadline)
-                HStack {
-                    Text(inPhotos ? "In Photos" : "Not in Photos").foregroundStyle(ControlStyle.muted)
-                    Spacer(minLength: 8)
-                    if inPhotos {
-                        // iOS lets an app open Photos but not one photo in it, so the button does not promise the frame.
-                        Button("Open Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
-                            .buttonStyle(PressStyle(click: .tick)).foregroundStyle(Color.accentText).frame(minHeight: 44).contentShape(.rect)
-                    }
-                }
-                .font(.subheadline)
-            }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, inPhotos ? 6 : 16)
-            .frame(maxWidth: 420, alignment: .leading)
-            .glassEffect(.regular.tint(Film.base.opacity(0.62)), in: .rect(cornerRadius: 24))
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    /// The rows of the info panel, leaving out what neither the file nor the record says.
-    static func facts(_ m: CaptureMetadata?, of n: Negative, scene: String?, file: [(name: String, value: String)] = []) -> [(name: String, value: String)] {
-        var all = [("Exposure", exposureLine(seconds: m?.exposureSeconds, fNumber: m?.fNumber, iso: m?.iso, kelvin: n.white?.kelvin))]
-        if let ev = m?.numbers["ExposureBiasValue"], abs(ev) >= 0.05 { all.append(("Compensation", String(format: "%+.1f EV", ev))) }
-        all.append(("Lens", m?.lensModel ?? "")); all.append(("Camera", m?.model ?? ""))
-        if let flash = m?.numbers["Flash"], Int(flash) & 1 == 1 { all.append(("Flash", "Fired")) }
-        all += file
-        all.append(("Film", filmBadge(n.recipe.film))); all.append(("Scene", scene ?? ""))
-        if let p = n.place { all.append(("Location", placeLine(p))) }
-        return all.filter { !$0.1.isEmpty }
-    }
-    /// The file kept for the frame, as it was taken: "4032 × 3024, 12 MP", the way up it is seen, and "14.2 MB, DNG".
-    nonisolated static func fileFacts(_ url: URL) -> [(name: String, value: String)] {
-        var all: [(name: String, value: String)] = []
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int {
-            let turned = (5...8).contains(p[kCGImagePropertyOrientation] as? Int ?? 1), mp = Double(w * h) / 1e6
-            all.append(("Resolution", "\(turned ? h : w) × \(turned ? w : h), \(mp < 1 ? String(format: "%.1f", mp) : "\(Int(mp.rounded()))") MP"))
-        }
-        if let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-            all.append(("File size", "\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)), \(url.pathExtension.uppercased())"))
-        }
-        return all
-    }
-    /// "12.97160° N, 77.59460° E"
-    static func placeLine(_ p: Place) -> String {
-        String(format: "%.5f° %@, %.5f° %@", abs(p.latitude), p.latitude < 0 ? "S" : "N", abs(p.longitude), p.longitude < 0 ? "W" : "E")
     }
 
     /// How the scene sat in the film: "Scene 9 stops, Harvest 200 holds 11" and "Fits", "2 stops over", "1 stop under" or "Lost 2.0%".

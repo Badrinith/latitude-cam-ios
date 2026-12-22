@@ -45,7 +45,7 @@ enum Guide {
         ]),
         ("Rolls and sharing", [
             Topic(title: "Look back at your roll", mark: .reel, line: "Negatives are always kept, so nothing is final.",
-                  steps: ["Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.", "Tap Roll for the contact sheet, or Edit to change the frame. In a frame, tap the i to see how it was taken.", "Tap Develop roll to put another film on every frame.", "In Rolls, tap Import to bring in photos you already have."],
+                  steps: ["Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.", "Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.", "Tap Develop roll to put another film on every frame.", "In Rolls, tap Import to bring in photos you already have."],
                   tip: "Open a frame and tap Negative to see what is kept, and which films can hold its light.", demo: .roll),
             Topic(title: "Looks", mark: .recipe, line: "Save an edit once, use it for ever.",
                   steps: ["In the editor, open Film, tap Looks, then All looks.", "Tap Save this look and name it.", "On another photo, open All looks and tap it.", "To send one, open a roll and tap Share recipe."],

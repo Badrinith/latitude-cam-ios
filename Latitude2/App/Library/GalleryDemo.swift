@@ -102,7 +102,7 @@ struct GalleryDemo: View {
         }
         CGImageDestinationAddImage(dest, image, [kCGImagePropertyExifDictionary: [
             kCGImagePropertyExifExposureTime: 1.0 / 125, kCGImagePropertyExifFNumber: 1.8, kCGImagePropertyExifISOSpeedRatings: [100], kCGImagePropertyExifExposureBiasValue: 0.3,
-            kCGImagePropertyExifLensModel: "iPhone 18 Pro Max back camera"], kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "iPhone 18 Pro Max"]] as CFDictionary)
+            kCGImagePropertyExifLensModel: "iPhone 18 Pro Max back triple camera 6.765mm f/1.78"], kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "iPhone 18 Pro Max"]] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
         return url
     }
