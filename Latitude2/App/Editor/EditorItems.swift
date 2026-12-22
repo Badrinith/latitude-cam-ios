@@ -77,8 +77,8 @@ extension EditorScreen {
     private var looks: [BarItem] {
         [BarItem(id: "Looks", label: "All looks", icon: .mark(.recipe), hint: "Opens the looks you saved, and saves this one.") { recipes = true },
          BarItem(id: "Copy", label: "Copy this edit", icon: .mark(.copy)) { model.copy(); say("Edit copied.") },
-         BarItem(id: "Paste", label: "Paste the edit", icon: .mark(.paste), enabled: model.canPaste, hint: "This photo keeps its own crop and repairs.") { model.paste() },
-         BarItem(id: "Start over", label: "Start over", icon: .mark(.reset), enabled: model.recipe != model.unedited, hint: "Takes every edit off. Undo brings them back.") { chosen = nil; model.reset() }]
+         BarItem(id: "Paste", label: "Paste the edit", icon: .mark(.paste), enabled: model.canPaste, hint: model.canPaste ? "This photo keeps its own crop and repairs." : "Copy an edit first.") { model.paste() },
+         BarItem(id: "Start over", label: "Start over", icon: .mark(.reset), enabled: model.recipe != model.unedited, hint: model.recipe != model.unedited ? "Takes every edit off. Undo brings them back." : "There are no edits to take off.") { chosen = nil; model.reset() }]
     }
 
     // MARK: Light and colour
@@ -192,9 +192,12 @@ extension EditorScreen {
                         hint: Self.canTurn(c) ? "" : "Choose a shape first.") { model.turn(fullSize: fullSize) },
                 BarItem(id: "Rotate", label: "Rotate", icon: .mark(.rotate), changed: c.quarterTurns != 0, hint: "Turns the photo a quarter turn anti-clockwise.") { model.rotate(fullSize: fullSize) },
                 BarItem(id: "Flip", label: "Flip", icon: .mark(.flip), changed: c.flipped, hint: "Mirrors the photo left to right.") { model.flip(fullSize: fullSize) },
-                BarItem(id: "Reset crop", label: "Reset the crop", icon: .mark(.reset), enabled: !c.isNeutral) { model.resetCrop() },
+                BarItem(id: "Reset crop", label: "Reset the crop", icon: .mark(.reset), enabled: !c.isNeutral, hint: c.isNeutral ? "The crop is as it was shot." : "") { model.resetCrop() },
                 item(tools[1]), item(tools[2])] + o.prefix(3).map(item)
-            + [toggle("Lens fix", .lens, r.optics.lensCorrection, changed: r.optics.lensCorrection != n.optics.lensCorrection, hint: "Changes RAW photos only.") { model.change { $0.optics.lensCorrection.toggle() } },
+            + [toggle("Lens fix", .lens, r.optics.lensCorrection, changed: r.optics.lensCorrection != n.optics.lensCorrection, hint: Self.rawOnly) {
+                   model.change { $0.optics.lensCorrection.toggle() }
+                   if Source.chosen(for: negative) == .processed { say(Self.rawOnly) }
+               },
                item(o[3]),
                BarItem(id: "Border", label: "Border", icon: .glyph(.border, Double(FilmBorder.allCases.firstIndex(of: r.effects.border) ?? 0) / Double(FilmBorder.allCases.count - 1)),
                        parts: [BarPart(label: "Border", dial: list("Border", FilmBorder.allCases, { model.recipe.effects.border }, \.title) { b in model.change { $0.effects.border = b } })], changed: r.effects.border != .none),
@@ -213,6 +216,7 @@ extension EditorScreen {
 
     // MARK: Repair
 
+    static let rawOnly = "Lens fix changes RAW photos only."
     static let spotsFull = "A photo keeps at most 100 spots.", noDust = "No dust found.", unreadable = "The photo could not be measured."
 
     private var repair: [BarItem] {
@@ -273,7 +277,7 @@ extension EditorScreen {
             }
             parts += [b("Size", \.size), b("Softness", \.feather), b("Flow", \.flow),
                       BarPart(label: "Erase", on: brush.erase, hint: "Strokes take away from the area.") { brush.erase.toggle() },
-                      BarPart(label: "Clear", enabled: !m.strokes.isEmpty, hint: "Takes every stroke off.") { model.clearStrokes(id) }]
+                      BarPart(label: "Clear", enabled: !m.strokes.isEmpty, hint: "Takes every stroke off.") { model.clearStrokes(id); brush.erase = false }]
         }
         parts += [BarPart(label: "Inside out", on: m.invert, hint: "Edits change everything but the area.") { model.endGesture(); model.change { $0[mask: id].invert.toggle() } },
                   BarPart(label: "Show", on: overlay, hint: "Tints the area red here. Never saved.") { overlay.toggle() },
@@ -286,8 +290,9 @@ extension EditorScreen {
         guard let id = model.addMask(k) else { return say(AreaWords.addHint(count: model.recipe.masks.count)) }
         chosen = id; picked[place] = id.uuidString
         switch k {
-        case .brush: say("Paint the part to change.")
-        case .linear, .radial: say("Drag the shape into place.")
+        case .brush: brush.erase = false; say("Paint the part to change.")
+        case .linear: say("Drag it into place. Pull its ends apart to soften it.")
+        case .radial: say("Drag the shape into place.")
         case .colour: say("Tap a colour on the photo.")
         case .subject: if let line = AreaWords.subjectLine(renderer?.subject ?? .notAsked) { say(line) }
         case .depth, .brightness: break
@@ -368,7 +373,8 @@ extension EditorScreen {
         let steps = Int((span / t.step).rounded())
         let marks = span == 360 ? 72 : steps > 200 ? 90 : steps
         return Dial(label: label ?? t.label, readout: Tool.readout(v, t), position: v.isFinite ? min(1, max(0, (v - lo) / span)) : 0,       // a recipe file may hold any value
-                    origin: (home(t) - lo) / span, begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
+                    origin: (home(t) - lo) / span,
+                    begin: { model.beginGesture(); if let why = Tool.needs(t, in: model.recipe) { say(why) } }, move: { set(lo + $0 * span) }, end: model.endGesture,
                     reset: { model.endGesture(); set(home(t)) },
                     adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint, changed: changed(t), isLive: { model.gesturing },
                     run: steps > 100 ? 540 : 500, marks: marks, every: marks == 12 ? 3 : marks == 90 ? 5 : marks == 72 ? 6 : 10, tints: tints)

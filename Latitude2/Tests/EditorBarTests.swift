@@ -1,6 +1,7 @@
 import LatitudeKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import Latitude2
 
@@ -329,6 +330,112 @@ import XCTest
         for d in [6.0, -6] {
             guard let found = EditorRenderer.level(try picture(d)) else { throw XCTSkip("Vision found no horizon here") }
             XCTAssertEqual(found, d, accuracy: 1.5)
+        }
+    }
+
+    // MARK: Every tool, on a picture
+
+    /// Eight colours from pale to full, greys to white, fine stripes and speckle: something for every tool to change.
+    private func chart() throws -> URL {
+        let w = 480, h = 360, cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        var px = [UInt8](repeating: 255, count: w * h * 4), seed: UInt32 = 7
+        for y in 0..<h { for x in 0..<w {
+            var c = SIMD3<Double>(repeating: Double(x) / Double(w - 1))
+            if y < 240 {
+                let hue = Double(x * 8 / w) / 8 * 6, s = 0.25 + 0.7 * Double(y) / 240, f = { (n: Double) -> Double in let k = (n + hue).truncatingRemainder(dividingBy: 6); return 0.8 - 0.8 * s * max(0, min(k, 4 - k, 1)) }
+                c = SIMD3(f(5), f(3), f(1))
+            } else if y < 300 { c *= x / 3 % 2 == 0 ? 1 : 0.7 }
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            c += (Double(seed >> 24) / 255 - 0.5) * 0.06
+            for i in 0..<3 { px[(y * w + x) * 4 + i] = UInt8(min(1, max(0, c[i])) * 255) }
+        } }
+        let ctx = try XCTUnwrap(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("chart-\(UUID()).heic")
+        let to = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(to, try XCTUnwrap(ctx.makeImage()), nil); XCTAssertTrue(CGImageDestinationFinalize(to))
+        return url
+    }
+
+    /// Every tool, turned to either end, changes the developed picture. Lens blur and Focus need a photo with depth, and Lens fix a RAW.
+    func testEveryToolChangesThePicture() async throws {
+        let store = try NegativeStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)), gpu = try GPU.shared()
+        let n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        try await store.add(n, files: [.processed: try chart()])
+        let r = EditorRenderer(developer: try Developer(gpu: gpu, store: store), gpu: gpu)
+        await r.open(n.id, source: .processed, longEdge: 480)
+        func picture(_ x: Recipe) async throws -> [Float] { r.show(x); await r.idle(); let t = try XCTUnwrap(r.offscreen); return [Float(t.width), Float(t.height)] + gpu.read(t) }
+        func check(_ name: String, from base: Recipe, _ edits: [(inout Recipe) -> Void]) async throws {
+            let was = try await picture(base)
+            var most: Float = 0
+            for e in edits {
+                var x = base; e(&x)
+                let now = try await picture(x)
+                most = max(most, now.count != was.count ? 1 : zip(now, was).reduce(0) { max($0, abs($1.0 - $1.1)) })
+            }
+            XCTAssertGreaterThan(most, 0.01, "\(name) changes nothing")
+        }
+        func check(_ t: Tool, _ name: String, from base: Recipe) async throws {
+            try await check("\(name) \(t.label)", from: base, [{ $0[keyPath: t.key] = t.range.lowerBound }, { $0[keyPath: t.key] = t.range.upperBound }])
+        }
+        var film = Recipe.neutral
+        film.film = .picking(FilmStock.stock(id: "blush-400")); film.film.grain = 0.8; film.optics.vignette = -0.8
+        film.grade.shadows.hue = 200; film.grade.shadows.amount = 0.6; film.grade.midtones.hue = 120; film.grade.midtones.amount = 0.6; film.grade.highlights.hue = 40; film.grade.highlights.amount = 0.6
+        for g in EditorGroup.allCases { for t in Tool.tools(g) where t.key != \Recipe.detail.blur && t.key != \Recipe.detail.focus { try await check(t, "\(g)", from: film) } }
+        for t in Tool.tones { for x in Tool.grade(t.key) { try await check(x, t.name, from: film) } }
+        // A dial that shapes another setting changes nothing while that one is at nothing, and says so; no other dial says it.
+        var bare = Recipe.neutral; bare.film.grain = 0
+        let clean = try await picture(bare); var waits: [String] = []
+        for t in EditorGroup.allCases.flatMap(Tool.tools) where Tool.needs(t, in: bare) != nil {
+            waits.append(t.label); XCTAssertNil(Tool.needs(t, in: film), t.label)
+            for v in [t.range.lowerBound, (t.range.lowerBound + t.range.upperBound) / 2, t.range.upperBound] {
+                var x = bare; x[keyPath: t.key] = v
+                let now = try await picture(x); XCTAssertTrue(now == clean, "\(t.label) does change the picture")
+            }
+        }
+        XCTAssertEqual(waits, ["Strength", "Grain size", "Roughness", "Balance", "Vignette size"])
+        for b in MixerBand.allCases { for t in Tool.mixer(b) { try await check(t, b.title, from: .neutral) } }
+        for c in EditorScreen.channels { try await check("Curve \(c.name)", from: .neutral, [{ $0.curve[keyPath: c.key][2] = 0.8 }]) }
+        for f in FilmStock.all where f.id != Recipe.neutral.film.stockID { try await check(f.name, from: .neutral, [{ $0.film = .picking(f); $0.film.grain = 0 }]) }
+        for b in FilmBorder.allCases where b != .none { try await check("Border \(b.title)", from: .neutral, [{ $0.effects.border = b }]) }
+        try await check("Temperature", from: .neutral, [{ $0.temperature = 3000 }])
+        try await check("Date stamp", from: .neutral, [{ $0.effects.dateStamp = true }])
+        try await check("Flip", from: .neutral, [{ $0.crop.flipped = true }])
+        try await check("Rotate", from: .neutral, [{ $0.crop.quarterTurns = 1 }])
+        for k in [SpotKind.heal, .clone] { try await check("\(k)", from: .neutral, [{ $0.spots = [RetouchSpot(kind: k, x: 0.3, y: 0.4, sx: 0.7, sy: 0.4, radius: 0.05)] }]) }
+        // Areas: each kind picks something, each of its own dials moves what it picks, and every tool works inside one.
+        for k in MaskKind.allCases where k != .subject && k != .depth {
+            var m = Mask.newShape(k); m.local.exposure = 2
+            if k == .linear { m.shape = SIMD4(0.5, 0.2, 0.5, 0.8) }
+            if k == .brush { m.strokes = [BrushStroke(points: [0.3, 0.4, 0.6, 0.4])] }
+            if k == .brightness { m.low = 0.3; m.high = 0.6 }
+            var with = Recipe.neutral; with.masks = [m]
+            try await check("Area \(k)", from: .neutral, [{ $0.masks = [m] }])
+            for t in Tool.selection(m.id, k) { try await check(t, "Area \(k)", from: with) }
+            try await check("Area \(k) inside out", from: with, [{ $0.masks[0].invert = true }])
+        }
+        let round = Mask.newShape(.radial); var inside = Recipe.neutral; inside.masks = [round]
+        for s in LocalSection.allCases { for t in Tool.local(round.id, s) { try await check(t, "Inside an area", from: inside) } }
+        for c in EditorScreen.channels { try await check("Curve \(c.name) inside an area", from: inside, [{ $0.masks[0].local.curve[keyPath: c.key][2] = 0.8 }]) }
+    }
+
+    /// Every dial on every page turns the photo's recipe, one undo takes it back, and its reset goes home.
+    func testEveryDialTurnsTheRecipe() throws {
+        let m = Mask.newShape(.radial); var area = Recipe.neutral; area.masks = [m]
+        let pages: [(EditorTab, EditorScreen.Folder?, UUID?)] = [(.film, nil, nil), (.film, .effects, nil), (.light, nil, nil), (.colour, nil, nil), (.colour, .colours, nil), (.colour, .grading, nil), (.detail, nil, nil),
+                                                                (.frame, nil, nil), (.light, nil, m.id), (.colour, nil, m.id), (.detail, nil, m.id), (.area, nil, m.id)]
+        for (tab, folder, chosen) in pages {
+            var start = chosen == nil ? Recipe.neutral : area
+            if tab == .film { start.film = .picking(FilmStock.stock(id: "blush-400")) }
+            for i in try screen(start, tab, folder, chosen: chosen).items { for (at, p) in i.parts.enumerated() where p.dial != nil {
+                let s = try screen(start, tab, folder, chosen: chosen)
+                func dial() throws -> Dial { try XCTUnwrap(s.items.first { $0.id == i.id }?.parts[at].dial) }
+                let was = s.model.recipe, d = try dial(), name = "\(tab) \(i.label) \(p.label)"
+                d.begin(); d.move(d.position > 0.5 ? 0.1 : 0.9); d.end()
+                XCTAssertNotEqual(s.model.recipe, was, name)
+                s.model.undo(); XCTAssertEqual(s.model.recipe, was, name)
+                let step = try dial(); step.adjust(step.position > 0.5 ? -1 : 1); XCTAssertNotEqual(s.model.recipe, was, "\(name), by VoiceOver")
+                try dial().reset(); XCTAssertFalse(try dial().changed, "\(name), reset")
+            } }
         }
     }
 }

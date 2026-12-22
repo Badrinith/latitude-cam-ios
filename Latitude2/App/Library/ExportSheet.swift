@@ -60,6 +60,7 @@ struct ExportSheet: View {
     @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
             SheetRail(title: "Export", caption: Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number)), close: close)
+                .frame(maxWidth: 592)      // the 560 pt plates below and their margins
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     destinations

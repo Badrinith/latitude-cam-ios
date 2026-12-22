@@ -103,6 +103,8 @@ struct RowStack<Content: View>: View {
 /// Every back, close and bar key: a 26 pt mark on a 48 pt metal circle, the same everywhere, easy to see and to hit.
 struct BarGlyph: View {
     static let size = ControlStyle.keySide     // every round key in the app is the camera's tool size
+    /// Beside a page's 16 pt margin, so the 24 pt mark, not the clear circle round it, lines up with the titles and plates below.
+    static let inset: CGFloat = 10, margin = 16 - inset
     let symbol: Mark, label: String
     var hint = ""
     let action: () -> Void
@@ -152,7 +154,7 @@ struct PageHeader<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.horizontal, 16).padding(.vertical, 4)
+        .padding(.horizontal, BarGlyph.margin).padding(.vertical, 4)
     }
 }
 
@@ -171,7 +173,7 @@ struct GalleryBar<Centre: View, Trailing: View>: View {
             }
             centre
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, BarGlyph.margin)
         .padding(.vertical, 4)
     }
 }

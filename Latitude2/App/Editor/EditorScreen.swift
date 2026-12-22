@@ -330,7 +330,7 @@ struct EditorScreen: View {
                 ToolWords(item: now, part: i) { n in if let now { words[now.id] = now.parts[n].label } }
                     .place(layout.words)
                     .transition(.opacity)
-                ToolStrip(items: all, selected: now?.id ?? "", choose: { choose($0, all) },
+                ToolStrip(items: all, selected: now?.id ?? "", choose: { choose($0, all) }, say: say,
                           rolling: { on in if tab == .film, folder == nil { if on { model.beginGesture() } else { model.endGesture() } } })
                     .id(place)
                     .modifier(Quiet(spin: spin))

@@ -277,6 +277,8 @@ private struct LiftedFace: View, Animatable {
 struct ToolStrip: View {
     let items: [BarItem], selected: String
     let choose: (String) -> Void
+    /// A tap on a greyed-out tool says why it is.
+    var say: (String) -> Void = { _ in }
     /// The wheel starts and stops under the finger: what it passes over is one undo step.
     let rolling: (Bool) -> Void
     @State private var centre: String?
@@ -294,8 +296,7 @@ struct ToolStrip: View {
                         let on = item.id == selected
                         Button { tap(item) } label: { face(item, on: on).frame(width: Self.pitch, height: g.size.height).contentShape(.rect) }
                             .buttonStyle(PressStyle())
-                            .disabled(!item.enabled)
-                            .opacity(item.enabled ? 1 : 0.38)
+                            .opacity(item.enabled ? 1 : 0.38)         // still a button: a tap says why
                             .scrollTransition(.interactive, axis: .horizontal) { [reduceMotion] c, p in
                                 let d = min(1, abs(p.value))          // the visible part is the middle place alone: 1 is the next tool
                                 return c.scaleEffect(reduceMotion ? 1 : 1.12 - 0.3 * d).opacity(1 - 0.35 * d).offset(y: reduceMotion ? 0 : -3 * (1 - d))
@@ -327,6 +328,7 @@ struct ToolStrip: View {
     }
 
     private func tap(_ item: BarItem) {
+        guard item.enabled else { feel(.tick); return say(item.hint) }
         feel(item.run == nil ? .tick : .keyClick)
         choose(item.id)
         withAnimation(Motion.of(Liquid.wheel, reduceMotion)) { centre = item.id }
@@ -345,6 +347,7 @@ struct ToolStrip: View {
             }
         }
         .foregroundStyle(.white)
+        .overlay(alignment: .topTrailing) { if item.id.hasPrefix("New ") { CameraMark(.plus, size: 11).offset(x: 9, y: -5) } }     // not yet on the photo
         .overlay(alignment: .bottom) { if item.changed { Circle().fill(Color.accent).frame(width: 4, height: 4).offset(y: 9) } }
         .shadow(color: .black.opacity(0.35), radius: 4)
     }
@@ -385,7 +388,7 @@ struct ToolWords: View {
                     if item.parts.count > 1 {
                         ViewThatFits(in: .horizontal) {
                             words(item)
-                            ScrollView(.horizontal) { words(item) }.scrollIndicators(.hidden).defaultScrollAnchor(.center)
+                            ScrollView(.horizontal) { words(item) }.scrollIndicators(.hidden)
                         }
                     } else {
                         Text(item.label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 20)

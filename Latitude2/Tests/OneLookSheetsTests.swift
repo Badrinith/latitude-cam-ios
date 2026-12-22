@@ -58,6 +58,7 @@ import LatitudeKit
         frame.exposure = 0.2
         XCTAssertFalse(RecipesSheet.applied(look, on: frame))
         XCTAssertEqual(RecipesSheet.caption(count: 1), "1 look, film and edits")
+        XCTAssertEqual(RecipesSheet.caption(count: 0), "Film and edits", "the built-in looks are there, so not \"0 looks\"")
     }
 
     func testAPreviewKeepsThisFramesCropAndSpotsNotTheRecipes() throws {

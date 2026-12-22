@@ -91,7 +91,7 @@ struct RollsList: View {
             }
             if let onSettings { BarGlyph(symbol: .settings, label: "Settings", action: onSettings) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 4)
+        .padding(.horizontal, BarGlyph.margin).padding(.vertical, 4)
     }
 
     private var header: some View {

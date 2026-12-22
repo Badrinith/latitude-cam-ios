@@ -71,7 +71,7 @@ struct RecipesSheet: View {
     }
 
     static func caption(count n: Int, shared: Int = 0) -> String {
-        "\(n) \(n == 1 ? "look" : "looks"), " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
+        n == 0 ? "Film and edits" : "\(n) \(n == 1 ? "look" : "looks"), " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
     }
 
     var body: some View { page }

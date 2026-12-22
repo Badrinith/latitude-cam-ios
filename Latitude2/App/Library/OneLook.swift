@@ -53,10 +53,10 @@ struct SheetRail: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                BarGlyph(symbol: .close, label: closeLabel, action: close)
+                BarGlyph(symbol: .close, label: closeLabel, action: close).padding(.trailing, -BarGlyph.inset)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 8)
+        .padding(.horizontal, 16).padding(.top, 8)
     }
 }
 

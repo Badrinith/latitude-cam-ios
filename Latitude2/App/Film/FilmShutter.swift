@@ -106,11 +106,11 @@ struct LensRing: View {
         let at = deck.isMacro ? 0 : FilmDeck.position(deck.zoom, among: zooms) + Double(first)
         ZStack {
             if deck.hasMacro {
-                CameraMark(.flower, size: 21).foregroundStyle(.white.opacity(0.7)).upright().opacity(at < 0.8 ? 0 : 1).modifier(On(angle: Self.angle(0, of: count), radius: radius))
+                CameraMark(.flower, size: 21).foregroundStyle(.white.opacity(0.7)).upright().frame(width: 44, height: 44).opacity(at < 0.8 ? 0 : 1).modifier(On(angle: Self.angle(0, of: count), radius: radius))
                     .accessibilityElement().accessibilityLabel("Macro").accessibilityAddTraits(deck.isMacro ? [.isButton, .isSelected] : .isButton).accessibilityAction { deck.toggleMacro() }
             }
             ForEach(Array(lenses.enumerated()), id: \.element.id) { i, l in
-                Text(FilmDeck.written(l.zoom)).font(Barrel.din(16)).foregroundStyle(.white.opacity(0.7)).fixedSize().upright().opacity(abs(at - Double(i + first)) < 0.8 ? 0 : 1)
+                Text(FilmDeck.written(l.zoom)).font(Barrel.din(16)).foregroundStyle(.white.opacity(0.7)).fixedSize().upright().frame(width: 44, height: 44).opacity(abs(at - Double(i + first)) < 0.8 ? 0 : 1)
                     .modifier(On(angle: Self.angle(Double(i + first), of: count), radius: radius))
                     .accessibilityElement().accessibilityLabel(l.spoken)
                     .accessibilityAddTraits(!deck.isMacro && l.zoom == deck.zoom ? [.isButton, .isSelected] : .isButton).accessibilityAction { deck.choose(l) }

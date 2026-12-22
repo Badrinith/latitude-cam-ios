@@ -94,6 +94,7 @@ struct RollView: View {
                     SelectKey(selecting: selecting, hint: "Choose frames to export.") { selecting.toggle(); selected = [] }
                 }
             }
+            .padding(.horizontal, -BarGlyph.inset)
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(roll.title).font(GalleryStyle.title).foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.7)

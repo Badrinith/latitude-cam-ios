@@ -150,7 +150,7 @@ struct FrameViewer: View {
             }
             BarGlyph(symbol: .share, label: "Share", action: share)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, BarGlyph.margin)
         .padding(.vertical, 4)
     }
 
@@ -244,7 +244,7 @@ struct FrameViewer: View {
     /// The bottom rail acts: delete and the negative (a captioned key, like Edit) on the left, Edit lit on the right.
     private var bottomBar: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: .bin, label: "Delete") { doomed = current }
+            BarGlyph(symbol: .bin, label: "Delete") { doomed = current }.padding(.leading, -BarGlyph.inset)
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {

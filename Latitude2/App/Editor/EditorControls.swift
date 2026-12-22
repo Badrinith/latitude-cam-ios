@@ -104,6 +104,17 @@ struct Tool {
          Tool(label: "Brightness", key: tone.appending(path: \.brightness), range: -1...1, step: 0.01)]
     }
 
+    /// Said when a dial that only shapes another setting is turned while that one is at nothing: the photo would not change.
+    @MainActor static func needs(_ t: Tool, in r: Recipe) -> String? {
+        switch t.key {
+        case \.film.strength: r.film.stockID == Recipe.neutral.film.stockID ? "This is the clean base. Pick another film to see its strength." : nil
+        case \.film.grainSize, \.film.roughness: r.film.grain == 0 ? "Turn up Grain to see it." : nil
+        case \.optics.midpoint: r.optics.vignette == 0 ? "Turn Vignette to see it." : nil
+        case \.grade.balance: tones.allSatisfy { r[keyPath: $0.key].amount == 0 } ? "Turn up a tone's Strength to see it." : nil
+        default: nil
+        }
+    }
+
     /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of
     /// 100 ("+12", "18").
     static func readout(_ v: Double, _ t: Tool) -> String {

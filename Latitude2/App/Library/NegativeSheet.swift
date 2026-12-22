@@ -132,7 +132,7 @@ struct NegativeSheet: View {
                 VStack(spacing: 0) {
                     SheetRail(title: "The negative", caption: Self.caption(frame: number, roll: roll.title, bytes: loaded.map { $0.values.reduce(0, +) }),
                               close: close)
-                        .padding(.horizontal, -4)
+                        .frame(maxWidth: 592)      // the 560 pt plates below and their margins
                     ScrollView {
                         content(n, bytes: bytes).frame(maxWidth: 560).padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
                             .frame(maxWidth: .infinity)

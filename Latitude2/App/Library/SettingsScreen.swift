@@ -277,7 +277,7 @@ struct SettingsScreen: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                BarGlyph(symbol: .close, label: "Close", action: onClose)
+                BarGlyph(symbol: .close, label: "Close", action: onClose).padding(.trailing, -BarGlyph.inset)
             }
             .padding(.top, 4).padding(.bottom, 20)
             VStack(alignment: .leading, spacing: 20) {
@@ -497,7 +497,7 @@ struct SettingsScreen: View {
                 }
             }
             if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) { self.note(note) }
-            depthSwitch.padding(.top, 22)
+            VStack(alignment: .leading, spacing: 0) { depthSwitch }.padding(.top, 22)
         }
     }
 

@@ -11,7 +11,7 @@ struct Hole: View {
         let on = deck.isSet(item)
         VStack(spacing: 5) {
             CameraMark(item.mark, size: 21).background { if item == .film { swatch } }
-            Text(named ? item.word : deck.brief(item)).font(named ? .system(size: 10.5, weight: .medium) : Barrel.din(14)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
+            Text(named ? item.word : deck.brief(item)).font(named ? .system(size: 9.5, weight: .medium) : Barrel.din(14)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
                 .frame(width: size.width - 6, height: 15)
         }
         .foregroundStyle(.white)

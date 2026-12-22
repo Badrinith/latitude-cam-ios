@@ -20,8 +20,8 @@ extension Tool {
         case .depth:
             return [amount, Tool(label: "Far edge", key: \.[mask: id].low, range: 0...1, step: 0.01, hint: "The farthest distance the area picks.", resetsTo: 0.5),
                     Tool(label: "Near edge", key: \.[mask: id].high, range: 0...1, step: 0.01, hint: "The nearest distance the area picks.", resetsTo: 1), feather]
-        case .linear, .radial: return [amount, feather]
-        case .brush, .subject: return [amount]
+        case .radial: return [amount, feather]
+        case .linear, .brush, .subject: return [amount]        // a gradient fades from one of its ends to the other
         }
     }
 
