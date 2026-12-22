@@ -72,7 +72,7 @@ struct FrameViewer: View {
 
     @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
-            if chrome { topBar.transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)) }
+            if chrome { topBar.transition(reduceMotion ? .opacity : .offset(y: -160)) }
             TabView(selection: $current) {
                 ForEach(frames) { n in
                     FramePage(negative: n, images: images, animates: !reduceMotion) {
@@ -83,7 +83,7 @@ struct FrameViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
-            .overlay(alignment: .bottom) { if chrome { bandBadge.padding(12).transition(.opacity) } }     // under the photo's middle, on the photo
+            .overlay(alignment: .bottom) { if chrome { bandBadge.padding(12).transition(reduceMotion ? .opacity : .offset(y: 60).combined(with: .opacity)) } }     // under the photo's middle, on the photo
             if chrome {
                 VStack(spacing: 0) {
                     meta
@@ -93,7 +93,7 @@ struct FrameViewer: View {
                 .frame(maxWidth: right == nil ? .infinity : 560)
                 .frame(maxWidth: .infinity)
                 .inRightPane(right)       // on the open Duo, right of the fold
-                .transition(.opacity)
+                .transition(reduceMotion ? .opacity : .offset(y: 420))
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -132,12 +132,12 @@ struct FrameViewer: View {
     /// The top rail navigates: back on the left, details and share on the right. On the Duo back and share go to the side strip.
     private var topBar: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: "chevron.left", label: "Roll", action: { dismiss() })
+            BarGlyph(symbol: .back, label: "Roll", action: { dismiss() })
             Spacer(minLength: 0)
             if let negative {
                 let inPhotos = model.inPhotos(negative)
                 // A key, not a menu, so on the Duo it can go to the side strip; the details come up as a dialog.
-                BarGlyph(symbol: "info.circle", label: "Details", hint: inPhotos ? "In Photos" : "Not in Photos") { details = true }
+                BarGlyph(symbol: .caption, label: "Details", hint: inPhotos ? "In Photos" : "Not in Photos") { details = true }
                     .confirmationDialog(Self.dateLine(exposure?.shotAt ?? negative.shotAt, timeZone: exposure?.timeZone ?? .current),
                                         isPresented: $details, titleVisibility: .visible) {
                         if inPhotos {
@@ -148,7 +148,7 @@ struct FrameViewer: View {
                         Text(Self.filmBadge(negative.recipe.film) + ", " + (inPhotos ? "In Photos" : "Not in Photos"))
                     }
             }
-            BarGlyph(symbol: "square.and.arrow.up", label: "Share", action: share)
+            BarGlyph(symbol: .share, label: "Share", action: share)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -244,7 +244,7 @@ struct FrameViewer: View {
     /// The bottom rail acts: delete and the negative (a captioned key, like Edit) on the left, Edit lit on the right.
     private var bottomBar: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: "trash", label: "Delete") { doomed = current }
+            BarGlyph(symbol: .bin, label: "Delete") { doomed = current }
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {
@@ -255,16 +255,16 @@ struct FrameViewer: View {
                 }
             if let current {
                 if inStrip || right != nil {
-                    CapsuleKey(title: "Negative", symbol: "film") { showingNegative = true }
+                    CapsuleKey(title: "Negative", symbol: .negative) { showingNegative = true }
                 } else {
-                    NavigationLink(value: GalleryRoute.negative(current)) { CapsuleKey.face(title: "Negative", symbol: "film") }
+                    NavigationLink(value: GalleryRoute.negative(current)) { CapsuleKey.face(title: "Negative", symbol: .negative) }
                         .buttonStyle(PressStyle(click: .tick))
                         .keyMetal(in: .capsule, interactive: true)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 }
             }
             Spacer(minLength: 8)
-            CapsuleKey(title: "Edit", symbol: "slider.horizontal.3", lit: true) { editing = negative }
+            CapsuleKey(title: "Edit", symbol: .edit, lit: true) { editing = negative }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -311,7 +311,7 @@ private struct FramePage: View {
                      onShallow: { if deep || sharp != nil { deep = false; sharp = nil } })
             .overlay {
                 if failed {
-                    Image(systemName: "photo").font(.system(size: 28)).foregroundStyle(GalleryStyle.quietColour)
+                    CameraMark(.photo, size: 34).foregroundStyle(GalleryStyle.quietColour)
                 } else if image == nil {
                     ProgressView().tint(GalleryStyle.labelColour)
                 }

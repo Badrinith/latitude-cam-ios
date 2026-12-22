@@ -66,12 +66,12 @@ struct RollsList: View {
                 if let line = importModel.line { Text(line).galleryLabel().padding(.horizontal, 16).padding(.bottom, 4) }
             }
         }
-        .safeAreaInset(edge: .bottom) { if selecting { exportBar.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)) } }
+        .safeAreaInset(edge: .bottom) { if selecting { exportBar.transition(reduceMotion ? .opacity : .move(edge: .bottom)) } }
         .animation(Motion.of(Motion.slide, reduceMotion), value: selecting)
         .animation(Motion.of(Motion.key, reduceMotion), value: selected)
         .overlay {
             if model.loaded, model.rolls.isEmpty {
-                EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
+                EmptyState(symbol: .film, title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
                            action: "Open camera", perform: onCamera,
                            second: ("Import photos", { if !importModel.busy { picking = true } }))
             }
@@ -86,14 +86,14 @@ struct RollsList: View {
     /// Camera on the left; Select (a lit Cancel while choosing) and Settings on the right. On the Duo the side strip takes them.
     private var rail: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: "camera", label: "Camera", hint: "Back to the camera.", action: onCamera)
+            BarGlyph(symbol: .camera, label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
             BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }
                 .disabled(importModel.busy)
             if !model.rolls.isEmpty {
                 SelectKey(selecting: selecting, hint: "Choose rolls to export.") { selecting.toggle(); selected = [] }
             }
-            if let onSettings { BarGlyph(symbol: "gearshape", label: "Settings", action: onSettings) }
+            if let onSettings { BarGlyph(symbol: .settings, label: "Settings", action: onSettings) }
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
     }
@@ -168,7 +168,7 @@ struct RollsList: View {
                 .aspectRatio(4 / 3, contentMode: .fit)
                 .overlay {
                     VStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 22, weight: .regular)).foregroundStyle(ControlStyle.muted)
+                        CameraMark(.plus, size: 26).foregroundStyle(ControlStyle.muted)
                         Text("Load a new roll").font(.subheadline).foregroundStyle(ControlStyle.text).multilineTextAlignment(.center)
                             .minimumScaleFactor(0.7)
                     }
@@ -233,7 +233,7 @@ struct SelectMark: View {
     var body: some View {
         Group {
             if on {
-                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.onAmber)
+                CameraMark(.check, size: 14).foregroundStyle(Color.onAmber)
                     .frame(width: 22, height: 22).background(Circle().fill(Color.amber))
             } else {
                 Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5).frame(width: 20, height: 20).shadow(color: .black.opacity(0.4), radius: 2)
@@ -252,13 +252,13 @@ struct SelectKey: View {
 
     var body: some View {
         if selecting && !strip {
-            Button(action: action) { BarGlyph.face("xmark") }
+            Button(action: action) { BarGlyph.face(.close) }
                 .buttonStyle(BarrelKeyStyle(lit: true, onPress: { feel(.keyClick) }))
                 .frame(width: BarGlyph.size, height: BarGlyph.size)
                 .accessibilityLabel("Cancel")
         } else {
             // shortcut: the side strip draws every key plain, so Cancel is not lit there; light it once StripKey carries `lit`.
-            BarGlyph(symbol: selecting ? "xmark" : "checkmark.circle", label: selecting ? "Cancel" : "Select", hint: selecting ? "" : hint, action: action)
+            BarGlyph(symbol: selecting ? .close : .select, label: selecting ? "Cancel" : "Select", hint: selecting ? "" : hint, action: action)
         }
     }
 }

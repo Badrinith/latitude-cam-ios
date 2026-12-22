@@ -54,7 +54,7 @@ import LatitudeKit
     func testImportButtonIsLabelled() {
         XCTAssertEqual(ImportModel.label, "Import")
         XCTAssertEqual(ImportModel.hint, "Open photos from your library.")
-        XCTAssertEqual(ImportModel.symbol, "square.and.arrow.down")
+        XCTAssertEqual(ImportModel.symbol, .load)
     }
 
     private func rig() throws -> (Darkroom, URL) {

@@ -5,6 +5,7 @@ import SwiftUI
 struct ControlRing: View {
     let model: ControlsModel
     let key: ControlKey
+    var isUp = true             // it is the one in the window
 
     @GestureState private var touching = false
     @State private var lastX: CGFloat?           // where the finger was; nil between turns
@@ -30,11 +31,12 @@ struct ControlRing: View {
                 .overlay(alignment: .leading) { RingTitle(look: look).frame(width: 72, alignment: Int(degrees) % 180 == 0 ? .leading : .center).padding(.leading, (Int(degrees) % 180 == 0 ? 14 : 0) + line).offset(y: -geo.size.height * 0.16) }
                 .overlay(alignment: .trailing) { end(automatic: automatic).padding(.trailing, line) }
         }
-        .onDisappear { if lastX != nil { lastX = nil; if model.dial.lit == key { model.dragCancelled() } } }     // the photo just taken took its place
+        .onDisappear(perform: letGo)
+        .onChange(of: isUp) { _, up in if !up { letGo() } }     // another set, or the photo just taken, took its place
         .onChange(of: touching) { _, down in
             // The system took the touch: no onEnded came. A turn of the run loop later, so a normal end always comes first.
             guard !down else { return }
-            Task { @MainActor in if lastX != nil { lastX = nil; if model.dial.lit == key { model.dragCancelled() } } }
+            Task { @MainActor in letGo() }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ControlsModel.name(key))
@@ -48,6 +50,8 @@ struct ControlRing: View {
         .accessibilityAction(named: homeName(automatic)) { model.toggleAutomatic(key) }
     }
 
+    private func letGo() { if lastX != nil { lastX = nil; if model.dial.lit == key { model.dragCancelled() } } }
+
     private func homeName(_ automatic: Bool) -> String { key == .exposure ? "Back to zero" : automatic ? "Hold this value" : "Automatic" }
 
     private var spoken: String {
@@ -59,7 +63,7 @@ struct ControlRing: View {
     @ViewBuilder private func end(automatic: Bool) -> some View {
         if key == .exposure {
             Button { model.toggleAutomatic(key) } label: {
-                Image(systemName: "arrow.counterclockwise").font(.system(size: 15, weight: .bold)).foregroundStyle(Barrel.paper)
+                CameraMark(.reset, size: 18).foregroundStyle(Barrel.paper)
                     .frame(width: 27, height: 27).background(Circle().fill(Barrel.ink).stroke(Barrel.quiet, lineWidth: 1.5)).upright()
                     .opacity(model.bias == 0 ? 0.45 : 1)
                     .frame(width: 52).frame(maxHeight: .infinity).contentShape(.rect)
@@ -147,7 +151,7 @@ struct ShutterKey: View {
             ZStack {
                 ShutterDish.ring
                 ShutterDish.metal
-                    .overlay { if model.measuresWhite { Image(systemName: "eyedropper").font(.system(size: 24, weight: .semibold)).foregroundStyle(Barrel.ink).upright() } }
+                    .overlay { if model.measuresWhite { CameraMark(.greyCard, size: 32).foregroundStyle(Barrel.ink).upright() } }
                     .overlay { if let n = model.countdown { Text("\(n)").font(Barrel.din(34)).foregroundStyle(Barrel.ink).upright() } }
                     .padding(6)
                     .scaleEffect(resting && !reduceMotion ? 0.95 : 1)
@@ -235,7 +239,7 @@ struct BarrelDeck: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1D1E20))
                     if let lastShot { Image(decorative: lastShot, scale: 1).resizable().scaledToFill().frame(width: 52, height: 52).upright() }
-                    else { Image(systemName: "play.rectangle").font(.system(size: 19, weight: .semibold)).foregroundStyle(Barrel.quiet).upright() }
+                    else { CameraMark(.slide).foregroundStyle(Barrel.quiet).upright() }
                 }
                 .clipShape(.rect(cornerRadius: 9))
                 .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.35), lineWidth: 1.5) }
@@ -264,35 +268,52 @@ struct BarrelDeck: View {
 
     private var ringSwap: Animation? { Motion.of(Motion.slide, reduceMotion) }
 
-    private var shown: [ControlKey] {
-        switch model.rings {
-        case .focus: [.focus]
-        case .white: [.tint, .whiteBalance]
-        case .main: model.isPro ? [.aperture, .shutter, .iso] : [.exposure]
-        }
+    /// Where each set of rings lives on one board that slides behind the deck's window: Pro in the middle, exposure over it, focus on the
+    /// side of its key, white balance on the side of its own, and what to do with the photo just taken under it.
+    static func home(_ key: ControlKey) -> SIMD2<Int> {
+        switch key { case .exposure: [0, -1]; case .focus: [-1, 0]; case .tint, .whiteBalance: [1, 0]; default: [0, 0] }
+    }
+    private static let below: SIMD2<Int> = [0, 1]
+    private static let keys: [ControlKey] = [.exposure, .aperture, .shutter, .iso, .focus, .tint, .whiteBalance]
+    /// The window: between the top row and the shutter.
+    private static let window: (y: CGFloat, height: CGFloat) = (50, 135)
+
+    private var view: SIMD2<Int> {
+        if review != nil { return Self.below }
+        return switch model.rings { case .focus: Self.home(.focus); case .white: Self.home(.tint); case .main: Self.home(model.isPro ? .shutter : .exposure) }
     }
 
-    /// Each set of rings comes from the side of the key that calls it, and goes back there: focus left of the shutter, white balance right.
-    private func arrival(_ key: ControlKey) -> AnyTransition {
-        if reduceMotion { return .opacity }
-        let from: CGSize = switch key { case .focus: CGSize(width: -70, height: 0); case .tint, .whiteBalance: CGSize(width: 70, height: 0); default: CGSize(width: 0, height: 34) }
-        return .opacity.combined(with: .offset(from))
-    }
-
-    @ViewBuilder private var rings: some View {
-        if let review {
-            let y: CGFloat = 92, w = (layout.width - 36) / 2
+    private var rings: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Self.keys, id: \.self) { key in
+                let on = Self.home(key) == view
+                ControlRing(model: model, key: key, isUp: on).place(layout.ring(key).offsetBy(dx: 0, dy: -Self.window.y))
+                    .modifier(onBoard(Self.home(key), delay: key == .shutter ? 0.025 : key == .iso ? 0.05 : 0))
+            }
             HStack(spacing: 12) {
-                plate("Edit") { edit(review) }
-                plate("See roll") { see(review) }
+                plate("Edit") { if let review { edit(review) } }
+                plate("See roll") { if let review { see(review) } }
             }
-            .frame(width: 2 * w + 12, height: 56)
-            .offset(x: 12, y: y)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 34)))
-        } else {
-            ForEach(shown, id: \.self) { key in
-                ControlRing(model: model, key: key).place(layout.ring(key)).transition(arrival(key))
-            }
+            .frame(width: layout.width - 24, height: 56).offset(x: 12, y: 92 - Self.window.y)
+            .modifier(onBoard(Self.below))
+        }
+        .frame(width: layout.width, height: Self.window.height, alignment: .topLeading)
+        .clipped()
+        .offset(y: Self.window.y)
+    }
+
+    private func onBoard(_ home: SIMD2<Int>, delay: Double = 0) -> OnBoard {
+        let d = home &- view
+        return OnBoard(offset: CGSize(width: CGFloat(d.x) * layout.width, height: CGFloat(d.y) * Self.window.height), isUp: d == .zero, delay: delay)
+    }
+
+    private struct OnBoard: ViewModifier {
+        let offset: CGSize, isUp: Bool, delay: Double
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        func body(content: Content) -> some View {
+            content
+                .animation(reduceMotion ? .easeOut(duration: 0.15) : Motion.slide.delay(delay)) { $0.offset(reduceMotion ? .zero : offset).opacity(reduceMotion && !isUp ? 0 : 1) }
+                .allowsHitTesting(isUp).accessibilityHidden(!isUp)
         }
     }
 
@@ -334,7 +355,7 @@ struct BarrelDeck: View {
             if let front = lenses.first(where: \.front) {
                 let on = lens?.front == true
                 Button { if let next = on ? Lens.nextBack(after: nil, in: lenses) : front { chooseLens(next) } } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 16, weight: .semibold))
+                    CameraMark(.flipCamera, size: CameraMark.cell)
                         .foregroundStyle(on ? Barrel.amberInk : .white)
                         .upright()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -354,10 +375,10 @@ struct BarrelDeck: View {
 struct OptionsKey: View {
     let press: () -> Void, action: () -> Void
     var body: some View {
-        Button(action: action) { Text("Menu").font(Barrel.din(15)).upright() }
+        Button(action: action) { CameraMark(.menu).upright() }
             .buttonStyle(BarrelKeyStyle(onPress: press))
             .accessibilityLabel("Shooting menu")
-            .accessibilityShowsLargeContentViewer { Text("Menu") }
+            .accessibilityShowsLargeContentViewer { Label { Text("Menu") } icon: { Mark.menu.image } }
     }
 }
 

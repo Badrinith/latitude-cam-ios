@@ -16,19 +16,19 @@ enum AppInfo {
     static let supportURL = URL(string: "https://badrinith.github.io/latitude-cam-ios/support.html")
 
     struct OtherApp: Identifiable, Sendable {
-        let name: String, blurb: String, symbol: String   // symbol: an SF Symbol for the row
+        let name: String, blurb: String, symbol: Mark
         let url: URL                                        // its apps.apple.com page
         var id: String { name }
     }
     /// The owner's other apps, for "More apps"; empty hides the row.
     static let otherApps: [OtherApp] = [
-        OtherApp(name: "Kidooks", blurb: "Bedtime stories that come alive as picture books.", symbol: "book.closed",
+        OtherApp(name: "Kidooks", blurb: "Bedtime stories that come alive as picture books.", symbol: .book,
                  url: URL(string: "https://apps.apple.com/app/id6829489694")!),
-        OtherApp(name: "KidDrop", blurb: "Days out with the kids, found in one place.", symbol: "figure.and.child.holdinghands",
+        OtherApp(name: "KidDrop", blurb: "Days out with the kids, found in one place.", symbol: .balloon,
                  url: URL(string: "https://apps.apple.com/app/id6790133756")!),
-        OtherApp(name: "ParkGlas", blurb: "Somewhere to park in Ireland, on a map.", symbol: "parkingsign.circle",
+        OtherApp(name: "ParkGlas", blurb: "Somewhere to park in Ireland, on a map.", symbol: .pin,
                  url: URL(string: "https://apps.apple.com/app/id6834864910")!),
-        OtherApp(name: "Lucarne", blurb: "A new painted wallpaper, every day.", symbol: "photo.artframe",
+        OtherApp(name: "Lucarne", blurb: "A new painted wallpaper, every day.", symbol: .window,
                  url: URL(string: "https://apps.apple.com/app/id6831792769")!),
     ]
     /// The maker's App Store page, for "See all apps".

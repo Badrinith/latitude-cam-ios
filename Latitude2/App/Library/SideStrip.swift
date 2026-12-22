@@ -5,7 +5,7 @@ import SwiftUI
 /// (a phone, the Duo turned so the strip is not on the right) nothing changes.
 struct StripKey: Identifiable {
     let id: String
-    let symbol: String, label: String, hint: String, enabled: Bool
+    let symbol: Mark, label: String, hint: String, enabled: Bool
     let action: () -> Void
     var inSheet = false        // from a sheet in the right pane: while one is up, only its keys show
 }

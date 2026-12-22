@@ -45,6 +45,8 @@ enum ControlStyle {
 
     /// Every round key and the height of every capsule key.
     static let keySide: CGFloat = 48
+    /// The least height of a row that does or sets something.
+    static let rowHeight: CGFloat = 52
 
     // Barrel's dark metal, neutral so it never tints a picture beside it. The whole app is dark (Info.plist), so there is one set.
     static let plate = Color(hex: 0x141517)        // a page's groups

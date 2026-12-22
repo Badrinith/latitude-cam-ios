@@ -29,7 +29,7 @@ struct FocusTap: View {
                             .opacity(settled ? 0.45 : 1)
                             .position(mark)
                             .allowsHitTesting(false)
-                            .transition(.opacity)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 1.5).combined(with: .opacity))
                     }
                 }
                 .accessibilityElement()
@@ -44,8 +44,8 @@ struct FocusTap: View {
         guard size.width > 0, size.height > 0 else { return }
         felt()
         feed?.setPoint(CGPoint(x: at.x / size.width, y: at.y / size.height))
-        settled = false                         // the new mark starts large and bright, then settles
-        mark = at
+        // It closes in on the first point and travels to the next, large and bright, then settles.
+        withAnimation(reduceMotion ? nil : Motion.key) { settled = false; mark = at }
         taps += 1
         let this = taps
         Task {

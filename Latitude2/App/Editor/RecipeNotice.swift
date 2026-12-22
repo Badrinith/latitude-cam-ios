@@ -35,7 +35,7 @@ private struct NoticeCard: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "doc.text").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.amber).accessibilityHidden(true)
+            CameraMark(.recipe, size: 24).foregroundStyle(Color.amber).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(ControlStyle.text)
                 Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)

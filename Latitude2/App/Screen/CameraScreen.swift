@@ -394,6 +394,8 @@ struct CameraScreen: View {
         let picture = panel == nil ? layout.picture : layout.panelPicture, bins: () -> MeterReading = { [renderer] in renderer.reading }
         let lenses = Lens.sorted(camera?.lenses ?? [])
         let deck = DeckLayout(width: layout.deckTurn == 0 ? layout.deck.width : layout.deck.height, lenses: lenses.count, hasOptions: layout.options == nil)
+        // The edge the thumb is at: the deck and the trays live behind it.
+        let edge: Edge = layout.deckTurn == 0 ? .bottom : layout.deckTurn < 0 ? .trailing : .leading
         return ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
                 .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns) { feel(.keyClick) } }
@@ -407,11 +409,12 @@ struct CameraScreen: View {
                             .contentShape(.rect).onTapGesture { preview.dismiss() }
                             .accessibilityElement().accessibilityLabel("The photograph just taken").accessibilityHint("Goes back to the viewfinder.")
                             .accessibilityAddTraits(.isButton).accessibilityAction { preview.dismiss() }
-                            // It comes up out of the black, and goes down to the roll key, where it is kept.
-                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96)),
+                            // It is wound in from the top as the curtain clears, and goes down to the roll key, where it is kept.
+                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top),
                                                                               removal: .opacity.combined(with: .scale(scale: 0.12, anchor: layout.deck.minX > picture.midX ? .bottomTrailing : .bottomLeading))))
                     }
                     }
+                    .clipped()
                     .animation(Motion.of(Motion.slide, reduceMotion), value: preview.shot?.id)
                 }
                 // The curtain: it falls across the frame and leaves at the other side, as a focal-plane shutter's does.
@@ -420,10 +423,10 @@ struct CameraScreen: View {
                         .animation(.easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
                 }
                 .place(picture)
-                .transaction { if panel == nil { $0.animation = nil } }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
+                .transaction(value: picture.width > picture.height) { $0.animation = nil }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
             CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
             if let panel {
-                Group {
+                Drawer(edge: edge, close: closePanel) {
                     switch panel {
                     case .films:
                         FilmsPanel(loaded: loadedStock.id, frame: capture?.frame ?? 0, preview: { renderer.recipe = CaptureModel.liveRecipe($0) }, load: load, close: closePanel)
@@ -433,16 +436,17 @@ struct CameraScreen: View {
                     }
                 }
                 .place(layout.panel)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 80)))
+                .transition(.stowed(edge, travel: (edge == .bottom ? layout.panel.height : layout.panel.width) + 80, reduceMotion: reduceMotion))
+                .zIndex(1)
             } else {
                 BarrelDeck(model: controls, layout: deck, lenses: lenses, lens: camera?.lens, film: loadedStock, lastShot: lastShot, review: preview.shot,
                            chooseLens: choose, openRoll: { open(.gallery(start: nil)) }, openFilms: { show(.films) }, openOptions: { show(.options) },
                            edit: edit, see: { shot in open(.gallery(start: .roll(shot.roll))) })
                     .modifier(DeckTurn(degrees: layout.deckTurn))
                     .position(x: layout.deck.midX, y: layout.deck.midY)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 40)))
-                if let options = layout.options { OptionsKey(press: controls.press) { show(.options) }.place(options).transition(.opacity) }
-                if let r = layout.readouts { Readouts(model: controls, film: loadedStock.name, bins: bins, live: live, isRow: r.width > r.height * 2).place(r).transition(.opacity) }
+                    .transition(.stowed(edge, travel: BarrelLayout.deckHeight + 60, reduceMotion: reduceMotion))
+                if let options = layout.options { OptionsKey(press: controls.press) { show(.options) }.place(options).transition(.stowed(edge, travel: 380, reduceMotion: reduceMotion)) }
+                if let r = layout.readouts { Readouts(model: controls, film: loadedStock.name, bins: bins, live: live, isRow: r.width > r.height * 2).place(r).transition(.stowed(.bottom, travel: r.height + 60, reduceMotion: reduceMotion)) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

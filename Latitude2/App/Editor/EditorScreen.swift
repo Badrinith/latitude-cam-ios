@@ -234,10 +234,11 @@ struct EditorScreen: View {
                 .onChange(of: band) { model.endGesture() }
                 .onChange(of: chosen) { model.endGesture() }
                 .onChange(of: picks) { model.endGesture() }
+                .frame(width: layout.panel.width, height: layout.panel.height).clipped()     // one page pushes the other out at the panel's own edges
                 .place(layout.panel)
             tabs.place(layout.groups)
             HStack(spacing: EditorLayout.keyGap) {
-                RowKey(symbol: "xmark", label: "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
+                RowKey(symbol: .close, label: "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
                     // On the key, so the question points at the key that asked it.
                     .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
                         Button("Discard Edits", role: .destructive, action: close)
@@ -245,8 +246,8 @@ struct EditorScreen: View {
                         Text("The frame keeps its last saved look.")
                     }
                     .disabled(saving && !savedInLatitude)
-                RowKey(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo).disabled(!model.canUndo || !ready)
-                RowKey(symbol: "arrow.uturn.forward", label: "Redo", action: model.redo).disabled(!model.canRedo || !ready)
+                RowKey(symbol: .undo, label: "Undo", action: model.undo).disabled(!model.canUndo || !ready)
+                RowKey(symbol: .redo, label: "Redo", action: model.redo).disabled(!model.canRedo || !ready)
                 compareKey.disabled(!ready)
                 moreKey.disabled(!ready)
             }
@@ -264,7 +265,7 @@ struct EditorScreen: View {
                 let on = tab == open
                 Button { haptics.play(.keyClick); go(to: tab.main) } label: {
                     VStack(spacing: 3) {
-                        CameraMark(tab.symbol, size: 18, weight: .medium).frame(height: 22)
+                        CameraMark(tab.symbol, size: CameraMark.row)
                         Text(tab.title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(on ? Color.amber : ControlStyle.muted)
@@ -285,20 +286,21 @@ struct EditorScreen: View {
         guard g != group else { return }
         let all = EditorTab.allCases.flatMap(\.groups)
         forward = all.firstIndex(of: g) ?? 0 > all.firstIndex(of: group) ?? 0
-        withAnimation(Motion.of(Motion.slide, reduceMotion)) { group = g }
+        // The side is set a moment before, or the panel leaving would still go by the last one's.
+        Task { withAnimation(Motion.of(Motion.slide, reduceMotion)) { group = g } }
     }
 
     /// What is wanted once a picture, not at every turn of a ring.
     private var moreKey: some View {
         Menu {
-            Button("Recipes", systemImage: "square.stack.3d.up") { haptics.play(.keyClick); recipes = true }
-            Button("Copy edits", systemImage: "doc.on.doc") { haptics.play(.keyClick); model.copy() }
-            Button("Paste edits", systemImage: "doc.on.clipboard") { haptics.play(.lockBump); model.paste() }.disabled(!model.canPaste)
-            Button(group == .crop ? "Reset crop" : "Reset all edits", systemImage: "arrow.counterclockwise") {
+            Button { haptics.play(.keyClick); recipes = true } label: { Label { Text("Recipes") } icon: { Mark.recipe.image } }
+            Button { haptics.play(.keyClick); model.copy() } label: { Label { Text("Copy edits") } icon: { Mark.copy.image } }
+            Button { haptics.play(.lockBump); model.paste() } label: { Label { Text("Paste edits") } icon: { Mark.paste.image } }.disabled(!model.canPaste)
+            Button {
                 haptics.play(.autoStop)
                 if group == .crop { model.resetCrop() } else { model.reset() }
-            }
-        } label: { RowKey.face("ellipsis") }
+            } label: { Label { Text(group == .crop ? "Reset crop" : "Reset all edits") } icon: { Mark.reset.image } }
+        } label: { RowKey.face(.more) }
         .buttonStyle(BarrelKeyStyle(onPress: { haptics.play(.keyClick) }))
         .accessibilityLabel("More")
         .accessibilityHint("Recipes, copy, paste and reset.")
@@ -358,7 +360,7 @@ struct EditorScreen: View {
     /// Held, the picture shows the frame before any edit, with a badge on it; the glyph is amber while held.
     private var compareKey: some View {
         let held = model.comparing
-        return RowKey.face("square.split.2x1")
+        return RowKey.face(.compare)
             .foregroundStyle(held ? Barrel.amberInk : ControlStyle.text)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .keyMetal(in: .circle, interactive: true, lit: held)
@@ -382,7 +384,7 @@ struct EditorScreen: View {
                 if saving {
                     ProgressView().tint(SettingsStyle.onAmber)
                 } else {
-                    Image(systemName: "checkmark").font(.system(size: 17, weight: .bold))
+                    CameraMark(.check, size: CameraMark.cell)
                     if word { Text("Save").font(.system(size: 17, weight: .semibold)) }
                 }
             }
@@ -406,13 +408,14 @@ struct EditorScreen: View {
                     HStack(spacing: 6) {
                         backKey
                         ForEach(Self.tones.indices, id: \.self) { i in
-                            GlassKey(title: Self.tones[i].name, on: i == tone, size: 14, fill: true) { model.endGesture(); tone = i }
+                            GlassKey(title: Self.tones[i].name, on: i == tone, size: 14, fill: true) { model.endGesture(); forward = i > tone; Task { withAnimation(Motion.of(Motion.slide, reduceMotion)) { tone = i } } }
                         }
                     }
                     // As big as fits between the keys and the ring, so nothing needs a scroll to be seen whole.
                     wheel(Self.tones[tone].name, Self.tones[tone].key, side: min(168, max(64, height - ToolRing.height - 44 - 36 - 34)))
-                        .id(tone)       // a new wheel per tone: a drag held across ends there
                         .frame(maxWidth: .infinity)
+                        .id(tone)       // a new wheel per tone: a drag held across ends there
+                        .transition(reduceMotion ? .opacity : .rail(from: forward ? .trailing : .leading))
                 }
             case .masks:
                 MaskPanel(model: model, hasDepth: renderer?.hasDepth ?? false, subject: renderer?.subject ?? .notAsked, chosen: $chosen, overlay: $overlay, brush: $brush, slider: ring) { AnyView(curve($0).frame(height: 300)) }
@@ -434,7 +437,7 @@ struct EditorScreen: View {
             }
         }
         .id(group)
-        .transition(reduceMotion ? .opacity : .push(from: forward ? .trailing : .leading))
+        .transition(reduceMotion ? .opacity : .rail(from: forward ? .trailing : .leading))
     }
 
     /// The panel's rings, in the order of their cells: a tab's main group with the ones that have no page of their own.
@@ -466,16 +469,16 @@ struct EditorScreen: View {
                         model.change { $0.effects.dateStamp.toggle() }
                     }]
         case .light:
-            return [CellAction(title: "Curve", symbol: "point.topleft.down.to.point.bottomright.curvepath", on: r.curve != Recipe.neutral.curve, hint: "Opens the curve.") { go(to: .curve) }]
+            return [CellAction(title: "Curve", symbol: .curve, on: r.curve != Recipe.neutral.curve, hint: "Opens the curve.") { go(to: .curve) }]
         case .colour:
-            return [CellAction(title: "Mixer", symbol: "slider.horizontal.3", on: r.mixer != Recipe.neutral.mixer, hint: "Opens eight colours to change one by one.") { go(to: .mixer) },
-                    CellAction(title: "Grade", symbol: "circle.hexagongrid", on: r.grade != Recipe.neutral.grade, hint: "Opens the colour wheels.") { go(to: .grade) }]
+            return [CellAction(title: "Mixer", symbol: .mixer, on: r.mixer != Recipe.neutral.mixer, hint: "Opens eight colours to change one by one.") { go(to: .mixer) },
+                    CellAction(title: "Grade", symbol: .grade, on: r.grade != Recipe.neutral.grade, hint: "Opens the colour wheels.") { go(to: .grade) }]
         case .crop:
             let box = CropGeometry(crop: c, fullSize: fullSize).transformedSize
-            return [CellAction(title: "Turn", symbol: "rectangle.portrait.rotate", on: c.turned, enabled: Self.canTurn(c),
+            return [CellAction(title: "Turn", symbol: .turn, on: c.turned, enabled: Self.canTurn(c),
                                hint: CropWindowMath.isTall(c.rect, in: box) ? "Makes the crop wide." : "Makes the crop tall.") { model.turn(fullSize: fullSize) },
-                    CellAction(title: "Rotate", symbol: "rotate.left", hint: "Turns the picture a quarter turn anti-clockwise.") { model.rotate(fullSize: fullSize) },
-                    CellAction(title: "Flip", symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right", on: c.flipped, hint: "Mirrors the picture left to right.") { model.flip(fullSize: fullSize) },
+                    CellAction(title: "Rotate", symbol: .rotate, hint: "Turns the picture a quarter turn anti-clockwise.") { model.rotate(fullSize: fullSize) },
+                    CellAction(title: "Flip", symbol: .flip, on: c.flipped, hint: "Mirrors the picture left to right.") { model.flip(fullSize: fullSize) },
                     // Reopens the negative with the new flag (the renderer does it); one undo step.
                     CellAction(title: "Lens fix", value: r.optics.lensCorrection ? "On" : "Off", on: r.optics.lensCorrection, hint: "Changes RAW pictures only.") {
                         model.change { $0.optics.lensCorrection.toggle() }
@@ -491,7 +494,7 @@ struct EditorScreen: View {
 
     /// Back from Curve, Mixer or Grade to the tab's cells.
     private var backKey: some View {
-        RowKey(symbol: "chevron.left", label: "Back to \(EditorTab.holding(group).title)") { go(to: EditorTab.holding(group).main) }.frame(width: 44, height: 44)
+        RowKey(symbol: .back, label: "Back to \(EditorTab.holding(group).title)") { go(to: EditorTab.holding(group).main) }.frame(width: 44, height: 44)
     }
 
     /// Shown in the date toggle's hint: the stamp prints the shot day, and a date the stamp cannot hold shows nothing.
@@ -672,7 +675,7 @@ struct EditorScreen: View {
 
 /// One round key of the editor's foot row, filling the square it is given.
 struct RowKey: View {
-    let symbol: String, label: String
+    let symbol: Mark, label: String
     let action: () -> Void
     @Environment(\.feel) private var feel
     @Environment(\.isEnabled) private var enabled
@@ -682,7 +685,7 @@ struct RowKey: View {
             .opacity(enabled ? 1 : 0.38)
             .accessibilityLabel(label)
     }
-    static func face(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity)
+    static func face(_ symbol: Mark) -> some View {
+        CameraMark(symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

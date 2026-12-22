@@ -179,7 +179,7 @@ struct GlassKey: View {
 /// One round key of the editor's bottom row (Recipes, Copy, Paste, Reset): the camera's 52 pt glass key with a glyph. Not a
 /// `BarGlyph`, which on the Duo would leave the row for the side strip.
 struct RoundKey: View {
-    let symbol: String, label: String
+    let symbol: Mark, label: String
     var hint = ""
     let action: () -> Void
     @Environment(\.feel) private var feel
@@ -196,7 +196,7 @@ struct RoundKey: View {
 
 /// An action's cell: a glyph over its word, amber while its state is on.
 struct LabelledGlyph: View {
-    let symbol: String, title: String
+    let symbol: Mark, title: String
     var on = false
     let action: () -> Void
     var body: some View { ActionCell(cell: CellAction(title: title, symbol: symbol, on: on, action: action)) }

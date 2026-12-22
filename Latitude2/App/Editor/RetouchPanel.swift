@@ -14,6 +14,7 @@ struct RetouchPanel: View {
     /// The picture as luminance for the finders, or nil when it could not be read.
     let luma: () async -> LumaImage?
     @State private var finding = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var result: Found?
 
     /// How the last Find dust ended, and the spot count it left, so the note goes when the spots change.
@@ -49,18 +50,20 @@ struct RetouchPanel: View {
             }
             if let s = spot {
                 HStack(spacing: 6) {
-                    LabelledGlyph(symbol: "trash", title: "Delete spot") { model.deleteSpot(s.id) }
+                    LabelledGlyph(symbol: .bin, title: "Delete spot") { model.deleteSpot(s.id) }
                         .accessibilityHint("Undo brings it back.")
-                    LabelledGlyph(symbol: s.kind == .heal ? "doc.on.doc" : "bandage", title: s.kind == .heal ? "Switch to clone" : "Switch to heal") {
+                    LabelledGlyph(symbol: s.kind == .heal ? .clone : .heal, title: s.kind == .heal ? "Switch to clone" : "Switch to heal") {
                         model.endGesture(); model.setSpot(s.id) { $0.kind = $0.kind == .heal ? .clone : .heal }
                     }
                     .accessibilityHint("Changes the selected spot.")
                 }
+                .transition(reduceMotion ? .opacity : .rail(from: .trailing))
             }
             if let line = Self.note(spots: model.recipe.spots.count, result: result) {
                 Text(line).font(.system(size: 14)).foregroundStyle(ControlStyle.muted).frame(minHeight: 44, alignment: .leading)
             }
         }
+        .animation(Motion.of(Motion.slide, reduceMotion), value: spot == nil)
     }
 
     private var sizeRing: ToolRing {

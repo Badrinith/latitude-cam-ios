@@ -45,6 +45,7 @@ struct ExportSheet: View {
     /// Where the finished files go: Share hands them to the share sheet, Export saves them to a folder in Files.
     enum Goal { case share, save }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
     private func close() { if let closePane { closePane() } else { dismiss() } }
@@ -91,33 +92,34 @@ struct ExportSheet: View {
         .onChange(of: shared == nil && saved == nil) { _, closed in if closed { model.cleanUp() } }
     }
 
-    /// The four destinations as 52 pt capsule keys, the chosen one lit.
+    /// The four destinations in one slot, the lit plate sliding to the chosen one.
     private var destinations: some View {
-        HStack(spacing: 6) {
-            ForEach(Destination.allCases, id: \.self) { d in
-                CapsuleKey(title: Self.keyTitle(d), lit: d == model.destination, fill: true) { if d != model.destination { model.choose(d) } }
-                    .disabled(busy)
-                    .opacity(!busy || d == model.destination ? 1 : 0.4)
-                    .accessibilityLabel(d.title)
-            }
-        }
+        Segmented(options: Destination.allCases, selected: model.destination, title: Self.keyTitle, spoken: \.title,
+                  enabled: { !busy || $0 == model.destination }, choose: model.choose)
     }
 
     /// Share and Export, a pair of capsules with Export lit, as the board's negative footer. While a run goes, Cancel and its count take their place.
     private var footer: some View {
-        HStack(spacing: 12) {
+        ZStack {
             if busy {
-                CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
-                CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), lit: true, fill: true) {}
-                    .opacity(0.5).disabled(true)
+                HStack(spacing: 12) {
+                    CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
+                    CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), lit: true, fill: true) {}
+                        .opacity(0.5).disabled(true)
+                }
+                .transition(reduceMotion ? .opacity : .offset(y: 160))
             } else {
-                CapsuleKey(title: "Share", symbol: "square.and.arrow.up", fill: true) { start(.share) }
-                    .accessibilityHint("Opens the share sheet.")
-                CapsuleKey(title: "Export", lit: true, fill: true) { start(.save) }
-                    .accessibilityLabel(Self.buttonTitle(photos: model.frames.count, state: model.state))
-                    .accessibilityHint("Saves to a folder in Files.")
+                HStack(spacing: 12) {
+                    CapsuleKey(title: "Share", symbol: .share, fill: true) { start(.share) }
+                        .accessibilityHint("Opens the share sheet.")
+                    CapsuleKey(title: "Export", lit: true, fill: true) { start(.save) }
+                        .accessibilityLabel(Self.buttonTitle(photos: model.frames.count, state: model.state))
+                        .accessibilityHint("Saves to a folder in Files.")
+                }
+                .transition(reduceMotion ? .opacity : .offset(y: 160))
             }
         }
+        .animation(Motion.of(Motion.slide, reduceMotion), value: busy)
     }
 
     private var options: some View {
@@ -156,11 +158,11 @@ struct ExportSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Out of range after export").galleryLabel()
                 Spacer(minLength: 8)
-                Text(Self.outOfRangeText(model.state)).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
+                Roller(text: Self.outOfRangeText(model.state)).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
             }
             Capsule().fill(ControlStyle.plateRaised).frame(height: 4)
                 .overlay(alignment: .leading) {
-                    GeometryReader { g in Capsule().fill(Color.red).frame(width: g.size.width * Self.outOfRangeFill(model.state)) }
+                    GeometryReader { g in Capsule().fill(Color.red).frame(width: g.size.width * Self.outOfRangeFill(model.state)).animation(Motion.of(Motion.settle, reduceMotion), value: Self.outOfRangeFill(model.state)) }
                 }
                 .clipShape(.capsule)
                 .accessibilityHidden(true)
@@ -177,12 +179,12 @@ struct ExportSheet: View {
             Text(title).foregroundStyle(ControlStyle.text)
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted)
-                if menu { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted) }
+                Roller(text: value).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                if menu { CameraMark(.forward, size: 18).foregroundStyle(ControlStyle.muted) }
             }
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 52)
+        .frame(minHeight: ControlStyle.rowHeight)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

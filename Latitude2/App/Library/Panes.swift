@@ -39,6 +39,7 @@ struct RightPane<Content: View>: View {
     let right: CGFloat
     let close: () -> Void
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -56,7 +57,7 @@ struct RightPane<Content: View>: View {
                     .environment(\.closePane, close)
             }
         }
-        .transition(.move(edge: .trailing).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))      // the dimming fades as the pane slides
     }
 }
 

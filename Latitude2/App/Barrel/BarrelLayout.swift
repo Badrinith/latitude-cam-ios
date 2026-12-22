@@ -76,7 +76,8 @@ struct DeckLayout: Equatable {
     private var k: CGFloat { width / BarrelLayout.deckWidth }
     var pro: CGRect {
         let w: CGFloat = width < 400 ? 56 : 64
-        return CGRect(x: hasOptions ? max(0, (width - w - lensWidth - 48) / 4 * (width < 400 ? 0.4 : 1.2)) : 0, y: 0, width: w, height: 48)
+        // Its left edge stands over the roll key's, where the lenses leave the room.
+        return CGRect(x: hasOptions ? min(roll.minX, max(0, (width - w - lensWidth - 48) / 4)) : 0, y: 0, width: w, height: 48)
     }
     private var lensWidth: CGFloat { CGFloat(lenses) * 44 + 4 }
     var lens: CGRect {
@@ -90,7 +91,7 @@ struct DeckLayout: Equatable {
     var focus: CGRect { key(122, 48, 203, 48) }
     var shutter: CGRect { key(220, 84, 185, 84) }
     var white: CGRect { key(318, 48, 203, 48) }
-    var film: CGRect { key(393, 46, 201, 56) }
+    var film: CGRect { key(392, 52, 201, 52) }
 
     func ring(_ key: ControlKey) -> CGRect {
         let (y, h): (CGFloat, CGFloat) = switch key {

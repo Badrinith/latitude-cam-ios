@@ -50,17 +50,17 @@ struct PictureOverlay: View {
     var body: some View {
         ZStack {
             if grid { GridLines(level: level).allowsHitTesting(false) }
-            if model.measuresWhite { whiteTarget }
-            if model.isLocked { LockMarks().transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.12))) }
+            if model.measuresWhite { whiteTarget.transition(closing(1.5)) }
+            if model.isLocked { LockMarks().transition(closing(1.6)) }
             VStack(spacing: 8) {
-                HStack { if model.isTurning { bigValue.transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 16))) }; Spacer(minLength: 0) }.padding(.horizontal, 20).padding(.top, 16)
+                HStack { if model.isTurning { bigValue.transition(reduceMotion ? .opacity : .offset(x: -360)) }; Spacer(minLength: 0) }.padding(.horizontal, 20).padding(.top, 16)
                 Spacer(minLength: 0)
-                if let sentence { banner(sentence).padding(.horizontal, 16).transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 16))) }
+                if let sentence { banner(sentence).padding(.horizontal, 16).transition(rising(150)) }
                 HStack(alignment: .bottom, spacing: 8) {
-                    if !hasReadouts { PictureTag { HStack(spacing: 6) { if model.isLocked { Image(systemName: "lock.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.amber) }; Text(film) } } }
+                    if !hasReadouts { PictureTag { HStack(spacing: 6) { if model.isLocked { CameraMark(.lock, size: 14).foregroundStyle(Color.amber) }; Text(film) } }.transition(rising(60)) }
                     states
                     Spacer(minLength: 0)
-                    if !hasReadouts, live { LiveHistogram(reading: bins).frame(width: 74, height: 36).background(Barrel.scrim.opacity(0.67), in: .rect(cornerRadius: 8)) }
+                    if !hasReadouts, live { LiveHistogram(reading: bins).frame(width: 74, height: 36).background(Barrel.scrim.opacity(0.67), in: .rect(cornerRadius: 8)).transition(rising(60)) }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 14)
             }
@@ -72,20 +72,26 @@ struct PictureOverlay: View {
         .animation(Motion.of(Motion.slide, reduceMotion), value: model.isTurning)
         .animation(Motion.of(Motion.slide, reduceMotion), value: sentence)
         .animation(Motion.of(Motion.key, reduceMotion), value: model.isLocked)
+        .animation(Motion.of(Motion.slide, reduceMotion), value: [model.isPro && model.bias != 0, model.showsMeter && model.bias == 0, timer > 0, bracket > 0, model.measuresWhite])
+        .clipped()                      // what comes in comes over the picture's own edge
         .allowsHitTesting(false)
         .accessibilityHidden(true)      // each is said where it is raised, or read from the ring and the readouts
         .onChange(of: grid, initial: true) { _, on in if on { level.start() } else { level.stop() } }
         .onDisappear { level.stop() }
     }
 
+    /// Marks that close in on the subject, and labels that come up from under the picture's foot.
+    private func closing(_ scale: CGFloat) -> AnyTransition { reduceMotion ? .opacity : .scale(scale: scale).combined(with: .opacity) }
+    private func rising(_ y: CGFloat) -> AnyTransition { reduceMotion ? .opacity : .offset(y: y) }
+
     private var sentence: String? { model.lensIsRefusing ?? model.refusal ?? model.notice }
 
     /// What is set and would otherwise be forgotten: compensation carried into Pro, the meter's offset by hand, a timer, a bracket.
     @ViewBuilder private var states: some View {
-        if model.isPro, model.bias != 0 { PictureTag(padding: 10) { Text(Ladder.thirds(Int((model.bias * 3).rounded()))) } }
-        if model.showsMeter, model.bias == 0 { PictureTag(padding: 10) { Text(model.ev) } }
-        if timer > 0 { PictureTag(padding: 10) { Label("\(timer)", systemImage: "timer").labelStyle(.titleAndIcon) } }
-        if bracket > 0 { PictureTag(padding: 10) { Text("±\(bracket)") } }
+        if model.isPro, model.bias != 0 { PictureTag(padding: 10) { Text(Ladder.thirds(Int((model.bias * 3).rounded()))) }.transition(rising(60)) }
+        if model.showsMeter, model.bias == 0 { PictureTag(padding: 10) { Text(model.ev) }.transition(rising(60)) }
+        if timer > 0 { PictureTag(padding: 10) { HStack(spacing: 5) { CameraMark(.timer, size: 20); Text("\(timer)") } }.transition(rising(60)) }
+        if bracket > 0 { PictureTag(padding: 10) { Text("±\(bracket)") }.transition(rising(60)) }
     }
 
     private var bigValue: some View {

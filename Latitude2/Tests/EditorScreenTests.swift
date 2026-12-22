@@ -10,7 +10,7 @@ final class EditorScreenTests: XCTestCase {
     func testEveryGroupHasOneTab() {
         XCTAssertEqual(EditorTab.allCases.map(\.title), ["Film", "Light", "Colour", "Crop", "Area", "Repair"])
         for g in EditorGroup.allCases { XCTAssertEqual(EditorTab.allCases.filter { $0.groups.contains(g) }.count, 1, "\(g)") }
-        XCTAssertTrue(EditorTab.allCases.allSatisfy { UIImage(systemName: $0.symbol) != nil })
+        XCTAssertEqual(Set(EditorTab.allCases.map(\.symbol)).count, EditorTab.allCases.count)
     }
 
     /// A ring's marks lie where its values do: end to end, evenly, with home on a numbered mark.

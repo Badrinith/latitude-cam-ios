@@ -59,7 +59,7 @@ final class SettingsScreenTests: XCTestCase {
         let all = SettingsCategory.allCases
         XCTAssertEqual(all.firstIndex(of: .display), try XCTUnwrap(all.firstIndex(of: .frontScreen)) + 1)
         XCTAssertEqual(SettingsCategory.display.title, "Display and HDR")
-        XCTAssertEqual(SettingsCategory.display.symbol, "sun.max")
+        XCTAssertEqual(SettingsCategory.display.symbol, .screen)
         XCTAssertEqual(SettingsScreen.value(.display, kept: "", clicks: true, bytes: nil, version: ""), "HDR on")
         XCTAssertEqual(SettingsScreen.value(.display, kept: "", clicks: true, bytes: nil, version: "", hdrOnScreen: false), "HDR off")
     }

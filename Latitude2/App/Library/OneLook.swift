@@ -7,7 +7,7 @@ import SwiftUI
 /// action or the chosen chip: amber glass with dark ink. Otherwise it is neutral glass.
 struct CapsuleKey: View {
     let title: String
-    var symbol: String?
+    var symbol: Mark?
     var lit = false
     var fill = false
     let action: () -> Void
@@ -22,9 +22,9 @@ struct CapsuleKey: View {
     }
 
     /// The key's face alone, for a NavigationLink that must look like the key; the caller adds the glass.
-    static func face(title: String, symbol: String?, lit: Bool = false, fill: Bool = false) -> some View {
+    static func face(title: String, symbol: Mark?, lit: Bool = false, fill: Bool = false) -> some View {
         HStack(spacing: 8) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 17, weight: .semibold)) }
+            if let symbol { CameraMark(symbol, size: CameraMark.cell) }
             Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
         .foregroundStyle(lit ? Color.onAmber : ControlStyle.text)
@@ -53,7 +53,7 @@ struct SheetRail: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                BarGlyph(symbol: "xmark", label: closeLabel, action: close)
+                BarGlyph(symbol: .close, label: closeLabel, action: close)
             }
         }
         .padding(.horizontal, 20).padding(.top, 8)
@@ -67,7 +67,7 @@ extension View {
             .overlay { if on { shape.strokeBorder(Color.amber, lineWidth: 2).allowsHitTesting(false) } }
             .overlay(alignment: .trailing) {
                 if on && check {
-                    Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.amber)
+                    CameraMark(.check, size: 18).foregroundStyle(Color.amber)
                         .padding(.trailing, 16).accessibilityHidden(true)
                 }
             }

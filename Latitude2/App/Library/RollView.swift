@@ -88,7 +88,7 @@ struct RollView: View {
     private func rail(_ roll: GalleryRoll) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                BarGlyph(symbol: "chevron.left", label: "Rolls", action: onBack)
+                BarGlyph(symbol: .back, label: "Rolls", action: onBack)
                 Spacer(minLength: 0)
                 if !roll.frames.isEmpty {
                     SelectKey(selecting: selecting, hint: "Choose frames to export.") { selecting.toggle(); selected = [] }
@@ -135,8 +135,8 @@ struct RollView: View {
         }
         return (large ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
             Group {
-                if compact { RoundKey(symbol: "square.and.arrow.up", label: "Share recipe", action: share) }
-                else { CapsuleKey(title: "Share recipe", symbol: "square.and.arrow.up", fill: large, action: share) }
+                if compact { RoundKey(symbol: .share, label: "Share recipe", action: share) }
+                else { CapsuleKey(title: "Share recipe", symbol: .share, fill: large, action: share) }
             }
             .disabled(empty)
             if !large { Spacer(minLength: 0) }

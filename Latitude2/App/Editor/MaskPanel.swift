@@ -83,6 +83,7 @@ struct MaskPanel: View {
     let slider: (Tool) -> ToolRing
     let curve: (WritableKeyPath<Recipe, ToneCurves>) -> AnyView
     @State private var section = LocalSection.light
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tool = ""                    // the cell the ring turns; none yet is the first
 
     /// "Brush 2": the kind and its place in the recipe's masks, counted from 1.
@@ -101,13 +102,13 @@ struct MaskPanel: View {
 
     static func addHint(count: Int) -> String { count >= Mask.limit ? "Eight masks is the most. Delete one to add another." : "" }
 
-    static func symbol(_ k: MaskKind) -> String {
+    static func symbol(_ k: MaskKind) -> Mark {
         switch k {
-        case .brightness: "sun.max"
-        case .colour: "paintpalette"
-        case .brush: "paintbrush.pointed"
-        case .subject: "person.crop.rectangle"
-        case .depth: "square.3.layers.3d.down.right"
+        case .brightness: .light
+        case .colour: .drop
+        case .brush: .brush
+        case .subject: .subject
+        case .depth: .depth
         }
     }
 
@@ -136,7 +137,7 @@ struct MaskPanel: View {
         Deck(ring: ring) {
             masksRow
             addRow
-            if let m = mask { controls(m).id(m.id) }    // a drag held across a change of mask ends there
+            if let m = mask { controls(m).id(m.id).transition(reduceMotion ? .opacity : .rail(from: .trailing)) }    // a drag held across a change of mask ends there
         }
         .onChange(of: subject) { _, s in
             if model.recipe.masks.contains(where: { $0.kind == .subject }), let line = Self.subjectLine(s) {
@@ -157,7 +158,7 @@ struct MaskPanel: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(masks) { m in
-                        GlassKey(title: Self.title(model.recipe, m.id), on: m.id == mask?.id) { chosen = chosen == m.id ? nil : m.id }
+                        GlassKey(title: Self.title(model.recipe, m.id), on: m.id == mask?.id) { withAnimation(Motion.of(Motion.slide, reduceMotion)) { chosen = chosen == m.id ? nil : m.id } }
                     }
                 }
             }
@@ -190,7 +191,7 @@ struct MaskPanel: View {
                 ForEach([MaskKind.brightness, .colour, .brush, .subject, .depth], id: \.self) { k in
                     let off = full || (k == .depth && !hasDepth)
                     LabelledGlyph(symbol: Self.symbol(k), title: k.title) {
-                        if let id = model.addMask(k) { chosen = id; overlay = true }
+                        withAnimation(Motion.of(Motion.slide, reduceMotion)) { if let id = model.addMask(k) { chosen = id; overlay = true } }
                     }
                     .opacity(off ? 0.38 : 1).disabled(off)
                     .accessibilityHint(full ? Self.addHint(count: count) : off ? Self.noDepth : "Adds a \(k.title.lowercased()) mask.")
@@ -221,9 +222,9 @@ struct MaskPanel: View {
     /// Paint or erase, Clear, and the brush's three sliders. They change the next stroke, not the recipe.
     @ViewBuilder private func brushControls(_ m: Mask) -> some View {
         HStack(spacing: 6) {
-            LabelledGlyph(symbol: "eraser", title: "Erase", on: brush.erase) { brush.erase.toggle() }
+            LabelledGlyph(symbol: .erase, title: "Erase", on: brush.erase) { brush.erase.toggle() }
                 .accessibilityHint("Strokes take the mask away instead of painting it.")
-            LabelledGlyph(symbol: "xmark.circle", title: "Clear") { model.clearStrokes(m.id) }
+            LabelledGlyph(symbol: .clear, title: "Clear") { model.clearStrokes(m.id) }
                 .opacity(m.strokes.isEmpty ? 0.38 : 1).disabled(m.strokes.isEmpty)
                 .accessibilityHint("Removes every stroke. Undo brings them back.")
         }
@@ -246,13 +247,13 @@ struct MaskPanel: View {
         let current = Binding(get: { ring?.label ?? "" }, set: { tool = $0 })
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                LabelledGlyph(symbol: "circle.lefthalf.filled", title: "Invert", on: m.invert) {
+                LabelledGlyph(symbol: .invert, title: "Invert", on: m.invert) {
                     model.endGesture(); model.change { $0[mask: m.id].invert.toggle() }
                 }
                 .accessibilityHint("Picks the rest of the picture instead.")
-                LabelledGlyph(symbol: "eye", title: "Show mask", on: overlay) { overlay.toggle() }
+                LabelledGlyph(symbol: .eye, title: "Show mask", on: overlay) { overlay.toggle() }
                     .accessibilityHint("Tints what the mask picks red.")
-                LabelledGlyph(symbol: "trash", title: "Delete") { model.deleteMask(m.id); chosen = nil }
+                LabelledGlyph(symbol: .bin, title: "Delete") { withAnimation(Motion.of(Motion.slide, reduceMotion)) { model.deleteMask(m.id); chosen = nil } }
                     .accessibilityHint("Undo brings it back.")
             }
             source(m)
@@ -260,14 +261,13 @@ struct MaskPanel: View {
             ToolCells(tools: picking(m), chosen: current)
             HStack(spacing: 8) {
                 ForEach(LocalSection.allCases, id: \.self) { s in
-                    GlassKey(title: s.title, on: s == section, fill: true) { section = s }
+                    GlassKey(title: s.title, on: s == section, fill: true) { withAnimation(Motion.of(Motion.slide, reduceMotion)) { section = s } }
                 }
             }
-            if section == .curve {
-                curve(\.[mask: m.id].local.curve)
-            } else {
-                ToolCells(tools: local(m), chosen: current)
+            Group {
+                if section == .curve { curve(\.[mask: m.id].local.curve) } else { ToolCells(tools: local(m), chosen: current).id(section) }
             }
+            .transition(reduceMotion ? .opacity : .rail(from: .trailing))
         }
     }
 }

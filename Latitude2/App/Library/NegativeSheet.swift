@@ -292,6 +292,7 @@ extension View {
 struct Segmented<Option: Hashable>: View {
     let options: [Option], selected: Option
     let title: (Option) -> String
+    var spoken: ((Option) -> String)?          // the whole name, where the title is short for it
     var enabled: (Option) -> Bool = { _ in true }
     var hint: (Option) -> String = { _ in "" }
     let choose: (Option) -> Void
@@ -308,16 +309,19 @@ struct Segmented<Option: Hashable>: View {
                         .foregroundStyle(on ? Color.onAmber : ControlStyle.text)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background { if on { RoundedRectangle(cornerRadius: 13).fill(Barrel.face(lit: true)).matchedGeometryEffect(id: "on", in: space) } }
+                        .matchedGeometryEffect(id: o, in: space)
                         .contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())
                 .disabled(!enabled(o))
                 .opacity(enabled(o) ? 1 : 0.4)
+                .accessibilityLabel((spoken ?? title)(o))
                 .accessibilityHint(hint(o))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        // One plate under all the labels, so it passes beneath them.
+        .background { RoundedRectangle(cornerRadius: 13).fill(Barrel.face(lit: true)).matchedGeometryEffect(id: selected, in: space, isSource: false) }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plateRaised))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ControlStyle.hairline, lineWidth: 1))

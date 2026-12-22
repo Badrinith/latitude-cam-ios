@@ -53,7 +53,7 @@ struct StockStrip: View {
 /// The chosen stock's mark: an amber disc with a check, so the choice is not told by the edge's colour alone.
 struct CheckBadge: View {
     var body: some View {
-        Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.onAmber)
+        CameraMark(.check, size: 12).foregroundStyle(Color.onAmber)
             .frame(width: 20, height: 20)
             .background(Circle().fill(Color.amber))
             .overlay(Circle().strokeBorder(ControlStyle.plate, lineWidth: 1.5))

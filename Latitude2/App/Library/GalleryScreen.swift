@@ -100,10 +100,10 @@ struct RowStack<Content: View>: View {
     }
 }
 
-/// Every back, close and bar key: a 21 pt glyph on a 48 pt glass circle, the same everywhere, easy to see and to hit.
+/// Every back, close and bar key: a 26 pt mark on a 48 pt metal circle, the same everywhere, easy to see and to hit.
 struct BarGlyph: View {
     static let size = ControlStyle.keySide     // every round key in the app is the camera's tool size
-    let symbol: String, label: String
+    let symbol: Mark, label: String
     var hint = ""
     let action: () -> Void
     @Environment(\.sideStrip) private var strip
@@ -114,7 +114,7 @@ struct BarGlyph: View {
         // On the Duo the key goes to the side strip (SideStripHost); here it leaves nothing.
         if strip {
             Color.clear.frame(width: 0, height: 0)
-                .preference(key: StripKeys.self, value: [StripKey(id: symbol + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
+                .preference(key: StripKeys.self, value: [StripKey(id: symbol.rawValue + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
         } else {
             key
         }
@@ -130,8 +130,8 @@ struct BarGlyph: View {
     }
 
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
-    static func face(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).frame(width: size, height: size).contentShape(.circle)
+    static func face(_ symbol: Mark) -> some View {
+        CameraMark(symbol).frame(width: size, height: size).contentShape(.circle)
     }
 }
 
@@ -142,10 +142,10 @@ struct PageHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            BarGlyph(symbol: "chevron.left", label: backLabel, action: back)
+            BarGlyph(symbol: .back, label: backLabel, action: back)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(GalleryStyle.pageTitle).foregroundStyle(ControlStyle.text).lineLimit(2).minimumScaleFactor(0.7)
-                Text(caption).galleryLabel().lineLimit(3).minimumScaleFactor(0.7)
+                if !caption.isEmpty { Text(caption).galleryLabel().lineLimit(3).minimumScaleFactor(0.7) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -165,7 +165,7 @@ struct GalleryBar<Centre: View, Trailing: View>: View {
     var body: some View {
         ZStack {
             HStack {
-                BarGlyph(symbol: "chevron.left", label: backLabel, action: back)
+                BarGlyph(symbol: .back, label: backLabel, action: back)
                 Spacer(minLength: 0)
                 trailing
             }
@@ -202,13 +202,13 @@ struct Badge: View {
     enum Kind { case plain, lit, outline, clip }
     let text: String
     var kind = Kind.plain
-    var symbol: String?
+    var symbol: Mark?
     var clipDot = false
 
     var body: some View {
         HStack(spacing: 5) {
             if clipDot { ClipDot(size: 12, ringed: false) }
-            if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .bold)) }
+            if let symbol { CameraMark(symbol, size: 12) }
             Text(text).font(.caption.weight(.semibold))
         }
         .foregroundStyle(kind == .lit ? Color.onAmber : kind == .outline ? ControlStyle.muted : ControlStyle.text)
@@ -228,14 +228,14 @@ struct Badge: View {
 
 /// A screen with nothing to show yet: a glyph, a title, a sentence and the one thing to do about it.
 struct EmptyState: View {
-    let symbol: String, title: String, message: String, action: String
+    let symbol: Mark, title: String, message: String, action: String
     var primary = true
     let perform: () -> Void
     var second: (title: String, perform: () -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CameraMark(symbol, size: 34, weight: .light).foregroundStyle(ControlStyle.muted)
+            CameraMark(symbol, size: 34).foregroundStyle(ControlStyle.muted)
                 .accessibilityHidden(true)
             Text(title).font(.title2.bold()).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)
@@ -269,7 +269,7 @@ struct FrameThumb: View {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
                 } else if failed {
-                    Image(systemName: "photo").font(.system(size: 17)).foregroundStyle(GalleryStyle.quietColour)
+                    CameraMark(.photo, size: 20).foregroundStyle(GalleryStyle.quietColour)
                 }
             }
             .clipShape(.rect(cornerRadius: corner))

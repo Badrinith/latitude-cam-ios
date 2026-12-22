@@ -15,14 +15,14 @@ enum EditorTab: CaseIterable {
         case .repair: "Repair"
         }
     }
-    var symbol: String {
+    var symbol: Mark {
         switch self {
-        case .film: "film"
-        case .light: "plus.forwardslash.minus"      // exposure compensation's mark
-        case .colour: "camera.filters"
-        case .crop: "crop"
-        case .area: "camera.metering.spot"          // spot metering's mark: one part of the frame
-        case .repair: "bandage"
+        case .film: .film
+        case .light: .light      // exposure compensation's mark
+        case .colour: .colour
+        case .crop: .crop
+        case .area: .area          // spot metering's mark: one part of the frame
+        case .repair: .heal
         }
     }
     var groups: [EditorGroup] {
@@ -123,7 +123,7 @@ struct ToolRing: View {
         .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: -Self.height * 0.16) }
         .overlay(alignment: .trailing) {
             Button(action: home) {
-                Image(systemName: "arrow.counterclockwise").font(.system(size: 14, weight: .bold)).foregroundStyle(Barrel.paper)
+                CameraMark(.reset, size: 18).foregroundStyle(Barrel.paper)
                     .frame(width: 27, height: 27).background(Circle().fill(Barrel.ink).stroke(Barrel.quiet, lineWidth: 1.5))
                     .frame(width: 48).frame(maxHeight: .infinity).contentShape(.rect)
             }
@@ -200,10 +200,12 @@ struct ToolRing: View {
 /// one its symbol does.
 struct CellAction: Identifiable {
     let title: String
-    var symbol = "", value: String?, on = false, enabled = true, hint = ""
+    var symbol: Mark?, value: String?, on = false, enabled = true, hint = ""
     let action: () -> Void
     var id: String { title }
 }
+
+extension EnvironmentValues { @Entry var ringSide: Binding<Edge> = .constant(.trailing) }
 
 /// A tab's tools on one grid: the value over the name, every cell the same size. The one the ring turns is amber.
 struct ToolCells: View {
@@ -211,6 +213,7 @@ struct ToolCells: View {
     @Binding var chosen: String
     var actions: [CellAction] = []
     var narrow = false         // five across on a phone, for the tab that also has a strip over its cells
+    @Environment(\.ringSide) private var ringSide
     @Namespace private var space
     @Environment(\.feel) private var feel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -219,7 +222,7 @@ struct ToolCells: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: narrow ? 70 : 82), spacing: 6)], spacing: 6) {
             ForEach(tools, id: \.label) { t in
                 let on = t.label == chosen
-                Button { if !on { feel(.fullStop); withAnimation(Motion.of(Motion.slide, reduceMotion)) { chosen = t.label } } } label: {
+                Button { if !on { feel(.fullStop); pick(t.label) } } label: {
                     CellFace(title: t.label, value: t.readout, lit: on, changed: t.changed)
                         .background { if on { RoundedRectangle(cornerRadius: CellFace.radius).fill(Barrel.face(lit: true)).matchedGeometryEffect(id: "lit", in: space) } }
                         .cell()
@@ -230,6 +233,13 @@ struct ToolCells: View {
             }
             ForEach(actions) { a in ActionCell(cell: a) }
         }
+    }
+
+    private func pick(_ label: String) {
+        let place = { l in tools.firstIndex { $0.label == l } ?? 0 }
+        ringSide.wrappedValue = place(label) < place(chosen) ? .leading : .trailing
+        // The side is set a moment before, or the ring leaving would still go by the last one's.
+        Task { withAnimation(Motion.of(Motion.slide, reduceMotion)) { chosen = label } }
     }
 }
 
@@ -249,13 +259,13 @@ struct ActionCell: View {
 private struct CellFace: View {
     static let radius: CGFloat = 10
     let title: String
-    var value: String?, symbol = "", lit = false, changed = false
+    var value: String?, symbol: Mark?, lit = false, changed = false
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Group {
-                if let value { Text(value).font(Barrel.din(18)).contentTransition(.numericText()) } else { Image(systemName: symbol).font(.system(size: 16, weight: .medium)) }
+                if let value { Text(value).font(Barrel.din(18)).contentTransition(.numericText()) } else if let symbol { CameraMark(symbol, size: CameraMark.cell) }
             }
-            .frame(height: 21, alignment: .leading)
+            .frame(height: 22, alignment: .leading)
             .foregroundStyle(lit ? Barrel.amberInk : changed ? Color.amber : ControlStyle.text)
             Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(lit ? Barrel.amberInk : ControlStyle.muted)
         }
@@ -284,6 +294,7 @@ struct CellPress: ButtonStyle {
 struct Deck<Content: View>: View {
     let ring: ToolRing?
     @ViewBuilder let content: Content
+    @State private var side = Edge.trailing         // where the next ring comes in: the side its cell lies on
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -298,8 +309,9 @@ struct Deck<Content: View>: View {
                 Color.black
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 10)
             })
-            if let ring { ring.id(ring.label).transition(reduceMotion ? .opacity : .push(from: .trailing)) }
+            if let ring { ring.id(ring.label).transition(reduceMotion ? .opacity : .rail(from: side)) }
         }
+        .environment(\.ringSide, $side)
         .clipped()
     }
 }

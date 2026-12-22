@@ -57,7 +57,7 @@ final class GalleryScreenTests: XCTestCase {
             let host = UIHostingController(rootView: Badge(text: "Frame 12", kind: kind, clipDot: kind == .outline))
             XCTAssertGreaterThan(host.sizeThatFits(in: CGSize(width: 300, height: 100)).width, 40)
         }
-        let empty = UIHostingController(rootView: EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture.", action: "Open camera") {})
+        let empty = UIHostingController(rootView: EmptyState(symbol: .film, title: "No rolls yet", message: "Take a picture.", action: "Open camera") {})
         XCTAssertGreaterThan(empty.sizeThatFits(in: CGSize(width: 390, height: 800)).height, 100)
     }
 

@@ -116,7 +116,7 @@ struct RecipesSheet: View {
             .scrollIndicators(.hidden)
             .padding(.top, 12)
             HStack(spacing: 12) {
-                RoundKey(symbol: "plus", label: "Import a recipe", hint: "Adds a .latrecipe file from Files.") { importing = true }
+                RoundKey(symbol: .plus, label: "Import a recipe", hint: "Adds a .latrecipe file from Files.") { importing = true }
                 CapsuleKey(title: "Save this look", lit: true, fill: true) { name = ""; naming = true }
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
@@ -185,15 +185,15 @@ struct RecipesSheet: View {
                 Color.clear.frame(width: 48, height: 1)     // the plate's check sits here
             } else {
                 Menu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) }
+                    Button(role: .destructive) { delete(r.name) } label: { Label { Text("Delete") } icon: { Mark.bin.image } }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(ControlStyle.muted)
+                    CameraMark(.more, size: CameraMark.cell).foregroundStyle(ControlStyle.muted)
                         .frame(width: 48, height: 48).contentShape(.rect)
                 }
                 .accessibilityLabel("More for \(r.name)")
             }
         }
-        .contextMenu { if shown != .builtIn { Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) } } }
+        .contextMenu { if shown != .builtIn { Button(role: .destructive) { delete(r.name) } label: { Label { Text("Delete") } icon: { Mark.bin.image } } } }
         .selectedPlate(on, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
     /// This frame in each listed look, as putting the look on keeps the frame's own crop, spots and brushes.
