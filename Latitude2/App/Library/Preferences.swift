@@ -84,6 +84,17 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.peaking") }
         set { defaults.set(newValue, forKey: "latitude2.peaking") }
     }
+    /// What a slide on the Camera Control changes.
+    static var buttonMode: ButtonMode {
+        get { defaults.string(forKey: "latitude2.buttonMode").flatMap(ButtonMode.init(rawValue:)) ?? .everyday }
+        set { defaults.set(newValue.rawValue, forKey: "latitude2.buttonMode") }
+    }
+    /// The ones picked for `ButtonMode.own`.
+    static var buttonOwn: [ButtonControl] {
+        get { defaults.stringArray(forKey: "latitude2.buttonOwn")?.compactMap(ButtonControl.init(rawValue:)) ?? [.zoom, .exposure, .shutter, .iso] }
+        set { defaults.set(newValue.map(\.rawValue), forKey: "latitude2.buttonOwn") }
+    }
+    static var buttonControls: [ButtonControl] { buttonMode.controls ?? buttonOwn }
     /// Thirds and a level line over the picture.
     static var grid: Bool {
         get { defaults.bool(forKey: "latitude2.grid") }

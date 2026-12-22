@@ -1,3 +1,4 @@
+import AVFoundation
 import AVKit
 import LatitudeKit
 import SwiftUI
@@ -28,29 +29,78 @@ extension ControlsModel {
     }
 }
 
+/// One thing a slide on the Camera Control can change.
+enum ButtonControl: String, CaseIterable {
+    case zoom, exposure, film, shutter, aperture, iso, focus, white, tint, last
+
+    /// Its hole in the film's edge; nil for the zoom and the control used last.
+    var control: FilmControl? {
+        switch self {
+        case .zoom, .last: nil
+        case .exposure: .exposure; case .film: .film; case .shutter: .shutter; case .aperture: .aperture; case .iso: .iso; case .focus: .focus; case .white: .white; case .tint: .tint
+        }
+    }
+    var name: String { control?.name ?? (self == .zoom ? "Zoom" : "Last used") }
+}
+
+/// What the Camera Control offers, chosen in Settings.
+enum ButtonMode: String, CaseIterable {
+    case everyday, manual, zoom, own
+
+    var title: String { switch self { case .everyday: "Everyday"; case .manual: "Manual"; case .zoom: "Zoom only"; case .own: "Your own" } }
+    /// Nil for the person's own, which `Preferences.buttonOwn` holds.
+    var controls: [ButtonControl]? {
+        switch self {
+        case .everyday: [.zoom, .exposure, .film, .last]
+        case .manual: [.shutter, .iso, .focus, .white]
+        case .zoom: [.zoom]
+        case .own: nil
+        }
+    }
+    /// The most iOS puts on the button.
+    static let most = 4
+    /// What can be picked for one's own. Not the one used last: it would change places with a picked one while that is being turned.
+    static let picks = ButtonControl.allCases.filter { $0 != .last }
+    /// This iPhone has the button. The simulator has none, and shows the page all the same.
+    static let hasButton: Bool = {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        AVCaptureSession().supportsControls
+        #endif
+    }()
+}
+
 extension FilmDeck {
-    /// The Camera Control's four, in this order: zoom, exposure, film, and the control used last.
+    /// The Camera Control's, in the order chosen.
     var buttonLadders: [ButtonLadder] {
-        let back = backs
-        return [ButtonLadder(title: "Zoom", symbol: "plus.magnifyingglass", labels: back.map(\.label),
-                             selected: lens.flatMap { back.firstIndex(of: $0) } ?? back.firstIndex { $0.zoom == 1 } ?? 0),
-                controls.buttonLadder(.exposure),
-                ButtonLadder(title: "Film", symbol: "film.stack", labels: labels(.film), selected: index(.film)),
-                controls.buttonLadder(last)]
+        buttonControls.map { c in
+            switch c {
+            case .zoom:
+                let back = backs
+                return ButtonLadder(title: "Zoom", symbol: "plus.magnifyingglass", labels: back.map(\.label),
+                                    selected: lens.flatMap { back.firstIndex(of: $0) } ?? back.firstIndex { $0.zoom == 1 } ?? 0)
+            case .film: return ButtonLadder(title: "Film", symbol: "film.stack", labels: labels(.film), selected: index(.film))
+            default: return controls.buttonLadder(c.control?.key ?? last)
+            }
+        }
     }
     func select(ladder: Int, stop: Int) {
-        switch ladder {
-        case 0: if backs.indices.contains(stop) { choose(backs[stop]) }
-        case 1:
+        guard buttonControls.indices.contains(ladder) else { return }
+        switch buttonControls[ladder] {
+        case .zoom: if backs.indices.contains(stop) { choose(backs[stop]) }
+        case .exposure:
             if open != nil, open != .exposure { fold() }
             controls.select(.exposure, index: stop)
-        case 2: if open != .film { unfold(.film) }; choose(.film, stop)
-        default: if let c = FilmControl(last) { controls.show(last); choose(c, stop); if open == nil { controls.finish() } }
+        case .film: if open != .film { unfold(.film) }; choose(.film, stop)
+        case let c:
+            let key = c.control?.key ?? last
+            if let c = FilmControl(key) { controls.show(key); choose(c, stop); if open == nil { controls.finish() } }
         }
     }
 }
 
-/// Keeps the Camera Control button's four on what the camera is set to, and makes its press do what lifting from the button does.
+/// Keeps what the Camera Control button offers on what the camera is set to, and makes its press do what lifting from the button does.
 /// On the camera screen itself, not a view that takes no touches: iOS sends the press to its own Camera when nothing on screen hears it.
 struct CameraControlButton: ViewModifier {
     let deck: FilmDeck

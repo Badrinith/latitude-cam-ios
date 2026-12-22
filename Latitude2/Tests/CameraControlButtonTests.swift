@@ -42,4 +42,23 @@ import LatitudeKit
         d.unfold(.iso); XCTAssertEqual(d.buttonLadders[3].title, "ISO")
         d.select(ladder: 3, stop: 4); XCTAssertEqual(m.dial.index[.iso], 4)
     }
+    /// Each mode offers its own controls, and a slide turns the one it names.
+    func testTheButtonFollowsTheModeChosen() async throws {
+        let cam = SyntheticFeed(); cam.start(); defer { cam.stop() }
+        let m = ControlsModel(camera: cam, feel: Quiet(), reduceMotion: { false }), d = FilmDeck(controls: m); try await Task.sleep(for: .milliseconds(300))
+        d.feel = { _ in }; d.camera = cam; d.readLens()
+        Preferences.buttonMode = .manual; d.read()
+        XCTAssertEqual(d.buttonLadders.map(\.title), ["Shutter", "ISO", "Focus", "White Balance"])
+        for (slot, key) in [ControlKey.shutter, .iso, .focus, .whiteBalance].enumerated() {
+            d.select(ladder: slot, stop: 3); XCTAssertEqual(m.dial.index[key], 3, "\(key)")
+            XCTAssertEqual(d.buttonLadders.map(\.title), ["Shutter", "ISO", "Focus", "White Balance"])   // nothing moves under the finger
+        }
+        Preferences.buttonMode = .zoom; d.read(); XCTAssertEqual(d.buttonLadders.map(\.title), ["Zoom"])
+        d.select(ladder: 0, stop: 2); XCTAssertEqual(d.zoom, 2)
+        d.select(ladder: 3, stop: 1); XCTAssertEqual(d.zoom, 2)      // a slide told late, from the mode before
+        Preferences.buttonMode = .own; Preferences.buttonOwn = [.film, .tint]; d.read()
+        XCTAssertEqual(Preferences.buttonOwn, [.film, .tint]); XCTAssertEqual(d.buttonLadders.map(\.title), ["Film", "Tint"])
+        Preferences.buttonOwn = []; d.read(); XCTAssertEqual(d.buttonLadders, [])
+        for mode in ButtonMode.allCases { XCTAssertLessThanOrEqual(mode.controls?.count ?? 0, ButtonMode.most) }
+    }
 }

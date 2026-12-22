@@ -17,7 +17,7 @@ enum Mark: String, CaseIterable, Sendable {
     case light, colour, crop, area, heal, clone, curve, mixer, grade, turn, rotate, flip, drop, brush, subject, erase, clear, invert, eye
     case detail, gradient, oval, auto, picker, level, find
     // Settings
-    case shutter, screen, haptics, reel, speech, iris, contact, about, star, postcard
+    case shutter, button, screen, haptics, reel, speech, iris, contact, about, star, postcard
     // The maker's other apps
     case book, balloon, pin, window
 
@@ -106,6 +106,7 @@ enum Mark: String, CaseIterable, Sendable {
         case .find: ("O10.4 10.4 6.8 M15.4 15.4 L20.8 20.8", "O8.6 9 1.1 O12 11.8 1.1")
 
         case .shutter: ("O12 12 9 O12 12 5.6", "")
+        case .button: ("R5 2.8 12.4 18.4 2.8", "R18.7 11.4 1.6 6 0.8")
         case .screen: ("R2.5 4 19 13 2.4 M8 20.6 L16 20.6", "")
         case .haptics: ("R7.6 3.4 8.8 17.2 2.2 M4 9 L4 15 M20 9 L20 15 M1.8 10.8 L1.8 13.2 M22.2 10.8 L22.2 13.2", "")
         case .reel: ("O12 12 9 O12 7.4 1.6 O16 14.3 1.6 O8 14.3 1.6", "")

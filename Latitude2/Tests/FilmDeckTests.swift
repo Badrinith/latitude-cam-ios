@@ -58,9 +58,25 @@ import XCTest
             d.pick(c); XCTAssertEqual(d.isOn(c), was, "\(c)")
         }
         d.pick(.peaking); d.pick(.clipping); d.pick(.grid); XCTAssertTrue(Preferences.peaking); XCTAssertTrue(Preferences.warnClipping); XCTAssertTrue(Preferences.grid)
-        d.pick(.size); d.pick(.depth); XCTAssertFalse(d.isOn(.depth)); XCTAssertEqual(m.refusal, "Depth is saved with 12 MP shots only.")
-        d.abilities = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12); d.pick(.size); XCTAssertEqual(m.refusal, "This camera's largest is 12 MP.")
+                d.abilities = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12); d.pick(.size); XCTAssertEqual(m.refusal, "This camera's largest is 12 MP.")
         d.choose(.format, 2); XCTAssertEqual(d.brief(.format), "RAW"); XCTAssertEqual(m.refusal, StillPlan.note(.raw, d.size, abilities: d.abilities)); XCTAssertNotNil(m.refusal)
+    }
+
+    /// Depth takes what it needs (HEIF or JPEG, 12 MP, the 1× lens), says so, and gives back what it took.
+    func testDepthTurnsOnFromAnyFormatAndLens() async throws {
+        let (d, m, cam) = try await deck(); defer { cam.stop() }
+        d.abilities = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48, depthCamera: true)
+        d.camera = cam; d.readLens()
+        d.format = .raw; d.size = .full; XCTAssertFalse(d.isOn(.depth))
+        let far = try XCTUnwrap(d.backs.last); d.choose(far)
+        d.pick(.depth)
+        XCTAssertTrue(d.isOn(.depth)); XCTAssertEqual(d.format, .heif); XCTAssertEqual(d.size, .twelve); XCTAssertEqual(d.zoom, 1)
+        XCTAssertEqual(m.refusal, "Depth is on: HEIF, 12 MP, 1× lens.")
+        d.choose(far); XCTAssertFalse(d.isOn(.depth)); d.pick(.depth); XCTAssertTrue(d.isOn(.depth)); XCTAssertEqual(d.zoom, 1)   // no depth there
+        d.pick(.depth); XCTAssertFalse(d.isOn(.depth)); XCTAssertEqual(d.format, .raw); XCTAssertEqual(d.size, .full)
+        d.format = .rawJPEG; d.pick(.depth); XCTAssertEqual(d.format, .jpeg)
+        d.format = .raw; d.size = .twelve; d.pick(.depth); XCTAssertEqual(d.format, .heif)      // RAW chosen by hand puts it out; a tap brings it back
+        d.abilities = StillAbilities(sensorRAW: true, proRAW: true); d.pick(.depth); XCTAssertEqual(m.refusal, "This iPhone has no depth camera.")
     }
 
     /// Each scale opens, and moves what it is for.

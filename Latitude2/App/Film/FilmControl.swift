@@ -105,6 +105,12 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     var format = Preferences.format
     var size = Preferences.size
     var keepDepth = Preferences.keepDepth
+    /// What Depth took the place of when it was turned on, put back when it is turned off.
+    @ObservationIgnored private var beforeDepth: (format: StillFormat, size: StillSize)?
+    /// Only the back 1× lens opens with depth.
+    private var lensHasDepth: Bool { lens.map { !$0.front && $0.zoom == 1 && !isMacro } ?? true }
+    /// What sliding on the Camera Control changes, as chosen in Settings.
+    private(set) var buttonControls = Preferences.buttonControls
 
     /// The film in the camera; the chooser's stands on another until it is loaded.
     var stock = FilmStock.stock(id: CaptureModel.firstStock) { didSet { if open != .film { at = Double(filmIndex(stock)) } } }
@@ -154,11 +160,12 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     func read() {
         format = Preferences.format; size = Preferences.size; keepDepth = Preferences.keepDepth; timer = Preferences.timer; bracket = Preferences.bracket
         histogram = Preferences.histogram; print = Preferences.edgePrint; grid = Preferences.grid; peaking = Preferences.peaking; clipping = Preferences.warnClipping
+        buttonControls = Preferences.buttonControls
     }
     func isOn(_ c: FilmControl) -> Bool {
         switch c {
         case .size: size == .full && fullMegapixels > 12; case .histogram: histogram; case .print: print; case .grid: grid; case .peaking: peaking; case .clipping: clipping
-        case .depth: keepDepth && noDepth == nil; case .front: front
+        case .depth: keepDepth && noDepth == nil && lensHasDepth; case .front: front
         default: false
         }
     }
@@ -174,12 +181,33 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         case .peaking: peaking = on; Preferences.peaking = on
         case .clipping: clipping = on; Preferences.warnClipping = on
         case .depth:
-            if on, let noDepth { return controls.refuse(noDepth) }
+            guard hasDepth else { return controls.refuse(noDepth ?? "") }
             keepDepth = on; capture?.keepDepth = on
+            if on { makeRoomForDepth() } else { undoRoomForDepth() }
         case .front: front = on; setFront(on)
         default: return
         }
         feel(on ? .fullStop : .tick)
+    }
+
+    /// Depth comes only with HEIF or JPEG at 12 MP on the 1× lens: turning it on sets those, and says so.
+    private func makeRoomForDepth() {
+        guard noDepth != nil || !lensHasDepth else { return }
+        if noDepth != nil {
+            beforeDepth = (format, size)
+            size = .twelve; capture?.size = size
+            format = format == .raw || format == .heif ? .heif : .jpeg; capture?.format = format
+        }
+        if !lensHasDepth, let wide = backs.first(where: { $0.zoom == 1 }) { choose(wide) }
+        controls.refuse("Depth is on: \(format.title), 12 MP, 1× lens.")
+    }
+    private func undoRoomForDepth() {
+        defer { beforeDepth = nil }
+        // Changed by hand since: that choice stays.
+        guard let before = beforeDepth, size == .twelve, format == .heif || format == .jpeg else { return }
+        size = before.size; capture?.size = size
+        format = before.format; capture?.format = format
+        controls.refuse("Depth is off: back to \(format.title), \(size == .full ? fullMegapixels : 12) MP.")
     }
 
     /// Set by hand, so the camera (or the film) is no longer as it comes: red.

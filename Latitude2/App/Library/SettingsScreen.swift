@@ -5,20 +5,21 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, frontScreen, display, haptics, storage, support, privacy, moreApps, about
+    case controls, button, frontScreen, display, haptics, storage, support, privacy, moreApps, about
 
     /// The list's plates, each under its header (`headers`, by index).
-    static let groups: [[SettingsCategory]] = [[.controls, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
+    static let groups: [[SettingsCategory]] = [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
     static let headers: [String?] = ["Camera", "This phone", "Help", nil]
 
-    /// The plates as shown: the front screen only on a foldable; More apps, Privacy and Support once AppInfo has something for them.
-    static func shown(hinged: Bool, apps: Bool = !AppInfo.otherApps.isEmpty,
+    /// The plates as shown: the front screen only on a foldable; Camera Control only on a phone with one; More apps, Privacy and Support once AppInfo has something for them.
+    static func shown(hinged: Bool, button: Bool = ButtonMode.hasButton, apps: Bool = !AppInfo.otherApps.isEmpty,
                       privacy: Bool = !AppInfo.privacy.isEmpty || AppInfo.privacyURL != nil,
                       support: Bool = !AppInfo.support.isEmpty || AppInfo.supportURL != nil || AppInfo.supportEmail != nil)
         -> [(header: String?, items: [SettingsCategory])] {
         zip(headers, groups).map { header, group in
             (header, group.filter {
                 switch $0 {
+                case .button: button
                 case .frontScreen: hinged
                 case .moreApps: apps
                 case .privacy: privacy
@@ -33,6 +34,7 @@ enum SettingsCategory: CaseIterable, Hashable {
     var title: String {
         switch self {
         case .controls: "Controls"
+        case .button: "Camera Control"
         case .frontScreen: "Front screen"
         case .display: "Display and HDR"
         case .haptics: "Haptics and sound"
@@ -46,6 +48,7 @@ enum SettingsCategory: CaseIterable, Hashable {
     var symbol: Mark {
         switch self {
         case .controls: .shutter
+        case .button: .button
         case .frontScreen: .duo
         case .display: .screen
         case .haptics: .haptics
@@ -76,6 +79,8 @@ struct SettingsScreen: View {
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
     @State private var keepDepth = Preferences.keepDepth
+    @State private var buttonMode = Preferences.buttonMode
+    @State private var buttonOwn = Preferences.buttonOwn
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
     @State private var colourRows: [ColourRow] = []
@@ -136,9 +141,11 @@ struct SettingsScreen: View {
     }
 
     /// What a category is set to, shown muted at the end of its row.
-    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false, hdrOnScreen: Bool = true) -> String {
+    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false, hdrOnScreen: Bool = true,
+                      button: ButtonMode = .everyday) -> String {
         switch c {
         case .controls: kept      // what each shot keeps; the hand is on the page
+        case .button: button.title
         case .frontScreen: frontScreen ? "On" : "Off"
         case .display: hdrOnScreen ? "HDR on" : "HDR off"
         case .haptics: clicks ? "Clicks on" : "Clicks off"
@@ -167,7 +174,7 @@ struct SettingsScreen: View {
 
     private func value(_ c: SettingsCategory) -> String {
         Self.value(c, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
-                   version: AppInfo.version, frontScreen: frontScreen, hdrOnScreen: hdrOnScreen)
+                   version: AppInfo.version, frontScreen: frontScreen, hdrOnScreen: hdrOnScreen, button: buttonMode)
     }
 
     /// A new mail to support, with the app's version and the phone's model under the space for the message.
@@ -391,6 +398,7 @@ struct SettingsScreen: View {
     @ViewBuilder private func content(_ c: SettingsCategory) -> some View {
         switch c {
         case .controls: controls
+        case .button: button
         case .frontScreen: front
         case .display: display
         case .haptics: haptics
@@ -413,6 +421,41 @@ struct SettingsScreen: View {
                 .padding(.bottom, 22)
             }
             saved
+        }
+    }
+
+    /// What a slide on the Camera Control changes: a set, or up to four of one's own.
+    private var button: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionLabel("Slide to change")
+            SettingsGroup {
+                ForEach(ButtonMode.allCases, id: \.self) { m in
+                    choiceRow(m.title, detail: Self.detail(m), on: buttonMode == m, of: "button") { buttonMode = m; Preferences.buttonMode = m }
+                }
+            }
+            if buttonMode == .own {
+                sectionLabel("Your own, up to \(ButtonMode.most)").padding(.top, 22)
+                SettingsGroup {
+                    ForEach(ButtonMode.picks, id: \.self) { c in
+                        let on = buttonOwn.contains(c), full = !on && buttonOwn.count >= ButtonMode.most
+                        choiceRow(c.name, detail: nil, on: on, of: c.rawValue) {
+                            buttonOwn = ButtonMode.picks.filter { $0 == c ? !on : buttonOwn.contains($0) }
+                            Preferences.buttonOwn = buttonOwn
+                        }
+                        .disabled(full).opacity(full ? 0.4 : 1)
+                    }
+                }
+            }
+            note("A press always takes the picture. A control this lens can't change, such as a fixed aperture, is left out.")
+            note("To open Film-Prograph with the button, choose it in the iPhone's Settings, Camera, Camera Control. On a locked iPhone a slide zooms.")
+        }
+    }
+    private static func detail(_ m: ButtonMode) -> String {
+        switch m {
+        case .everyday: "Zoom, exposure, film, last used"
+        case .manual: "Shutter, ISO, focus, white"
+        case .zoom: "One lens to the next"
+        case .own: "Pick up to \(ButtonMode.most)"
         }
     }
 

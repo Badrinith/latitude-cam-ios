@@ -16,7 +16,7 @@ Red means you set it. The A at the end of a scale gives it back to the camera. T
 
 To focus, tap the picture; slide across it for lighter or darker. To focus by hand, open Focus and slide; what is sharp is edged in red. Peaking keeps those edges on all the time, and Clipping keeps the stripes on what is too bright.
 
-Rest a finger on the shutter to lock exposure and focus, and lift it to take the picture. On an iPhone with Camera Control, slide on the button for zoom, exposure, film and the control you used last. To open Film-Prograph with the button, even from a locked iPhone, choose it in the iPhone's Settings, Camera, Camera Control. Photos taken while locked join your roll when you next open the app.
+Rest a finger on the shutter to lock exposure and focus, and lift it to take the picture. On an iPhone with Camera Control, slide on the button for zoom, exposure, film and the control you used last. Choose other controls in Settings, Camera Control. To open Film-Prograph with the button, even from a locked iPhone, choose it in the iPhone's Settings, Camera, Camera Control. Photos taken while locked join your roll when you next open the app.
 
 On the open iPhone Duo, Settings › Controls › Shutter hand moves the shutter to the other side.
 

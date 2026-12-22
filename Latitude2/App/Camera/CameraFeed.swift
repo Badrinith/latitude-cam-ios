@@ -547,7 +547,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private func showButton() {
         guard let session, session.supportsControls, let (all, onSelect) = button else { return }
         let wanted = all.enumerated().filter { $0.element.labels.count > 1 }.prefix(max(0, session.maxControlsCount))   // one stop is nothing to choose
-        let names = wanted.map { [$0.element.title] + $0.element.labels }
+        let names = wanted.map { [String($0.offset), $0.element.title] + $0.element.labels }   // the place too: a slide is told by it
         func stop(_ l: ButtonLadder) -> Int { min(max(l.selected, 0), l.labels.count - 1) }
         guard names != offered else {
             // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back; never the slide's own echo.
