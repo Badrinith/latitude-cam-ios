@@ -92,6 +92,26 @@ final class ViewfinderRendererTests: XCTestCase {
         XCTAssertTrue((1..<125).contains { red($0, 63) }, "the lit square's edge")
         XCTAssertFalse(red(63, 63)); XCTAssertFalse(red(3, 3))
     }
+    /// Ordinary contrast, not black on white: a step in focus is marked, the same step blurred over 30 pixels is not.
+    func testPeakingTellsSharpDetailFromABlurredEdge() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe; r.peaking = true
+        func marked(blur: Int) throws -> Bool {
+            let frame = try greyFrame(0, 128, 96), b = frame.buffer, t = try target(gpu, 128, 96)
+            CVPixelBufferLockBaseAddress(b, [])
+            let base = CVPixelBufferGetBaseAddress(b)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(b)
+            for y in 0..<96 { for x in 0..<128 {
+                let across = min(1, max(0, Double(x - 64 + blur / 2) / Double(blur)))
+                memset(base + y * row + x * 4, Int32(100 + 45 * across), 4)
+            } }
+            CVPixelBufferUnlockBaseAddress(b, [])
+            let done = expectation(description: "drawn"); XCTAssertTrue(r.draw(frame, into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+            var px = [UInt8](repeating: 0, count: 128 * 96 * 4)
+            t.getBytes(&px, bytesPerRow: 128 * 4, from: MTLRegionMake2D(0, 0, 128, 96), mipmapLevel: 0)
+            return (4..<124).contains { Int(px[(48 * 128 + $0) * 4 + 2]) - Int(px[(48 * 128 + $0) * 4]) > 60 }
+        }
+        XCTAssertTrue(try marked(blur: 1)); XCTAssertFalse(try marked(blur: 30))
+    }
     private func colourFrame(_ b: UInt8, _ g: UInt8, _ r: UInt8, _ w: Int = 64, _ h: Int = 48) throws -> CameraFrame {
         let frame = try greyFrame(0, w, h)
         CVPixelBufferLockBaseAddress(frame.buffer, [])

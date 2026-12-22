@@ -47,6 +47,33 @@ import XCTest
         XCTAssertEqual(Set(FilmControl.allCases.map(\.mark)).count, FilmControl.allCases.count)
     }
 
+    /// Every switch lights while it is on, goes out when it is off, and is remembered; one that cannot work says why and stays off.
+    func testEverySwitchShowsAndKeepsWhatItIs() async throws {
+        let (d, m, cam) = try await deck(); defer { cam.stop() }
+        Preferences.format = .heif; d.read(); d.hasFront = true
+        d.abilities = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48, depthCamera: true)
+        for c in d.items where c.isFlip {
+            let was = d.isOn(c); XCTAssertEqual(d.isSet(c), was, "\(c)")
+            d.pick(c); XCTAssertEqual(d.isOn(c), !was, "\(c)"); XCTAssertEqual(d.isSet(c), !was, "\(c)"); XCTAssertNil(d.open)
+            d.pick(c); XCTAssertEqual(d.isOn(c), was, "\(c)")
+        }
+        d.pick(.peaking); d.pick(.clipping); d.pick(.grid); XCTAssertTrue(Preferences.peaking); XCTAssertTrue(Preferences.warnClipping); XCTAssertTrue(Preferences.grid)
+        d.pick(.size); d.pick(.depth); XCTAssertFalse(d.isOn(.depth)); XCTAssertEqual(m.refusal, "Depth is saved with 12 MP shots only.")
+        d.abilities = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12); d.pick(.size); XCTAssertEqual(m.refusal, "This camera's largest is 12 MP.")
+        d.choose(.format, 2); XCTAssertEqual(d.brief(.format), "RAW"); XCTAssertEqual(m.refusal, StillPlan.note(.raw, d.size, abilities: d.abilities)); XCTAssertNotNil(m.refusal)
+    }
+
+    /// Each scale opens, and moves what it is for.
+    func testEveryScaleOpensAndSets() async throws {
+        let (d, _, cam) = try await deck(); defer { cam.stop() }
+        for c in d.items where !c.isFlip {
+            d.pick(c); XCTAssertEqual(d.open, c); d.fold(); XCTAssertNil(d.open, "\(c)")
+            guard c != .aperture, c != .film else { continue }                      // fixed on this lens; asked first
+            let to = d.labels(c).count / 2 + 1, was = d.value(c)
+            d.unfold(c); d.choose(c, min(to, d.labels(c).count - 1)); XCTAssertNotEqual(d.value(c), was, "\(c)"); d.fold()
+        }
+    }
+
     /// A slide on a scale moves it a stop a pitch, to the left for higher, and gives only a little past its ends.
     func testAChoiceTurnsWithTheFinger() async throws {
         let (d, _, cam) = try await deck(); defer { cam.stop() }

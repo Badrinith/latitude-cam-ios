@@ -14,7 +14,7 @@ Each hole in the film under the picture is a control. Tap one to open its scale 
 
 Red means you set it. The A at the end of a scale gives it back to the camera. The round A key leaves everything to the camera and closes the film's edge; tap it again and your settings come back. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.
 
-To focus, tap the picture; slide across it for lighter or darker. To focus by hand, open Focus and slide.
+To focus, tap the picture; slide across it for lighter or darker. To focus by hand, open Focus and slide; what is sharp is edged in red. Peaking keeps those edges on all the time, and Clipping keeps the stripes on what is too bright.
 
 Rest a finger on the shutter to lock exposure and focus, and lift it to take the picture. On an iPhone with Camera Control, slide on the button for zoom, exposure, film and the control you used last.
 

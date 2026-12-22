@@ -5,7 +5,7 @@ import Metal
 /// Red diagonal stripes: the sensor clipped (the linear frame at or above `LiveMeter.limit`), lost for good. Dark stripes running the
 /// other way: past the film's white limit, lost only in this print. A sparse white dot grid: under the film's black limit (stripes would
 /// hide the shadow detail). The film's limits are measured on the linear frame, in the stops the meter and its band use, so the two
-/// always agree. With `edges`, focus peaking too: red where neighbouring pixels differ sharply for their brightness. On screen only; the photo is never touched.
+/// always agree. With `edges`, focus peaking too: red where the detail is sharp. On screen only; the photo is never touched.
 struct ZebraPass {
     struct Marks: OptionSet {
         let rawValue: UInt32
@@ -35,13 +35,14 @@ struct ZebraPass {
         bool up = ((gid.x - gid.y + 12000u) / 12) % 2 == 0;           // the other way
         bool spot = gid.x % 12 < 3 && gid.y % 12 < 3;
         if ((limits.marks & 2) != 0) {
-            // The gradient over two pixels each way, against the brightness there, so a dim edge counts as a bright one does.
-            uint2 most = uint2(screen.get_width() - 1, screen.get_height() - 1);
+            // How sharply the brightness bends within a point or so of here, against the brightness there: fine detail in focus bends,
+            // while a blurred edge, however strong, only slopes.
+            uint2 most = uint2(screen.get_width() - 1, screen.get_height() - 1), step = uint2(max(2u, screen.get_width() / 600));
             const float3 weigh = float3(0.2126, 0.7152, 0.0722);
-            float l = dot(picture.read(uint2(gid.x - min(gid.x, 1u), gid.y)).rgb, weigh), r = dot(picture.read(uint2(min(gid.x + 1, most.x), gid.y)).rgb, weigh);
-            float t = dot(picture.read(uint2(gid.x, gid.y - min(gid.y, 1u))).rgb, weigh), b = dot(picture.read(uint2(gid.x, min(gid.y + 1, most.y))).rgb, weigh);
-            float edge = length(float2(r - l, b - t)) / (dot(c, weigh) + 0.12);
-            c = mix(c, red, smoothstep(0.22, 0.38, edge));
+            float m = dot(c, weigh), l = dot(picture.read(uint2(gid.x - min(gid.x, step.x), gid.y)).rgb, weigh), r = dot(picture.read(uint2(min(gid.x + step.x, most.x), gid.y)).rgb, weigh);
+            float t = dot(picture.read(uint2(gid.x, gid.y - min(gid.y, step.y))).rgb, weigh), b = dot(picture.read(uint2(gid.x, min(gid.y + step.y, most.y))).rgb, weigh);
+            float edge = length(float2(l + r - 2 * m, t + b - 2 * m)) / ((l + r + t + b) / 4 + 0.25);
+            c = mix(c, red, smoothstep(0.09, 0.17, edge));
         }
         if ((limits.marks & 1) != 0 && !isnan(stop)) {
             if (stop >= limits.sensor) { if (down) c = mix(c, red, 0.4); }

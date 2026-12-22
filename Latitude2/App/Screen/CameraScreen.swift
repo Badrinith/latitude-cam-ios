@@ -183,9 +183,9 @@ struct CameraScreen: View {
 
     private var marked: some View {
         followed
-        // Lost highlights and shadows are marked only while a control turns; sharp edges while the focus scale is up.
-        .onChange(of: controls?.isTurning ?? false) { (_: Bool, on: Bool) in renderer.zebra = on && Preferences.warnClipping }
-        .onChange(of: controls?.rings == .focus && deck?.peaking == true) { (_: Bool, on: Bool) in renderer.peaking = on }
+        // Clipping and Peaking keep their marks on the picture; without them they show while a control turns, and while the focus scale is up.
+        .onChange(of: deck?.clipping == true || controls?.isTurning == true, initial: true) { (_: Bool, on: Bool) in renderer.zebra = on }
+        .onChange(of: deck?.peaking == true || controls?.rings == .focus, initial: true) { (_: Bool, on: Bool) in renderer.peaking = on }
         .onChange(of: [deck?.lensTurns ?? 0, status == .running ? 1 : 0, hinge == .none ? 0 : 1], initial: true) { readAbilities() }
         .onChange(of: controls?.shots ?? 0) { (_: Int, _: Int) in
             blink = true
@@ -391,7 +391,7 @@ struct CameraScreen: View {
     private func readAbilities() {
         guard let deck else { return }
         if status == .running, let lens = (source as? LensCamera)?.lens, lens != deck.lens, !deck.isMacro, !deck.isZooming { deck.readLens() }
-        deck.hasDepth = abilities.depthCamera; deck.fullMegapixels = abilities.fullMegapixels; deck.hasFront = hinge != .none
+        deck.abilities = abilities; deck.hasFront = hinge != .none
     }
 
     private func screen(_ layout: FilmLayout, _ tap: AmbientTap, _ deck: FilmDeck) -> some View {
@@ -419,8 +419,9 @@ struct CameraScreen: View {
                             ZStack { if blink { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
                                 .animation(.easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
                         }
-                        .overlay { if deck.lift > 0 { Color.black.opacity(0.35 * deck.lift).contentShape(.rect).onTapGesture { deck.layOut(false) }.accessibilityHidden(true) } }
+                        .overlay { if deck.lift > 0 { Color.black.opacity(0.35 * deck.lift).contentShape(.rect).onTapGesture { deck.layOut(false) } } }
                         .place(p)
+                        .accessibilityHidden(deck.lift > 0)      // the sheet of controls lies over it
                         .transaction(value: p.width > p.height) { $0.animation = nil }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
                     FilmSheetRows(deck: deck, layout: layout).offset(x: b.minX)
                     FilmBand(deck: deck, layout: layout).offset(x: b.minX, y: b.minY)

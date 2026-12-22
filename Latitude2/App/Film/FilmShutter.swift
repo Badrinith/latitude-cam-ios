@@ -89,7 +89,7 @@ struct RollRing: View {
         .frame(width: 118 * scale, height: 118 * scale)
         .rotationEffect(.degrees(-10 * min(max(wind, 0), 1)))
         .allowsHitTesting(false)
-        .accessibilityElement().accessibilityLabel("Roll").accessibilityValue("\(taken) taken")
+        .accessibilityHidden(true)      // the film's edge says the frame; this would lie over the button
     }
 }
 

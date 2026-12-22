@@ -81,7 +81,7 @@ enum Preferences {
     }
     /// Sharp edges are marked in the viewfinder while focus is set by hand.
     static var peaking: Bool {
-        get { defaults.object(forKey: "latitude2.peaking") as? Bool ?? true }
+        get { defaults.bool(forKey: "latitude2.peaking") }
         set { defaults.set(newValue, forKey: "latitude2.peaking") }
     }
     /// Thirds and a level line over the picture.
@@ -91,7 +91,7 @@ enum Preferences {
     }
     /// Lost highlights and shadows are striped while a ring turns.
     static var warnClipping: Bool {
-        get { defaults.object(forKey: "latitude2.warnClipping") as? Bool ?? true }
+        get { defaults.bool(forKey: "latitude2.warnClipping") }
         set { defaults.set(newValue, forKey: "latitude2.warnClipping") }
     }
 }

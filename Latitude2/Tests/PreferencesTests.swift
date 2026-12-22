@@ -61,8 +61,8 @@ final class PreferencesTests: XCTestCase {
     }
     func testTheShootingOptions() {
         XCTAssertEqual(Preferences.timer, 0); XCTAssertEqual(Preferences.bracket, 0)
-        XCTAssertTrue(Preferences.peaking); XCTAssertFalse(Preferences.grid); XCTAssertTrue(Preferences.warnClipping)
-        Preferences.timer = 10; Preferences.bracket = 2; Preferences.peaking = false
-        XCTAssertEqual(Preferences.timer, 10); XCTAssertEqual(Preferences.bracket, 2); XCTAssertFalse(Preferences.peaking)
+        XCTAssertFalse(Preferences.peaking); XCTAssertFalse(Preferences.grid); XCTAssertFalse(Preferences.warnClipping)
+        Preferences.timer = 10; Preferences.bracket = 2; Preferences.peaking = true
+        XCTAssertEqual(Preferences.timer, 10); XCTAssertEqual(Preferences.bracket, 2); XCTAssertTrue(Preferences.peaking)
     }
 }

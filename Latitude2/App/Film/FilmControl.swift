@@ -87,9 +87,12 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     // MARK: What is set
 
     @ObservationIgnored var capture: CaptureModel?
-    var hasDepth = false
+    /// What this lens and this phone can take.
+    var abilities = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 48)
+    var hasDepth: Bool { abilities.depthCamera }
+    private var noDepth: String? { SettingsScreen.depthReason(format, size, abilities: abilities) }
     var hasFront = false
-    var fullMegapixels = 48
+    var fullMegapixels: Int { abilities.fullMegapixels }
     var setFront: (Bool) -> Void = { _ in }
     var front = Preferences.frontScreen
     private(set) var timer = Preferences.timer
@@ -141,7 +144,9 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         case .film: preview(FilmStock.all[i])
         case .timer: timer = Self.timers[i]; Preferences.timer = timer
         case .bracket: bracket = Self.brackets[i]; Preferences.bracket = bracket
-        case .format: format = Self.formats[i]; capture?.format = format
+        case .format:
+            format = Self.formats[i]; capture?.format = format
+            if let note = StillPlan.note(format, size, abilities: abilities) { controls.refuse(note) }      // what is kept instead
         default: break
         }
     }
@@ -152,8 +157,8 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     }
     func isOn(_ c: FilmControl) -> Bool {
         switch c {
-        case .size: size == .full; case .histogram: histogram; case .print: print; case .grid: grid; case .peaking: peaking; case .clipping: clipping
-        case .depth: keepDepth; case .front: front
+        case .size: size == .full && fullMegapixels > 12; case .histogram: histogram; case .print: print; case .grid: grid; case .peaking: peaking; case .clipping: clipping
+        case .depth: keepDepth && noDepth == nil; case .front: front
         default: false
         }
     }
@@ -168,7 +173,9 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         case .grid: grid = on; Preferences.grid = on
         case .peaking: peaking = on; Preferences.peaking = on
         case .clipping: clipping = on; Preferences.warnClipping = on
-        case .depth: keepDepth = on; capture?.keepDepth = on
+        case .depth:
+            if on, let noDepth { return controls.refuse(noDepth) }
+            keepDepth = on; capture?.keepDepth = on
         case .front: front = on; setFront(on)
         default: return
         }
@@ -182,9 +189,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         case .shutter, .aperture, .iso, .focus, .white: !controls.isAutomatic(c.key!) && controls.dial.ladders[c.key!]?.isFixed == false
         case .timer: timer > 0
         case .bracket: bracket > 0
-        case .histogram: histogram
-        case .grid: grid
-        default: false
+        default: c.isFlip && isOn(c)
         }
     }
     /// The value in a perforation: as few characters as say it.
@@ -193,7 +198,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         case .film: stock.name.split(separator: " ").last.map(String.init) ?? stock.name
         case .exposure, .tint: controls.dial.stop(for: c.key!).label
         case .focus, .white: controls.isAutomatic(c.key!) ? "A" : controls.face(c.key!).value.replacingOccurrences(of: "K", with: "")
-        case .size: size == .full ? "\(max(48, fullMegapixels))" : "12"
+        case .size: isOn(.size) ? "\(fullMegapixels)" : "12"      // what this camera really takes
         case .timer, .bracket, .format: labels(c)[index(c)].replacingOccurrences(of: "Off", with: "–").replacingOccurrences(of: " s", with: "")
         case .shutter, .aperture, .iso: controls.face(c.key!).value
         default: isOn(c) ? "On" : "–"
@@ -259,8 +264,8 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         guard open != nil, !UIAccessibility.isVoiceOverRunning else { return }
         idle = Task { [weak self] in
             try? await Task.sleep(for: .seconds(self?.open == .film ? 3 : 1.9))
-            guard !Task.isCancelled, let self, !controls.asksWhite, held == nil else { return }
-            if controls.isTurning { later() } else { fold() }
+            guard !Task.isCancelled, let self, held == nil else { return }
+            if controls.isTurning || controls.asksWhite { later() } else { fold() }
         }
     }
 
