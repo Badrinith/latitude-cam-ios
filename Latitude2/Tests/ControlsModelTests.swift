@@ -77,14 +77,25 @@ import LatitudeKit
         XCTAssertEqual(m.refusal, "This lens's aperture is fixed at ƒ1.8.")
     }
     func testApertureVariesOnlyWithMoreThanOneStop() {
-        XCTAssertFalse(spied().0.apertureVaries)
+        XCTAssertFalse(spied().0.dial.ladders[.aperture]?.autoIndex != nil)
         let spy = Spy(); spy.limits.apertureStops = [1.4, 2, 2.8, 4]; spy.limits.abilities.hasVariableAperture = true
         let m = ControlsModel(camera: spy, feel: Feels(), reduceMotion: { false })
-        XCTAssertTrue(m.apertureVaries)
+        XCTAssertTrue(m.dial.ladders[.aperture]?.autoIndex != nil)
         m.light(.aperture); m.step(2); XCTAssertEqual(m.keys[ControlKey.aperture.rawValue].value, "ƒ2")
         spy.onLimits?(CameraLimits(abilities: spy.limits.abilities, shutterFastest: 1.0 / 8000, shutterSlowest: 1.0 / 30, isoLowest: 32,
                                    isoHighest: 6400, apertureStops: [2.2, 2.2], kelvinCoolest: 2800, kelvinWarmest: 8400, canSetFocus: true))
-        XCTAssertFalse(m.apertureVaries, "one stop twice is still one stop")
+        XCTAssertFalse(m.dial.ladders[.aperture]?.autoIndex != nil, "one stop twice is still one stop")
+    }
+    func testAKeyIsFeltOnceAndAStoppedCoastLetsTheValueGo() async throws {
+        let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
+        m.press(); m.show(.focus)
+        XCTAssertEqual(feels.played, [.keyClick])
+        m.show(.main); m.light(.shutter); m.dragBegan(); m.dragged(byDegrees: 12); m.dragEnded(velocity: 3000)
+        XCTAssertTrue(m.dial.isCoasting); XCTAssertTrue(m.isTurning)
+        m.toggleAutomatic(.shutter)
+        XCTAssertFalse(m.dial.isCoasting)
+        try await Task.sleep(for: .milliseconds(1100))
+        XCTAssertFalse(m.isTurning)
     }
     func testTurningRaisesTheValueChipUntilShortlyAfterTheLastStep() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()

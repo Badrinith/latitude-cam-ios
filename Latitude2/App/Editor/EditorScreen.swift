@@ -499,9 +499,12 @@ struct EditorScreen: View {
         StampDate(shotAt) == nil ? "This photo has no date." : "Shows the day the photo was taken."
     }
 
+    /// The crop's own geometry, which the window moves with; the Crop tab also holds the lens corrections, which leave it alone.
+    nonisolated static func movesCrop(_ t: Tool) -> Bool { Tool.tools(.crop).contains { $0.key == t.key } }
+
     private func ring(_ t: Tool) -> ToolRing {
         let lo = t.range.lowerBound, span = t.range.upperBound - lo
-        let v = model.recipe[keyPath: t.key], crop = group == .crop
+        let v = model.recipe[keyPath: t.key], crop = Self.movesCrop(t)
         func set(_ new: Double) {
             let snapped = Tool.snap(new, t)
             guard snapped != model.recipe[keyPath: t.key] else { return }
@@ -514,7 +517,7 @@ struct EditorScreen: View {
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
                           reset: { if crop { model.endGesture(); set(Recipe.neutral[keyPath: t.key]) } else { model.resetTool(t) } },
                           adjust: { set(model.recipe[keyPath: t.key] + Double($0) * t.step) }, hint: t.hint,
-                        scale: scale(t), changed: abs(v - (t.resetsTo ?? Recipe.neutral[keyPath: t.key])) > t.step / 2)
+                        scale: scale(t), changed: abs(v - (t.resetsTo ?? Recipe.neutral[keyPath: t.key])) > t.step / 2, isLive: { model.gesturing })
     }
 
     /// The panel's sliders: the group's, the chosen band's for the Mixer, and in Crop the perspective pair only once asked for.
@@ -574,7 +577,7 @@ struct EditorScreen: View {
                               var s = Tool.slider(kelvin: k)
                               repeat { s += 0.01 * Double(d) } while Tool.kelvin(slider: s) == k && s > 0 && s < 1
                               set(Tool.kelvin(slider: s))
-                        }, scale: .kelvin, changed: model.recipe.temperature != nil)
+                        }, scale: .kelvin, changed: model.recipe.temperature != nil, isLive: { model.gesturing })
     }
 
     /// A swatch's value for VoiceOver: what the band is set to, or "Unchanged".
@@ -601,7 +604,7 @@ struct EditorScreen: View {
                 Circle().fill(Self.bandColour(b))
                     .frame(width: 28, height: 28)
                     .overlay { if b == band { Circle().strokeBorder(ControlStyle.text, lineWidth: 2.5).padding(-5).matchedGeometryEffect(id: "band", in: space) } }
-                    .frame(minWidth: 34, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .frame(maxWidth: spread ? .infinity : nil)
                     .contentShape(.rect)
             }

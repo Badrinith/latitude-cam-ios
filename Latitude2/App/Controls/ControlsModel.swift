@@ -28,7 +28,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         didSet {
             guard isPro != oldValue else { return }
             Preferences.pro = isPro
-            if isPro { play(dial.light(.shutter)) } else { rings = .main; returnToAutomatic(); play(dial.light(.exposure)) }
+            if isPro { relight(.shutter) } else { rings = .main; returnToAutomatic(); relight(.exposure) }
         }
     }
 
@@ -40,12 +40,11 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// The focus and WB keys: their rings come up (in Pro, which they turn on), or, up already, go away again.
     func show(_ wanted: Rings) {
-        feel.play(.keyClick)
         let next = rings == wanted ? .main : wanted
         if next != .main { isPro = true }
         rings = next
         whiteTurned = false
-        play(dial.light(next == .focus ? .focus : next == .white ? .whiteBalance : isPro ? .shutter : .exposure))
+        relight(next == .focus ? .focus : next == .white ? .whiteBalance : isPro ? .shutter : .exposure)
     }
 
     /// Exposure compensation in stops, in thirds within ±3.
@@ -140,14 +139,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// The camera chooses this key's value: its A is lit.
     func isAutomatic(_ key: ControlKey) -> Bool { dial.stop(for: key).value == nil }
 
-    /// The lens has more than one aperture to choose (the iPhone 18 Pro's variable aperture): its ladder has an automatic stop.
-    var apertureVaries: Bool { dial.ladders[.aperture]?.autoIndex != nil }
 
     /// Both the shutter and ISO are set by hand (or the camera is holding them): only then does the meter's offset say anything.
     var showsMeter: Bool { isPro && !isAutomatic(.shutter) && plan.marks[.iso] != .auto || isPro && !isAutomatic(.iso) }
-
-    /// The meter's offset in stops (positive is over); nil until the camera reports.
-    var meterStops: Double? { readback?.meterOffset.isFinite == true ? readback?.meterOffset : nil }
 
     /// The meter's offset in thirds of a stop, as the readout shows it: "EV 0", "EV −⅓", "EV +1⅔"; "EV —" until the camera reports.
     var ev: String {
@@ -214,7 +208,15 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     // MARK: - Hand
 
-    func light(_ key: ControlKey) { if key != dial.lit { play(dial.light(key)) } }
+    func light(_ key: ControlKey) { if key != dial.lit { play(relight(key)) } }
+
+    /// Moves to another key. The finger or coast on the old one no longer turns anything. Its click is the caller's to play: a key
+    /// that calls this has clicked under the finger already.
+    @discardableResult private func relight(_ key: ControlKey) -> [ControlFeel] {
+        let feels = dial.light(key)
+        if !feels.isEmpty { fingerOnDial = false; settled() }
+        return feels
+    }
 
     /// The first movement of a ring the camera was setting: it starts from the value in use now, never from the end of the scale.
     /// Kelvin and tint are one white, so they are taken over together.
@@ -229,7 +231,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// A ring's A: back to the camera's choice, or, automatic already, hold the value in use now.
     func toggleAutomatic(_ key: ControlKey) {
-        play(dial.light(key))
+        relight(key)
         guard turns(newGesture: true) else { return }
         if isAutomatic(key) {
             takeOver()
@@ -239,6 +241,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
             dial.home(key)
             if key == .whiteBalance { dial.home(.tint) }
             feel.play(.autoStop)
+            settled()
         }
         send()
     }
@@ -255,6 +258,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// Every ring automatic, exposure 0, the lens rest's hold released.
     private func returnToAutomatic() {
         for key in ControlKey.allCases { dial.home(key) }
+        settled()
         cardTask?.cancel()
         if isLocked { isLocked = false; unlockIfIdle() }
         send()
@@ -265,6 +269,9 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     func dragCancelled() { fingerOnDial = false; play(dial.cancel()); turned() }
     func tick(seconds: Double) { guard turns() else { return }; play(dial.coast(seconds: seconds)); turned() }
     func step(_ by: Int) { guard turns(newGesture: true) else { return }; takeOver(); play(dial.step(by)); turned() }
+
+    /// A coast stopped by something other than the ring: the value shown over the picture is let go as after any turn.
+    private func settled() { if isTurning { turned() } }
 
     /// Keeps `isTurning` up while a finger is on the dial or it coasts, and lets it fall 0.8 s after the last movement.
     private func turned() {
@@ -312,17 +319,13 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// A button going down under the finger: the click is felt on the way down.
     func press() { feel.play(.keyClick) }
 
-    /// A swipe passing a detent, such as the next film on the cartridge.
-    func detent() { feel.play(.tick) }
-    /// A step asked past the end of a list, such as the last film: the end stop.
-    func wall() { feel.play(.wall) }
-
     func lensRested() {
         guard !isLocked else { return }
         if countdown != nil { return cancelTimer() }          // a second press calls the self-timer off
         guard lensIsRefusing == nil, !bracketing else { return feel.play(.refused) }
         if measuresWhite { return measureWhite() }
         play(dial.cancel())                       // a drag or coast in progress stops where it is, before the hold
+        settled()
         camera.setLocked(true)
         isLocked = true
         feel.play(.lockBump)
@@ -377,7 +380,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         applyMeasured(kelvin: white.kelvin, tint: white.tint)
         feel.play(.lockBump)
         rings = .main
-        play(dial.light(.shutter))
+        relight(.shutter)
         let tint = Int(white.tint.rounded()), set = dial.stop(for: .whiteBalance).value ?? white.kelvin
         show("White set, \(Self.whole(set)) K", saying: "White set from the grey card: \(Self.whole(set)) K, tint \(tint < 0 ? "\u{2212}" : "+")\(abs(tint)).")
     }

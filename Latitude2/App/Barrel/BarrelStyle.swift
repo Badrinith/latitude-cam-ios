@@ -131,7 +131,6 @@ struct RingFace: View, Animatable {
     let marks: [RingMark]
     let look: RingLook
     var turned: Double = 0          // degrees the figures are turned to read upright
-    var dimmed = false              // nothing to turn: a fixed aperture
     var reading: String?            // stands under the index instead of the nearest mark's own
     var clear: CGFloat = 86         // kept free of figures for the ring's name
 
@@ -200,7 +199,6 @@ struct RingFace: View, Animatable {
             text.shading = .color(ink)
             c.draw(text, at: CGPoint(x: R, y: (face - long) / 2 + 2), anchor: .center)
         }
-        if dimmed { return }
         c.fill(Path(CGRect(x: R - 1.2, y: face - long, width: 2.4, height: H - face + long)), with: .color(Barrel.index))
         var tri = Path()
         tri.move(to: CGPoint(x: R - 6, y: 0)); tri.addLine(to: CGPoint(x: R + 6, y: 0)); tri.addLine(to: CGPoint(x: R, y: 7)); tri.closeSubpath()

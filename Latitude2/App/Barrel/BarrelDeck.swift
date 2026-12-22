@@ -8,6 +8,7 @@ struct ControlRing: View {
 
     @GestureState private var touching = false
     @State private var lastX: CGFloat?           // where the finger was; nil between turns
+    @State private var moved = false             // it has gone far enough to be a turn, not a tap
     @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColour
@@ -29,6 +30,7 @@ struct ControlRing: View {
                 .overlay(alignment: .leading) { RingTitle(look: look).frame(width: 72, alignment: Int(degrees) % 180 == 0 ? .leading : .center).padding(.leading, (Int(degrees) % 180 == 0 ? 14 : 0) + line).offset(y: -geo.size.height * 0.16) }
                 .overlay(alignment: .trailing) { end(automatic: automatic).padding(.trailing, line) }
         }
+        .onDisappear { if lastX != nil { lastX = nil; if model.dial.lit == key { model.dragCancelled() } } }     // the photo just taken took its place
         .onChange(of: touching) { _, down in
             // The system took the touch: no onEnded came. A turn of the run loop later, so a normal end always comes first.
             guard !down else { return }
@@ -81,11 +83,13 @@ struct ControlRing: View {
             .onChanged { g in
                 guard let ladder else { return }
                 guard let last = lastX else {
-                    lastX = g.startLocation.x
+                    lastX = g.startLocation.x; moved = false
                     model.light(key); model.dragBegan()
                     return
                 }
                 guard model.dial.lit == key else { return }          // another ring was taken up: this one lets go
+                guard moved || abs(g.location.x - last) >= 4 else { return }
+                guard moved else { moved = true; lastX = g.location.x; return }     // it turns from here, so it does not jump
                 lastX = g.location.x
                 model.dragged(byDegrees: look.stops(dx: g.location.x - last, width: width) * ladder.degreesPerStop)
             }
@@ -93,7 +97,7 @@ struct ControlRing: View {
                 guard lastX != nil, let ladder else { return }
                 lastX = nil
                 guard model.dial.lit == key else { return }
-                let speed = look.stops(dx: g.velocity.width, width: width) * ladder.degreesPerStop
+                let speed = !moved ? 0 : look.stops(dx: g.velocity.width, width: width) * ladder.degreesPerStop
                 model.dragEnded(velocity: ControlStyle.releaseVelocity(speed, degreesPerStop: ladder.degreesPerStop))
             }
     }
@@ -219,7 +223,7 @@ struct BarrelDeck: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Button { withAnimation(ringSwap) { model.isPro.toggle() } } label: { Text("Pro").font(Barrel.din(19)).upright() }
-                .buttonStyle(BarrelKeyStyle(lit: model.isPro))
+                .buttonStyle(BarrelKeyStyle(lit: model.isPro, onPress: model.press))
                 .accessibilityLabel("Pro controls").accessibilityValue(model.isPro ? "on" : "off")
                 .accessibilityHint(model.isPro ? "Turns every ring back to automatic." : "Shows the aperture, shutter and ISO rings.")
                 .accessibilityShowsLargeContentViewer { Text("Pro") }
@@ -255,6 +259,7 @@ struct BarrelDeck: View {
                 Color.clear.onChange(of: time.date) { was, now in model.tick(seconds: min(0.05, now.timeIntervalSince(was))) }
             }
         }
+        .onDisappear { if model.dial.isCoasting { model.dragCancelled() } }      // a panel or page took the deck's place
     }
 
     private var ringSwap: Animation? { Motion.of(Motion.slide, reduceMotion) }
@@ -303,7 +308,7 @@ struct BarrelDeck: View {
     private func modeKey(_ rings: ControlsModel.Rings, _ name: String, @ViewBuilder label: () -> some View) -> some View {
         let on = model.rings == rings
         return Button { withAnimation(ringSwap) { model.show(rings) } } label: { label().upright() }
-            .buttonStyle(BarrelKeyStyle(lit: on))
+            .buttonStyle(BarrelKeyStyle(lit: on, onPress: model.press))
             .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
             .accessibilityHint(on ? "Brings the exposure rings back." : "Shows the \(name.lowercased()) ring.")
             .accessibilityShowsLargeContentViewer { Text(name) }

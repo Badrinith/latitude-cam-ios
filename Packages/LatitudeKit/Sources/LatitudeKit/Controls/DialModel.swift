@@ -64,9 +64,10 @@ public struct DialModel: Sendable, Equatable {
 
     /// Clears the key's allowed stops, whose indices belonged to the old ladder: callers must re-send `setAllowed` after it.
     public mutating func setLadder(_ ladder: Ladder) -> [ControlFeel] {
-        let old = stop(for: ladder.key)
+        // A lens with one aperture states it without anyone having set it: that is not a choice to carry over.
+        let wasFixed = ladders[ladder.key]?.isFixed ?? true, old = stop(for: ladder.key)
         ladders[ladder.key] = ladder
-        index[ladder.key] = old.value.map { ladder.index(nearest: $0) } ?? ladder.autoIndex ?? 0
+        index[ladder.key] = (wasFixed ? nil : old.value.map { ladder.index(nearest: $0) }) ?? ladder.autoIndex ?? 0
         allowed[ladder.key] = nil
         if ladder.key == lit { rest() }
         return []
@@ -100,7 +101,8 @@ public struct DialModel: Sendable, Equatable {
     }
 
     public mutating func endDrag(velocity degreesPerSecond: Double, reduceMotion: Bool) -> [ControlFeel] {
-        guard isDragging else { return [] }
+        // Stopped under the finger (the shutter was pressed) and turned on since: it still ends in a detent.
+        guard isDragging else { return isCoasting ? [] : settle() }
         isDragging = false
         let v = Self.finite(degreesPerSecond)
         if pastEnd != 0, v != 0, v.sign != pastEnd.sign { pastEnd = 0; turn = 0 }   // a flick away from an end leaves it at once

@@ -53,43 +53,12 @@ enum ControlStyle {
     static let text = Color(hex: 0xF3F3F1)
     static let muted = Color(hex: 0xA6A9AD)
     static let contrastEdge: CGFloat = 2            // Increase Contrast: every control's edge, in the text colour
-    /// A value set in the monospaced face, with two exceptions so every glyph matches the digits: the aperture's "ƒ" in SF Pro at 90%
-    /// (the monospaced ƒ is a wide hooked glyph), and white balance's "K" at 70%, so the key and the dial can both keep it.
-    static func valueText(_ value: String, size: CGFloat, weight: Font.Weight) -> Text {
-        let mono = Font.system(size: size, weight: weight, design: .monospaced).monospacedDigit()
-        if value.hasPrefix("ƒ") {
-            return Text("\(Text("ƒ").font(.system(size: size * 0.9, weight: weight)))\(Text(value.dropFirst()).font(mono))")
-        }
-        if value.hasSuffix("K"), Int(value.dropLast()) != nil {
-            return Text("\(Text(value.dropLast()).font(mono))\(Text("K").font(.system(size: size * 0.7, weight: weight, design: .monospaced)))")
-        }
-        return Text(value).font(mono)
-    }
-
 }
 
 extension View {
     /// Puts the view at `rect`, in the coordinates of a top-leading, full-screen ZStack.
     func place(_ rect: CGRect) -> some View {
         frame(width: max(0, rect.width), height: max(0, rect.height)).offset(x: rect.minX, y: rect.minY)
-    }
-
-    /// A soft shadow cast only outside `shape`, so it never darkens the glass it belongs to.
-    /// No shadow at all when `color` is nil (Increase Contrast).
-    func outerShadow<S: Shape>(_ shape: S, color: Color?, radius: CGFloat, y: CGFloat) -> some View {
-        background {
-            if let color {
-                shape.fill(color)
-                .blur(radius: radius)
-                .offset(y: y)
-                .mask {
-                    Rectangle().padding(-4 * radius - abs(y))
-                        .overlay { shape.blendMode(.destinationOut) }
-                        .compositingGroup()
-                }
-                .allowsHitTesting(false)
-            }
-        }
     }
 }
 

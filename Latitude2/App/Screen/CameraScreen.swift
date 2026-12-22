@@ -187,7 +187,7 @@ struct CameraScreen: View {
         followed
         // Lost highlights and shadows are marked only while a ring turns; sharp edges while the focus ring is up.
         .onChange(of: controls?.isTurning ?? false) { (_: Bool, on: Bool) in renderer.zebra = on && Preferences.warnClipping }
-        .onChange(of: controls?.rings == .focus) { (_: Bool, on: Bool) in renderer.peaking = on && Preferences.peaking }
+        .onChange(of: controls?.rings == .focus) { (_: Bool, _: Bool) in markFocus() }
         .onChange(of: controls?.isLocked ?? false) { (_: Bool, on: Bool) in if on { preview.dismiss() } }
         .onChange(of: controls?.shots ?? 0) { (_: Int, _: Int) in
             blink = true
@@ -236,6 +236,7 @@ struct CameraScreen: View {
     private func reopen() {
         frontScreen = Preferences.frontScreen
         hdr = Preferences.hdrOnScreen
+        markFocus()
         firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
         guard !firstRun, scenePhase == .active else { return }   // coming back to the app, or the tour's end, starts it instead
         if let tap { begin(tap) }
@@ -276,7 +277,7 @@ struct CameraScreen: View {
     private func open(_ c: Cover) {
         guard isFree() else { return }
         preview.dismiss()
-        panel = nil
+        closePanel()
         cover = c
     }
 
@@ -372,8 +373,12 @@ struct CameraScreen: View {
         }
     }
 
+    /// Sharp edges are marked while the focus ring is up, if the menu asks for it.
+    private func markFocus() { renderer.peaking = controls?.rings == .focus && Preferences.peaking }
+
     private func closePanel() {
         panel = nil
+        markFocus()
         renderer.recipe = capture?.liveRecipe ?? renderer.recipe     // a film only looked at goes back to the roll's
     }
 

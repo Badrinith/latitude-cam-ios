@@ -89,4 +89,17 @@ final class DialModelTests: XCTestCase {
         XCTAssertEqual(m.setLadder(.shutter(fastest: 1.0 / 2000, slowest: 1.0 / 50)), []); XCTAssertEqual(m.stop.label, "1/60")
         XCTAssertEqual(m.setLadder(.shutter(fastest: 1.0 / 2000, slowest: 1.0 / 125)), []); XCTAssertEqual(m.stop.label, "1/125")
     }
+
+    func testAFixedLensesApertureIsNotCarriedToAVariableOne() {
+        var d = DialModel(ladders: [.aperture: .aperture(stops: [2.2])], lit: .aperture)
+        _ = d.setLadder(.aperture(stops: [1.4, 2, 2.8, 4]))
+        XCTAssertNil(d.stop(for: .aperture).value)
+    }
+
+    func testATurnStoppedUnderTheFingerStillEndsInADetent() {
+        var d = DialModel(ladders: [.iso: .iso(lowest: 50, highest: 6400)], lit: .iso)
+        _ = d.beginDrag(); _ = d.drag(byDegrees: 13); _ = d.cancel(); _ = d.drag(byDegrees: 8)
+        _ = d.endDrag(velocity: 0, reduceMotion: false)
+        XCTAssertEqual(d.position(of: .iso), d.position(of: .iso).rounded())
+    }
 }

@@ -7,7 +7,6 @@ struct BarrelPanel<Content: View, Foot: View>: View {
     let close: () -> Void
     @ViewBuilder var content: Content
     @ViewBuilder var foot: Foot
-    @Environment(\.uprightDegrees) private var degrees
 
     var body: some View {
         TurnedLayer {
@@ -33,11 +32,11 @@ extension EnvironmentValues { @Entry var panelScroll: ScrollViewProxy? }
 /// A panel's one main action, amber.
 struct BarrelAction: View {
     let title: String
-    var isQuiet = false
     let action: () -> Void
+    @Environment(\.feel) private var feel
     var body: some View {
         Button(action: action) { Text(title).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 14) }
-            .buttonStyle(BarrelKeyStyle(lit: !isQuiet)).frame(height: 48)
+            .buttonStyle(BarrelKeyStyle(lit: true, onPress: { feel(.keyClick) })).frame(height: 48)
     }
 }
 
@@ -46,9 +45,10 @@ struct BarrelIcon: View {
     let symbol: String, label: String
     var lit = false
     let action: () -> Void
+    @Environment(\.feel) private var feel
     var body: some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 19, weight: .semibold)) }
-            .buttonStyle(BarrelKeyStyle(lit: lit)).frame(width: 48, height: 48)
+            .buttonStyle(BarrelKeyStyle(lit: lit, onPress: { feel(.keyClick) })).frame(width: 48, height: 48)
             .accessibilityLabel(label).accessibilityShowsLargeContentViewer { Label(label, systemImage: symbol) }
     }
 }
@@ -229,7 +229,7 @@ struct OptionsPanel: View {
                     HStack(spacing: 10) { CameraMark("gearshape", size: 17, weight: .medium).foregroundStyle(Barrel.quiet).frame(width: 26); Text("Settings"); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Barrel.quiet) }
                         .font(.body).foregroundStyle(.white).padding(.horizontal, 14).frame(minHeight: 50).background(Color(hex: 0x141517), in: .rect(cornerRadius: 14))
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressStyle(click: .keyClick))
             }
         } foot: { BarrelAction(title: "Done", action: close) }
     }

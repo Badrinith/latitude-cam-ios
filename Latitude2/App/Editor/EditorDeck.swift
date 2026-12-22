@@ -94,6 +94,8 @@ struct ToolRing: View {
     var scale = RingScale.hundred
     /// Away from home: its cell's value is amber and the ring offers the way back.
     var changed = false
+    /// False once something else ended the edit under way (Undo, Reset, Paste): a turn or coast still going must not write over it.
+    var isLive: () -> Bool = { true }
 
     static let height: CGFloat = 62
 
@@ -157,10 +159,11 @@ struct ToolRing: View {
             .updating($touching) { _, down, _ in down = true }
             .onChanged { g in
                 guard case .held(let from, let x) = phase else {
-                    if phase == .still { begin() }                       // a finger on a coasting ring carries on the same turn
+                    if phase == .still || !isLive() { begin() }                       // a finger on a coasting ring carries on the same turn
                     phase = .held(from: position, x: g.location.x)
                     return
                 }
+                guard isLive() else { phase = .still; return }
                 go(to: from + look.stops(dx: g.location.x - x, width: width) / scale.units)
             }
             .onEnded { g in
@@ -180,6 +183,7 @@ struct ToolRing: View {
     /// Friction takes the speed off a little every millisecond, as the camera's rings lose theirs; an end stops it.
     private func coast(to now: Date) {
         guard case .coasting(let v, let at) = phase else { return }
+        guard isLive() else { phase = .still; return }
         let dt = min(0.05, max(0, now.timeIntervalSince(at))), slower = v * pow(0.994, dt * 1000), next = coasted + v * dt
         coasted = next
         go(to: next)

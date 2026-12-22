@@ -212,7 +212,8 @@ extension EditorScreenTests {
 
     func testCropToolsAndCopy() {
         XCTAssertEqual(CropAspect.allCases.map(\.title), ["Original", "Square", "2:3", "4:5", "9:16"])
-        XCTAssertEqual(CropKey.allCases.map(\.rawValue), ["Turn", "Rotate", "Flip"])
+        XCTAssertTrue(Tool.tools(.crop).allSatisfy(EditorScreen.movesCrop))
+        XCTAssertFalse(Tool.tools(.optics).contains(where: EditorScreen.movesCrop), "the lens corrections share the tab, not the geometry")
         let tools = Tool.tools(.crop)
         XCTAssertEqual(tools.map(\.label), ["Straighten", "Vertical", "Horizontal"])
         XCTAssertEqual(tools.map(\.range), [-45...45, -1...1, -1...1])

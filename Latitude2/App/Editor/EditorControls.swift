@@ -152,24 +152,20 @@ struct Tool {
 
 // MARK: Keys
 
-/// The Crop group's keys besides the aspects.
-enum CropKey: String, CaseIterable { case turn = "Turn", rotate = "Rotate", flip = "Flip" }
-
 /// A glass capsule with a word on it, its glass lit amber when chosen. `fill` stretches it across its row; otherwise it is as
-/// wide as its word, as the mockup's chips are. `quiet` greys the word while it is off (the group row).
+/// wide as its word, as the mockup's chips are.
 struct GlassKey: View {
     let title: String
     var on = false
     var size: CGFloat = 15
     var fill = false
-    var quiet = false
     let action: () -> Void
     @Environment(\.feel) private var feel
 
     var body: some View {
         Button { feel(.keyClick); action() } label: {
             Text(title).font(.system(size: size, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(on ? SettingsStyle.onAmber : quiet ? ControlStyle.muted : ControlStyle.text)
+                .foregroundStyle(on ? SettingsStyle.onAmber : ControlStyle.text)
                 .padding(.horizontal, fill ? 6 : 14)
                 .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
                 .contentShape(.capsule)

@@ -74,7 +74,7 @@ struct RetouchPanel: View {
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
                           reset: { model.endGesture(); set(RetouchSettings().radius) }, adjust: { set(v + 0.001 * Double($0)) },
                           hint: "How big the next spot is, and the size of the selected one.",
-                        scale: .plain, changed: v != RetouchSettings().radius)
+                        scale: .plain, changed: v != RetouchSettings().radius, isLive: { model.gesturing })
     }
 
     /// The measuring runs off the main actor: slow in a debug build, and the rest of the editor stays usable meanwhile.
