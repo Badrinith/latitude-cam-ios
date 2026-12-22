@@ -51,7 +51,7 @@ enum SettingsCategory: CaseIterable, Hashable {
         case .haptics: .haptics
         case .storage: .reel
         case .support: .speech
-        case .privacy: .iris
+        case .privacy: .lock
         case .moreApps: .contact
         case .about: .about
         }

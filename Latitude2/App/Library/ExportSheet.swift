@@ -158,7 +158,7 @@ struct ExportSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Out of range after export").galleryLabel()
                 Spacer(minLength: 8)
-                Roller(text: Self.outOfRangeText(model.state)).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
+                Text(Self.outOfRangeText(model.state)).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
             }
             Capsule().fill(ControlStyle.plateRaised).frame(height: 4)
                 .overlay(alignment: .leading) {
@@ -179,7 +179,7 @@ struct ExportSheet: View {
             Text(title).foregroundStyle(ControlStyle.text)
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                Roller(text: value).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted)
                 if menu { CameraMark(.forward, size: 18).foregroundStyle(ControlStyle.muted) }
             }
         }

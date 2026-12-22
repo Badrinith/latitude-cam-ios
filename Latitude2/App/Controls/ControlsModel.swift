@@ -11,7 +11,15 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 /// Joins the dial to the camera and to the hand: turns become camera commands, the camera's reports become the keys' faces,
 /// and every feel the dial gives is played.
 @MainActor @Observable final class ControlsModel {
-    private(set) var dial: DialModel
+    private(set) var dial: DialModel {
+        didSet {
+            if lit != dial.lit { lit = dial.lit }
+            if isCoasting != dial.isCoasting { isCoasting = dial.isCoasting }
+        }
+    }
+    /// The dial's own, apart from it: what follows only these is not drawn again at every step of a turn.
+    private(set) var lit = ControlKey.exposure
+    private(set) var isCoasting = false
     private(set) var isLocked = false
     /// The pill's second line for two seconds: a few words.
     private(set) var notice: String?
@@ -35,16 +43,22 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// Which rings the barrel shows: exposure (or, in Pro, aperture, shutter and ISO), focus, or white balance.
     enum Rings { case main, focus, white }
     private(set) var rings = Rings.main
-    /// A white-balance ring has been turned since the rings came up: the button takes photographs again.
-    private var whiteTurned = false
+    /// The button reads a grey card instead of taking a photograph: asked for at the Tint ring's end, over once a white ring is turned.
+    var asksWhite = false
 
-    /// The focus and WB keys: their rings come up (in Pro, which they turn on), or, up already, go away again.
-    func show(_ wanted: Rings) {
-        let next = rings == wanted ? .main : wanted
-        if next != .main { isPro = true }
-        rings = next
-        whiteTurned = false
-        relight(next == .focus ? .focus : next == .white ? .whiteBalance : isPro ? .shutter : .exposure)
+    /// A value in Pro's row, or the focus asked for from anywhere: its ring comes up, in Pro, which it turns on.
+    func show(_ key: ControlKey) {
+        let next: Rings = key == .focus ? .focus : key == .whiteBalance || key == .tint ? .white : .main
+        isPro = true
+        if rings != next { rings = next; asksWhite = false }
+        relight(key)
+    }
+
+    /// A tap on the picture focuses there, so a focus set by hand goes back to the camera first.
+    func focusesByTap() {
+        guard !isAutomatic(.focus), !isLocked else { return }
+        dial.home(.focus)
+        send()
     }
 
     /// Exposure compensation in stops, in thirds within ±3.
@@ -103,6 +117,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         self.reduceMotion = reduceMotion
         limits = camera.limits
         dial = DialModel(ladders: Dictionary(uniqueKeysWithValues: Self.ladders(for: camera.limits).map { ($0.key, $0) }), lit: Preferences.pro ? .shutter : .exposure)
+        lit = dial.lit
         restrict()
         camera.onLimits = { [weak self] in self?.limitsChanged($0) }
         camera.onReadback = { [weak self] in self?.readback = $0 }
@@ -222,7 +237,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// Kelvin and tint are one white, so they are taken over together.
     private func takeOver() {
         let white = dial.lit == .whiteBalance || dial.lit == .tint
-        if white { whiteTurned = true }
+        if white { asksWhite = false }
         guard isAutomatic(white ? .whiteBalance : dial.lit) else { return }
         for key in white ? [.whiteBalance, .tint] : [dial.lit] {
             if let v = liveValue(key), let ladder = dial.ladders[key] { dial.place(key, at: ladder.index(nearest: v)) }
@@ -275,7 +290,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// Keeps `isTurning` up while a finger is on the dial or it coasts, and lets it fall 0.8 s after the last movement.
     private func turned() {
-        isTurning = true
+        if !isTurning { isTurning = true }
         turningTask?.cancel()
         guard !fingerOnDial, !dial.isCoasting else { return }
         turningTask = Task { [weak self] in
@@ -331,8 +346,8 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         feel.play(.lockBump)
     }
 
-    /// The white-balance rings are up and untouched: the button reads the grey card in the picture's centre instead of taking a photograph.
-    var measuresWhite: Bool { isPro && rings == .white && !whiteTurned && greyCardSample != nil }
+    /// The white-balance rings are up and the card was asked for: the button reads the grey card in the picture's centre instead of taking a photograph.
+    var measuresWhite: Bool { isPro && rings == .white && asksWhite && greyCardSample != nil }
 
     /// Reads the card on the next metered frame; the main rings come back once white is set, so the next press takes the photograph.
     func measureWhite() {

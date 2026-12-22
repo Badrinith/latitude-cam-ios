@@ -104,7 +104,8 @@ struct CameraScreen: View {
             GeometryReader { geo in
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing), degrees = DeviceTurn.shown(turn.degrees, locked: locked)
                 let layout = BarrelLayout.resolve(size: geo.size, safe: safe, wide: pictureSize.map { $0.width > $0.height } ?? (geo.size.width > geo.size.height),
-                                                  hand: hand, degrees: degrees, fold: hinge == .halfOpen ? Self.fold(geo) : nil)
+                                                  hand: hand, degrees: degrees, fold: hinge == .halfOpen ? Self.fold(geo) : nil,
+                                                  panelHeight: panel == .options ? BarrelLayout.menuHeight : BarrelLayout.filmsHeight)
                 if let tap, let controls {
                     screen(layout, tap, controls)
                         .environment(\.uprightDegrees, degrees)
@@ -393,13 +394,11 @@ struct CameraScreen: View {
         let camera = source as? LensCamera, _ = lensTurns, live = status == .running
         let picture = panel == nil ? layout.picture : layout.panelPicture, bins: () -> MeterReading = { [renderer] in renderer.reading }
         let lenses = Lens.sorted(camera?.lenses ?? [])
-        let deck = DeckLayout(width: layout.deckTurn == 0 ? layout.deck.width : layout.deck.height, lenses: lenses.count, hasOptions: layout.options == nil)
-        // The edge the thumb is at: the deck and the trays live behind it.
-        let edge: Edge = layout.deckTurn == 0 ? .bottom : layout.deckTurn < 0 ? .trailing : .leading
+        let deck = DeckLayout(width: layout.deck.width, lenses: lenses.count)
         return ZStack(alignment: .topLeading) {
             ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
-                .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns) { feel(.keyClick) } }
-                .overlay { if live { TurnedLayer { PictureOverlay(model: controls, film: loadedStock.name, bins: bins, live: live, hasReadouts: layout.readouts != nil || panel != nil) } } }
+                .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns) { feel(.keyClick); controls.focusesByTap() } }
+                .overlay { if live { TurnedLayer { PictureOverlay(model: controls, film: loadedStock.name, bins: bins, live: live, isQuiet: panel != nil) } } }
                 .overlay { message }
                 .overlay {
                     ZStack {
@@ -422,31 +421,33 @@ struct CameraScreen: View {
                     ZStack { if blink { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
                         .animation(.easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
                 }
-                .place(picture)
+                .overlay { if panel != nil { Color.clear.contentShape(.rect).onTapGesture(perform: closePanel).accessibilityHidden(true) } }
+                // Always laid out at its full size and only scaled beside a panel: a new size would remake the live picture's buffers with
+                // every frame of the movement.
+                .frame(width: layout.picture.width, height: layout.picture.height)
+                .scaleEffect(layout.picture.width > 0 ? picture.width / layout.picture.width : 1, anchor: .topLeading)
+                .offset(x: picture.minX, y: picture.minY)
                 .transaction(value: picture.width > picture.height) { $0.animation = nil }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
             CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
             if let panel {
-                Drawer(edge: edge, close: closePanel) {
+                Drawer(close: closePanel) {
                     switch panel {
                     case .films:
                         FilmsPanel(loaded: loadedStock.id, frame: capture?.frame ?? 0, preview: { renderer.recipe = CaptureModel.liveRecipe($0) }, load: load, close: closePanel)
                     case .options:
-                        OptionsPanel(capture: capture, abilities: abilities, hand: $hand, front: hinge == .none ? nil : frontBinding,
+                        OptionsPanel(capture: capture, abilities: abilities, front: hinge == .none ? nil : frontBinding,
                                      openSettings: { open(.settings) }, close: closePanel)
                     }
                 }
                 .place(layout.panel)
-                .transition(.stowed(edge, travel: (edge == .bottom ? layout.panel.height : layout.panel.width) + 80, reduceMotion: reduceMotion))
+                .transition(.stowed(layout.panel.height + 80, reduceMotion: reduceMotion))
                 .zIndex(1)
             } else {
                 BarrelDeck(model: controls, layout: deck, lenses: lenses, lens: camera?.lens, film: loadedStock, lastShot: lastShot, review: preview.shot,
                            chooseLens: choose, openRoll: { open(.gallery(start: nil)) }, openFilms: { show(.films) }, openOptions: { show(.options) },
                            edit: edit, see: { shot in open(.gallery(start: .roll(shot.roll))) })
-                    .modifier(DeckTurn(degrees: layout.deckTurn))
-                    .position(x: layout.deck.midX, y: layout.deck.midY)
-                    .transition(.stowed(edge, travel: BarrelLayout.deckHeight + 60, reduceMotion: reduceMotion))
-                if let options = layout.options { OptionsKey(press: controls.press) { show(.options) }.place(options).transition(.stowed(edge, travel: 380, reduceMotion: reduceMotion)) }
-                if let r = layout.readouts { Readouts(model: controls, film: loadedStock.name, bins: bins, live: live, isRow: r.width > r.height * 2).place(r).transition(.stowed(.bottom, travel: r.height + 60, reduceMotion: reduceMotion)) }
+                    .offset(x: layout.deck.minX, y: layout.deck.minY)
+                    .transition(.stowed(layout.deck.height + 60, reduceMotion: reduceMotion))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -467,7 +468,7 @@ struct CameraScreen: View {
                     Button { openURL(settings) } label: {
                         Text(ScreenText.openSettings).font(.body.weight(.semibold))
                     }
-                    .buttonStyle(BarrelKeyStyle(lit: true)).frame(width: 180, height: 48)
+                    .buttonStyle(BarrelKeyStyle(lit: true)).frame(width: 180, height: 44)
                 }
             }
             .padding(24)
@@ -504,9 +505,9 @@ struct CameraScreen: View {
     /// stops, if set); LAT2_RINGS=focus or white brings those rings up, for screenshots.
     private static func demo(_ model: ControlsModel) {
         let env = ProcessInfo.processInfo.environment
-        if let rings = env["LAT2_RINGS"] { model.show(rings == "white" ? .white : .focus) }
+        if let rings = env["LAT2_RINGS"] { model.show(rings == "white" ? .whiteBalance : .focus) }
         guard let n = env["LAT2_DEMO_CONTROLS"].flatMap(Int.init), let key = ControlKey(rawValue: n) else { return }
-        model.light(key)
+        if key == .exposure { model.light(key) } else { model.show(key) }
         let ladder = model.dial.ladders[key], steps = env["LAT2_DEMO_STEPS"].flatMap(Int.init) ?? 3
         model.step(ladder?.autoIndex == (ladder?.stops.count ?? 0) - 1 ? -steps : steps)   // away from an automatic stop at the end
     }
@@ -516,14 +517,6 @@ struct CameraScreen: View {
     private static func fold(_ geo: GeometryProxy) -> CGRect? {
         if #available(iOS 27.1, *) { return geo.reservedRegions(kind: .division).first?.frame }
         return nil
-    }
-}
-
-/// The deck stood on its end for the open Duo sideways, its words turned back to read upright.
-private struct DeckTurn: ViewModifier {
-    let degrees: Double
-    func body(content: Content) -> some View {
-        if degrees == 0 { content } else { content.environment(\.uprightDegrees, -degrees).rotationEffect(.degrees(degrees)) }
     }
 }
 

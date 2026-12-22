@@ -25,10 +25,10 @@ struct CapsuleKey: View {
     static func face(title: String, symbol: Mark?, lit: Bool = false, fill: Bool = false) -> some View {
         HStack(spacing: 8) {
             if let symbol { CameraMark(symbol, size: CameraMark.cell) }
-            Text(title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            Text(title).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
         .foregroundStyle(lit ? Color.onAmber : ControlStyle.text)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .frame(maxWidth: fill ? .infinity : nil, minHeight: ControlStyle.keySide)
         .contentShape(.capsule)
     }

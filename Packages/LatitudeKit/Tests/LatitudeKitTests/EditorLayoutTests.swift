@@ -57,8 +57,8 @@ final class EditorLayoutTests: XCTestCase {
         for i in rects.indices { for j in rects.indices where j > i {
             XCTAssertFalse(rects[i].1.intersects(rects[j].1), "\(tag): \(rects[i].0) overlaps \(rects[j].0)")
         } }
-        let side = EditorLayout.side(column: L.panel.width)
-        XCTAssertGreaterThanOrEqual(side, 44, tag); XCTAssertGreaterThanOrEqual(L.done.width, 44, "\(tag): Save")
+        let side = 44.0
+        XCTAssertGreaterThanOrEqual(L.done.width, 44, "\(tag): Save")
         XCTAssertEqual(L.actions.width, 5 * side + 4 * 6, accuracy: 0.01, "\(tag): action keys")
         XCTAssertEqual(L.done.minY, L.actions.minY, "\(tag): Save sits in the bottom row")
         XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 44, tag)
@@ -86,6 +86,8 @@ final class EditorLayoutTests: XCTestCase {
     func testPanelIsIdealWhereItFitsAndGivesWayOnASmallPhone() {
         let big = Self.screens.first { $0.name == "402x874" }!
         XCTAssertEqual(EditorLayout.resolve(size: big.size, safe: big.safe, pictureAspect: 0.75).panel.height, 300)
+        let low = EditorLayout.resolve(size: big.size, safe: big.safe, pictureAspect: 0.75, panelHeight: 200)
+        XCTAssertEqual(low.panel.height, 200); XCTAssertGreaterThan(low.picture.height, 400)      // a low panel gives its height to the picture
         let small = Self.screens.first { $0.name == "small 375x667" }!
         let L = EditorLayout.resolve(size: small.size, safe: small.safe, pictureAspect: 0.75)
         XCTAssertLessThan(L.panel.height, 300)

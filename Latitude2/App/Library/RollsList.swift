@@ -1,7 +1,7 @@
 import LatitudeKit
 import SwiftUI
 
-/// Every roll as a card, newest first, with the space they take; a tap opens the roll. The roll in the camera comes first,
+/// Every roll as a card, newest first; a tap opens the roll. The roll in the camera comes first,
 /// with an amber edge and an IN CAMERA badge. Select chooses rolls to export; the last plate loads a new roll.
 struct RollsList: View {
     @Environment(\.dynamicTypeSize) private var type
@@ -22,10 +22,6 @@ struct RollsList: View {
         _importModel = State(initialValue: ImportModel(darkroom: darkroom) { await model.load() })
     }
 
-    static func caption(rolls n: Int, bytes: Int64) -> String {
-        "\(n) \(n == 1 ? "roll" : "rolls"), \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
-    }
-
     /// "IN CAMERA · 12/36", or "IN CAMERA · 12" for a roll with no length.
     static func inCameraBadge(_ roll: GalleryRoll) -> String {
         "In camera, \(roll.frames.count)" + (roll.roll.length.map { " of \($0)" } ?? "")
@@ -43,7 +39,7 @@ struct RollsList: View {
     @ViewBuilder private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header.padding(.bottom, 20)
+                header.padding(.bottom, 14)
                 if !model.rolls.isEmpty { grid }
             }
             .padding(.horizontal, 16)
@@ -100,12 +96,7 @@ struct RollsList: View {
 
     private var header: some View {
         HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Rolls").font(GalleryStyle.title).foregroundStyle(ControlStyle.text)
-                Text(Self.caption(rolls: model.rolls.count, bytes: model.rolls.reduce(0) { $0 + $1.bytes })).galleryLabel()
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            Text("Rolls").font(GalleryStyle.title).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if selecting { SelectedCount(n: selected.count) }
         }
@@ -148,9 +139,8 @@ struct RollsList: View {
                     }
                     .overlay(alignment: .topTrailing) { if selecting { SelectMark(on: on).padding(8) } }
             }
-            Text(roll.title).font(.headline).foregroundStyle(ControlStyle.text).padding(.top, 8)
-            FilmLine(text: roll.filmLine).padding(.top, 3)
-            Text(roll.countLine).galleryLabel().padding(.top, 3)
+            Text(roll.title).font(.subheadline.weight(.semibold)).foregroundStyle(ControlStyle.text).padding(.top, 8)
+            Text(roll.subtitle).galleryLabel().lineLimit(2).padding(.top, 2)
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
@@ -164,12 +154,12 @@ struct RollsList: View {
     /// Films are loaded at the camera, from its film key: the plate takes you there.
     private var loadPlate: some View {
         Button(action: onCamera) {
-            RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plateRaised)
+            RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plate)
                 .aspectRatio(4 / 3, contentMode: .fit)
                 .overlay {
                     VStack(spacing: 8) {
-                        CameraMark(.plus, size: 26).foregroundStyle(ControlStyle.muted)
-                        Text("Load a new roll").font(.subheadline).foregroundStyle(ControlStyle.text).multilineTextAlignment(.center)
+                        CameraMark(.plus).foregroundStyle(ControlStyle.muted)
+                        Text("Load a new roll").font(.footnote).foregroundStyle(ControlStyle.muted).multilineTextAlignment(.center)
                             .minimumScaleFactor(0.7)
                     }
                     .padding(8)
@@ -194,27 +184,6 @@ struct RollsList: View {
         .frame(maxWidth: 560)
         .padding(.horizontal, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-    }
-}
-
-/// A film line with the meter's amber bracket mark before it: "[ HARVEST 200 · [11]".
-struct FilmLine: View {
-    let text: String
-    var body: some View {
-        HStack(spacing: 6) {
-            BracketMark().stroke(Color.amber, lineWidth: 1.5).frame(width: 4, height: 10).accessibilityHidden(true)
-            Text(text).galleryLabel().lineLimit(2).minimumScaleFactor(0.8)
-        }
-    }
-}
-
-/// The left half of the meter's bracket: a top, a side and a foot.
-private struct BracketMark: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-        return p
     }
 }
 

@@ -3,8 +3,7 @@ import SwiftUI
 
 /// Barrel's materials: machined metal, black anodised rings, amber for what is in use.
 enum Barrel {
-    static let keyTop = Color(hex: 0x3A3C3F), keyFoot = Color(hex: 0x1D1E20)
-    static let amberTop = Color(hex: 0xFFC987), amberFoot = Color(hex: 0xEE9433), amberInk = Color(hex: 0x17120A)
+    static let key = Color(hex: 0x232527), amberInk = Color(hex: 0x17120A)
     static let index = Color(hex: 0xEE8A1E), refuse = Color(hex: 0xFF5146)
     static let ink = Color(hex: 0x101112), paper = Color(hex: 0xF3F3F1), quiet = Color(hex: 0x8B8E92)
     static let scrim = Color(hex: 0x0E0F10)
@@ -14,14 +13,10 @@ enum Barrel {
     static func title(_ size: CGFloat) -> Font { .custom("DINAlternate-Bold", size: size, relativeTo: .title) }
 
     static func stops(_ s: [(UInt32, Double)]) -> Gradient { Gradient(stops: s.map { .init(color: Color(hex: $0.0), location: $0.1) }) }
-    static let metal = stops([(0x0C0D0E, 0), (0x3D3F42, 0.05), (0x85888B, 0.14), (0xD9DADB, 0.30), (0xF8F8F7, 0.45), (0xDCDDDE, 0.56),
-                              (0xB4B6B8, 0.68), (0x87898C, 0.82), (0x3A3C3F, 0.95), (0x0A0B0C, 1)])
     static let black = stops([(0x000000, 0), (0x1A1B1D, 0.14), (0x47494C, 0.42), (0x36383B, 0.58), (0x141516, 0.86), (0x000000, 1)])
     static let knurl = stops([(0x000000, 0), (0x1C1D1F, 0.14), (0x55585B, 0.44), (0x2C2E30, 0.60), (0x101112, 0.86), (0x000000, 1)])
 
-    static func face(lit: Bool) -> LinearGradient {
-        LinearGradient(colors: lit ? [amberTop, amberFoot] : [keyTop, keyFoot], startPoint: .top, endPoint: .bottom)
-    }
+    static func face(lit: Bool) -> Color { lit ? .amber : key }
 
     /// A film's label colour, as on its cartridge.
     static func film(_ id: String) -> Color {
@@ -35,7 +30,7 @@ enum Barrel {
     static func filmInk(_ id: String) -> Color { ["onyx-100", "umber-100", "crimson-64", "neon-500", "canyon-50"].contains(id) ? .white : .black }
 }
 
-/// A round or capsule key of the barrel: dark metal, amber while on, sinking a little under the finger.
+/// A round or capsule key: flat and dark, amber while on, sinking a little under the finger. The ring and the button are the only metal.
 struct BarrelKeyStyle: ButtonStyle {
     var lit = false
     var onPress: () -> Void = {}
@@ -48,8 +43,7 @@ struct BarrelKeyStyle: ButtonStyle {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 Capsule().fill(Barrel.face(lit: lit))
-                    .overlay(Capsule().strokeBorder(.white.opacity(contrast == .increased ? 1 : 0.14), lineWidth: contrast == .increased ? 2 : 1))
-                    .shadow(color: .black.opacity(0.7), radius: 3, y: 2)
+                    .overlay { if contrast == .increased { Capsule().strokeBorder(.white, lineWidth: 2) } }
             }
             .contentShape(.capsule)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
@@ -81,8 +75,7 @@ struct FilmCan: View {
 
 /// How one key's ring is drawn and turned.
 struct RingLook {
-    enum Metal { case steel, black }
-    let title: String, unit: String, metal: Metal
+    let title: String, unit: String
     /// Degrees of ring between two stops.
     let degrees: Double
     /// Turned so a higher stop stands to the left: the shutter, so slower and brighter lies the way ISO grows.
@@ -90,17 +83,17 @@ struct RingLook {
 
     init(_ key: ControlKey) {
         switch key {
-        case .exposure: self.init(title: "Exposure", unit: "±", metal: .steel, degrees: 5)
-        case .aperture: self.init(title: "Aperture", unit: "ƒ", metal: .black, degrees: 17)
-        case .shutter: self.init(title: "Shutter", unit: "sec", metal: .steel, degrees: 14.0 / 3, mirrored: true)
-        case .iso: self.init(title: "ISO", unit: "ISO", metal: .black, degrees: 5)
-        case .focus: self.init(title: "Focus", unit: "Focus", metal: .black, degrees: 2)
-        case .whiteBalance: self.init(title: "Kelvin", unit: "K", metal: .steel, degrees: 3.2)
-        case .tint: self.init(title: "Tint", unit: "Tint", metal: .steel, degrees: 2.8)
+        case .exposure: self.init(title: "Exposure", unit: "±", degrees: 5)
+        case .aperture: self.init(title: "Aperture", unit: "ƒ", degrees: 17)
+        case .shutter: self.init(title: "Shutter", unit: "sec", degrees: 14.0 / 3, mirrored: true)
+        case .iso: self.init(title: "ISO", unit: "ISO", degrees: 5)
+        case .focus: self.init(title: "Focus", unit: "Focus", degrees: 2)
+        case .whiteBalance: self.init(title: "Kelvin", unit: "K", degrees: 3.2)
+        case .tint: self.init(title: "Tint", unit: "Tint", degrees: 2.8)
         }
     }
-    init(title: String, unit: String, metal: Metal, degrees: Double, mirrored: Bool = false) {
-        self.title = title; self.unit = unit; self.metal = metal; self.degrees = degrees; self.mirrored = mirrored
+    init(title: String, unit: String, degrees: Double, mirrored: Bool = false) {
+        self.title = title; self.unit = unit; self.degrees = degrees; self.mirrored = mirrored
     }
 
     /// Stops turned by a finger moving `dx` points along a ring `width` points across: at the middle the ring keeps under the finger.
@@ -135,7 +128,12 @@ struct RingFace: View, Animatable {
     var clear: CGFloat = 86         // kept free of figures for the ring's name
 
     /// The part of its height that is engraved; the rest is the grip.
-    static func face(sideways: Bool) -> CGFloat { sideways ? 0.78 : 0.66 }
+    static let face: CGFloat = 0.78
+    private nonisolated static func long(_ height: CGFloat) -> CGFloat { height < 50 ? 6 : 11 }
+    /// The line the figures stand on, down a ring `height` tall; a coloured band under the marks (`banded`) lifts it.
+    private nonisolated static func line(_ height: CGFloat, banded: Bool) -> CGFloat { (height * 0.78 - long(height) - (banded ? 5 : 0)) / 2 + 1 }
+    /// From a ring's middle to that line: its name and its end key stand level with the figures.
+    nonisolated static func lift(_ height: CGFloat, banded: Bool) -> CGFloat { line(height, banded: banded) - height / 2 }
 
     nonisolated var animatableData: Double {
         get { position }
@@ -149,11 +147,11 @@ struct RingFace: View, Animatable {
 
     private func draw(_ c: GraphicsContext, _ size: CGSize) {
         let W = size.width, H = size.height, R = W / 2, sideways = Int(turned) % 180 != 0
-        let face = H * Self.face(sideways: sideways), steel = look.metal == .steel, ink = steel ? Barrel.ink : Barrel.paper
+        let face = H * Self.face, ink = Barrel.paper
         func across(_ g: Gradient) -> GraphicsContext.Shading { .linearGradient(g, startPoint: .zero, endPoint: CGPoint(x: W, y: 0)) }
-        c.fill(Path(CGRect(x: 0, y: 0, width: W, height: face)), with: across(steel ? Barrel.metal : Barrel.black))
+        c.fill(Path(CGRect(x: 0, y: 0, width: W, height: face)), with: across(Barrel.black))
         c.fill(Path(CGRect(x: 0, y: face, width: W, height: H - face)), with: across(Barrel.knurl))
-        c.fill(Path(CGRect(x: 0, y: 0, width: W, height: 1)), with: .color(.white.opacity(steel ? 0.5 : 0.28)))
+        c.fill(Path(CGRect(x: 0, y: 0, width: W, height: 1)), with: .color(.white.opacity(0.2)))
         c.fill(Path(CGRect(x: 0, y: face - 1, width: W, height: 1)), with: .color(.black.opacity(0.6)))
 
         let sign = look.mirrored ? -1.0 : 1.0
@@ -167,7 +165,7 @@ struct RingFace: View, Animatable {
             c.fill(Path(CGRect(x: x + w / 2, y: face + 2, width: w * 0.28, height: H - face - 3)), with: .color(.white.opacity(0.34 * k)))
         }
 
-        let long: CGFloat = H < 50 ? 6 : 11, short: CGFloat = H < 50 ? 4 : 7
+        let long = Self.long(H), short: CGFloat = H < 50 ? 4 : 7
         var lastX = -CGFloat.infinity
         for m in (look.mirrored ? marks.reversed() : marks) {
             let t = (m.at - position) * look.degrees * sign * .pi / 180
@@ -182,7 +180,7 @@ struct RingFace: View, Animatable {
             // Clear of the ring's name at one end and its A at the other.
             guard near || m.isMajor && x > (sideways ? 64 : clear) && x < W - 58 else { continue }
             var pt: CGFloat = near ? (H < 50 ? 18 : 21) : (H < 50 ? 14 : 16)
-            if sideways { pt = near ? 18 : 13; if m.label.count > 3 { pt *= 0.86 } }
+            if sideways { pt = near ? (H < 50 ? 15 : 18) : (H < 50 ? 12 : 13); if m.label.count > 3 { pt *= 0.86 } }
             var text = c.resolve(Text(m.label).font(Barrel.din(pt)))
             text.shading = .color(ink.opacity(near ? 1 : 0.8 * (0.35 + 0.65 * k)))
             let box = text.measure(in: CGSize(width: 200, height: 60)), span = (sideways ? box.height : box.width) * k
@@ -191,7 +189,7 @@ struct RingFace: View, Animatable {
             if !near, abs(x - R) < span / 2 + (reading.map { 8 + 5 * CGFloat($0.count) } ?? 24) { continue }
             lastX = x + span / 2
             var g = c
-            g.translateBy(x: x, y: (face - long - (m.tint == nil ? 0 : 5)) / 2 + 1)
+            g.translateBy(x: x, y: Self.line(H, banded: m.tint != nil))
             g.scaleBy(x: k, y: 1)
             g.rotate(by: .degrees(turned))
             g.draw(text, at: .zero, anchor: .center)
@@ -200,7 +198,7 @@ struct RingFace: View, Animatable {
         if let reading {
             var text = c.resolve(Text(reading).font(Barrel.din(21)))
             text.shading = .color(ink)
-            c.draw(text, at: CGPoint(x: R, y: (face - long) / 2 + 2), anchor: .center)
+            c.draw(text, at: CGPoint(x: R, y: Self.line(H, banded: marks.contains { $0.tint != nil })), anchor: .center)
         }
         c.fill(Path(CGRect(x: R - 1.2, y: face - long, width: 2.4, height: H - face + long)), with: .color(Barrel.index))
         var tri = Path()
@@ -215,7 +213,7 @@ struct RingTitle: View {
     @Environment(\.uprightDegrees) private var degrees
     var body: some View {
         Text(Int(degrees) % 180 == 0 ? look.title : look.unit)
-            .font(Barrel.din(14)).foregroundStyle(.white).shadow(color: .black, radius: 1.5, y: 1).shadow(color: .black.opacity(0.8), radius: 3)
+            .font(.system(size: 12, weight: .medium)).foregroundStyle(ControlStyle.muted)
             .fixedSize().upright()
             .allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -224,20 +222,18 @@ struct RingTitle: View {
 /// The round key at a ring's right end: its A, or the way home. It stands on the engraved face, level with the name and the figures,
 /// not on the grip below, and in the same column on every ring.
 struct RingEnd<Label: View>: View {
-    var lit = false
+    var lit = false, banded = false
     let action: () -> Void
     @ViewBuilder var label: Label
-    @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColour
 
     var body: some View {
-        let lift = RingFace.face(sideways: Int(degrees) % 180 != 0) / 2 - 0.5
         Button(action: action) {
-            label.foregroundStyle(lit ? Barrel.amberInk : Barrel.paper)
-                .frame(width: 25, height: 25)
-                .background(Circle().fill(lit ? Color.amber : Barrel.ink).stroke(lit ? .black.opacity(0.5) : Barrel.quiet, lineWidth: lit && !noColour ? 1 : 1.5))
+            label.foregroundStyle(lit ? Color.amber : ControlStyle.muted)
+                .frame(width: 24, height: 24)
+                .overlay { if lit && noColour { Circle().strokeBorder(Color.amber, lineWidth: 1.5) } }
                 .upright()
-                .visualEffect { c, geo in c.offset(y: (geo.bounds(of: .named("ringEnd"))?.height ?? 0) * lift) }
+                .visualEffect { [banded] c, geo in c.offset(y: geo.bounds(of: .named("ringEnd")).map { RingFace.lift($0.height, banded: banded) } ?? 0) }
                 .frame(width: 48).frame(maxHeight: .infinity).contentShape(.rect)
         }
         .coordinateSpace(.named("ringEnd"))

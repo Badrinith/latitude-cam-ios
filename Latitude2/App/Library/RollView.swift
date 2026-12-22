@@ -97,7 +97,7 @@ struct RollView: View {
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(roll.title).font(GalleryStyle.title).foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.7)
-                    FilmLine(text: "\(roll.filmLine), \(roll.countLine)")
+                    Text("\(roll.filmLine), \(roll.countLine)").galleryLabel().lineLimit(2)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)

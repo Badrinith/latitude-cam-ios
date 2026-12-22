@@ -71,9 +71,9 @@ enum GalleryStyle {
     static let labelColour = ControlStyle.muted
     static let quietColour = ControlStyle.muted
     static let label = Font.footnote.weight(.medium)
-    static let title = Barrel.title(34)
+    static let title = Barrel.title(26)
     /// A pushed page's and a sheet's title.
-    static let pageTitle = Barrel.title(28)
+    static let pageTitle = Barrel.title(21)
 
     /// Pixels for a picture shown `points` tall, rounded up to a multiple of 64 so similar sizes share one cached develop.
     static func longEdge(points: CGFloat, scale: CGFloat) -> Int {
@@ -122,7 +122,7 @@ struct BarGlyph: View {
 
     private var key: some View {
         Button(action: action) { Self.face(symbol) }
-        .buttonStyle(BarrelKeyStyle(onPress: { feel(.keyClick) }))
+        .buttonStyle(PressStyle(onPress: { feel(.keyClick) }))
         .frame(width: Self.size, height: Self.size)
         .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
         .accessibilityLabel(label)

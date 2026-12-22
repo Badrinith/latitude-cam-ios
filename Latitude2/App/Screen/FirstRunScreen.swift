@@ -23,7 +23,7 @@ struct FirstRunScreen: View {
         var text: String {
             switch self {
             case .films: "Every film has its own colour and grain. Tap the film cartridge by the shutter to load another."
-            case .pro: "Tap Pro, then turn aperture, shutter and ISO with a thumb. Press a ring's A and the camera sets it for you."
+            case .pro: "Tap Pro, pick a value and turn its ring with a thumb. Its A hands it back to the camera. To focus, tap the picture."
             case .shutter: "Hold a finger on the shutter to lock light and focus. Lift to shoot, or slide off to let it go."
             case .gallery: "Your negatives are always kept. Open a roll and develop any frame again on another film."
             case .lenses: "Tap a lens over the rings. The last key turns to the front camera, and Menu has RAW, JPEG and HEIF."
@@ -130,7 +130,7 @@ struct FirstRunScreen: View {
     private var foot: some View {
         VStack(spacing: 8) {
             RingFace(position: Double(index), marks: pages.indices.map { RingMark(at: Double($0), label: "\($0 + 1)", isMajor: true, tint: nil) },
-                     look: RingLook(title: "", unit: "", metal: .black, degrees: 20), clear: 20)
+                     look: RingLook(title: "", unit: "", degrees: 20), clear: 20)
                 .frame(height: 46).clipShape(.rect(cornerRadius: 6))
                 .animation(Motion.of(Motion.settle, reduceMotion), value: index)
                 .contentShape(.rect).gesture(swipe)

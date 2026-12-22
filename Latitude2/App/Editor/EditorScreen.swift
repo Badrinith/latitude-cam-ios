@@ -93,6 +93,11 @@ struct EditorScreen: View {
     /// Turn swaps a ratio against the picture; Original and Square have nothing to swap.
     static func canTurn(_ crop: Crop) -> Bool { crop.aspect != .original && crop.aspect != .square }
 
+    /// The four plain tabs share one low panel, so the picture is large and stays put between them; a wheel, a curve or a list needs more.
+    static func panelHeight(_ g: EditorGroup) -> CGFloat {
+        switch g { case .film, .effects, .light, .detail, .colour, .crop, .optics: 200; default: EditorLayout.panelIdeal }
+    }
+
     var body: some View { page.sideStripHost() }
 
     @ViewBuilder private var page: some View {
@@ -102,7 +107,7 @@ struct EditorScreen: View {
             GeometryReader { geo in
                 let (fold, cutouts) = Self.reserved(geo)
                 let layout = EditorLayout.resolve(size: geo.size, safe: Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing),
-                                                  fold: fold, cutouts: cutouts, pictureAspect: canvasAspect, hand: hand)
+                                                  fold: fold, cutouts: cutouts, pictureAspect: canvasAspect, hand: hand, panelHeight: Self.panelHeight(group))
                 screen(layout)
                     .animation(Motion.of(Motion.slide, reduceMotion), value: layout)
                     .onChange(of: max(geo.size.width, geo.size.height), initial: true) { _, long in
@@ -257,7 +262,7 @@ struct EditorScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// The six tabs, evenly across the column; the plate under the open one slides to the next.
+    /// The six tabs, evenly across the column.
     private var tabs: some View {
         let open = EditorTab.holding(group)
         return HStack(spacing: 0) {
@@ -266,11 +271,10 @@ struct EditorScreen: View {
                 Button { haptics.play(.keyClick); go(to: tab.main) } label: {
                     VStack(spacing: 3) {
                         CameraMark(tab.symbol, size: CameraMark.row)
-                        Text(tab.title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(tab.title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(on ? Color.amber : ControlStyle.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background { if on { RoundedRectangle(cornerRadius: 12).fill(ControlStyle.plateRaised).matchedGeometryEffect(id: "tab", in: space) } }
                     .contentShape(.rect)
                 }
                 .buttonStyle(CellPress())
@@ -301,7 +305,7 @@ struct EditorScreen: View {
                 if group == .crop { model.resetCrop() } else { model.reset() }
             } label: { Label { Text(group == .crop ? "Reset crop" : "Reset all edits") } icon: { Mark.reset.image } }
         } label: { RowKey.face(.more) }
-        .buttonStyle(BarrelKeyStyle(onPress: { haptics.play(.keyClick) }))
+        .buttonStyle(PressStyle(onPress: { haptics.play(.keyClick) }))
         .accessibilityLabel("More")
         .accessibilityHint("Recipes, copy, paste and reset.")
     }
@@ -361,9 +365,7 @@ struct EditorScreen: View {
     private var compareKey: some View {
         let held = model.comparing
         return RowKey.face(.compare)
-            .foregroundStyle(held ? Barrel.amberInk : ControlStyle.text)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .keyMetal(in: .circle, interactive: true, lit: held)
+            .foregroundStyle(held ? Color.amber : ControlStyle.text)
             .contentShape(.circle)
             .scaleEffect(held && !reduceMotion ? 0.94 : 1).animation(Motion.key, value: held)
             .gesture(DragGesture(minimumDistance: 0).updating($holdingCompare) { _, h, _ in h = true })
@@ -385,7 +387,7 @@ struct EditorScreen: View {
                     ProgressView().tint(SettingsStyle.onAmber)
                 } else {
                     CameraMark(.check, size: CameraMark.cell)
-                    if word { Text("Save").font(.system(size: 17, weight: .semibold)) }
+                    if word { Text("Save").font(.system(size: 16, weight: .semibold)) }
                 }
             }
             .foregroundStyle(SettingsStyle.onAmber)
@@ -425,7 +427,7 @@ struct EditorScreen: View {
                     if group == .film { StockStrip(chosen: model.recipe.film.stockID, thumbnails: thumbnails, pick: model.pick) }
                     if group == .crop { cropKeys }
                     if group == .mixer { mixerBands }
-                    ToolCells(tools: rings, chosen: Binding(get: { ring?.label ?? "" }, set: { picks[group] = $0 }), actions: actions, narrow: group == .film)
+                    ToolCells(tools: rings, chosen: Binding(get: { ring?.label ?? "" }, set: { picks[group] = $0 }), actions: actions, rows: group == .film || group == .crop ? 1 : 2)
                     if group == .mixer, Self.mixerIsBrightnessOnly(model.recipe) {
                         Text("This film is black and white, so only Brightness changes it. Lower the film's strength to bring Hue and Saturation back.")
                             .font(.system(size: 14)).foregroundStyle(ControlStyle.muted)
@@ -681,11 +683,11 @@ struct RowKey: View {
     @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) { Self.face(symbol) }
-            .buttonStyle(BarrelKeyStyle(onPress: { feel(.keyClick) }))
+            .buttonStyle(PressStyle(onPress: { feel(.keyClick) }))
             .opacity(enabled ? 1 : 0.38)
             .accessibilityLabel(label)
     }
     static func face(_ symbol: Mark) -> some View {
-        CameraMark(symbol).frame(maxWidth: .infinity, maxHeight: .infinity)
+        CameraMark(symbol).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
     }
 }

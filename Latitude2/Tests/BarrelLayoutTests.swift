@@ -29,14 +29,12 @@ final class BarrelLayoutTests: XCTestCase {
                 XCTAssertTrue(all.contains(p), what); XCTAssertGreaterThanOrEqual(p.minY, s.safe.top, what)
                 if let fold = s.fold { XCTAssertFalse(p.intersects(fold), what) }
             }
-            let touch = [l.deck] + [l.options].compactMap { $0 }
-            for r in touch + [l.panel] {
+            for r in [l.deck, l.panel] {
                 XCTAssertTrue(all.contains(r), what); XCTAssertLessThanOrEqual(r.maxY, s.size.height - s.safe.bottom, what)
                 for b in s.blocked { XCTAssertFalse(r.intersects(b), what) }
             }
-            for r in touch + [l.readouts].compactMap({ $0 }) { XCTAssertFalse(r.intersects(l.picture), what) }
-            if let o = l.options { XCTAssertFalse(o.intersects(l.deck), what) }
-            if let r = l.readouts { XCTAssertFalse(r.intersects(l.deck), what) }
+            XCTAssertFalse(l.deck.intersects(l.picture), what)
+            if s.size.width > 600 { XCTAssertEqual(l.deck.midX > s.size.width / 2, hand == .right, what) }      // at the thumb on the open Duo
             XCTAssertFalse(l.panel.intersects(l.panelPicture), what)
         } } } }
     }
@@ -47,19 +45,19 @@ final class BarrelLayoutTests: XCTestCase {
     }
 
     func testTheDecksKeysAre44AndNeverOverlap() {
-        for (width, options) in [(440.0, true), (402, true), (377, true), (375, true), (348, false)] { for lenses in [2, 4, 6] {
-            let d = DeckLayout(width: width, lenses: lenses, hasOptions: options), what = "\(width) with \(lenses)"
-            let bar = [d.roll, d.focus, d.shutter, d.white, d.film], top = [d.pro, d.lens] + (options ? [d.options] : [])
-            for row in [bar, top] {
-                for (i, a) in row.enumerated() {
-                    XCTAssertGreaterThanOrEqual(min(a.width, a.height), 44, what); XCTAssertGreaterThanOrEqual(a.minX, 0, what); XCTAssertLessThanOrEqual(a.maxX, width, what)
-                    for b in row[(i + 1)...] { XCTAssertFalse(a.intersects(b), "\(what): \(a) \(b)") }
-                }
+        for width in [440.0, 402, 377, 375, 372, 288] { for lenses in [2, 4, 6] {
+            let d = DeckLayout(width: width, lenses: lenses), what = "\(width) with \(lenses)"
+            let keys = [d.pro, d.lens, d.options, d.values, d.roll, d.shutter, d.film]
+            for (i, a) in keys.enumerated() {
+                XCTAssertGreaterThanOrEqual(min(a.width, a.height), 44, what)
+                XCTAssertTrue(CGRect(x: 0, y: 0, width: width, height: DeckLayout.height(width)).contains(a), "\(what): \(a)")
+                for b in keys[(i + 1)...] { XCTAssertFalse(a.intersects(b), "\(what): \(a) \(b)") }
             }
-            for set in [[ControlKey.aperture, .shutter, .iso], [.exposure], [.focus], [.tint, .whiteBalance]] {
+            XCTAssertGreaterThanOrEqual(d.values.width / 5, 44, what)
+            for set in [[ControlKey.shutter], [.exposure], [.focus], [.tint, .whiteBalance]] {
                 let rings = set.map(d.ring)
                 for (i, r) in rings.enumerated() {
-                    XCTAssertGreaterThanOrEqual(r.height, 44, what); XCTAssertGreaterThanOrEqual(r.minY, 48, what); XCTAssertLessThanOrEqual(r.maxY, d.shutter.minY, what)
+                    XCTAssertGreaterThanOrEqual(r.height, 44, what); XCTAssertTrue(d.window.contains(r), what); if set != [.exposure] { XCTAssertGreaterThanOrEqual(r.minY, d.values.maxY, what) }; XCTAssertLessThanOrEqual(r.maxY, d.shutter.minY, what)
                     for b in rings[(i + 1)...] { XCTAssertFalse(r.intersects(b), what) }
                 }
             }

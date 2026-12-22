@@ -160,7 +160,7 @@ struct FrameViewer: View {
         if let negative {
             let band = Self.band(reading: reading, film: negative.recipe)
             HStack(spacing: 6) {
-                FilmLine(text: band.text)
+                Text(band.text).galleryLabel().lineLimit(2).minimumScaleFactor(0.8)
                 if let verdict = band.verdict {
                     Text(verdict).font(GalleryStyle.label).foregroundStyle(Color.amber)
                 }

@@ -134,7 +134,7 @@ private struct RingDemo: View {
                 ForEach(0..<3, id: \.self) { i in
                     let r = Self.rings[i], look = RingLook(r.key), width = (340 - CGFloat(2 - i) * 14) * u
                     RingFace(position: at[i], marks: r.marks, look: look)
-                        .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: -7 * u) }
+                        .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: RingFace.lift(48 * u, banded: false)) }
                         .frame(width: width, height: 48 * u)
                         .contentShape(.rect)
                         .gesture(DragGesture(minimumDistance: 0)
@@ -236,18 +236,6 @@ private struct ShutterDemo: View {
         try? await Task.sleep(for: .milliseconds(150))
         withAnimation(.easeOut(duration: 0.1)) { if beat == .firing { beat = .kept } }
         withAnimation(Motion.of(.spring(response: 0.5, dampingFraction: 0.78), reduceMotion)) { count += 1 }
-    }
-}
-
-/// Four corner marks, as a viewfinder shows a lock.
-private struct Corners: Shape {
-    func path(in r: CGRect) -> Path {
-        let l = min(r.width, r.height) * 0.18
-        var p = Path()
-        for (x, y, dx, dy) in [(r.minX, r.minY, l, l), (r.maxX, r.minY, -l, l), (r.minX, r.maxY, l, -l), (r.maxX, r.maxY, -l, -l)] {
-            p.move(to: CGPoint(x: x + dx, y: y)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x, y: y + dy))
-        }
-        return p
     }
 }
 

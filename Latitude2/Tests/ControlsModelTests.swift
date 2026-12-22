@@ -45,19 +45,24 @@ import LatitudeKit
     }
     func testKelvinAndTintAreTakenOverTogetherAndGoBackTogether() async throws {
         let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
-        m.show(.white); m.light(.tint); m.step(5); try await wait()
+        m.show(.whiteBalance); m.light(.tint); m.step(5); try await wait()
         XCTAssertEqual(cam.readback.kelvin, 5500, accuracy: 1); XCTAssertEqual(cam.readback.tint, 10, accuracy: 1e-6)
         m.light(.whiteBalance); m.step(2); try await wait()
         XCTAssertEqual(cam.readback.kelvin, 5700, accuracy: 1); XCTAssertEqual(cam.readback.tint, 10, accuracy: 1e-6)
         m.toggleAutomatic(.whiteBalance); try await wait()
         XCTAssertEqual(cam.readback.tint, 0); XCTAssertEqual(m.dial.stop(for: .tint).value, 0)
     }
-    func testTheFocusAndWhiteKeysBringTheirRingsAndTakeThemAway() {
+    func testAValueTappedBringsItsRingAndPro() {
         let (m, _, _) = spied()
-        m.isPro = false; XCTAssertEqual(m.dial.lit, .exposure)
-        m.show(.focus); XCTAssertTrue(m.isPro); XCTAssertEqual(m.rings, .focus); XCTAssertEqual(m.dial.lit, .focus)
-        m.show(.white); XCTAssertEqual(m.rings, .white); m.show(.white); XCTAssertEqual(m.rings, .main); XCTAssertEqual(m.dial.lit, .shutter)
-        m.show(.focus); m.isPro = false; XCTAssertEqual(m.rings, .main)
+        m.isPro = false; XCTAssertEqual(m.lit, .exposure)
+        m.show(.focus); XCTAssertTrue(m.isPro); XCTAssertEqual(m.rings, .focus); XCTAssertEqual(m.lit, .focus)
+        m.show(.whiteBalance); XCTAssertEqual(m.rings, .white); m.show(.iso); XCTAssertEqual(m.rings, .main); XCTAssertEqual(m.lit, .iso)
+        m.show(.focus); m.isPro = false; XCTAssertEqual(m.rings, .main); XCTAssertEqual(m.lit, .exposure)
+    }
+    func testATapOnThePictureHandsASetFocusBackAndNothingElse() async throws {
+        let (m, cam, _) = make(); defer { cam.stop() }; try await wait()
+        m.show(.iso); m.step(3); m.show(.focus); m.step(5); XCTAssertFalse(m.isAutomatic(.focus))
+        m.focusesByTap(); XCTAssertTrue(m.isAutomatic(.focus)); XCTAssertFalse(m.isAutomatic(.iso))
     }
     func testLightingAKeyClicksAndTheDialThenSetsThatKey() async throws {
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
@@ -90,7 +95,7 @@ import LatitudeKit
         let (m, cam, feels) = make(); defer { cam.stop() }; try await wait()
         m.press(); m.show(.focus)
         XCTAssertEqual(feels.played, [.keyClick])
-        m.show(.main); m.light(.shutter); m.dragBegan(); m.dragged(byDegrees: 12); m.dragEnded(velocity: 3000)
+        m.show(.shutter); m.dragBegan(); m.dragged(byDegrees: 12); m.dragEnded(velocity: 3000)
         XCTAssertTrue(m.dial.isCoasting); XCTAssertTrue(m.isTurning)
         m.toggleAutomatic(.shutter)
         XCTAssertFalse(m.dial.isCoasting)
@@ -380,7 +385,7 @@ import LatitudeKit
         spy.onReadback?(reading(shutter: 1.0 / 60))
         m.greyCardSample = { (SIMD3(0.4, 0.5, 0.6), sampleAt) }
         m.onFire = { box.fired += 1; return .saved(frame: 1) }
-        m.show(.white)
+        m.show(.whiteBalance); m.asksWhite = true
         return (m, spy, feels, box)
     }
     final class Box { var fired = 0 }
@@ -421,7 +426,7 @@ import LatitudeKit
     func testLeavingWhileAReadingIsUnderWayAppliesNothing() async throws {
         let (m, spy, _, _) = white(); spy.suspends = true
         m.lensRested(); try await until { spy.waiting.count == 1 }
-        m.show(.white); spy.release(0, (5200, 18)); try await Task.sleep(for: .milliseconds(50))
+        m.show(.shutter); spy.release(0, (5200, 18)); try await Task.sleep(for: .milliseconds(50))
         XCTAssertFalse(m.greyCard); XCTAssertTrue(m.isAutomatic(.whiteBalance))
     }
     func testTheCapturedWhiteIsNilForAutomaticAndMarksTheCard() async throws {

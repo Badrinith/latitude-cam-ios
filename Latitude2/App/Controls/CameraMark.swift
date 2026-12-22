@@ -4,7 +4,7 @@ import UIKit
 /// One of the app's own icons, drawn in the colour round it. The sizes are the same everywhere: `key` on a round key, `row` before a
 /// row's words, `cell` over or beside a word.
 struct CameraMark: View {
-    static let key: CGFloat = 26, row: CGFloat = 24, cell: CGFloat = 22
+    static let key: CGFloat = 22, row: CGFloat = 22, cell: CGFloat = 20
     let mark: Mark
     var size = Self.key
 

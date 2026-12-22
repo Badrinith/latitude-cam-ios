@@ -97,7 +97,7 @@ struct ToolRing: View {
     /// False once something else ended the edit under way (Undo, Reset, Paste): a turn or coast still going must not write over it.
     var isLive: () -> Bool = { true }
 
-    static let height: CGFloat = 62
+    static let height: CGFloat = 56
 
     private enum Phase: Equatable { case still, held(from: Double, x: CGFloat), coasting(velocity: Double, at: Date) }
     @State private var phase = Phase.still
@@ -107,7 +107,8 @@ struct ToolRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
 
-    private var look: RingLook { RingLook(title: label, unit: "", metal: .steel, degrees: scale.sweep / scale.units) }
+    private var look: RingLook { RingLook(title: label, unit: "", degrees: scale.sweep / scale.units) }
+    private var banded: Bool { scale.marks.contains { $0.tint != nil } }
     private var isCoasting: Bool { if case .coasting = phase { true } else { false } }
 
     var body: some View {
@@ -120,9 +121,9 @@ struct ToolRing: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .gesture(turn)
         .simultaneousGesture(TapGesture(count: 2).onEnded { home() })
-        .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: -Self.height * 0.16) }
+        .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: RingFace.lift(Self.height, banded: banded)) }
         .overlay(alignment: .trailing) {
-            RingEnd(action: home) { CameraMark(.reset, size: 16) }
+            RingEnd(banded: banded, action: home) { CameraMark(.reset, size: 16) }
             .opacity(changed ? 1 : 0).scaleEffect(changed ? 1 : 0.6).animation(Motion.of(Motion.key, reduceMotion), value: changed)
             .allowsHitTesting(changed)
         }
@@ -202,25 +203,32 @@ struct CellAction: Identifiable {
 
 extension EnvironmentValues { @Entry var ringSide: Binding<Edge> = .constant(.trailing) }
 
-/// A tab's tools on one grid: the value over the name, every cell the same size. The one the ring turns is amber.
+/// A tab's tools in one strip that scrolls sideways: the value over the name, no boxes. Grey is untouched, white is set, amber is what the
+/// ring turns: the camera's own three.
 struct ToolCells: View {
     let tools: [ToolRing]
     @Binding var chosen: String
     var actions: [CellAction] = []
-    var narrow = false         // five across on a phone, for the tab that also has a strip over its cells
+    var rows = 2               // one, for a tab that has a strip of its own over them
     @Environment(\.ringSide) private var ringSide
-    @Namespace private var space
     @Environment(\.feel) private var feel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: narrow ? 70 : 82), spacing: 6)], spacing: 6) {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) { grid }
+                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onAppear { proxy.scrollTo(chosen) }
+                .onChange(of: chosen) { _, c in withAnimation(Motion.of(Motion.slide, reduceMotion)) { proxy.scrollTo(c) } }
+        }
+    }
+
+    private var grid: some View {
+        LazyHGrid(rows: Array(repeating: GridItem(.fixed(CellFace.height), spacing: 4, alignment: .leading), count: min(rows, max(1, (tools.count + actions.count + 3) / 4))), spacing: 18) {
             ForEach(tools, id: \.label) { t in
                 let on = t.label == chosen
                 Button { if !on { feel(.fullStop); pick(t.label) } } label: {
                     CellFace(title: t.label, value: t.readout, lit: on, changed: t.changed)
-                        .background { if on { RoundedRectangle(cornerRadius: CellFace.radius).fill(Barrel.face(lit: true)).matchedGeometryEffect(id: "lit", in: space) } }
-                        .cell()
                 }
                 .buttonStyle(CellPress())
                 .accessibilityLabel(t.label).accessibilityValue(t.readout).accessibilityHint(t.hint ?? "")
@@ -238,12 +246,12 @@ struct ToolCells: View {
     }
 }
 
-/// One of the grid's cells for an action; also stands in a row of its own (the Area and Repair tabs).
+/// One of the strip's cells for an action; also stands in a row of its own (the Area and Repair tabs).
 struct ActionCell: View {
     let cell: CellAction
     @Environment(\.feel) private var feel
     var body: some View {
-        Button { feel(.keyClick); cell.action() } label: { CellFace(title: cell.title, value: cell.value, symbol: cell.symbol, changed: cell.on).cell() }
+        Button { feel(.keyClick); cell.action() } label: { CellFace(title: cell.title, value: cell.value, symbol: cell.symbol, lit: cell.on && cell.value == nil, changed: cell.on) }
             .buttonStyle(CellPress())
             .opacity(cell.enabled ? 1 : 0.38).disabled(!cell.enabled)
             .accessibilityLabel(cell.title).accessibilityValue(cell.value ?? "").accessibilityHint(cell.hint)
@@ -252,28 +260,22 @@ struct ActionCell: View {
 }
 
 private struct CellFace: View {
-    static let radius: CGFloat = 10
+    static let height: CGFloat = 46
     let title: String
     var value: String?, symbol: Mark?, lit = false, changed = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Group {
-                if let value { Text(value).font(Barrel.din(18)).contentTransition(.numericText()) } else if let symbol { CameraMark(symbol, size: CameraMark.cell) }
+                if let value { Text(value).font(Barrel.din(17)).contentTransition(.numericText()) } else if let symbol { CameraMark(symbol, size: CameraMark.cell) }
             }
-            .frame(height: 22, alignment: .leading)
-            .foregroundStyle(lit ? Barrel.amberInk : changed ? Color.amber : ControlStyle.text)
-            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(lit ? Barrel.amberInk : ControlStyle.muted)
+            .frame(height: 20, alignment: .leading)
+            .foregroundStyle(lit ? Color.amber : changed || value == nil ? ControlStyle.text : ControlStyle.muted)
+            Text(title).font(.system(size: 12)).foregroundStyle(lit ? Color.amber : ControlStyle.muted)
         }
-        .lineLimit(1).minimumScaleFactor(0.7)
-        .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .lineLimit(1)
+        .frame(minWidth: 48, minHeight: Self.height, alignment: .leading)
         .contentShape(.rect)
     }
-}
-
-private extension View {
-    /// The cell's own dark plate, under whatever lights it.
-    func cell() -> some View { background(RoundedRectangle(cornerRadius: CellFace.radius).fill(ControlStyle.plate)) }
 }
 
 struct CellPress: ButtonStyle {

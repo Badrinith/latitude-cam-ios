@@ -44,9 +44,9 @@ enum ControlStyle {
     }
 
     /// Every round key and the height of every capsule key.
-    static let keySide: CGFloat = 48
+    static let keySide: CGFloat = 44
     /// The least height of a row that does or sets something.
-    static let rowHeight: CGFloat = 52
+    static let rowHeight: CGFloat = 48
 
     // Barrel's dark metal, neutral so it never tints a picture beside it. The whole app is dark (Info.plist), so there is one set.
     static let plate = Color(hex: 0x141517)        // a page's groups
@@ -64,7 +64,7 @@ extension View {
     }
 }
 
-/// A key's or a bar's metal: a raised dark face for a key, amber when `lit`, a flat dark bar where nothing is pressed.
+/// A key's or a bar's face, flat: dark for a key, amber when `lit`, nearly black where nothing is pressed.
 /// Increase Contrast adds a 2 pt edge in the text colour.
 struct KeyMetal<S: InsettableShape>: ViewModifier {
     let shape: S
@@ -75,21 +75,20 @@ struct KeyMetal<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                if interactive || lit { shape.fill(Barrel.face(lit: lit)).shadow(color: .black.opacity(0.7), radius: 3, y: 2) } else { shape.fill(Barrel.scrim.opacity(0.88)) }
+                shape.fill(interactive || lit ? Barrel.face(lit: lit) : Barrel.scrim.opacity(0.88))
             }
             .overlay {
-                shape.strokeBorder(contrast == .increased ? ControlStyle.text : .white.opacity(0.14), lineWidth: contrast == .increased ? ControlStyle.contrastEdge : 1)
-                    .allowsHitTesting(false)
+                if contrast == .increased { shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false) }
             }
     }
 }
 
-/// How things move: every movement is one of these springs, so it starts from rest, carries its speed and settles.
+/// How things move, everywhere: what lies in a row travels sideways, a tray comes from the edge it lives behind, a state fades.
 enum Motion {
-    /// A key or a small mark: light and quick, with a trace of give.
-    static let key = Animation.spring(response: 0.24, dampingFraction: 0.66)
+    /// A key or a small mark: light and quick.
+    static let key = Animation.spring(response: 0.22, dampingFraction: 0.82)
     /// A panel, a page or a highlight travelling: heavier, arriving without a bounce.
-    static let slide = Animation.spring(response: 0.42, dampingFraction: 0.86)
+    static let slide = Animation.spring(response: 0.36, dampingFraction: 0.9)
     /// A ring turning by itself: mass on a stiff detent.
     static let settle = Animation.interpolatingSpring(mass: 1, stiffness: 210, damping: 24)
     /// A short fade in place of travel under Reduce Motion.

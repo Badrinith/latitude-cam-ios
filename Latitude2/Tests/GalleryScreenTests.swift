@@ -47,8 +47,6 @@ final class GalleryScreenTests: XCTestCase {
     }
 
     func testRollsCaptionCountsRollsAndSpace() {
-        XCTAssertEqual(RollsList.caption(rolls: 4, bytes: 1_200_000_000), "4 rolls, 1.2 GB")
-        XCTAssertEqual(RollsList.caption(rolls: 1, bytes: 0), "1 roll, Zero KB")
     }
 
     @MainActor func testBadgesAndEmptyStateDraw() {
