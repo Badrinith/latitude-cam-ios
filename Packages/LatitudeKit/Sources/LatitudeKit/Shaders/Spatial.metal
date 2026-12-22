@@ -200,13 +200,13 @@ kernel void spatialBright(texture2d<float, access::read> src [[texture(0)]],
     out.write(float4(rgb * smoothstep(0.6, 1.6, dot(rgb, luma) * gain), 1.0), gid);
 }
 
-// The picture plus the blurred bright part. Everything else, negatives included, passes through as the other steps leave it.
+// The picture plus the blurred bright part times `tint`: white for the glow, red for a stock's halation. Everything else, negatives included, passes through as the other steps leave it.
 kernel void spatialGlow(texture2d<float, access::read> src [[texture(0)]],
                         texture2d<float, access::read> blurred [[texture(1)]],
                         texture2d<float, access::write> out [[texture(2)]],
-                        constant float& amount [[buffer(0)]],
+                        constant float3& tint [[buffer(0)]],
                         uint2 gid [[thread_position_in_grid]]) {
     float4 px = src.read(gid);
     float3 rgb = clamp(px.rgb, -65504.0, 65504.0);
-    out.write(float4(clamp(rgb + amount * 0.6 * blurred.read(gid).rgb, -65504.0, 65504.0), px.a), gid);
+    out.write(float4(clamp(rgb + tint * blurred.read(gid).rgb, -65504.0, 65504.0), px.a), gid);
 }

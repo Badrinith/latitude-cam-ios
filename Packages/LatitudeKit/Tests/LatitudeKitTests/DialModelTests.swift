@@ -17,11 +17,23 @@ final class DialModelTests: XCTestCase {
         XCTAssertEqual(m.drag(byDegrees: 6), [.tick]); XCTAssertEqual(m.stop.label, "1/40")
         XCTAssertEqual(m.drag(byDegrees: 12), [.tick, .fullStop]); XCTAssertEqual(m.stop.label, "1/60")
         XCTAssertEqual(m.drag(byDegrees: 2), []); XCTAssertEqual(m.turn, 2, accuracy: 1e-9)
-        XCTAssertEqual(m.rotation, -(4 * 6 + 2), accuracy: 1e-9)
+        XCTAssertEqual(m.position(of: .shutter), 4 + 2.0 / 6, accuracy: 1e-9)
     }
-    func testComingBackToAutoGivesTheAutoFeel() {
+    func testATurnNeverLandsOnAutoAndHomeGoesBackToIt() {
         var m = model(); _ = m.beginDrag(); _ = m.drag(byDegrees: 6)
-        XCTAssertEqual(m.drag(byDegrees: -6), [.autoStop]); XCTAssertEqual(m.stop.label, "A")
+        XCTAssertEqual(m.drag(byDegrees: -60), [.wall]); XCTAssertEqual(m.stop.label, "1/30")
+        m.home(.shutter); XCTAssertEqual(m.stop.label, "A"); XCTAssertEqual(m.turn, 0)
+    }
+    func testPlacePutsAKeyOnAStopTheCameraTakes() {
+        var m = model(); m.place(.iso, at: 6); XCTAssertEqual(m.stop(for: .iso).label, "100")
+        m.home(.iso); _ = m.setAllowed([0], for: .iso); m.place(.iso, at: 6); m.place(.shutter, at: 999)
+        XCTAssertEqual(m.stop(for: .iso).label, "A"); XCTAssertEqual(m.stop.label, "A")
+    }
+    func testExposureAndTintRestOnZeroAndTurnBothWays() {
+        var m = DialModel(ladders: [.exposure: .exposure, .tint: .tint], lit: .exposure)
+        XCTAssertEqual(m.stop.value, 0); _ = m.step(-5); XCTAssertEqual(m.stop.label, "\u{2212}1⅔")
+        XCTAssertEqual(m.step(5).last, .autoStop); _ = m.step(4); XCTAssertEqual(m.stop.label, "+1⅓")
+        _ = m.light(.tint); _ = m.step(6); XCTAssertEqual(m.stop.value, 12); m.home(.tint); XCTAssertEqual(m.stop.value, 0)
     }
     func testTheEndIsAWallFeltOnceAndTheTurnIsResisted() {
         var m = model(); _ = m.beginDrag()
@@ -66,7 +78,7 @@ final class DialModelTests: XCTestCase {
     }
     func testStepMovesWholeStopsAndClampsAtTheEnds() {
         var m = model()
-        XCTAssertEqual(m.step(1), [.fullStop]); XCTAssertEqual(m.step(-5), [.autoStop, .wall]); XCTAssertEqual(m.stop.label, "A")
+        XCTAssertEqual(m.step(1), [.fullStop]); XCTAssertEqual(m.step(-5), [.wall]); XCTAssertEqual(m.stop.label, "1/30")
     }
     func testCancelMidDragLeavesTheValueAndIsSilent() {
         var m = model(); _ = m.beginDrag(); _ = m.drag(byDegrees: 8)

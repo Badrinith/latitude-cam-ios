@@ -45,14 +45,20 @@ final class LadderTests: XCTestCase {
     }
     func testFocusEndsInAutofocus() {
         let l = Ladder.focus
-        XCTAssertEqual(l.stops.count, 22); XCTAssertEqual(l.stops.first?.label, "NEAR"); XCTAssertEqual(l.stops[20].label, "FAR")
-        XCTAssertEqual(l.stops.last?.label, "AF"); XCTAssertEqual(l.autoIndex, 21); XCTAssertEqual(l.stops[10].value!, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(l.stops.count, 102); XCTAssertEqual(l.stops.first?.label, "Near"); XCTAssertEqual(l.stops[100].label, "Far")
+        XCTAssertEqual(l.stops.last?.label, "AF"); XCTAssertEqual(l.autoIndex, 101); XCTAssertEqual(l.stops[50].value!, 0.5, accuracy: 1e-9)
     }
     func testWhiteBalanceIsHundredKelvinStepsWithAutoLast() {
         let l = Ladder.whiteBalance(coolest: 2500, warmest: 9000)
-        XCTAssertEqual(l.stops.first?.label, "2800K"); XCTAssertEqual(l.stops[l.stops.count - 2].label, "8400K"); XCTAssertEqual(l.stops.last?.label, "A")
-        XCTAssertEqual(l.stops.count, 58); XCTAssertEqual(l.degreesPerStop, 4.5)
+        XCTAssertEqual(l.stops.first?.label, "2500K"); XCTAssertEqual(l.stops[l.stops.count - 2].label, "9000K"); XCTAssertEqual(l.stops.last?.label, "A")
+        XCTAssertEqual(l.stops.count, 67)
         XCTAssertEqual(Ladder.whiteBalance(coolest: 3000, warmest: 7000).stops.first?.label, "3000K")
+    }
+    func testPositionFollowsAValueBetweenStopsAndHoldsAtTheEnds() {
+        let s = Ladder.iso(lowest: 32, highest: 6400)
+        XCTAssertEqual(s.position(of: 100), 6, accuracy: 1e-6); XCTAssertEqual(s.position(of: 112), 6.51, accuracy: 0.02)
+        XCTAssertEqual(s.position(of: 1e9), Double(s.stops.count - 1)); XCTAssertEqual(s.position(of: .nan), 1)
+        XCTAssertEqual(Ladder.whiteBalance(coolest: 2500, warmest: 9000).position(of: 5550), 30.5, accuracy: 1e-6)
     }
     func testNearestIgnoresTheAutoStopAndComparesInStops() {
         let s = Ladder.shutter(fastest: 1.0 / 8000, slowest: 1)

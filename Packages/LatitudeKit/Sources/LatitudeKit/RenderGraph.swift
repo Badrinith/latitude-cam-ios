@@ -61,6 +61,8 @@ private struct DevelopParams {
     var modelStrength: Float = 0
     var S = matrix_identity_float3x3, C = matrix_identity_float3x3   // sensitivity and dye
     var gamma: Float = 1          // the green curve's slope at mid grey
+    var mixOn: UInt32 = 0         // 1: the stock's dye crosstalk runs before the balance
+    var mix = matrix_identity_float3x3
 }
 
 /// The tone tools a mask can move. Must match LocalTone in Develop.metal, whose size is padded to 96.
@@ -276,6 +278,9 @@ public struct RenderGraph: Sendable {
         params.showMask = Int32(shown.flatMap { s in active.firstIndex { $0.index == s } } ?? -1)
         params.toSource = g?.homography ?? matrix_identity_float3x3
         params.sourceSize = SIMD2(Float(sourceSize.width), Float(sourceSize.height))
+        if strength > 0, let mix = stock.mix {
+            params.mixOn = 1; params.mix = matrix_identity_float3x3 * Float(1 - strength) + mix * Float(strength)
+        }
         // At strength 0 the model is off, so a modelled stock at 0 is Neutral bit for bit, as every other stock is.
         let model = strength > 0 ? stock.model : nil
         // 768 floats, 3 KB: setBytes below, as the curve. No model is skipped by the shader, so one unread entry is bound.

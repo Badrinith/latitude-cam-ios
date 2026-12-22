@@ -55,11 +55,19 @@ struct SpatialPass: Sendable {
     /// The glow's blur, in output pixels: fixed, so the glow amount never sizes a texture or the halo.
     static func glowSigma(edge: Double) -> Double { 0.015 * edge }
 
+    /// How strongly the recipe's stock halates, 0...1: light that went through the film, off its back and into the red layer.
+    static func halation(_ r: Recipe) -> Float {
+        let s = r.film.strength.isFinite ? min(max(r.film.strength, 0), 1) : 0
+        return Float(FilmStock.stock(id: r.film.stockID).halation * s)
+    }
+    /// The halation's blur, in output pixels: tighter than the glow's, a ring round a light and not a haze.
+    static func halationSigma(edge: Double) -> Double { 0.006 * edge }
+
     /// Whether the pre-pass runs: for Detail, fringe, distortion or glow, or for a crop that is not neutral (nil is none),
     /// or for a rendered mask with Detail, whose variant has a pre-pass of its own.
     static func needed(_ r: Recipe, geometry: CropGeometry? = nil) -> Bool {
         let o = optics(r.optics)
-        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0 || r.effects.clamped().glow > 0 || cropping(geometry) != nil
+        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0 || r.effects.clamped().glow > 0 || halation(r) > 0 || cropping(geometry) != nil
             || !detailMasks(r).isEmpty
     }
 
@@ -89,6 +97,7 @@ struct SpatialPass: Sendable {
         let edge = Double(max(fullSize.width, fullSize.height)), s = Params(r.detail).sigmas(edge: edge)
         return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4 + (optics(r.optics).fringe > 0 ? 7 : 0)
             + (r.effects.clamped().glow > 0 ? Int(ceil(3 * glowSigma(edge: edge))) : 0)
+            + (halation(r) > 0 ? Int(ceil(3 * halationSigma(edge: edge))) : 0)
     }
 
     /// Where the warp reads for the output pixel at full-frame position `p` (pixel centres at .5), in full-frame pixels.
@@ -146,7 +155,7 @@ struct SpatialPass: Sendable {
     /// `edge`: the long edge the blurs are sized against, in output pixels; nil is the output's. The editor passes its crop window's.
     func encode(_ source: MTLTexture, sourceFrame: CGRect, into target: MTLTexture, frame: CGRect, fullSize: CGSize,
                 recipe: Recipe, geometry: CropGeometry? = nil, edge: Double? = nil, scratch pool: Scratch? = nil, on cb: MTLCommandBuffer) throws {
-        let p = Params(recipe.detail), o = Self.optics(recipe.optics), amount = Float(recipe.effects.clamped().glow), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
+        let p = Params(recipe.detail), o = Self.optics(recipe.optics), amount = Float(recipe.effects.clamped().glow), red = Self.halation(recipe), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
         let g = Self.cropping(geometry), out = g?.outputSize ?? fullSize
         let k = Double(w) / Double(frame.width), edge = edge ?? Double(max(out.width, out.height))
         let full = p.sigmas(edge: edge)
@@ -173,7 +182,7 @@ struct SpatialPass: Sendable {
                                 srcScale: SIMD2(Float(source.width) / Float(sourceFrame.width), Float(source.height) / Float(sourceFrame.height)),
                                 distortion: Float(o.distortion))
             if let g { wp.homography = g.homography; wp.project = 1 }
-            let warped = o.fringe == 0 && p.isNeutral && amount == 0 ? target : try texture()
+            let warped = o.fringe == 0 && p.isNeutral && amount == 0 && red == 0 ? target : try texture()
             try run(warp, [source, warped]) { $0.setBytes(&wp, length: MemoryLayout<WarpParams>.stride, index: 0) }
             source = warped
         }
@@ -182,12 +191,12 @@ struct SpatialPass: Sendable {
             let lightness = try texture()
             try run(labL, [source, lightness]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             let gf = try blur(lightness, sigma(2))
-            let fixed = p.isNeutral && amount == 0 ? target : try texture()
+            let fixed = p.isNeutral && amount == 0 && red == 0 ? target : try texture()
             try run(fringe, [source, gf, fixed]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             source = fixed
         }
         if !p.isNeutral {
-            let detailed = amount == 0 ? target : try texture()
+            let detailed = amount == 0 && red == 0 ? target : try texture()
             let packed = try texture()
             try run(pack, [source, packed])
             var smooth = Bilateral(texture: packed)
@@ -212,15 +221,23 @@ struct SpatialPass: Sendable {
             try run(apply, [source, packed, smooth.texture, gs, gt, gc, gn, detailed]) { $0.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0) }
             source = detailed
         }
-        guard amount > 0 else { return }
+        guard amount > 0 || red > 0 else { return }
 
-        // Glow keys on brightness after exposure and push, as develop will apply them; the blur is the output's, never the amount's.
+        // Both key on brightness after exposure and push, as develop will apply them; the blurs are the output's, never the amount's.
         var gain = Float(exp2(min(max(recipe.exposure.isFinite ? recipe.exposure : 0, -8), 8) + min(max(recipe.film.push.isFinite ? recipe.film.push : 0, -2), 2)))
-        var a = amount
-        let lit = try texture()
-        try run(bright, [source, lit]) { $0.setBytes(&gain, length: 4, index: 0) }
-        let blurred = try blur(lit, sigma(Self.glowSigma(edge: edge)))
-        try run(glow, [source, blurred, target]) { $0.setBytes(&a, length: 4, index: 0) }
+        func spread(_ from: MTLTexture, sigma s: Double, tint: SIMD3<Float>, into to: MTLTexture) throws {
+            var tint = tint
+            let lit = try texture()
+            try run(bright, [from, lit]) { $0.setBytes(&gain, length: 4, index: 0) }
+            let blurred = try blur(lit, sigma(s))
+            try run(glow, [from, blurred, to]) { $0.setBytes(&tint, length: MemoryLayout<SIMD3<Float>>.stride, index: 0) }
+        }
+        if red > 0 {
+            let ringed = amount == 0 ? target : try texture()
+            try spread(source, sigma: Self.halationSigma(edge: edge), tint: SIMD3(1, 0.22, 0.05) * (red * 0.6), into: ringed)
+            source = ringed
+        }
+        if amount > 0 { try spread(source, sigma: Self.glowSigma(edge: edge), tint: SIMD3(repeating: amount * 0.6), into: target) }
     }
 
     private struct Bilateral { let texture: MTLTexture }

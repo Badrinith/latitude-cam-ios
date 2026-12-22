@@ -63,6 +63,9 @@ struct DevelopParams {
     float3x3 S;            // sensitivity: layer exposure from linear P3
     float3x3 C;            // dye: the density each dye layer prints from the three layers
     float gamma;           // the green curve's slope at mid grey, >= 0.1 for a valid model
+    // Film dye crosstalk, already mixed by strength; rows sum to 1, so greys stay grey. 0 skips it, so no bit changes.
+    uint mixOn;
+    float3x3 mix;
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -201,6 +204,7 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         // already in the exposure, so it shifts the light the model sees. The model reads the capped light: inf * 0 is NaN.
         rgb = filmModel(p, film, scene);
     } else {
+        if (p.mixOn != 0) rgb = p.mix * scene;   // the capped light: inf * 0 is NaN
         rgb = max(rgb * p.gains.rgb, 0.0);
         rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
     }

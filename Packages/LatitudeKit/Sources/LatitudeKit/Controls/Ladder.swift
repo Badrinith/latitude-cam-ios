@@ -1,16 +1,17 @@
 import Foundation
 
-public enum ControlKey: Int, Sendable, CaseIterable, Codable { case shutter, iso, aperture, focus, whiteBalance }   // the order of CameraLayout.keys
+/// Every ring on the barrel.
+public enum ControlKey: Int, Sendable, CaseIterable, Codable { case shutter, iso, aperture, focus, whiteBalance, exposure, tint }
 
 /// One stop on a ladder: what it is called on the dial, and the number the camera is given (nil for the automatic stop).
 public struct Stop: Sendable, Equatable { public let label: String; public let value: Double?; public let isWhole: Bool }
 
-/// The stops one key can be set to, in dial order. Exactly one stop is automatic unless the ladder is fixed.
+/// The stops one key can be set to, in dial order. At most one stop is automatic (no value); a ring never turns onto it.
 public struct Ladder: Sendable, Equatable {
     public let key: ControlKey
     public let stops: [Stop]
-    public let autoIndex: Int?            // nil when the control cannot be automatic or cannot change
-    public let degreesPerStop: Double     // 6 for shutter, ISO, aperture; 12 for focus; 4.5 for white balance
+    public let autoIndex: Int?            // where the ring goes back to: the automatic stop, or 0 for exposure and tint; nil on a fixed ladder
+    public let degreesPerStop: Double     // 6 for exposure, shutter, ISO, aperture; 2 for focus; 3 for white balance and tint
     private let inStops: Bool             // compare in log2 (shutter, ISO, aperture) rather than linearly
     public var isFixed: Bool { stops.count <= 1 }
 
@@ -22,6 +23,19 @@ public struct Ladder: Sendable, Equatable {
         guard value.isFinite, !inStops || value > 0 else { return first }
         func distance(_ i: Int) -> Double { inStops ? abs(log2(stops[i].value! / value)) : abs(stops[i].value! - value) }
         return candidates.min { distance($0) < distance($1) } ?? first
+    }
+
+    /// Where a value sits on the ring, in stops and parts of a stop: how an automatic ring follows the camera. Held to the ladder's ends.
+    public func position(of value: Double) -> Double {
+        let at = index(nearest: value)
+        guard stops.indices.contains(at), let here = stops[at].value, value.isFinite, !inStops || value > 0 else { return Double(at) }
+        func scale(_ v: Double) -> Double { inStops ? log2(v) : v }
+        for next in [at - 1, at + 1] where stops.indices.contains(next) {
+            guard let there = stops[next].value, there != here else { continue }
+            let part = (scale(value) - scale(here)) / (scale(there) - scale(here))
+            if part > 0, part <= 1 { return Double(at) + Double(next - at) * part }
+        }
+        return Double(at)
     }
 
     private static let autoStop = Stop(label: "A", value: nil, isWhole: false)
@@ -62,19 +76,36 @@ public struct Ladder: Sendable, Equatable {
         return Ladder(key: .aperture, stops: variable ? [autoStop] + stops : stops, autoIndex: variable ? 0 : nil, degreesPerStop: 6, inStops: true)
     }
 
+    /// The lens's travel in hundredths: iOS reports no distance.
     public static let focus: Ladder = {
-        var stops: [Stop] = []
-        for i in 0...20 {
-            let label = i == 0 ? "NEAR" : (i == 20 ? "FAR" : "")
-            stops.append(Stop(label: label, value: Double(i) / 20, isWhole: i % 5 == 0))
+        let stops = (0...100).map { (n: Int) -> Stop in
+            Stop(label: [0: "Near", 100: "Far"][n] ?? "\(n)", value: Double(n) / 100, isWhole: n % 10 == 0)
         }
-        stops.append(Stop(label: "AF", value: nil, isWhole: false))
-        return Ladder(key: .focus, stops: stops, autoIndex: 21, degreesPerStop: 12, inStops: false)
+        return Ladder(key: .focus, stops: stops + [Stop(label: "AF", value: nil, isWhole: false)], autoIndex: 101, degreesPerStop: 2, inStops: false)
     }()
 
     public static func whiteBalance(coolest: Double, warmest: Double) -> Ladder {
-        let stops = stride(from: 2800.0, through: 8400, by: 100).filter { $0 >= coolest && $0 <= warmest }
-            .map { Stop(label: "\(Int($0))K", value: $0, isWhole: Int($0 - 2800) % 400 == 0) }
-        return Ladder(key: .whiteBalance, stops: stops + [autoStop], autoIndex: stops.count, degreesPerStop: 4.5, inStops: false)
+        let kelvins: [Double] = stride(from: 2500.0, through: 10000, by: 100).filter { $0 >= coolest && $0 <= warmest }
+        let stops = kelvins.map { (k: Double) -> Stop in Stop(label: "\(Int(k))K", value: k, isWhole: Int(k) % 500 == 0) }
+        return Ladder(key: .whiteBalance, stops: stops + [autoStop], autoIndex: stops.count, degreesPerStop: 3, inStops: false)
+    }
+
+    /// Green to magenta, in the camera's own tint units.
+    public static let tint: Ladder = {
+        let stops = (-50...50).map { (n: Int) -> Stop in
+            Stop(label: n == 0 ? "0" : (n < 0 ? "\u{2212}" : "+") + "\(2 * abs(n))", value: Double(2 * n), isWhole: n % 5 == 0)
+        }
+        return Ladder(key: .tint, stops: stops, autoIndex: 50, degreesPerStop: 3, inStops: false)
+    }()
+
+    /// Exposure compensation, three stops either way in thirds.
+    public static let exposure = Ladder(key: .exposure, stops: (-9...9).map {
+        Stop(label: thirds($0), value: Double($0) / 3, isWhole: $0 % 3 == 0)
+    }, autoIndex: 9, degreesPerStop: 6, inStops: false)
+
+    /// Thirds of a stop as a photographer writes them: "0", "+⅓", "−1⅔".
+    public static func thirds(_ n: Int) -> String {
+        let whole = abs(n) / 3, part = ["", "⅓", "⅔"][abs(n) % 3]
+        return n == 0 ? "0" : (n < 0 ? "\u{2212}" : "+") + (whole == 0 ? "" : "\(whole)") + part
     }
 }

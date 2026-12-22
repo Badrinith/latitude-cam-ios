@@ -4,17 +4,17 @@ Help with Film-Prograph, the film camera for iPhone, made by Badrinath G. Can't 
 
 ## Changing film
 
-Swipe up or down on the film key to change film, or double-tap it to see every stock. The films are in the style of classic stocks, not exact copies.
+Tap the film cartridge beside the shutter to see every film on your picture, tap one, then Load. The films are in the style of classic stocks, not exact copies.
 
 Partway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit.
 
-## Pro controls and the dial
+## Pro controls and the rings
 
 With Pro on, the manual controls show. With it off, the camera sets exposure, focus and white balance itself.
 
-Tap a key (shutter speed, ISO, aperture, focus or white balance), then turn the glass ring. It ticks at each third of a stop. The reset key sets every key back to automatic. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.
+Turn the aperture, shutter or ISO ring with a finger; each ticks at a third of a stop. The A at a ring's end gives it back to the camera. AF and WB beside the shutter bring up the focus and white balance rings. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.
 
-Rest a finger on the lens to lock exposure and focus, and press it to take the picture. To move the dial to the other hand, use Settings › Controls › Dial side.
+Rest a finger on the shutter to lock exposure and focus, and lift it to take the picture. On the open iPhone Duo, turn on Left hand in Menu to move the shutter to the other side.
 
 ## Where your photographs are saved
 
@@ -37,7 +37,7 @@ Resolution is 12 MP or full resolution. RAW at full resolution needs ProRAW. Whe
 
 ## Lenses and the front camera
 
-Tap the lens key to step through the back lenses. Swipe up or down on it to reach every lens, the front camera included.
+Tap a lens in the row over the rings. The last key in the row turns to the front camera and back.
 
 ## The iPhone Duo
 
