@@ -1,152 +1,112 @@
 import LatitudeKit
 import SwiftUI
 
-/// The drawn landscape the launch and tour sit on: the mockup's 400 × 300 scene, filling the view as an aspect-fill crop.
-struct Landscape: View, @MainActor Animatable {
-    var sunX: CGFloat = 290
-    var sunY: CGFloat = 148         // the sun's top; lower (up to about 230) it is still behind the mountains, so it can rise
+/// The F of the app's icon, made as the camera makes a setting: a ring spins in and runs down through its marks to the amber index,
+/// then the index and the next two marks fold into the letter. Every part is a function of `t`, the seconds since it began.
+struct LaunchArt: View {
+    /// When the ring has run down and the letter forms; when the name follows; when all of it is still.
+    static let folds = 0.72, names = 1.0, still = 2.0
+    /// Marks the ring runs through on its way in.
+    static let run = 14.0
+    let t: Double
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(sunX, sunY) }
-        set { sunX = newValue.first; sunY = newValue.second }
+    /// A mass on a spring, let go at 0 and drawn to 1: it leaves gently, passes a little, and settles.
+    static func spring(_ t: Double, response: Double = 0.42, damping: Double = 0.72) -> Double {
+        guard t > 0 else { return 0 }
+        let w = 2 * Double.pi / response, d = w * (1 - damping * damping).squareRoot()
+        return 1 - exp(-damping * w * t) * (cos(d * t) + damping * w / d * sin(d * t))
     }
+    /// How far the ring still has to run, in marks: friction takes its speed off, as it does a flicked ring's.
+    static func left(_ t: Double) -> Double { run * exp(-5 * max(0, t)) }
+    /// When each mark passes the index, for its click.
+    static let clicks: [Double] = stride(from: run - 1, through: 1, by: -1).map { log(run / $0) / 5 }
 
     var body: some View {
-        Canvas { ctx, size in
-            let s = max(size.width / 400, size.height / 300)
-            ctx.translateBy(x: (size.width - 400 * s) / 2, y: (size.height - 300 * s) / 2)
-            ctx.scaleBy(x: s, y: s)
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: 400, height: 300)),
-                     with: .linearGradient(Gradient(stops: [.init(color: Color(hex: 0x2D4E74), location: 0),
-                                                            .init(color: Color(hex: 0xE8A25C), location: 0.58),
-                                                            .init(color: Color(hex: 0xF6D29A), location: 1)]),
-                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: 300)))
-            ctx.fill(Path(ellipseIn: CGRect(x: sunX - 46, y: sunY - 22, width: 92, height: 92)), with: .radialGradient(
-                Gradient(colors: [Color(hex: 0xFFF1C9).opacity(0.55), .clear]), center: CGPoint(x: sunX, y: sunY + 24), startRadius: 20, endRadius: 46))
-            ctx.fill(Path(ellipseIn: CGRect(x: sunX - 24, y: sunY, width: 48, height: 48)), with: .color(Color(hex: 0xFFF1C9)))
-            ctx.fill(Self.polygon([(0, 190), (60, 150), (120, 175), (200, 118), (270, 168), (330, 140), (400, 176), (400, 300), (0, 300)]),
-                     with: .color(Color(hex: 0x6E6A84)))
-            var hills = Path()
-            hills.move(to: CGPoint(x: 0, y: 222))
-            hills.addQuadCurve(to: CGPoint(x: 170, y: 212), control: CGPoint(x: 90, y: 182))
-            hills.addQuadCurve(to: CGPoint(x: 400, y: 202), control: CGPoint(x: 250, y: 242))
-            hills.addLine(to: CGPoint(x: 400, y: 300))
-            hills.addLine(to: CGPoint(x: 0, y: 300))
-            ctx.fill(hills, with: .color(Color(hex: 0x3E4A3C)))
-            ctx.fill(Path(CGRect(x: 0, y: 238, width: 400, height: 62)),
-                     with: .linearGradient(Gradient(colors: [Color(hex: 0x6E8497), Color(hex: 0x26343F)]),
-                                           startPoint: CGPoint(x: 0, y: 238), endPoint: CGPoint(x: 0, y: 300)))
-            var trees = Self.polygon([(38, 238), (49, 194), (60, 238)])
-            trees.addPath(Self.polygon([(62, 238), (70, 206), (78, 238)]))
-            ctx.fill(trees, with: .color(Color(hex: 0x26302A)))
-        }
-        .accessibilityHidden(true)
+        Canvas { c, size in draw(c, size) }.accessibilityHidden(true)
     }
 
-    static func polygon(_ points: [(CGFloat, CGFloat)]) -> Path {
-        var path = Path()
-        path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
-        path.closeSubpath()
-        return path
+    private func draw(_ c: GraphicsContext, _ size: CGSize) {
+        let s = Double(min(size.width, size.height)), cx = Double(size.width) / 2, cy = Double(size.height) / 2
+        let form = Self.spring(t - Self.folds), grown = Self.spring(t - 0.05, response: 0.36), radius = Double(size.width) * 0.62
+        func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * form }
+        // The icon's own proportions, about its middle.
+        func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: cx + (x - 0.51) * s, y: cy + (y - 0.5) * s) }
+        func bar(_ p: CGPoint, long: Double, thick: Double, angle: Double, _ colour: Color, _ opacity: Double) {
+            guard long > 0, thick > 0, opacity > 0 else { return }
+            var g = c
+            g.translateBy(x: p.x, y: p.y); g.rotate(by: .degrees(angle)); g.opacity = min(1, opacity)
+            g.fill(Path(roundedRect: CGRect(x: -long / 2, y: -thick / 2, width: long, height: thick), cornerRadius: min(long, thick) / 2), with: .color(colour))
+        }
+        let shown = min(1, t / 0.14)
+        for i in -28...28 {      // the one that stops at the index is under it
+            let a = (Double(i) + Self.left(t)) * 7.5 * .pi / 180
+            let k = cos(a), height = (i % 3 == 0 ? 0.24 : 0.15) * s, mark = CGPoint(x: cx + radius * sin(a), y: cy)
+            if i == 1 || i == 2 {       // these two swing over and become the letter's arms
+                let end = i == 1 ? at(0.595, 0.2625) : at(0.5375, 0.4975), long = i == 1 ? 0.30 : 0.185
+                bar(CGPoint(x: mix(mark.x, end.x), y: mix(mark.y, end.y)), long: mix(height, long * s), thick: mix(3, 0.125 * s), angle: 90 - 90 * form,
+                    ControlStyle.text, shown * max(k, form))
+            } else if abs(a) < 1.4 {
+                bar(mark, long: height * max(0, 1 - form), thick: 3 * k, angle: 90, ControlStyle.text, shown * k * (1 - form))
+            }
+        }
+        let stem = at(0.3375, 0.5)
+        bar(CGPoint(x: mix(cx, stem.x), y: stem.y), long: 0.60 * s * grown, thick: mix(4, 0.125 * s), angle: 90, .amber, 1)
     }
 }
 
-/// The launch: the landscape with one glass card holding the icon, the name, the promise and what the app does. Animated (the splash),
-/// the icon springs in, the name rises, then each feature slides in after the last while the landscape drifts closer; still (the
-/// screenshot card, Reduce Motion), everything is simply there.
+/// The launch: the letter forms on the launch screen's own black, then the name comes up under it. Still where it is not animated
+/// (the screenshot card) or under Reduce Motion.
 struct LaunchScreen: View {
     static let caption = "A film camera for your pocket"
     static let label = Font.footnote.weight(.medium)
-    /// What the splash shows the app does, in order; the last only on a foldable.
-    static let features: [(symbol: String, text: String)] = [
-        ("film", "\(FilmStock.all.count) film stocks, each its own colour"),
-        ("dial.medium", "A ring for every Pro control"),
-        ("button.programmable", "A shutter you can rest on"),
-        ("photo.stack", "Rolls, and a darkroom"),
-        ("square.stack.3d.up", "RAW and HEIF, every negative kept"),
-        ("rectangle.portrait.on.rectangle.portrait", "Made for the iPhone Duo"),
-    ]
 
     var animated = false
-    @State private var step = 0                  // 1 the icon, 2 the name, 3… the features one by one
-    @State private var hinged = false
-    @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 40
+    /// Seconds of plain black first, while what it stands on is still arriving.
+    var delay = 0.0
+    @State private var began = Date.now
+    @State private var isStill = false
+    @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 38
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var features: [(symbol: String, text: String)] { hinged ? Self.features : Array(Self.features.dropLast()) }
-    @State private var sheen: CGFloat = -1                          // the light across the name: -1 before, 1 after
+    @Environment(\.feel) private var feel
     private var moving: Bool { animated && !reduceMotion }
-    private func shown(_ i: Int) -> Bool { !moving || step > i }
 
     var body: some View {
         FoldSplit { split in
-            card
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.leading, split ?? 0)      // the open Duo: right of the fold, never across it
+            TimelineView(.animation(paused: !moving || isStill)) { time in
+                let t = moving && !isStill ? time.date.timeIntervalSince(began) : 10
+                let name = LaunchArt.spring(t - LaunchArt.names), line = LaunchArt.spring(t - LaunchArt.names - 0.12)
+                VStack(spacing: 0) {
+                    LaunchArt(t: t).frame(maxWidth: .infinity).frame(height: 230)
+                    Text("Film-Prograph").font(Barrel.title(wordmark)).foregroundStyle(ControlStyle.text)
+                        .lineLimit(1).minimumScaleFactor(0.4)
+                        .offset(y: 26 * (1 - name)).opacity(min(1, name))
+                    Text(Self.caption).font(.subheadline).foregroundStyle(ControlStyle.muted).padding(.top, 6)
+                        .offset(y: 26 * (1 - line)).opacity(min(1, line))
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.leading, split ?? 0)      // the open Duo: right of the fold, never across it
         }
-        .background {
-            Landscape(sunY: moving && step == 0 ? 226 : 148)            // the sun rises from behind the mountains
-                .scaleEffect(moving && step > 0 ? 1.1 : 1)
-                .animation(.easeOut(duration: 4.5), value: step > 0)
-                .ignoresSafeArea()
-        }
+        .background(Color("LaunchBlack"))
+        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
-        .modifier(HingeReader(hinged: $hinged))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Film-Prograph. \(Self.caption).")
         .task {
             guard moving else { return }
-            try? await Task.sleep(for: .milliseconds(250))
-            for i in 1...(2 + Self.features.count) {
-                withAnimation(Motion.slide) { step = i }
-                try? await Task.sleep(for: .milliseconds(i < 3 ? 520 : 380))
-            }
-            withAnimation(.easeInOut(duration: 1.1)) { sheen = 1 }      // a light passes across the name once all is in
+            began = .now + delay
+            var now = -delay
+            func wait(until t: Double) async { try? await Task.sleep(for: .seconds(max(0, t - now))); now = t }
+            // The ring is felt running down, then locking into the letter.
+            for at in LaunchArt.clicks where at > 0.06 { await wait(until: at); if Task.isCancelled { return }; feel(.tick) }
+            await wait(until: LaunchArt.folds + 0.14)
+            if Task.isCancelled { return }
+            feel(.lockBump)
+            await wait(until: LaunchArt.still)
+            isStill = true
         }
-    }
-
-    private var card: some View {
-        VStack(spacing: 12) {
-            Image("LaunchIcon").resizable().frame(width: 88, height: 88)
-                .clipShape(.rect(cornerRadius: 19.7, style: .continuous))
-                .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
-                .scaleEffect(shown(0) ? 1 : 0.3).rotationEffect(.degrees(shown(0) ? 0 : -24)).opacity(shown(0) ? 1 : 0)
-            VStack(spacing: 6) {
-                Text("Film\(Text("-").foregroundStyle(Color.amber))Prograph").font(Barrel.title(wordmark))
-                    .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
-                    .foregroundStyle(ControlStyle.text)
-                    .overlay {
-                        if moving {     // the light, clipped to the letters
-                            LinearGradient(colors: [.clear, .white.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
-                                .frame(width: 70).offset(x: sheen * 220)
-                                .mask { Text("Film-Prograph").font(Barrel.title(wordmark)).lineLimit(1).minimumScaleFactor(0.4) }
-                        }
-                    }
-                Text(Self.caption).font(Self.label).foregroundStyle(ControlStyle.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .offset(y: shown(1) ? 0 : 14).opacity(shown(1) ? 1 : 0)
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(Array(features.enumerated()), id: \.offset) { i, f in
-                    HStack(spacing: 12) {
-                        CameraMark(f.symbol, size: 16).foregroundStyle(Color.amber)
-                            .symbolEffect(.bounce, value: shown(2 + i))
-                            .frame(width: 26)
-                        Text(f.text).font(.subheadline.weight(.medium)).foregroundStyle(ControlStyle.text)
-                            .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .offset(x: shown(2 + i) ? 0 : -18).opacity(shown(2 + i) ? 1 : 0)
-                }
-            }
-            .frame(maxWidth: 320, alignment: .leading)
-            .padding(.top, 6)
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // the card fits the folded screen
-        }
-        .multilineTextAlignment(.center)
-        .padding(.top, 24).padding(.horizontal, 26).padding(.bottom, 22)
-        .keyMetal(in: .rect(cornerRadius: 30))
-        .offset(y: shown(0) ? 0 : 60).opacity(shown(0) ? 1 : 0)        // the card floats up into place
-        .padding(.horizontal, 20)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Film-Prograph. \(Self.caption). " + features.map(\.text).joined(separator: ". "))
     }
 }
 
@@ -181,10 +141,12 @@ struct FoldSplit<Content: View>: View {
     }
 }
 
-/// Shows the animated launch over the view at each launch: the sun rises and the features come in over about 3.5 s, it holds to `hold`, then the card
-/// grows a little as it fades (0.35 s) onto the camera. A tap lifts it at once. Reduce Motion: everything shown, a plain fade.
+/// Shows the animated launch over the view at each launch. When it is done it drops away as a shutter's curtain does, onto the camera.
+/// A tap lifts it at once. Reduce Motion: a still page and a plain fade.
 struct LaunchSplash: ViewModifier {
-    static let hold: Duration = .milliseconds(5400)
+    static let hold: Duration = .milliseconds(2100)
+    /// On the tour's cover, which slides up over the app's own splash: that one stays plain, and this one waits for the cover to arrive.
+    var onTour = false
     @State private var shown = Self.wanted
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -200,21 +162,23 @@ struct LaunchSplash: ViewModifier {
         content
             .overlay {
                 if shown {
-                    LaunchScreen(animated: true)
+                    Group {
+                        if onTour || Preferences.firstRunDone { LaunchScreen(animated: true, delay: onTour ? 0.5 : 0) } else { FirstRunScreen.stage.ignoresSafeArea() }
+                    }
                         .contentShape(.rect)
                         .onTapGesture { lift() }
                         .accessibilityAction(named: "Skip") { lift() }
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.06)))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 }
             }
             .task {
-                try? await Task.sleep(for: reduceMotion ? .milliseconds(1800) : Self.hold)
+                try? await Task.sleep(for: reduceMotion ? .milliseconds(1200) : Self.hold + (onTour ? .milliseconds(500) : .zero))
                 lift()
             }
     }
 
     private func lift() {
         guard shown else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : Motion.slide) { shown = false }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.42)) { shown = false }
     }
 }

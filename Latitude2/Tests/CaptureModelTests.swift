@@ -552,9 +552,10 @@ enum ProcessedHEIF {
         let plain = try XCTUnwrap(FrameImages.digest(shot.recipe))
         try await store.setPhotosRecipeDigest(plain + "+proRAW", for: shot.id)    // Photos holds a render of a layer no longer chosen
         await m.resume()
-        for _ in 0..<100 where lib.edits[asset] == nil { try await Task.sleep(for: .milliseconds(100)) }
+        // The record is written just after Photos takes the edit.
+        var back = try await store.negative(shot.id)
+        for _ in 0..<100 where back.photosRecipeDigest != plain { try await Task.sleep(for: .milliseconds(100)); back = try await store.negative(shot.id) }
         XCTAssertNotNil(lib.edits[asset])
-        let back = try await store.negative(shot.id)
         XCTAssertEqual(back.photosRecipeDigest, plain)
     }
     func testChangingFilmWhileAShotWaitsToDevelopGivesOnePhotoWithTheNewFilm() async throws {

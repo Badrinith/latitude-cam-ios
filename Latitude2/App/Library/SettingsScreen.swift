@@ -698,7 +698,6 @@ struct SettingsScreen: View {
                 rateRow
                 actionRow("Show the tour again", symbol: "arrow.counterclockwise", hint: "Closes Settings") {
                     Preferences.firstRunDone = false
-                    UserDefaults.standard.set(false, forKey: "latitude2.walkthroughDone")   // the walkthrough's own key
                     onClose()
                 }
             }

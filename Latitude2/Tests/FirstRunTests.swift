@@ -21,8 +21,8 @@ final class FirstRunTests: XCTestCase {
 
     func testCopy() {
         typealias Page = FirstRunScreen.Page
-        XCTAssertEqual(Page.allCases.map(\.title), ["Load a film", "Pro: turn the rings", "Rest, then shoot", "Rolls and a darkroom",
-                                                    "Lenses, RAW and JPEG", "Made for the Duo", "Allow the camera"])
+        XCTAssertEqual(Page.allCases.map(\.title), ["Load a film", "Turn the rings", "Rest, then shoot", "Change your mind later",
+                                                    "Step closer", "Made for the Duo", "Allow the camera"])
         for p in Page.allCases { XCTAssertFalse(p.text.isEmpty, "\(p)") }
         XCTAssertTrue(Page.films.text.contains("film cartridge"))
         XCTAssertTrue(Page.duo.text.contains("front screen"))
@@ -35,12 +35,19 @@ final class FirstRunTests: XCTestCase {
         XCTAssertEqual(LaunchScreen.caption, "A film camera for your pocket")
     }
 
-    /// The splash shows every feature, then goes within a few seconds (a tap lifts it sooner); each feature has its line.
-    func testTheSplashShowsTheFeaturesBriefly() {
-        XCTAssertGreaterThanOrEqual(LaunchSplash.hold, .seconds(2))
-        XCTAssertLessThanOrEqual(LaunchSplash.hold + .milliseconds(350), .seconds(6))
-        XCTAssertEqual(LaunchScreen.features.count, 6)
-        XCTAssertTrue(LaunchScreen.features.allSatisfy { !$0.text.isEmpty && UIImage(systemName: $0.symbol) != nil })
+    /// The splash is over soon (a tap lifts it sooner), and not before its letter and name have settled.
+    func testTheSplashIsShortAndEndsStill() {
+        XCTAssertLessThanOrEqual(LaunchSplash.hold, .milliseconds(2500))
+        XCTAssertGreaterThanOrEqual(LaunchSplash.hold, .seconds(LaunchArt.still))
+        XCTAssertEqual(LaunchArt.spring(0), 0); XCTAssertEqual(LaunchArt.spring(LaunchArt.still - LaunchArt.names), 1, accuracy: 0.01)
+        XCTAssertEqual(LaunchArt.left(LaunchArt.still), 0, accuracy: 0.01)
+    }
+
+    /// Each click falls as a mark passes the index.
+    func testTheSplashClicksOnItsMarks() {
+        XCTAssertEqual(LaunchArt.clicks, LaunchArt.clicks.sorted())
+        for (i, t) in LaunchArt.clicks.enumerated() { XCTAssertEqual(LaunchArt.left(t), LaunchArt.run - 1 - Double(i), accuracy: 1e-9) }
+        XCTAssertLessThan(LaunchArt.clicks.last ?? 9, LaunchArt.folds)
     }
 
     func testTheCardsGoRightOfTheFoldOnTheOpenDuo() {
