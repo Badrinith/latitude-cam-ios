@@ -142,7 +142,7 @@ struct CameraScreen: View {
 
     private var pages: some View {
         stage
-        .task(id: images != nil) { await fillReel() }
+        .task(id: [images != nil ? 1 : 0, capture?.takenIn ?? 0]) { await fillReel() }
         .onAppear { turn.start() }
         .onDisappear { turn.stop() }
         .fullScreenCover(isPresented: $firstRun, onDismiss: reopen) {
@@ -434,11 +434,11 @@ struct CameraScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: -b.minX).frame(width: b.width, alignment: .topLeading).clipped().offset(x: b.minX)
             .offset(y: slim ? layout.drop : 0)
-            CameraControlButton(deck: deck, feed: source as? CameraFeed)
             FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, lastShot: deck.frames.last?.image, edit: edit,
                        openRoll: { frame in open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(CameraControlButton(deck: deck, feed: source as? CameraFeed))
     }
 
     /// What the camera is doing, in the picture's centre, while it is not running.

@@ -51,16 +51,14 @@ extension FilmDeck {
 }
 
 /// Keeps the Camera Control button's four on what the camera is set to, and makes its press do what lifting from the button does.
-/// Takes no touches and shows nothing; on a phone without the button the feed adds no control.
-struct CameraControlButton: View {
+/// On the camera screen itself, not a view that takes no touches: iOS sends the press to its own Camera when nothing on screen hears it.
+struct CameraControlButton: ViewModifier {
     let deck: FilmDeck
     let feed: CameraFeed?
 
-    var body: some View {
+    func body(content: Content) -> some View {
         let model = deck.controls
-        Color.clear
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        content
             .onChange(of: deck.buttonLadders, initial: true) { _, ladders in
                 feed?.showOnButton(ladders, onSelect: { [weak deck = deck] in deck?.select(ladder: $0, stop: $1) })   // weak: the feed keeps it
             }

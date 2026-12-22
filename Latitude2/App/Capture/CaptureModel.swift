@@ -39,6 +39,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private(set) var roll: Roll?
     private(set) var frame = 0
     private(set) var developing = 0
+    /// Photographs taken in from the locked camera this launch, for what shows the newest ones.
+    private(set) var takenIn = 0
     /// A shot is between the shutter and the store: the roll must not change under it.
     private(set) var firing = false
     /// `start()` has counted the current roll's frames; until then `frame` is not known.
@@ -212,6 +214,31 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         develop(n, frame: shot, metadata: still.metadata)
         return finish(.saved(frame: shot))
+    }
+
+    /// Puts the photographs taken on a locked phone (LockedCamera) on the current roll with its film, oldest first, and queues them for
+    /// Photos like any other shot. True when nothing is left behind, so the folder may be thrown away: a file that could not be kept
+    /// stays where it is for the next launch, as it is the only copy.
+    func takeIn(_ folder: URL) async -> Bool {
+        guard let all = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return false }
+        let files = all.filter { $0.pathExtension == "heic" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var keptAll = true
+        for file in files {
+            do {
+                let roll = try await currentRoll()
+                var recipe = Recipe.neutral
+                recipe.film = .picking(FilmStock.stock(id: roll.stockID))
+                let at = Double(file.deletingPathExtension().lastPathComponent).map { Date(timeIntervalSince1970: $0 / 1000) } ?? now()   // named by its time
+                try await store.add(Negative(id: UUID(), rollID: roll.id, shotAt: at, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil),
+                                    files: [.processed: file], moving: true)
+                frame += 1; takenIn += 1
+            } catch {
+                log.error("a photograph from the locked camera could not be kept: \(error, privacy: .public)")
+                keptAll = false
+            }
+        }
+        if !files.isEmpty { await resume() }
+        return keptAll
     }
 
     /// Reads the RAW's lost highlights in the background and keeps them on the negative; the live meter's limit moves a third of the way

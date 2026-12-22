@@ -116,6 +116,32 @@ enum ProcessedHEIF {
         XCTAssertEqual(depth.pathExtension, "tiff")
     }
 
+    /// Shots from the locked phone join the current roll in the order taken, with its film.
+    func testShotsFromTheLockedCameraJoinTheRoll() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for ms in ["1700000002000", "1700000001000"] {
+            try fm.moveItem(at: ProcessedHEIF.grey(120, in: dir), to: dir.appendingPathComponent(ms + ".heic"))
+        }
+        let m = CaptureModel(camera: PairStub(), darkroom: try Darkroom(root: fm.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                                                        library: MemoryPhotoLibrary(access: .refused)),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
+        await m.start()
+        let all = await m.takeIn(dir)
+        XCTAssertTrue(all); XCTAssertEqual(m.frame, 2); XCTAssertEqual(m.takenIn, 2)
+        let roll = try XCTUnwrap(m.roll), kept = await m.darkroom.store.negatives(inRoll: roll.id)
+        XCTAssertEqual(kept.map(\.shotAt.timeIntervalSince1970), [1_700_000_001, 1_700_000_002])
+        XCTAssertEqual(kept.map(\.recipe.film.stockID), [roll.stockID, roll.stockID])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [])
+        let again = await m.takeIn(dir)
+        XCTAssertTrue(again); XCTAssertEqual(m.frame, 2)
+        // A folder that cannot be read is not reported empty.
+        let missing = await m.takeIn(dir.appendingPathComponent("gone"))
+        XCTAssertFalse(missing)
+    }
+
     func testARawAndJPEGShotKeepsBothLayersOnOneNegative() async throws {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }
         Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!

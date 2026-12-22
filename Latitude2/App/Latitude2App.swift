@@ -1,5 +1,6 @@
 import AVFoundation
 import LatitudeKit
+import LockedCameraCapture
 import os
 import SwiftUI
 
@@ -57,6 +58,7 @@ struct Latitude2App: App {
             CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed,
                          gallery: gallery?.model, images: gallery?.images)
                 .task { await openCapture() }
+                .task(id: capture != nil) { if let capture { await Self.takeInLocked(capture) } }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active, captureFailed { Task { await openCapture() } }
                 }
@@ -65,6 +67,19 @@ struct Latitude2App: App {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.black)
+        }
+    }
+
+    /// The photographs taken on the locked phone, now and as more arrive. A folder goes only once everything in it is on the roll.
+    @MainActor private static func takeInLocked(_ capture: CaptureModel) async {
+        let manager = LockedCameraCaptureManager.shared
+        for await update in manager.sessionContentUpdates {
+            let folders: [URL] = switch update {
+            case .initial(let urls): urls
+            case .added(let url): [url]
+            default: []
+            }
+            for folder in folders where await capture.takeIn(folder) { try? await manager.invalidateSessionContent(at: folder) }
         }
     }
 
