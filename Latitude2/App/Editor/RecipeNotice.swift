@@ -29,13 +29,13 @@ private struct RecipeNoticeModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 }
 
-/// The board's notice: a glass plate with an amber recipe symbol, the title over its message, and an OK key.
+/// The board's notice: a glass plate with a red recipe symbol, the title over its message, and an OK key.
 private struct NoticeCard: View {
     let title: String, message: String, dismiss: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            CameraMark(.recipe, size: 24).foregroundStyle(Color.amber).accessibilityHidden(true)
+            CameraMark(.recipe, size: 24).foregroundStyle(Color.accent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(ControlStyle.text)
                 Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)

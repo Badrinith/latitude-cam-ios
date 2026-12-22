@@ -79,7 +79,7 @@ struct ToolGlyph: View, Equatable {
             line("M12 17 L12 \(f(12.4 - 5 * v))", 1, 2.6, v < -0.02 ? Color(hex: 0x6FA8FF) : v > 0.02 ? Color(hex: 0xFF9D45) : nil)
         case .tint: if v != 0 { fill(drop, abs(v), v < 0 ? Color(hex: 0x50C86E) : Color(hex: 0xF05AC8)) }; line(drop)
         case .vibrance: for (i, p) in ["O12 8.6 5.2", "O8.4 14.8 5.2", "O15.6 14.8 5.2"].enumerated() { fill(p, 0.18 + 0.6 * v, Color(hue: [0, 0.36, 0.63][i], saturation: 0.75, brightness: 1)); line(p) }
-        case .saturation: line(drop); line("M7.4 \(f(15.2 - 4.6 * v)) L16.6 \(f(15.2 - 4.6 * v))", 1, 1.5, .amber)
+        case .saturation: line(drop); line("M7.4 \(f(15.2 - 4.6 * v)) L16.6 \(f(15.2 - 4.6 * v))", 1, 1.5, .accent)
         case .colours: for i in 0..<8 { let a = Double(i) * .pi / 4; fill("O\(f(12 + 7.6 * cos(a))) \(f(12 + 7.6 * sin(a))) 2.4", 1, i < tints.count ? tints[i] : nil) }
         case .band: fill("O12 12 8.4", 1, tint)
         case .grading: for (i, p) in ["O8 15 4.8", "O16 15 4.8", "O12 8 4.8"].enumerated() { if i < tints.count { fill(p, 0.9, tints[i]) }; line(p) }

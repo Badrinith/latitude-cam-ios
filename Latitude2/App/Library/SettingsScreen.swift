@@ -71,7 +71,6 @@ struct SettingsScreen: View {
     @Namespace private var checks
     @State private var hinged = false                    // a foldable: the front-screen page is shown
     @State private var clicks = Preferences.clicks
-    @State private var quickPreview = Preferences.quickPreview
     @State private var frontScreen = Preferences.frontScreen
     @State private var hdrOnScreen = Preferences.hdrOnScreen
     @State private var size = Preferences.size          // shown while there is no capture model to ask
@@ -200,7 +199,7 @@ struct SettingsScreen: View {
             }
             .background(GalleryStyle.background.ignoresSafeArea())
             .modifier(HingeReader(hinged: $hinged))
-            .tint(.amber)
+            .tint(.accent)
             .task { await gallery.follow() }
             .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
             .sideStripHost()
@@ -337,12 +336,12 @@ struct SettingsScreen: View {
     }
 
     /// A category: its glyph, its name, what it is set to and a chevron. In two panes the one shown beside it is the app's
-    /// selected plate (raised, amber edge) with an amber glyph. At AX3 and above the value moves under the name.
+    /// selected plate (raised, red edge) with a red glyph. At AX3 and above the value moves under the name.
     private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, chevron: Bool = true, first: Bool = true, last: Bool = true,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                CameraMark(c.symbol, size: CameraMark.row).foregroundStyle(selected ? Color.amber : ControlStyle.muted)
+                CameraMark(c.symbol, size: CameraMark.row).foregroundStyle(selected ? Color.accent : ControlStyle.muted)
                 RowStack {
                     Text(c.title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
@@ -368,7 +367,7 @@ struct SettingsScreen: View {
     /// A row's value.
     private static let value = Font.subheadline
 
-    /// A row that does something or opens somewhere: amber text and a glyph at the end.
+    /// A row that does something or opens somewhere: red text and a glyph at the end.
     private func actionRow(_ title: String, symbol: Mark, hint: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
@@ -376,7 +375,7 @@ struct SettingsScreen: View {
                 Spacer(minLength: 8)
                 CameraMark(symbol, size: CameraMark.cell)
             }
-            .foregroundStyle(Color.amberText)
+            .foregroundStyle(ControlStyle.text)
             .padding(.vertical, 8)
             .frame(minHeight: ControlStyle.rowHeight)
             .contentShape(.rect)
@@ -413,12 +412,6 @@ struct SettingsScreen: View {
                 }
                 .padding(.bottom, 22)
             }
-            SettingsGroup {
-                Toggle("Show each photo after taking it", isOn: $quickPreview)
-                    .frame(minHeight: ControlStyle.rowHeight)
-                    .onChange(of: quickPreview) { _, on in ControlHaptics.shared.play(on ? .fullStop : .tick); Preferences.quickPreview = on }
-            }
-            .padding(.bottom, 22)
             saved
         }
     }
@@ -502,7 +495,7 @@ struct SettingsScreen: View {
                 }
                 // One check for the group: it travels to the row that is chosen.
                 Color.clear.frame(width: 22, height: 22)
-                    .overlay { if on { CameraMark(.check, size: 20).foregroundStyle(Color.amber).matchedGeometryEffect(id: group, in: checks) } }
+                    .overlay { if on { CameraMark(.check, size: 20).foregroundStyle(Color.accent).matchedGeometryEffect(id: group, in: checks) } }
             }
             .padding(.vertical, 8)
             .frame(minHeight: ControlStyle.rowHeight)
@@ -646,7 +639,7 @@ struct SettingsScreen: View {
             ForEach(AppInfo.otherApps) { app in
                 Button { openURL(app.url) } label: {
                     HStack(spacing: 12) {
-                        CameraMark(app.symbol, size: CameraMark.row).foregroundStyle(Color.amberText)
+                        CameraMark(app.symbol, size: CameraMark.row).foregroundStyle(ControlStyle.text)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.name).font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
                             Text(app.blurb).font(.subheadline).foregroundStyle(ControlStyle.muted)
@@ -787,10 +780,4 @@ private struct SettingsGroup<Content: View>: View {
         .padding(.horizontal, 16)
         .plate(.rect(cornerRadius: 22))
     }
-}
-
-/// The amber the camera's keys light with, for the selected item.
-enum SettingsStyle {
-    static let onAmber = Color.onAmber
-
 }

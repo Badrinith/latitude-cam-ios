@@ -2,7 +2,7 @@ import LatitudeKit
 import SwiftUI
 
 /// Every roll as a card, newest first; a tap opens the roll. The roll in the camera comes first,
-/// with an amber edge and an IN CAMERA badge. Select chooses rolls to export; the last plate loads a new roll.
+/// with a red edge and an IN CAMERA badge. Select chooses rolls to export; the last plate loads a new roll.
 struct RollsList: View {
     @Environment(\.dynamicTypeSize) private var type
     let model: GalleryModel, images: FrameImages, darkroom: Darkroom
@@ -125,7 +125,7 @@ struct RollsList: View {
                 FrameThumb(negative: last, images: images, corner: 16)
                     .overlay {
                         if inCamera || on {
-                            RoundedRectangle(cornerRadius: 16).strokeBorder(Color.amber, lineWidth: 2).allowsHitTesting(false)
+                            RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accent, lineWidth: 2).allowsHitTesting(false)
                         }
                     }
                     .overlay(alignment: .topLeading) {
@@ -187,23 +187,23 @@ struct RollsList: View {
     }
 }
 
-/// "3 selected", in amber.
+/// "3 selected", in red.
 struct SelectedCount: View {
     let n: Int
     var body: some View {
-        Text("\(n) selected").font(.footnote.weight(.semibold)).contentTransition(.numericText(value: Double(n))).foregroundStyle(Color.amber)
+        Text("\(n) selected").font(.footnote.weight(.semibold)).contentTransition(.numericText(value: Double(n))).foregroundStyle(Color.accentText)
             .accessibilityLabel("\(n) selected")
     }
 }
 
-/// On a photo while choosing: an empty ring, or an amber disc with a dark check once chosen.
+/// On a photo while choosing: an empty ring, or a red disc with a dark check once chosen.
 struct SelectMark: View {
     let on: Bool
     var body: some View {
         Group {
             if on {
-                CameraMark(.check, size: 14).foregroundStyle(Color.onAmber)
-                    .frame(width: 22, height: 22).background(Circle().fill(Color.amber))
+                CameraMark(.check, size: 14).foregroundStyle(Color.onAccent)
+                    .frame(width: 22, height: 22).background(Circle().fill(Color.accentFill))
             } else {
                 Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5).frame(width: 20, height: 20).shadow(color: .black.opacity(0.4), radius: 2)
             }

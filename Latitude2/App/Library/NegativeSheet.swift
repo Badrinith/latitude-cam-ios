@@ -184,7 +184,7 @@ struct NegativeSheet: View {
                         .accessibilityLabel("This frame's light")
                         .accessibilityValue(MeterView.words(reading, band: n.recipe.latitude, film: film.name))
                     Text(Self.bracket(film, band: n.recipe.latitude)).font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.amberText).frame(maxWidth: .infinity)
+                        .foregroundStyle(ControlStyle.text).frame(maxWidth: .infinity)
                     Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.caption).foregroundStyle(ControlStyle.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -232,7 +232,7 @@ struct NegativeSheet: View {
                 }
             } label: {
                 Text("Develop again").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                    .foregroundStyle(Color.onAmber)
+                    .foregroundStyle(Color.onAccent)
                     .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: ControlStyle.keySide)
                     .contentShape(.capsule)
             }
@@ -253,9 +253,9 @@ struct NegativeSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if p.present && p.layer != nil {
                 // A kept layer is on; switching it off asks first. A layer that can't go stays lit, as the board draws it,
-                // but takes no touch (a disabled toggle would grey the amber); its line says why.
+                // but takes no touch (a disabled toggle would grey the red); its line says why.
                 Toggle(p.title, isOn: Binding(get: { doomed?.id != p.id }, set: { if !$0, p.canSwitchOff { doomed = p } }))
-                    .labelsHidden().tint(.amber)
+                    .labelsHidden().tint(.accent)
                     .allowsHitTesting(p.canSwitchOff)
                     .accessibilityHint(p.canSwitchOff ? "" : "This layer can't be removed.")
             }
@@ -276,7 +276,7 @@ struct NegativeSheet: View {
 
 /// The one-look sheets' chrome: smoked glass under 34 pt top corners; `SheetRail` draws the grabber.
 enum SheetChrome {
-    static let glass = Color(hex: 0x0E1218)
+    static let glass = Color(hex: 0x121212)
 }
 
 extension View {
@@ -288,7 +288,7 @@ extension View {
     }
 }
 
-/// The mockup's segmented control: options on a raised plate, the chosen one lit amber.
+/// The mockup's segmented control: options on a raised plate, the chosen one lit red.
 struct Segmented<Option: Hashable>: View {
     let options: [Option], selected: Option
     let title: (Option) -> String
@@ -306,7 +306,7 @@ struct Segmented<Option: Hashable>: View {
                 let on = o == selected
                 Button { if !on { feel(.fullStop); withAnimation(Motion.of(Motion.slide, reduceMotion)) { choose(o) } } } label: {
                     Text(title(o)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(on ? Color.onAmber : ControlStyle.text)
+                        .foregroundStyle(on ? Color.onAccent : ControlStyle.text)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .matchedGeometryEffect(id: o, in: space)
@@ -329,7 +329,7 @@ struct Segmented<Option: Hashable>: View {
 }
 
 /// A frame's histogram as the meter draws it, on its side: one bar a stop from −8 to +6, each as tall as its share, coloured by the
-/// film's band and the sensor's limit; the band as an amber bracket under the bars, and a dashed red line at the limit.
+/// film's band and the sensor's limit; the band as a red bracket under the bars, and a dashed red line at the limit.
 private struct Histogram: View {
     let reading: MeterReading, band: ClosedRange<Double>
 
@@ -348,7 +348,7 @@ private struct Histogram: View {
             var bracket = Path()
             bracket.move(to: CGPoint(x: x(band.lowerBound), y: base - 2)); bracket.addLine(to: CGPoint(x: x(band.lowerBound), y: size.height - 1))
             bracket.addLine(to: CGPoint(x: x(band.upperBound), y: size.height - 1)); bracket.addLine(to: CGPoint(x: x(band.upperBound), y: base - 2))
-            context.stroke(bracket, with: .color(.amber), lineWidth: 1.5)
+            context.stroke(bracket, with: .color(.accent), lineWidth: 1.5)
             var line = Path()
             line.move(to: CGPoint(x: x(limit), y: 0)); line.addLine(to: CGPoint(x: x(limit), y: size.height))
             context.stroke(line, with: .color(.red), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))

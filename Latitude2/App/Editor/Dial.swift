@@ -15,7 +15,7 @@ struct Dial {
     /// VoiceOver: one step up (+1) or down (−1).
     let adjust: (Int) -> Void
     var hint: String?
-    /// Away from home: the figure is amber and the reset key is out.
+    /// Away from home: the figure is red and the reset key is out.
     var changed = false
     /// False once something else ended the edit under way (Undo, Reset, Paste): a turn or coast still going must not write over it.
     var isLive: () -> Bool = { true }
@@ -124,7 +124,7 @@ struct Dial {
     }
 }
 
-/// The dial's marks, drawn: they part round the figure, close up as it lifts, fade towards the ends, and are amber from home to the value.
+/// The dial's marks, drawn: they part round the figure, close up as it lifts, fade towards the ends, and are red from home to the value.
 struct DialFace: View, Animatable {
     var position: Double
     /// 0 with the figure in the bar, 1 while it is up.
@@ -148,12 +148,12 @@ struct DialFace: View, Animatable {
                 let set = !dial.isList && dial.tints.isEmpty && (Double(i) - home) * (Double(i) - here) <= 0 && abs(here - home) > 0.5
                 var c = ctx; c.opacity = min(1, max(0, (reach - a) / 60)) * clear * (long || set ? 1 : 0.5)
                 let h: CGFloat = long ? 17 : 9
-                let colour = dial.tints.count > 1 ? tint(Double(i) / Double(dial.marks)) : set ? Color.amber : .white
+                let colour = dial.tints.count > 1 ? tint(Double(i) / Double(dial.marks)) : set ? Color.accent : .white
                 c.stroke(Path { $0.move(to: CGPoint(x: mid + dx, y: y - h / 2)); $0.addLine(to: CGPoint(x: mid + dx, y: y + h / 2)) },
                          with: .color(colour), style: StrokeStyle(lineWidth: dial.tints.isEmpty ? 1.5 : min(3, pitch * 0.55), lineCap: .round))
             } }
             var c = ctx; c.opacity = min(1, up * 1.4)
-            c.stroke(Path { $0.move(to: CGPoint(x: mid, y: y - 13)); $0.addLine(to: CGPoint(x: mid, y: y + 13)) }, with: .color(.amber),
+            c.stroke(Path { $0.move(to: CGPoint(x: mid, y: y - 13)); $0.addLine(to: CGPoint(x: mid, y: y + 13)) }, with: .color(.accent),
                      style: StrokeStyle(lineWidth: 3, lineCap: .round))
         }
         .accessibilityHidden(true)

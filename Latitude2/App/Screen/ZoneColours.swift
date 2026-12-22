@@ -19,12 +19,11 @@ extension MeterZone {
 }
 
 extension Color {
-    static let amber = Color(hex: 0xFFB057)
-    static let amberDeep = Color(hex: 0xFF8F2B)
-    /// Amber as text on the dark page.
-    static let amberText = Color(hex: 0xFFB057)
-    /// Text on amber.
-    static let onAmber = Color(hex: 0x1C1305)
+    /// The one colour of an app in black and white: what is in use, chosen or set by hand.
+    static let accent = Color(hex: 0xF0322B)
+    /// Under white text, and as text on a plate: a little deeper and a little lighter, so both read clearly.
+    static let accentFill = Color(hex: 0xE3261F), accentText = Color(hex: 0xFF5A50)
+    static let onAccent = Color.white
 
     init(hex: UInt32) {
         self.init(.sRGB, red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -39,6 +38,6 @@ extension Glass {
     /// and stays grey whatever the white balance does to the picture.
     static var instrument: Glass { .clear.tint(.black.opacity(0.4)) }
 
-    /// The control in use: the glass itself tinted amber, not a fill under it.
-    static var lit: Glass { .regular.tint(.amber) }
+    /// The control in use: the glass itself tinted red, not a fill under it.
+    static var lit: Glass { .regular.tint(.accentFill) }
 }

@@ -4,17 +4,21 @@ Help with Film-Prograph, the film camera for iPhone, made by Badrinath G. Can't 
 
 ## Changing film
 
-Tap the film cartridge beside the shutter to see every film on your picture, tap one, then Load. The films are in the style of classic stocks, not exact copies.
+Tap Film, the first hole in the film under the picture. Slide to see each film on your picture; the one you stop on is loaded. The films are in the style of classic stocks, not exact copies.
 
-Partway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit.
+Partway through a roll, a new film starts a new roll, and Film-Prograph asks first; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit.
 
-## Pro controls and the rings
+## The controls on the film's edge
 
-With Pro on, the manual controls show. With it off, the camera sets exposure, focus and white balance itself.
+Each hole in the film under the picture is a control. Tap one to open its scale and slide; or hold it and slide to change it at once. Pull the film sideways for the next ones, or up to see them all: timer, bracket, format, resolution, histogram, live data, grid, peaking and more. Settings is there too.
 
-Turn the aperture, shutter or ISO ring with a finger; each ticks at a third of a stop. The A at a ring's end gives it back to the camera. AF and WB beside the shutter bring up the focus and white balance rings. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.
+Red means you set it. The A at the end of a scale gives it back to the camera. The round A key leaves everything to the camera and closes the film's edge; tap it again and your settings come back. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.
 
-Rest a finger on the shutter to lock exposure and focus, and lift it to take the picture. On the open iPhone Duo, turn on Left hand in Menu to move the shutter to the other side.
+To focus, tap the picture; slide across it for lighter or darker. To focus by hand, open Focus and slide.
+
+Rest a finger on the shutter to lock exposure and focus, and lift it to take the picture. On an iPhone with Camera Control, slide on the button for zoom, exposure, film and the control you used last.
+
+On the open iPhone Duo, Settings › Controls › Shutter hand moves the shutter to the other side.
 
 ## Where your photographs are saved
 
@@ -37,7 +41,7 @@ Resolution is 12 MP or full resolution. RAW at full resolution needs ProRAW. Whe
 
 ## Lenses and the front camera
 
-Tap a lens in the row over the rings. The last key in the row turns to the front camera and back.
+The lenses stand round the shutter. Tap one, or slide along them for anything between. The flower is Macro. The key with two arrows turns to the front camera and back.
 
 ## The iPhone Duo
 

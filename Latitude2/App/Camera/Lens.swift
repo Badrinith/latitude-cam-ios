@@ -35,11 +35,22 @@ struct Lens: Hashable, Sendable {
         return back[(at + 1) % back.count]
     }
 
+    /// The camera to run for a zoom, as a lens with its crop, and the lens of `back` it counts as.
+    static func at(_ zoom: Double, in back: [Lens], running: String?, settled: Bool) -> (run: Lens, counts: Lens)? {
+        let cameras = back.filter { $0.crop == 1 }
+        guard let counts = back.last(where: { $0.zoom <= zoom * 1.001 }) ?? back.first,
+              let best = cameras.last(where: { $0.zoom <= zoom * 1.001 }) ?? cameras.first else { return nil }
+        let now = cameras.first { $0.device == running }, camera = !settled && now.map { $0.zoom <= zoom * 1.001 } == true ? now! : best
+        let crop = max(1, zoom / camera.zoom)
+        return (Lens(id: crop < 1.001 ? camera.id : "\(camera.id)@\(crop)", zoom: zoom), counts)
+    }
+
     /// The remembered lens where this phone has it, else the wide, else whatever there is.
     static func chosen(id: String?, in lenses: [Lens]) -> Lens? {
         lenses.first { $0.id == id } ?? lenses.first { !$0.front && $0.zoom == 1 } ?? sorted(lenses).first
     }
 
+    static let syntheticMacro = Lens(id: "synthetic.0.5@2", zoom: 1)
     /// The fake set the synthetic feed offers, so the picker can be shown and tested in the simulator.
     static let synthetic = [Lens(id: "synthetic.0.5", zoom: 0.5), Lens(id: "synthetic.1", zoom: 1), Lens(id: "synthetic.1@2", zoom: 2),
                             Lens(id: "synthetic.4", zoom: 4), Lens(id: "synthetic.4@2", zoom: 8), Lens(id: "synthetic.front", zoom: 1, front: true)]
@@ -49,5 +60,9 @@ struct Lens: Hashable, Sendable {
 @MainActor protocol LensCamera: AnyObject {
     var lenses: [Lens] { get }
     var lens: Lens? { get }
+    /// The ultra wide at the wide's field, focusing as near as it can; nil where it has no focus of its own. Not one of `lenses`.
+    var macro: Lens? { get }
     func choose(_ lens: Lens)
+    /// Any zoom among the back lenses. While a finger slides (`settled` false) the camera that is running is kept where it can show it.
+    func zoom(to zoom: Double, settled: Bool)
 }

@@ -18,7 +18,7 @@ struct TourDemo: View {
     @ViewBuilder private func demo(_ u: CGFloat) -> some View {
         switch page {
         case .films: FilmDemo(u: u)
-        case .pro: RingDemo(u: u)
+        case .pro: EdgeDemo(u: u)
         case .shutter: ShutterDemo(u: u)
         case .gallery: RollDemo(u: u)
         case .lenses: LensDemo(u: u)
@@ -81,7 +81,7 @@ private struct FilmDemo: View {
             ZStack {
                 ForEach((at - 2)...(at + 2), id: \.self) { i in
                     VStack(spacing: 7 * u) { holes; Scene(film: film(i), radius: 4).frame(width: w - 10 * u, height: h); holes }
-                        .frame(width: w).padding(.vertical, 7 * u).background(Color(hex: 0x2A1B12))
+                        .frame(width: w).padding(.vertical, 7 * u).background(Film.base)
                         .offset(x: CGFloat(i - at) * w)
                         .transition(.identity)
                 }
@@ -106,17 +106,17 @@ private struct FilmDemo: View {
     private func wind(_ by: Int) { withAnimation(Motion.of(Motion.slide, reduceMotion)) { at += by } }
 }
 
-// MARK: Rings
+// MARK: The film's edge
 
-/// Aperture, shutter and ISO as rings that turn, over a picture that gets lighter and darker with them.
-private struct RingDemo: View {
+/// Aperture, shutter and ISO as lengths of film that slide, over a picture that gets lighter and darker with them.
+private struct EdgeDemo: View {
     let u: CGFloat
-    private static let rings: [(key: ControlKey, marks: [RingMark])] = [
-        (.aperture, marks(["1.4", "2", "2.8", "4", "5.6"], 1)), (.shutter, marks(["500", "250", "125", "60", "30"], 3)), (.iso, marks(["100", "200", "400", "800", "1600"], 3)),
+    private static let rows: [(name: String, stops: [Stop])] = [
+        ("Aperture", stops(["1.4", "2", "2.8", "4", "5.6"], 1)), ("Shutter", stops(["500", "250", "125", "60", "30"], 3)), ("ISO", stops(["100", "200", "400", "800", "1600"], 3)),
     ]
     private static let home = [2.0, 6, 6]
     @State private var at = home
-    @State private var from: (ring: Int, at: Double)?
+    @State private var from: (row: Int, at: Double)?
     @State private var taken = false
     @State private var beat = 0
     @Environment(\.feel) private var feel
@@ -127,25 +127,12 @@ private struct RingDemo: View {
 
     var body: some View {
         VStack(spacing: 14 * u) {
-            Scene(film: "harvest-200").frame(width: 200 * u, height: 134 * u)
+            Scene(film: "harvest-200").frame(width: 190 * u, height: 126 * u)
                 .brightness(max(-0.55, min(0.55, Self.over(at) * 0.13)))
                 .clipShape(.rect(cornerRadius: 8))
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
                 ForEach(0..<3, id: \.self) { i in
-                    let r = Self.rings[i], look = RingLook(r.key), width = (340 - CGFloat(2 - i) * 14) * u
-                    RingFace(position: at[i], marks: r.marks, look: look)
-                        .overlay(alignment: .leading) { RingTitle(look: look).padding(.leading, 14).offset(y: RingFace.lift(48 * u, banded: false)) }
-                        .frame(width: width, height: 48 * u)
-                        .contentShape(.rect)
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                taken = true
-                                if from?.ring != i { from = (i, at[i]); feel(.keyClick) }
-                                let to = min(Double(r.marks.count - 1), max(0, from!.at + look.stops(dx: g.translation.width, width: width)))
-                                if to.rounded() != at[i].rounded() { feel(r.marks[Int(to.rounded())].isMajor ? .fullStop : .tick) }
-                                at[i] = to
-                            }
-                            .onEnded { _ in from = nil; withAnimation(Motion.of(Motion.settle, reduceMotion)) { at[i] = at[i].rounded() } })
+                    row(i).frame(height: 48 * u)
                 }
             }
         }
@@ -156,8 +143,26 @@ private struct RingDemo: View {
         }
     }
 
-    private static func marks(_ names: [String], _ minor: Int) -> [RingMark] {
-        (0...((names.count - 1) * minor)).map { RingMark(at: Double($0), label: $0 % minor == 0 ? names[$0 / minor] : "", isMajor: $0 % minor == 0, tint: nil) }
+    private func row(_ i: Int) -> some View {
+        let r = Self.rows[i], pitch: CGFloat = (r.stops.count < 9 ? 64 : 22) * u
+        return HStack(spacing: 10 * u) {
+            Text(r.name).font(.system(size: 13, weight: .medium)).foregroundStyle(ControlStyle.muted).frame(width: 62 * u, alignment: .leading).lineLimit(1).minimumScaleFactor(0.7)
+            ScaleFace(position: at[i], stops: r.stops, item: .iso, pitch: pitch).background(Film.base)
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        taken = true
+                        if from?.row != i { from = (i, at[i]); feel(.keyClick) }
+                        let to = min(Double(r.stops.count - 1), max(0, from!.at - Double(g.translation.width / pitch)))
+                        if to.rounded() != at[i].rounded() { feel(r.stops[Int(to.rounded())].isWhole ? .fullStop : .tick) }
+                        at[i] = to
+                    }
+                    .onEnded { _ in from = nil; withAnimation(Motion.of(Motion.settle, reduceMotion)) { at[i] = at[i].rounded() } })
+        }
+    }
+
+    private static func stops(_ names: [String], _ minor: Int) -> [Stop] {
+        (0...((names.count - 1) * minor)).map { Stop(label: $0 % minor == 0 ? names[$0 / minor] : "", value: Double($0), isWhole: $0 % minor == 0) }
     }
 }
 
@@ -179,7 +184,7 @@ private struct ShutterDemo: View {
         VStack(spacing: 16 * u) {
             ZStack {
                 Scene(film: "ember-400")
-                if rests { Corners().stroke(Color.amber, style: .init(lineWidth: 3 * u, lineCap: .round)).padding(12 * u).transition(reduceMotion ? .opacity : .scale(scale: 1.14).combined(with: .opacity)) }
+                if rests { Corners().stroke(Color.accent, style: .init(lineWidth: 3 * u, lineCap: .round)).padding(12 * u).transition(reduceMotion ? .opacity : .scale(scale: 1.14).combined(with: .opacity)) }
                 ZStack { if beat == .firing { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
                     .clipShape(.rect(cornerRadius: 8))
             }
@@ -187,7 +192,7 @@ private struct ShutterDemo: View {
             ZStack {
                 VStack(spacing: 2) {     // the roll it is kept on
                     ZStack {
-                        RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1D1E20))
+                        RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1B1B1B))
                         if count > 0 { Scene(film: "ember-400", radius: 9).id(count).transition(reduceMotion ? .opacity : .offset(x: 90 * u, y: -170 * u).combined(with: .scale(scale: 3))) }
                     }
                     .frame(width: 52 * u, height: 52 * u)
@@ -196,7 +201,7 @@ private struct ShutterDemo: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 28 * u)
                 ShutterDish().frame(width: 96 * u, height: 96 * u)
-                    .overlay { Circle().strokeBorder(Color.amber, lineWidth: 4 * u).opacity(rests ? 1 : 0) }
+                    .overlay { Circle().strokeBorder(.white, lineWidth: 3 * u).opacity(rests ? 1 : 0) }
                     .scaleEffect(rests && !reduceMotion ? 0.93 : 1)
                     .overlay {      // the finger, while it plays by itself
                         if !taken, !reduceMotion {
@@ -208,7 +213,7 @@ private struct ShutterDemo: View {
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { _ in if !taken || beat != .resting { taken = true; run?.cancel(); rest() } }
                         .onEnded { _ in run = Task { await fire() } })
-                Text(rests ? FirstRunScreen.lensPress : FirstRunScreen.lensRest).font(.subheadline.weight(.semibold)).foregroundStyle(rests ? Color.amber : ControlStyle.muted)
+                Text(rests ? FirstRunScreen.lensPress : FirstRunScreen.lensRest).font(.subheadline.weight(.semibold)).foregroundStyle(rests ? Color.accent : ControlStyle.muted)
                     .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     .contentTransition(.opacity)
                     .frame(width: 84 * u, alignment: .leading)
@@ -259,7 +264,7 @@ private struct RollDemo: View {
             ForEach(0..<9, id: \.self) { i in
                 let up = lifted == i, x = CGFloat(i % 3 - 1) * (w + gap), y = CGFloat(i / 3 - 1) * (h + gap)
                 Scene(film: Self.films[kept[i]], radius: 6)
-                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.amber, lineWidth: 2.5).opacity(up ? 1 : 0) }
+                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accent, lineWidth: 2.5).opacity(up ? 1 : 0) }
                     .frame(width: up ? w * 2.1 : w, height: up ? h * 2.1 : h)
                     .shadow(color: .black.opacity(up ? 0.7 : 0), radius: 18, y: 12)
                     .opacity(lifted == nil || up ? 1 : 0.4)
@@ -311,14 +316,14 @@ private struct LensDemo: View {
             HStack(spacing: 0) {
                 ForEach(Self.zooms.indices, id: \.self) { i in
                     let on = i == at
-                    Text(Self.zooms[i].name + (on ? "×" : "")).font(Barrel.din(19 * u)).foregroundStyle(on ? Barrel.amberInk : .white)
+                    Text(Self.zooms[i].name + "×").font(Barrel.din(19 * u)).foregroundStyle(on ? Color.onAccent : .white)
                         .frame(width: 54 * u, height: 54 * u)
                         .background { if on { Circle().fill(Barrel.face(lit: true)).padding(2).matchedGeometryEffect(id: "lens", in: space) } }
                         .contentShape(.rect)
                         .onTapGesture { guard i != at else { return }; taken = true; feel(.fullStop); go(i) }
                 }
             }
-            .padding(3).background(Capsule().fill(Color(hex: 0x1D1E20)))
+            .padding(3).background(Capsule().fill(Color(hex: 0x1B1B1B)))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .plays(!taken, every: 1.3) { go([2, 3, 4, 2, 0, 1][beat % 6]); beat += 1 }
@@ -366,7 +371,7 @@ private struct DuoDemo: View {
                 HStack(spacing: 16 * u) {
                     FilmCan(stockID: "glacier-100").frame(width: 28 * u, height: 36 * u)
                     ShutterDish().frame(width: 56 * u, height: 56 * u)
-                    Text("AF").font(Barrel.din(16 * u)).foregroundStyle(.white).frame(width: 36 * u, height: 36 * u).background(Circle().fill(Barrel.face(lit: false)))
+                    Text("A").font(Barrel.din(18 * u)).foregroundStyle(.white).frame(width: 36 * u, height: 36 * u).background(Circle().fill(Barrel.face(lit: false)))
                 }
                 .transition(.opacity)
             }

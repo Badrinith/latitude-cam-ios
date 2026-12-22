@@ -35,30 +35,3 @@ import LatitudeKit
         XCTAssertEqual(mask, OrientationPolicy.supported(screen: UIScreen.main.bounds.size))
     }
 }
-
-@MainActor final class QuickPreviewTests: XCTestCase {
-    private func shot() -> CaptureModel.Preview {
-        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-        let ctx = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        return CaptureModel.Preview(id: UUID(), roll: UUID(), image: ctx.makeImage()!)
-    }
-    func testItShowsWhenOnAndStaysHiddenWhenOff() {
-        var on = true
-        let m = QuickPreviewModel(seconds: 60, enabled: { on })
-        m.offer(shot()); XCTAssertNotNil(m.shot)
-        on = false
-        m.offer(shot()); XCTAssertNil(m.shot)
-    }
-    func testANewShotReplacesItAndANilOneClearsIt() {
-        let m = QuickPreviewModel(seconds: 60, enabled: { true })
-        let a = shot(), b = shot()
-        m.offer(a); m.offer(b); XCTAssertEqual(m.shot?.id, b.id)
-        m.offer(nil); XCTAssertNil(m.shot)
-    }
-    func testItFadesAwayAfterItsTime() async throws {
-        let m = QuickPreviewModel(seconds: 0.05, enabled: { true })
-        m.offer(shot()); XCTAssertNotNil(m.shot)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertNil(m.shot)
-    }
-}

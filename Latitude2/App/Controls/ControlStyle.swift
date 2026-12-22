@@ -49,11 +49,11 @@ enum ControlStyle {
     static let rowHeight: CGFloat = 48
 
     // Barrel's dark metal, neutral so it never tints a picture beside it. The whole app is dark (Info.plist), so there is one set.
-    static let plate = Color(hex: 0x141517)        // a page's groups
-    static let plateRaised = Color(hex: 0x2A2C2F)
+    static let plate = Color(hex: 0x141414)        // a page's groups
+    static let plateRaised = Color(hex: 0x2A2A2A)
     static let hairline = Color(hex: 0x303235)
     static let text = Color(hex: 0xF3F3F1)
-    static let muted = Color(hex: 0xA6A9AD)
+    static let muted = Color(hex: 0xA8A8A8)
     static let contrastEdge: CGFloat = 2            // Increase Contrast: every control's edge, in the text colour
 }
 
@@ -64,7 +64,7 @@ extension View {
     }
 }
 
-/// A key's or a bar's face, flat: dark for a key, amber when `lit`, nearly black where nothing is pressed.
+/// A key's or a bar's face, flat: dark for a key, red when `lit`, nearly black where nothing is pressed.
 /// Increase Contrast adds a 2 pt edge in the text colour.
 struct KeyMetal<S: InsettableShape>: ViewModifier {
     let shape: S
@@ -103,5 +103,13 @@ extension View {
     /// A solid plate, for lists and anything that must read clearly: no glass behind it.
     func plate<S: InsettableShape>(_ shape: S) -> some View {
         background(shape.fill(ControlStyle.plate)).overlay(shape.strokeBorder(ControlStyle.hairline, lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+extension AnyTransition {
+    /// One part pushes the last along a rail: in from `edge`, out at the other. For a view whose own frame is clipped. No fade.
+    static func rail(from edge: Edge) -> AnyTransition {
+        let out: Edge = switch edge { case .top: .bottom; case .bottom: .top; case .leading: .trailing; case .trailing: .leading }
+        return .asymmetric(insertion: .move(edge: edge), removal: .move(edge: out))
     }
 }

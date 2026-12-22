@@ -162,7 +162,7 @@ struct FrameViewer: View {
             HStack(spacing: 6) {
                 Text(band.text).galleryLabel().lineLimit(2).minimumScaleFactor(0.8)
                 if let verdict = band.verdict {
-                    Text(verdict).font(GalleryStyle.label).foregroundStyle(Color.amber)
+                    Text(verdict).font(GalleryStyle.label).foregroundStyle(Color.accentText)
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
@@ -209,7 +209,7 @@ struct FrameViewer: View {
         }
     }
 
-    /// The filmstrip scrubber: every frame of the roll small, the one shown with the amber edge; a tap goes to it.
+    /// The filmstrip scrubber: every frame of the roll small, the one shown with the red edge; a tap goes to it.
     private var strip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -219,7 +219,7 @@ struct FrameViewer: View {
                         Button { withAnimation(reduceMotion ? nil : Motion.slide) { current = n.id } } label: {
                             FrameThumb(negative: n, images: images, corner: 5)
                                 .frame(width: on ? 40 : 32)
-                                .overlay { if on { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.amber, lineWidth: 2) } }
+                                .overlay { if on { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accent, lineWidth: 2) } }
                         }
                         .buttonStyle(PressStyle(click: .tick))
                         .id(n.id)

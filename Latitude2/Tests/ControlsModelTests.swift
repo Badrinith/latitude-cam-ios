@@ -306,8 +306,8 @@ import LatitudeKit
         XCTAssertEqual(spy.exposures.last, .automatic); XCTAssertEqual(spy.focuses.last, .some(nil))
         XCTAssertEqual(spy.kelvins.last, .some(nil)); XCTAssertEqual(spy.tints.last, 0)
         XCTAssertFalse(m.isLocked); XCTAssertFalse(m.greyCard); XCTAssertEqual(spy.locks.last, false)
-        XCTAssertFalse(Preferences.pro); XCTAssertTrue(m.buttonLadder.labels.isEmpty)
-        m.isPro = true; XCTAssertEqual(spy.exposures.last, .automatic)
+        XCTAssertFalse(Preferences.pro); XCTAssertEqual(m.buttonLadder(.shutter).selected, 0)
+        m.isPro = true; XCTAssertNotEqual(spy.exposures.last, .automatic); XCTAssertEqual(spy.tints.last, 7)   // and back as it was
     }
     func testAMeasuredReadingReachesTheCameraWithItsTintInOneSend() {
         let (m, spy, _) = spied()

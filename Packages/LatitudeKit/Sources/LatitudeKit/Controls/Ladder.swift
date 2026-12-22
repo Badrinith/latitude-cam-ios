@@ -4,7 +4,10 @@ import Foundation
 public enum ControlKey: Int, Sendable, CaseIterable, Codable { case shutter, iso, aperture, focus, whiteBalance, exposure, tint }
 
 /// One stop on a ladder: what it is called on the dial, and the number the camera is given (nil for the automatic stop).
-public struct Stop: Sendable, Equatable { public let label: String; public let value: Double?; public let isWhole: Bool }
+public struct Stop: Sendable, Equatable {
+    public let label: String, value: Double?, isWhole: Bool
+    public init(label: String, value: Double?, isWhole: Bool) { self.label = label; self.value = value; self.isWhole = isWhole }
+}
 
 /// The stops one key can be set to, in dial order. At most one stop is automatic (no value); a ring never turns onto it.
 public struct Ladder: Sendable, Equatable {

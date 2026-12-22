@@ -43,7 +43,8 @@ enum ScreenText {
     }
 }
 
-/// The camera screen: the live picture, whole, over the barrel of rings, the shutter and its keys.
+/// The camera screen: a length of film. The live picture is the frame in the gate, the film's edge holds the controls, and taking a
+/// photograph winds it on.
 struct CameraScreen: View {
     private let source: FrameSource
     private let renderer: ViewfinderRenderer
@@ -57,14 +58,11 @@ struct CameraScreen: View {
     @State private var shapeSeen: CGSize?            // the latest size reported, which `pictureSize` takes once it holds
     @State private var hand = Preferences.hand
     @State private var controls: ControlsModel?      // made once, on first appearance
+    @State private var deck: FilmDeck?               // with it: the film and what is done to it
     @State private var turn = DeviceTurnSource()     // how the phone is held, for the text while the interface is locked
-    @State private var preview = QuickPreviewModel()
-    @State private var lastShot: CGImage?            // the roll key's picture
-    @State private var lensTurns = 0                 // bumped whenever a lens is chosen: the camera is not observable
     @State private var hinge = Hinge.none
     @State private var frontScreen = Preferences.frontScreen
     @State private var hdr = Preferences.hdrOnScreen          // the viewfinder and the front mirror in HDR
-    @State private var panel: Panel?
     @State private var blink = false                 // the shutter's black, over the picture
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
     @Environment(\.scenePhase) private var scenePhase
@@ -74,7 +72,6 @@ struct CameraScreen: View {
     @Environment(\.feel) private var feel
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "screen")
 
-    private enum Panel { case films, options }
     /// The gallery may open on a roll or a frame; the editor on the photograph just taken.
     private enum Cover: Identifiable {
         case gallery(start: GalleryRoute?), settings, edit(Negative)
@@ -103,13 +100,11 @@ struct CameraScreen: View {
             let locked = !OrientationPolicy.isLarge(whole)
             GeometryReader { geo in
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing), degrees = DeviceTurn.shown(turn.degrees, locked: locked)
-                let layout = BarrelLayout.resolve(size: geo.size, safe: safe, wide: pictureSize.map { $0.width > $0.height } ?? (geo.size.width > geo.size.height),
-                                                  hand: hand, degrees: degrees, fold: hinge == .halfOpen ? Self.fold(geo) : nil,
-                                                  panelHeight: panel == .options ? BarrelLayout.menuHeight : BarrelLayout.filmsHeight)
-                if let tap, let controls {
-                    screen(layout, tap, controls)
+                let layout = FilmLayout.resolve(size: geo.size, safe: safe, wide: pictureSize.map { $0.width > $0.height } ?? (geo.size.width > geo.size.height),
+                                                hand: hand, fold: hinge == .halfOpen ? Self.fold(geo) : nil)
+                if let tap, let deck {
+                    screen(layout, tap, deck)
                         .environment(\.uprightDegrees, degrees)
-                        .animation(Motion.of(Motion.slide, reduceMotion), value: panel)
                         #if DEBUG
                         .onChange(of: "size \(geo.size) safe \(safe) picture \(String(describing: pictureSize)) \(layout)", initial: true) { _, inputs in
                             Self.log.notice("layout: \(inputs, privacy: .public)")
@@ -124,7 +119,7 @@ struct CameraScreen: View {
         .environment(\.colorScheme, .dark)   // the camera stays dark whatever the system appearance
         .hingeState($hinge)
         .frontScreenMirror($frontScreen, hdr: hdr)
-        .background(.black)
+        .background(Film.stage)
         .onAppear {
             guard tap == nil else { return }
             // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
@@ -136,6 +131,9 @@ struct CameraScreen: View {
                 Self.demo(model)
                 #endif
                 controls = model
+                deck = FilmDeck(controls: model)
+                deck?.camera = source as? LensCamera
+                deck?.readLens()
                 wire()
             }
             if scenePhase == .active { begin(made) }   // the phase may have been seen before the tap existed
@@ -144,7 +142,7 @@ struct CameraScreen: View {
 
     private var pages: some View {
         stage
-        .task(id: images != nil) { await findLastShot() }
+        .task(id: images != nil) { await fillReel() }
         .onAppear { turn.start() }
         .onDisappear { turn.stop() }
         .fullScreenCover(isPresented: $firstRun, onDismiss: reopen) {
@@ -168,8 +166,7 @@ struct CameraScreen: View {
     private var followed: some View {
         pages
         .onChange(of: capture?.quick?.id) {
-            preview.offer(capture?.quick)
-            if let image = capture?.quick?.image { lastShot = image }
+            if let shot = capture?.quick, let capture { deck?.took(shot, number: capture.frame, film: loadedStock.name) }
             // A photo kept: count it for the review prompt (AppReview), which never comes while a still is being saved.
             if let capture, capture.quick != nil,
                AppReview.photoKept(saving: capture.firing || capture.developing > 0 || controls?.isCapturing == true) { requestReview() }
@@ -181,15 +178,15 @@ struct CameraScreen: View {
             else if let capture { Task { await capture.refreshRoll() } }   // the gallery may have changed this roll's film
         }
         // The viewfinder shows the roll's film, without grain; set at start (wire) and whenever the roll changes.
-        .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe }
+        .onChange(of: capture?.roll) { renderer.recipe = capture?.liveRecipe ?? renderer.recipe; deck?.stock = loadedStock }
     }
 
     private var marked: some View {
         followed
-        // Lost highlights and shadows are marked only while a ring turns; sharp edges while the focus ring is up.
+        // Lost highlights and shadows are marked only while a control turns; sharp edges while the focus scale is up.
         .onChange(of: controls?.isTurning ?? false) { (_: Bool, on: Bool) in renderer.zebra = on && Preferences.warnClipping }
-        .onChange(of: controls?.rings == .focus) { (_: Bool, _: Bool) in markFocus() }
-        .onChange(of: controls?.isLocked ?? false) { (_: Bool, on: Bool) in if on { preview.dismiss() } }
+        .onChange(of: controls?.rings == .focus && deck?.peaking == true) { (_: Bool, on: Bool) in renderer.peaking = on }
+        .onChange(of: [deck?.lensTurns ?? 0, status == .running ? 1 : 0, hinge == .none ? 0 : 1], initial: true) { readAbilities() }
         .onChange(of: controls?.shots ?? 0) { (_: Int, _: Int) in
             blink = true
             Task { try? await Task.sleep(for: .milliseconds(90)); blink = false }
@@ -211,7 +208,7 @@ struct CameraScreen: View {
             wire()
             #if DEBUG
             if ready, let capture, let controls { Self.demo(capture, controls) }
-            if ready, let capture { Self.demoFilm(capture) { panel = $0 } }
+            if ready, let capture, let deck { Self.demoFilm(capture, deck) }
             #endif
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -237,12 +234,12 @@ struct CameraScreen: View {
     private func reopen() {
         frontScreen = Preferences.frontScreen
         hdr = Preferences.hdrOnScreen
-        markFocus()
+        deck?.read(); deck?.front = frontScreen
         firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
         guard !firstRun, scenePhase == .active else { return }   // coming back to the app, or the tour's end, starts it instead
         if let tap { begin(tap) }
         if let capture { Task { await capture.resume() } }
-        Task { await findLastShot() }
+        Task { await fillReel() }
         runHomeAction()
     }
 
@@ -254,12 +251,12 @@ struct CameraScreen: View {
         guard isFree() else { return }
         switch action {
         case .selfie:
-            closePanel()
-            if let front = (source as? LensCamera)?.lenses.first(where: \.front) { choose(front) }
-        case .film: panel = .films
+            settle()
+            if let front = (source as? LensCamera)?.lenses.first(where: \.front) { deck?.choose(front) }
+        case .film: deck?.unfold(.film)
         case .pro:
-            closePanel()
-            controls.isPro = true
+            settle()
+            withAnimation(Motion.of(Film.sheet, reduceMotion)) { controls.isPro = true }
         case .last:
             Task {
                 if let n = await capture.darkroom.store.allNegatives().last { open(.edit(n)) } else { controls.refuse("No photos yet.") }
@@ -267,25 +264,29 @@ struct CameraScreen: View {
         }
     }
 
-    /// The newest photograph, for the roll key.
-    private func findLastShot() async {
-        guard let images, let capture else { return }
-        guard let last = await capture.darkroom.store.allNegatives().last else { lastShot = nil; return }
-        if let image = await images.image(last.id, recipe: last.recipe, longEdge: 192) { lastShot = image }
+    /// The film already wound on: the newest photographs, of any roll, as they follow each other.
+    private func fillReel() async {
+        guard let images, let capture, let deck else { return }
+        let kept = await capture.darkroom.store.allNegatives()
+        var numbers: [UUID: Int] = [:], reel: [ReelFrame] = []
+        for n in kept {
+            numbers[n.rollID, default: 0] += 1
+            let was = deck.frames.first { $0.id == n.id && $0.recipe == n.recipe }
+            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image))
+        }
+        deck.develop = { frame in
+            guard let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == frame.id }) else { return nil }
+            return await images.image(n.id, recipe: n.recipe, longEdge: 1200)
+        }
+        deck.fill(Array(reel.suffix(FilmDeck.kept)))
+        if let last = deck.frames.last { await deck.see(last.id) }
     }
 
     /// Before capture is open, or while a still is being taken (the cover stops the session), a page refuses, as the shutter does.
     private func open(_ c: Cover) {
         guard isFree() else { return }
-        preview.dismiss()
-        closePanel()
+        settle()
         cover = c
-    }
-
-    private func show(_ p: Panel) {
-        guard isFree() else { return }
-        preview.dismiss()
-        panel = p
     }
 
     /// True when nothing is being taken or still opening; otherwise says which.
@@ -303,7 +304,7 @@ struct CameraScreen: View {
     }
 
     /// The photograph just taken, in the editor; from its roll if it cannot be read.
-    private func edit(_ shot: CaptureModel.Preview) {
+    private func edit(_ shot: ReelFrame) {
         guard isFree(), let capture else { return }
         Task {
             if let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == shot.id }) { open(.edit(n)) }
@@ -343,13 +344,18 @@ struct CameraScreen: View {
             return
         }
         renderer.recipe = capture.liveRecipe
+        if let deck {
+            deck.capture = capture; deck.stock = loadedStock; deck.load = load
+            deck.preview = { [renderer] in renderer.recipe = CaptureModel.liveRecipe($0) }
+            deck.setFront = { frontScreen = $0; Preferences.frontScreen = $0 }
+        }
         capture.bins = { [renderer] in renderer.reading.bins }
         // The wait follows the held shutter: at 1" the viewfinder draws once a second.
         capture.snapshot = { [renderer, weak controls] in
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0))
             return { await request.value() }
         }
-        // Shown over the whole picture for a moment, once, at fire time.
+        // The new frame on the film, wound past as it is taken.
         capture.previewSnapshot = { [renderer, weak controls] in
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0), longEdge: 1400)
             return { await request.value() }
@@ -366,95 +372,73 @@ struct CameraScreen: View {
     private var loadedStock: FilmStock { FilmStock.stock(id: capture?.roll?.stockID ?? CaptureModel.firstStock) }
 
     private func load(_ stock: FilmStock) {
-        guard isFree(), let capture else { return }
-        panel = nil
+        guard isFree(), let capture else { deck?.stock = loadedStock; return }
         Task {
             do { try await capture.load(stock); feel(.lockBump) } catch { controls?.refuse(ScreenText.filmNotLoaded) }
-            renderer.recipe = capture.liveRecipe
+            renderer.recipe = capture.liveRecipe     // the roll's own again if it could not be
+            deck?.stock = loadedStock
         }
     }
 
-    /// Sharp edges are marked while the focus ring is up, if the menu asks for it.
-    private func markFocus() { renderer.peaking = controls?.rings == .focus && Preferences.peaking }
-
-    private func closePanel() {
-        panel = nil
-        markFocus()
-        renderer.recipe = capture?.liveRecipe ?? renderer.recipe     // a film only looked at goes back to the roll's
+    /// The scale and the sheet are put away, and a film only looked at goes back to the roll's.
+    private func settle() {
+        guard let deck else { return }
+        deck.stopLooking(); deck.fold(); deck.layOut(false); deck.settle(wind: 0)
+        renderer.recipe = capture?.liveRecipe ?? renderer.recipe
     }
 
-    private func choose(_ lens: Lens) {
-        guard let camera = source as? LensCamera, lens != camera.lens else { return }
-        feel(.fullStop)
-        camera.choose(lens)
-        lensTurns += 1
+    /// What this lens and this phone can do, for the choices along the film.
+    private func readAbilities() {
+        guard let deck else { return }
+        if status == .running, let lens = (source as? LensCamera)?.lens, lens != deck.lens, !deck.isMacro, !deck.isZooming { deck.readLens() }
+        deck.hasDepth = abilities.depthCamera; deck.fullMegapixels = abilities.fullMegapixels; deck.hasFront = hinge != .none
     }
 
-    private func screen(_ layout: BarrelLayout, _ tap: AmbientTap, _ controls: ControlsModel) -> some View {
-        let camera = source as? LensCamera, _ = lensTurns, live = status == .running
-        let picture = panel == nil ? layout.picture : layout.panelPicture, bins: () -> MeterReading = { [renderer] in renderer.reading }
-        let lenses = Lens.sorted(camera?.lenses ?? [])
-        let deck = DeckLayout(width: layout.deck.width, lenses: lenses.count)
+    private func screen(_ layout: FilmLayout, _ tap: AmbientTap, _ deck: FilmDeck) -> some View {
+        let controls = deck.controls, live = status == .running, p = layout.picture, b = layout.band
+        let bins: () -> MeterReading = { [renderer] in renderer.reading }, slim = deck.isSlim
         return ZStack(alignment: .topLeading) {
-            ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
-                .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: lensTurns) { feel(.keyClick); controls.focusesByTap() } }
-                .overlay { if live { TurnedLayer { PictureOverlay(model: controls, film: loadedStock.name, bins: bins, live: live, isQuiet: panel != nil) } } }
-                .overlay { message }
-                .overlay {
-                    ZStack {
-                    if let shot = preview.shot {
-                        Image(decorative: shot.image, scale: 1).resizable().interpolation(.medium).scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black)
-                            .contentShape(.rect).onTapGesture { preview.dismiss() }
-                            .accessibilityElement().accessibilityLabel("The photograph just taken").accessibilityHint("Goes back to the viewfinder.")
-                            .accessibilityAddTraits(.isButton).accessibilityAction { preview.dismiss() }
-                            // It is wound in from the top as the curtain clears, and goes down to the roll key, where it is kept.
-                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top),
-                                                                              removal: .opacity.combined(with: .scale(scale: 0.12, anchor: layout.deck.minX > picture.midX ? .bottomTrailing : .bottomLeading))))
-                    }
-                    }
-                    .clipped()
-                    .animation(Motion.of(Motion.slide, reduceMotion), value: preview.shot?.id)
+            // The film, moving behind its own gate: the live frame, and the ones taken before it to its left.
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(deck.frames.enumerated()), id: \.element.id) { i, frame in
+                    let back = CGFloat(deck.frames.count - i)
+                    TakenFrame(deck: deck, frame: frame, layout: layout, isNear: abs(deck.wind - back) < 1.6)
+                        .offset(x: (deck.wind - back) * b.width)
+                        .accessibilityHidden(deck.shown?.id != frame.id)
                 }
-                // The curtain: it falls across the frame and leaves at the other side, as a focal-plane shutter's does.
-                .overlay {
-                    ZStack { if blink { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
-                        .animation(.easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
+                ZStack(alignment: .topLeading) {
+                    Film.base.place(CGRect(x: b.minX, y: layout.print.minY, width: b.width, height: layout.picture.maxY - layout.print.minY + 6))
+                    LiveEdge(deck: deck, number: (capture?.frame ?? 0) + 1).place(layout.print)
+                    ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
+                        .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: deck.lensTurns) { feel(.keyClick); controls.focusesByTap() } }
+                        .modifier(ExposureSlide(deck: deck, isOn: live && deck.lift == 0))
+                        .overlay { if live { TurnedLayer { PictureOverlay(deck: deck, bins: bins, capture: capture) } } }
+                        .overlay { message }
+                        // The curtain: it falls across the frame and leaves at the other side, as a focal-plane shutter's does.
+                        .overlay {
+                            ZStack { if blink { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
+                                .animation(.easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
+                        }
+                        .overlay { if deck.lift > 0 { Color.black.opacity(0.35 * deck.lift).contentShape(.rect).onTapGesture { deck.layOut(false) }.accessibilityHidden(true) } }
+                        .place(p)
+                        .transaction(value: p.width > p.height) { $0.animation = nil }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
+                    FilmSheetRows(deck: deck, layout: layout).offset(x: b.minX)
+                    FilmBand(deck: deck, layout: layout).offset(x: b.minX, y: b.minY)
+                    if deck.asks != nil { RollQuestion(deck: deck).place(p.insetBy(dx: min(0, (p.width - min(384, b.width)) / 2), dy: 0)).transition(.opacity) }
                 }
-                .overlay { if panel != nil { Color.clear.contentShape(.rect).onTapGesture(perform: closePanel).accessibilityHidden(true) } }
-                // Always laid out at its full size and only scaled beside a panel: a new size would remake the live picture's buffers with
-                // every frame of the movement.
-                .frame(width: layout.picture.width, height: layout.picture.height)
-                .scaleEffect(layout.picture.width > 0 ? picture.width / layout.picture.width : 1, anchor: .topLeading)
-                .offset(x: picture.minX, y: picture.minY)
-                .transaction(value: picture.width > picture.height) { $0.animation = nil }   // a new shape snaps: a 3:4 to 4:3 tween would squash it
-            CameraControlButton(model: controls, feed: source as? CameraFeed, lensTurns: $lensTurns)
-            if let panel {
-                Drawer(close: closePanel) {
-                    switch panel {
-                    case .films:
-                        FilmsPanel(loaded: loadedStock.id, frame: capture?.frame ?? 0, preview: { renderer.recipe = CaptureModel.liveRecipe($0) }, load: load, close: closePanel)
-                    case .options:
-                        OptionsPanel(capture: capture, abilities: abilities, front: hinge == .none ? nil : frontBinding,
-                                     openSettings: { open(.settings) }, close: closePanel)
-                    }
-                }
-                .place(layout.panel)
-                .transition(.stowed(layout.panel.height + 80, reduceMotion: reduceMotion))
-                .zIndex(1)
-            } else {
-                BarrelDeck(model: controls, layout: deck, lenses: lenses, lens: camera?.lens, film: loadedStock, lastShot: lastShot, review: preview.shot,
-                           chooseLens: choose, openRoll: { open(.gallery(start: nil)) }, openFilms: { show(.films) }, openOptions: { show(.options) },
-                           edit: edit, see: { shot in open(.gallery(start: .roll(shot.roll))) })
-                    .offset(x: layout.deck.minX, y: layout.deck.minY)
-                    .transition(.stowed(layout.deck.height + 60, reduceMotion: reduceMotion))
+                .offset(x: deck.wind * b.width)
+                .accessibilityHidden(deck.isWound)
+                WindTouch(deck: deck, layout: layout)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .offset(x: -b.minX).frame(width: b.width, alignment: .topLeading).clipped().offset(x: b.minX)
+            .offset(y: slim ? layout.drop : 0)
+            CameraControlButton(deck: deck, feed: source as? CameraFeed)
+            FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, lastShot: deck.frames.last?.image, edit: edit,
+                       openRoll: { frame in open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(Motion.of(Motion.slide, reduceMotion), value: preview.shot?.id)
     }
-
-    private var frontBinding: Binding<Bool> { Binding { frontScreen } set: { frontScreen = $0; Preferences.frontScreen = $0 } }
 
     /// What the camera is doing, in the picture's centre, while it is not running.
     @ViewBuilder private var message: some View {
@@ -490,22 +474,32 @@ struct CameraScreen: View {
         }
     }
 
-    /// LAT2_DEMO_FILM=<stock id> loads that film; LAT2_FILM_SHEET=1 then opens the films, LAT2_FILM_SHEET=options the options, for screenshots.
-    private static func demoFilm(_ capture: CaptureModel, openSheet: @escaping @MainActor (Panel) -> Void) {
+    /// LAT2_DEMO_FILM=<stock id> loads that film. LAT2_FILM then puts the screen in a state, for screenshots: open (every control laid
+    /// out), auto, back (wound back a frame), macro, ask, or a control's name to open its scale (film, iso, focus…).
+    private static func demoFilm(_ capture: CaptureModel, _ deck: FilmDeck) {
         let env = ProcessInfo.processInfo.environment
-        guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM_SHEET"] != nil else { return }
+        guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM"] != nil else { return }
         Task {
             for _ in 0..<50 where !capture.counted { try? await Task.sleep(for: .milliseconds(100)) }   // start() counts the roll's frames
             if let id = env["LAT2_DEMO_FILM"] { try? await capture.load(FilmStock.stock(id: id)) }
-            if let sheet = env["LAT2_FILM_SHEET"] { openSheet(sheet == "options" ? .options : .films) }
+            try? await Task.sleep(for: .seconds(1.5))
+            switch env["LAT2_FILM"] {
+            case "open"?: deck.layOut(true)
+            case "auto"?: deck.toggleAuto()
+            case "back"?: deck.settle(wind: 1)
+            case "macro"?: deck.toggleMacro()
+            case "zoom"?: deck.zoom(to: 2.4, settled: true)
+            case "ask"?: deck.unfold(.film); deck.choose(.film, 4); deck.fold()
+            case let name?: if let c = FilmControl.allCases.first(where: { "\($0)" == name }) { deck.unfold(c); deck.stay() }
+            case nil: break
+            }
         }
     }
 
     /// LAT2_DEMO_CONTROLS=n (0 shutter … 4 white balance) lights that key and steps its dial three stops off automatic (LAT2_DEMO_STEPS
-    /// stops, if set); LAT2_RINGS=focus or white brings those rings up, for screenshots.
+    /// stops, if set), for screenshots.
     private static func demo(_ model: ControlsModel) {
         let env = ProcessInfo.processInfo.environment
-        if let rings = env["LAT2_RINGS"] { model.show(rings == "white" ? .whiteBalance : .focus) }
         guard let n = env["LAT2_DEMO_CONTROLS"].flatMap(Int.init), let key = ControlKey(rawValue: n) else { return }
         if key == .exposure { model.light(key) } else { model.show(key) }
         let ladder = model.dial.ladders[key], steps = env["LAT2_DEMO_STEPS"].flatMap(Int.init) ?? 3

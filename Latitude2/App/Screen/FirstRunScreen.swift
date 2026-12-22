@@ -1,4 +1,5 @@
 import AVFoundation
+import LatitudeKit
 import SwiftUI
 
 /// The tour, shown once to a new user (and again when Settings replays it): a page for each of the camera's main features, where the
@@ -12,7 +13,7 @@ struct FirstRunScreen: View {
         var title: String {
             switch self {
             case .films: "Load a film"
-            case .pro: "Turn the rings"
+            case .pro: "The film is the camera"
             case .shutter: "Rest, then shoot"
             case .gallery: "Change your mind later"
             case .lenses: "Step closer"
@@ -22,11 +23,11 @@ struct FirstRunScreen: View {
         }
         var text: String {
             switch self {
-            case .films: "Every film has its own colour and grain. Tap the film cartridge by the shutter to load another."
-            case .pro: "Tap Pro, pick a value and turn its ring with a thumb. Its A hands it back to the camera. To focus, tap the picture."
+            case .films: "Every film has its own colour and grain. Tap the film cartridge under the picture to load another."
+            case .pro: "Tap a hole in the film’s edge to open its scale, or hold it and slide. Pull the film sideways for more, or up for everything. A leaves it all to the camera."
             case .shutter: "Hold a finger on the shutter to lock light and focus. Lift to shoot, or slide off to let it go."
-            case .gallery: "Your negatives are always kept. Open a roll and develop any frame again on another film."
-            case .lenses: "Tap a lens over the rings. The last key turns to the front camera, and Menu has RAW, JPEG and HEIF."
+            case .gallery: "Pull the film back to see what you took. Your negatives are always kept: open a roll and develop any frame again on another film."
+            case .lenses: "Tap a lens round the shutter, or slide between them. The flower is Macro, for things a few centimetres away."
             case .duo: "Stand it half open like a laptop, or open it flat for the whole picture. The front screen can show people how they look."
             case .camera: "Film-Prograph needs the camera to take pictures. There is no account, and your photos stay on this iPhone."
             }
@@ -126,12 +127,11 @@ struct FirstRunScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Where the tour is, as a ring that turns a mark a page; then the main key and, under it, the way past.
+    /// Where the tour is, as a film that moves on a mark a page; then the main key and, under it, the way past.
     private var foot: some View {
         VStack(spacing: 8) {
-            RingFace(position: Double(index), marks: pages.indices.map { RingMark(at: Double($0), label: "\($0 + 1)", isMajor: true, tint: nil) },
-                     look: RingLook(title: "", unit: "", degrees: 20), clear: 20)
-                .frame(height: 46).clipShape(.rect(cornerRadius: 6))
+            ScaleFace(position: Double(index), stops: pages.indices.map { Stop(label: "\($0 + 1)", value: 0, isWhole: true) }, item: .format, pitch: 52)
+                .background(Film.base).frame(height: 46).clipShape(.rect(cornerRadius: 6))
                 .animation(Motion.of(Motion.settle, reduceMotion), value: index)
                 .contentShape(.rect).gesture(swipe)
                 .accessibilityElement().accessibilityLabel("Page \(index + 1) of \(pages.count)")

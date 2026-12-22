@@ -21,7 +21,7 @@ struct FocusTap: View {
                 .onTapGesture(coordinateSpace: .local) { at in tap(at, in: geo.size) }
                 .overlay(alignment: .topLeading) {
                     if let mark {
-                        Corners().stroke(Color.amber, style: .init(lineWidth: 2, lineCap: .round))
+                        Corners().stroke(Color.accent, style: .init(lineWidth: 2, lineCap: .round))
                             .frame(width: Self.side, height: Self.side)
                             .shadow(color: .black.opacity(0.7), radius: 2)
                             .scaleEffect(settled ? 1 : 1.25)

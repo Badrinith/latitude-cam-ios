@@ -65,7 +65,7 @@ struct GalleryScreen: View {
 
 /// The gallery's look, from the mockup.
 enum GalleryStyle {
-    static let background = Color(hex: 0x05070A)
+    static let background = Color(hex: 0x050505)
     static let plate = ControlStyle.plate
     static let text = ControlStyle.text
     static let labelColour = ControlStyle.muted
@@ -211,13 +211,13 @@ struct Badge: View {
             if let symbol { CameraMark(symbol, size: 12) }
             Text(text).font(.caption.weight(.semibold))
         }
-        .foregroundStyle(kind == .lit ? Color.onAmber : kind == .outline ? ControlStyle.muted : ControlStyle.text)
+        .foregroundStyle(kind == .lit ? Color.onAccent : kind == .outline ? ControlStyle.muted : ControlStyle.text)
         .padding(.horizontal, 9).padding(.vertical, 6)
         .background {
             let shape = RoundedRectangle(cornerRadius: 9)
             switch kind {
             case .plain: shape.fill(ControlStyle.plateRaised)
-            case .lit: shape.fill(Color.amber)
+            case .lit: shape.fill(Color.accentFill)
             case .outline: shape.strokeBorder(ControlStyle.muted, lineWidth: 1)
             case .clip: shape.strokeBorder(Color.red, lineWidth: 1)
             }

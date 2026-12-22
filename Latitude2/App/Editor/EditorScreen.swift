@@ -116,7 +116,7 @@ struct EditorScreen: View {
             .ignoresSafeArea()
         }
         .background(Color.black.ignoresSafeArea())
-        .tint(.amber)
+        .tint(.accent)
         .task(id: longEdge) { await open() }
         .onAppear { withAnimation(Motion.of(Liquid.spring(150, 17), reduceMotion)) { arrived = true } }
         .onChange(of: model.shown) { old, new in follow(old, new) }
@@ -389,11 +389,11 @@ struct EditorScreen: View {
     /// Save, the one lit key: the edit goes to the frame (and Photos), then the editor closes.
     private var doneKey: some View {
         Button(action: done) {
-            Group { if saving { ProgressView().tint(SettingsStyle.onAmber) } else { CameraMark(.check, size: 20) } }
-                .foregroundStyle(SettingsStyle.onAmber).frame(width: 44, height: 44)
-                .background(Circle().fill(Color.amber)).contentShape(.circle)
+            Group { if saving { ProgressView().tint(Color.onAccent) } else { CameraMark(.check, size: 20) } }
+                .foregroundStyle(Color.onAccent).frame(width: 44, height: 44).contentShape(.circle)
         }
         .buttonStyle(PressStyle())
+        .glassEffect(.regular.tint(.accentFill).interactive(), in: .circle)
         .accessibilityLabel(saving ? "Saving" : "Save")
     }
 

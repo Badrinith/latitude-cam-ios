@@ -9,7 +9,7 @@ final class PreferencesTests: XCTestCase {
     func testDefaults() {
         XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
         XCTAssertEqual(Preferences.size, .twelve)
-        XCTAssertTrue(Preferences.quickPreview)
+        XCTAssertFalse(Preferences.histogram); XCTAssertTrue(Preferences.edgePrint)
         XCTAssertTrue(Preferences.keepDepth)
         Preferences.keepDepth = false; XCTAssertFalse(Preferences.keepDepth)
     }
@@ -25,9 +25,7 @@ final class PreferencesTests: XCTestCase {
         Preferences.hand = .left; XCTAssertEqual(Preferences.hand, .left)
         Preferences.clicks = false; XCTAssertFalse(Preferences.clicks)
         Preferences.size = .full; XCTAssertEqual(Preferences.size, .full)
-        Preferences.quickPreview = false; XCTAssertFalse(Preferences.quickPreview)
-        XCTAssertEqual(Preferences.defaults.object(forKey: "latitude2.quickPreview") as? Bool, false)
-        Preferences.quickPreview = true; XCTAssertTrue(Preferences.quickPreview)
+        Preferences.histogram = true; XCTAssertTrue(Preferences.histogram); Preferences.edgePrint = false; XCTAssertFalse(Preferences.edgePrint)
     }
     func testMeterLimitPersistsAndLiveMeterFallsBackTo2_4() {
         XCTAssertNil(Preferences.meterLimit); XCTAssertEqual(LiveMeter.limit, 2.4)

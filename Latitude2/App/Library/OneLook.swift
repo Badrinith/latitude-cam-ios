@@ -4,7 +4,7 @@ import SwiftUI
 // The three pieces every "one look" board (design/one-look) shares: the capsule key, a sheet's rail, and the selected item's plate.
 
 /// The capsule key: a word (and an optional glyph) 52 pt high, the camera's key height. Lit, it is the screen's one primary
-/// action or the chosen chip: amber glass with dark ink. Otherwise it is neutral glass.
+/// action or the chosen chip: red glass with dark ink. Otherwise it is neutral glass.
 struct CapsuleKey: View {
     let title: String
     var symbol: Mark?
@@ -27,7 +27,7 @@ struct CapsuleKey: View {
             if let symbol { CameraMark(symbol, size: CameraMark.cell) }
             Text(title).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
-        .foregroundStyle(lit ? Color.onAmber : ControlStyle.text)
+        .foregroundStyle(lit ? Color.onAccent : ControlStyle.text)
         .padding(.horizontal, 18)
         .frame(maxWidth: fill ? .infinity : nil, minHeight: ControlStyle.keySide)
         .contentShape(.capsule)
@@ -61,13 +61,13 @@ struct SheetRail: View {
 }
 
 extension View {
-    /// The app's one way of saying selected: the raised plate, an amber edge and (with `check`) an amber check at the trailing edge.
+    /// The app's one way of saying selected: the raised plate, a red edge and (with `check`) a red check at the trailing edge.
     func selectedPlate<S: InsettableShape>(_ on: Bool, in shape: S, check: Bool = true) -> some View {
         background { shape.fill(on ? ControlStyle.plateRaised : .clear) }
-            .overlay { if on { shape.strokeBorder(Color.amber, lineWidth: 2).allowsHitTesting(false) } }
+            .overlay { if on { shape.strokeBorder(Color.accent, lineWidth: 2).allowsHitTesting(false) } }
             .overlay(alignment: .trailing) {
                 if on && check {
-                    CameraMark(.check, size: 18).foregroundStyle(Color.amber)
+                    CameraMark(.check, size: 18).foregroundStyle(Color.accent)
                         .padding(.trailing, 16).accessibilityHidden(true)
                 }
             }

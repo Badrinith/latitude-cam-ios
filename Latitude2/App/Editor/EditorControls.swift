@@ -187,7 +187,7 @@ struct CurvePlate: View {
     let points: [Double]
     let colour: Color
     let channel: String
-    /// The point the dial turns, in amber.
+    /// The point the dial turns, in red.
     @Binding var focus: Int
     let begin: () -> Void
     let move: (Int, Double) -> Void
@@ -217,7 +217,7 @@ struct CurvePlate: View {
                 CurveLine(values: AnimatableCurve(points)).stroke(colour, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                     .padding(Self.pad)
                 ForEach(0..<5, id: \.self) { i in
-                    Circle().fill(i == focus ? Color.amber : .white).frame(width: i == focus ? 18 : 12, height: i == focus ? 18 : 12)
+                    Circle().fill(i == focus ? Color.accent : .white).frame(width: i == focus ? 18 : 12, height: i == focus ? 18 : 12)
                         .scaleEffect(held && i == focus && !reduceMotion ? 1.35 : 1)
                         .position(x: Self.x(i, w), y: Self.y(points[i], h))
                 }

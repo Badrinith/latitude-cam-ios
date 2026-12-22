@@ -49,9 +49,14 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     var stillAbilities: StillAbilities { pipeline.stillAbilities.withLock { $0 } }
     let lenses = CameraFeed.discoverLenses()
     private(set) var lens: Lens?
+    let macro: Lens?
+    private var running: String?                  // the camera the session runs, which a slide may keep past its own lens
 
     init() {
+        macro = lenses.first { $0.zoom < 1 && !$0.front && AVCaptureDevice(uniqueID: $0.id)?.isFocusModeSupported(.continuousAutoFocus) == true }
+            .map { Lens(id: $0.id + "@\(1 / $0.zoom)", zoom: 1) }
         lens = Lens.chosen(id: Preferences.lens, in: lenses)
+        running = lens?.device
         if let lens { pipeline.use(lens.id) }
         // Before the first configure, so the session starts on the depth camera rather than swapping to it while it runs.
         pipeline.wantDepth(DepthCamera.wanted(format: Preferences.format, size: Preferences.size, keep: Preferences.keepDepth))
@@ -105,11 +110,21 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     /// Changes camera in the running session, on its queue; the manual orders are given again within the new camera's limits,
     /// which are reported, so the ladders follow them. The rotation is followed again for the new camera once it runs.
     func choose(_ lens: Lens) {
-        guard lenses.contains(lens), lens != self.lens else { return }
+        guard lenses.contains(lens) || lens == macro else { return }
+        run(lens, as: lens)
+        if lens != macro { Preferences.lens = lens.id }
+    }
+
+    func zoom(to zoom: Double, settled: Bool) {
+        guard let at = Lens.at(zoom, in: lenses.filter { !$0.front }, running: running, settled: settled) else { return }
+        run(at.run, as: at.counts)
+        if settled { Preferences.lens = at.counts.id }
+    }
+
+    private func run(_ camera: Lens, as lens: Lens) {
         self.lens = lens
-        Preferences.lens = lens.id
-        rotation = nil
-        pipeline.use(lens.id)
+        if camera.device != running { running = camera.device; rotation = nil }
+        pipeline.use(camera.id, near: camera == macro)
     }
 
     /// The back cameras by their zoom relative to the wide, from the switch-over factors of the virtual camera that joins them
@@ -139,9 +154,10 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         return Lens.sorted(lenses)
     }
 
-    /// Puts the ladder on the Camera Control button, if this phone has one; a slide on it reports the stop it reached, on the main actor.
-    func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
-        pipeline.showOnButton(ladder, onSelect: onSelect)
+    /// Puts the ladders on the Camera Control button, if this phone has one; a slide on it reports the ladder and the stop it reached,
+    /// on the main actor.
+    func showOnButton(_ ladders: [ButtonLadder], onSelect: @escaping @MainActor @Sendable (Int, Int) -> Void) {
+        pipeline.showOnButton(ladders, onSelect: onSelect)
     }
 
     func start() {
@@ -185,7 +201,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     /// Follows the system's horizon-level angle for the preview layer, from when both the camera and the layer exist;
     /// made again if the camera it watched has gone. The coordinator reports on the main queue; the angle is applied on the session queue.
     private func coordinate() {
-        guard rotation?.coordinator.device == nil, let previewLayer, let id = lens?.device, let device = AVCaptureDevice(uniqueID: id) else { return }
+        guard rotation?.coordinator.device == nil, let previewLayer, let id = running, let device = AVCaptureDevice(uniqueID: id) else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
         let pipeline = pipeline
         let watch = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { coordinator, _ in
@@ -272,11 +288,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private let hasDepthCamera = !DepthCamera.candidates().isEmpty
     private var heldAtTap = false       // a tap focused once and holds there until the scene changes
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
-    private var button: (ladder: ButtonLadder, onSelect: @MainActor @Sendable (Int) -> Void)?   // what the Camera Control should offer
-    private var picker: (ladder: ButtonLadder, control: AVCaptureIndexPicker)?                    // what it offers now
-    private var pickerShows: Int?          // the stop the picker last reported or was given
-    private var pickerSaid: Int?           // the stop the picker itself last reported: never pushed back to it
-    private var refused: ButtonLadder?     // a picker the session would not take: not asked for again until the key or its stops change
+    private var button: (ladders: [ButtonLadder], onSelect: @MainActor @Sendable (Int, Int) -> Void)?   // what the Camera Control should offer
+    /// A picker it offers now, for ladder `slot`: `shows` the stop it last reported or was given, `said` the one it last reported itself,
+    /// which is never pushed back to it.
+    private struct Picker { let slot: Int, control: AVCaptureIndexPicker; var shows: Int, said: Int? }
+    private var pickers: [Picker] = []
+    private var offered: [[String]] = []   // the names the pickers were made for, whether or not the session took them all
+    private var isNear = false             // Macro: focus stays close
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "camera")
 
     override init() {
@@ -326,16 +344,17 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
     }
 
-    func showOnButton(_ ladder: ButtonLadder, onSelect: @escaping @MainActor @Sendable (Int) -> Void) {
+    func showOnButton(_ ladders: [ButtonLadder], onSelect: @escaping @MainActor @Sendable (Int, Int) -> Void) {
         sessionQueue.async { [self] in
-            button = (ladder, onSelect)
+            button = (ladders, onSelect)
             showButton()
         }
     }
 
     /// The camera to run: taken at the next configure, or swapped into the session now if it exists.
-    func use(_ id: String) {
+    func use(_ id: String, near: Bool = false) {
         sessionQueue.async { [self] in
+            isNear = near
             wantedLens = id
             reopen()
         }
@@ -523,42 +542,39 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         return session
     }
 
-    /// One picker on the Camera Control, made again only when the key or its stops change; otherwise only its stop moves.
+    /// The pickers on the Camera Control, made again only when a name or its stops change; otherwise only their stops move.
     /// The action queue is set before the stop: a picker asserts against its queue, and the other order crashes.
     private func showButton() {
-        guard let session, session.supportsControls, let (ladder, onSelect) = button else { return }
-        let index = min(max(ladder.selected, 0), ladder.labels.count - 1)
-        func same(_ other: ButtonLadder?) -> Bool { other?.title == ladder.title && other?.labels == ladder.labels }
-        if let picker, same(picker.ladder) {
+        guard let session, session.supportsControls, let (all, onSelect) = button else { return }
+        let wanted = all.enumerated().filter { $0.element.labels.count > 1 }.prefix(max(0, session.maxControlsCount))   // one stop is nothing to choose
+        let names = wanted.map { [$0.element.title] + $0.element.labels }
+        func stop(_ l: ButtonLadder) -> Int { min(max(l.selected, 0), l.labels.count - 1) }
+        guard names != offered else {
             // Only a value the slide did not reach (a wall, a refused stop) or one set elsewhere is pushed back; never the slide's own echo.
-            // Once the model has moved away from what the picker said, that echo is spent: a return to it must be pushed.
-            if index != pickerSaid, index != pickerShows { picker.control.selectedIndex = index; pickerShows = index; pickerSaid = nil }
+            // Once the model has moved away from what a picker said, that echo is spent: a return to it must be pushed.
+            for i in pickers.indices {
+                let index = stop(all[pickers[i].slot])
+                if index != pickers[i].said, index != pickers[i].shows { pickers[i].control.selectedIndex = index; pickers[i].shows = index; pickers[i].said = nil }
+            }
             return
         }
-        let offered = ladder.labels.count > 1       // one stop (a fixed aperture) is nothing to choose
-        if same(refused) || (picker == nil && !offered) { return }
+        offered = names
         session.beginConfiguration()
         defer { session.commitConfiguration() }
-        if let old = picker?.control { session.removeControl(old) }
-        picker = nil
-        pickerSaid = nil
-        refused = nil
-        guard session.maxControlsCount > 0, offered else { return }
-        let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
-                                           localizedTitleTransform: { ladder.pickerTitle($0) })
-        control.setActionQueue(sessionQueue) { [weak self] index in
-            self?.pickerShows = index         // on the session queue, like everything else here
-            self?.pickerSaid = index
-            Task { @MainActor in onSelect(index) }
+        pickers.forEach { session.removeControl($0.control) }
+        pickers = []
+        for (slot, ladder) in wanted {
+            let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
+                                               localizedTitleTransform: { ladder.pickerTitle($0) })
+            control.setActionQueue(sessionQueue) { [weak self] index in
+                if let self, let i = pickers.firstIndex(where: { $0.slot == slot }) { pickers[i].shows = index; pickers[i].said = index }   // on the session queue
+                Task { @MainActor in onSelect(slot, index) }
+            }
+            control.selectedIndex = stop(ladder)
+            guard session.canAddControl(control) else { log.notice("The Camera Control refused \(ladder.title, privacy: .public)"); continue }
+            session.addControl(control)
+            pickers.append(Picker(slot: slot, control: control, shows: stop(ladder), said: nil))
         }
-        control.selectedIndex = index
-        guard session.canAddControl(control) else {
-            refused = ladder
-            return log.notice("The Camera Control refused the picker")
-        }
-        session.addControl(control)
-        picker = (ladder, control)
-        pickerShows = index
     }
 
     // The system's own overlay needs nothing from the screen.
@@ -641,6 +657,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private func crop(_ factor: Double, on camera: AVCaptureDevice) {
         guard (try? camera.lockForConfiguration()) != nil else { return log.error("The camera's zoom could not be set") }
         camera.videoZoomFactor = min(max(CGFloat(factor) * zoomBase, 1), camera.activeFormat.videoMaxZoomFactor)   // zoomBase: the depth camera's wide
+        if camera.isAutoFocusRangeRestrictionSupported { camera.autoFocusRangeRestriction = isNear ? .near : .none }
         camera.unlockForConfiguration()
     }
 

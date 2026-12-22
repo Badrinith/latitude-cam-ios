@@ -19,10 +19,15 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.pro") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.pro") }
     }
-    /// Each photo is shown for a moment on the camera screen after it is taken.
-    static var quickPreview: Bool {
-        get { defaults.object(forKey: "latitude2.quickPreview") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "latitude2.quickPreview") }
+    /// The scene's brightness over the picture.
+    static var histogram: Bool {
+        get { defaults.bool(forKey: "latitude2.histogram") }
+        set { defaults.set(newValue, forKey: "latitude2.histogram") }
+    }
+    /// What the camera is doing now, printed on the film's edge.
+    static var edgePrint: Bool {
+        get { defaults.object(forKey: "latitude2.edgePrint") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.edgePrint") }
     }
     /// The viewfinder on the Duo's front screen while it is open, for the people being photographed. Off unless chosen.
     static var frontScreen: Bool {

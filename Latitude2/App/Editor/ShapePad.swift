@@ -48,7 +48,7 @@ struct ShapePad: View {
                 ZStack {
                     outline(m, at).stroke(.white, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                     ForEach(Array(ShapeMath.handles(m).enumerated()), id: \.offset) { _, h in
-                        Circle().fill(h.0 == .whole ? Color.amber : .white).frame(width: 14, height: 14)
+                        Circle().fill(h.0 == .whole ? Color.accent : .white).frame(width: 14, height: 14)
                             .scaleEffect(drag?.handle == h.0 ? 1.5 : 1).animation(Liquid.key, value: drag?.handle)
                             .position(at(h.1))
                     }

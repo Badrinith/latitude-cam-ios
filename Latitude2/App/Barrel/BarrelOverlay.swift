@@ -27,40 +27,40 @@ private struct PictureTag<Content: View>: View {
     }
 }
 
-/// What stands on the picture and is never touched: the film, the histogram, the value being turned, the card's circle, the level, the
-/// countdown, and one sentence when something is wrong.
+/// What stands on the picture and is never touched: the value being set, the histogram, the card's circle, the level, the countdown, and
+/// one sentence when something is wrong.
 struct PictureOverlay: View {
-    let model: ControlsModel
-    let film: String
+    let deck: FilmDeck
     let bins: () -> MeterReading
-    let live: Bool
-    /// A panel is up: only what is wrong is said.
-    let isQuiet: Bool
+    let capture: CaptureModel?
 
     @State private var level = LevelSource()
-    // Preferences' own keys, followed so a change in the options shows at once.
-    @AppStorage("latitude2.grid") private var grid = false
-    @AppStorage("latitude2.timer") private var timer = 0
-    @AppStorage("latitude2.bracket") private var bracket = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var model: ControlsModel { deck.controls }
 
     var body: some View {
+        let shown = figure
         ZStack {
-            if grid { GridLines(level: level).allowsHitTesting(false) }
+            if deck.grid { GridLines(level: level).allowsHitTesting(false) }
             if model.measuresWhite { whiteTarget.transition(closing(1.5)) }
-            if model.isLocked { Corners().stroke(Color.amber, style: .init(lineWidth: 2.5, lineCap: .round)).frame(width: 92, height: 92).shadow(color: .black.opacity(0.7), radius: 2).transition(closing(1.6)) }
+            if model.isLocked { Corners().stroke(.white, style: .init(lineWidth: 2.5, lineCap: .round)).frame(width: 92, height: 92).shadow(color: .black.opacity(0.7), radius: 2).transition(closing(1.6)) }
             VStack(spacing: 8) {
-                HStack { if model.isTurning { bigValue.transition(.opacity) }; Spacer(minLength: 0) }.padding(.horizontal, 16).padding(.top, 12)
+                HStack(alignment: .top, spacing: 14) {
+                    states
+                    Spacer(minLength: 0)
+                    if deck.histogram { LiveHistogram(reading: bins).frame(width: 84, height: 40).shadow(color: .black.opacity(0.6), radius: 3).transition(.opacity) }
+                }
+                .padding(.horizontal, 14).padding(.top, 12)
                 Spacer(minLength: 0)
                 if let sentence { banner(sentence).padding(.horizontal, 16).transition(.opacity) }
-                if !isQuiet {
-                    HStack(alignment: .bottom, spacing: 14) {
-                        PictureTag { Text(film) }
-                        states
-                        Spacer(minLength: 0)
-                        if live, model.isPro { LiveHistogram(reading: bins).frame(width: 64, height: 28).shadow(color: .black.opacity(0.6), radius: 3).transition(.opacity) }
+                if let shown {
+                    VStack(spacing: 0) {
+                        Text(shown.value).font(Barrel.din(shown.value.count > 7 ? 34 : 54)).monospacedDigit().contentTransition(.numericText())
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: shown.value).lineLimit(1).minimumScaleFactor(0.5)
+                        Text(shown.name).font(.system(size: 13, weight: .medium)).opacity(0.8)
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 12).transition(.opacity)
+                    .foregroundStyle(.white).shadow(color: .black.opacity(0.8), radius: 3).shadow(color: .black.opacity(0.5), radius: 8)
+                    .padding(.bottom, 14).transition(reduceMotion ? .opacity : .offset(y: 26).combined(with: .opacity))
                 }
             }
             if let n = model.countdown {
@@ -68,14 +68,14 @@ struct PictureOverlay: View {
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true)).animation(reduceMotion ? nil : Motion.slide, value: n)
             }
         }
-        .animation(Motion.of(Motion.slide, reduceMotion), value: model.isTurning)
+        .animation(Motion.of(Film.pull, reduceMotion), value: shown == nil)
         .animation(Motion.of(Motion.slide, reduceMotion), value: sentence)
         .animation(Motion.of(Motion.key, reduceMotion), value: model.isLocked)
-        .animation(Motion.of(Motion.slide, reduceMotion), value: [model.isPro && model.bias != 0, model.showsMeter && model.bias == 0, timer > 0, bracket > 0, model.measuresWhite, model.isPro, isQuiet])
+        .animation(Motion.of(Motion.slide, reduceMotion), value: [model.isPro, model.bias != 0, model.showsMeter, deck.timer > 0, deck.bracket > 0, model.measuresWhite, deck.histogram])
         .clipped()                      // what comes in comes over the picture's own edge
         .allowsHitTesting(false)
-        .accessibilityHidden(true)      // each is said where it is raised, or read from the ring and the readouts
-        .onChange(of: grid, initial: true) { _, on in if on { level.start() } else { level.stop() } }
+        .accessibilityHidden(true)      // each is said where it is raised, or read from the film's edge
+        .onChange(of: deck.grid, initial: true) { _, on in if on { level.start() } else { level.stop() } }
         .onDisappear { level.stop() }
     }
 
@@ -84,30 +84,33 @@ struct PictureOverlay: View {
 
     private var sentence: String? { model.lensIsRefusing ?? model.refusal ?? model.notice }
 
-    /// What is set and would otherwise be forgotten: compensation carried into Pro, the meter's offset by hand, a timer, a bracket.
-    @ViewBuilder private var states: some View {
-        if model.isPro, model.bias != 0 { PictureTag { Text(Ladder.thirds(Int((model.bias * 3).rounded()))) }.transition(.opacity) }
-        if model.showsMeter, model.bias == 0 { PictureTag { Text(model.ev) }.transition(.opacity) }
-        if timer > 0 { PictureTag { HStack(spacing: 5) { CameraMark(.timer, size: 16); Text("\(timer)") } }.transition(.opacity) }
-        if bracket > 0 { PictureTag { Text("±\(bracket)") }.transition(.opacity) }
+    /// What is being set now, large over the picture's foot.
+    private var figure: (value: String, name: String)? {
+        if deck.isZooming { return (FilmDeck.written(deck.zoom), "Zoom") }
+        guard let c = deck.held ?? deck.open, !model.measuresWhite else { return nil }
+        return (deck.value(c), c == .film ? FilmStock.all[deck.index(.film)].character : c.name)
     }
 
-    private var bigValue: some View {
-        Text(ScreenText.big(model.face(model.dial.lit), model.dial.lit)).font(Barrel.din(40)).foregroundStyle(Color.amber).lineLimit(1).minimumScaleFactor(0.5)
-            .shadow(color: .black.opacity(0.8), radius: 3).shadow(color: .black.opacity(0.5), radius: 8)
+    /// What is set and would otherwise be forgotten, as the film's edge may not show it: compensation in Auto, the meter's offset by
+    /// hand, a timer, a bracket.
+    @ViewBuilder private var states: some View {
+        if !model.isPro, model.bias != 0 { PictureTag { Text(Ladder.thirds(Int((model.bias * 3).rounded()))) }.transition(.opacity) }
+        if model.showsMeter, model.bias == 0 { PictureTag { Text(model.ev) }.transition(.opacity) }
+        if deck.timer > 0 { PictureTag { HStack(spacing: 5) { CameraMark(.timer, size: 16); Text("\(deck.timer)") }.accessibilityElement().accessibilityLabel("Self-timer, \(deck.timer) seconds") }.transition(.opacity) }
+        if deck.bracket > 0 { PictureTag { Text("±\(deck.bracket)") }.transition(.opacity) }
     }
 
     private func banner(_ text: String) -> some View {
         Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(3)
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(Barrel.scrim.opacity(0.85), in: .rect(cornerRadius: 14))
+            .background(Film.base.opacity(0.85), in: .rect(cornerRadius: 14))
     }
 
     private var whiteTarget: some View {
         VStack(spacing: 14) {
             Circle().strokeBorder(.white, lineWidth: 2.5).frame(width: 120, height: 120).shadow(color: .black.opacity(0.6), radius: 3)
             Text("Press the button to measure").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
-                .padding(.horizontal, 14).padding(.vertical, 8).background(Barrel.scrim.opacity(0.8), in: .rect(cornerRadius: 12))
+                .padding(.horizontal, 14).padding(.vertical, 8).background(Film.base.opacity(0.8), in: .rect(cornerRadius: 12))
         }
         .offset(y: 24)
     }
@@ -133,7 +136,7 @@ struct LiveHistogram: View {
         }
         p.addLine(to: CGPoint(x: b.maxX, y: b.maxY)); p.closeSubpath()
         c.fill(p, with: .color(.white.opacity(0.85)))
-        if ScreenText.lostPercent(r.lost) != nil { c.fill(Path(roundedRect: CGRect(x: b.maxX - 5, y: b.minY + 4, width: 5, height: b.height - 4), cornerRadius: 1.5), with: .color(Barrel.refuse)) }
+        if ScreenText.lostPercent(r.lost) != nil { c.fill(Path(roundedRect: CGRect(x: b.maxX - 5, y: b.minY + 4, width: 5, height: b.height - 4), cornerRadius: 1.5), with: .color(Film.red)) }
     }
 }
 
@@ -160,7 +163,7 @@ struct LiveHistogram: View {
     }
 }
 
-/// Thirds, and a level line that turns amber, with one firm click, when the camera is straight.
+/// Thirds, and a level line that turns red, with one firm click, when the camera is straight.
 private struct GridLines: View {
     let level: LevelSource
     @Environment(\.feel) private var feel
@@ -178,7 +181,7 @@ private struct GridLines: View {
                 c.stroke(p, with: .color(.white.opacity(0.38)), lineWidth: 0.75)
             }
             if let lean {
-                Capsule().fill(straight ? Color.amber : .white.opacity(0.85)).frame(width: 110, height: 2)
+                Capsule().fill(straight ? Color.accent : .white.opacity(0.85)).frame(width: 110, height: 2)
                     .rotationEffect(.degrees(straight ? 0 : lean)).shadow(color: .black.opacity(0.6), radius: 2)
             }
         }

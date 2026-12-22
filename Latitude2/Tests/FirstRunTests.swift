@@ -21,7 +21,7 @@ final class FirstRunTests: XCTestCase {
 
     func testCopy() {
         typealias Page = FirstRunScreen.Page
-        XCTAssertEqual(Page.allCases.map(\.title), ["Load a film", "Turn the rings", "Rest, then shoot", "Change your mind later",
+        XCTAssertEqual(Page.allCases.map(\.title), ["Load a film", "The film is the camera", "Rest, then shoot", "Change your mind later",
                                                     "Step closer", "Made for the Duo", "Allow the camera"])
         for p in Page.allCases { XCTAssertFalse(p.text.isEmpty, "\(p)") }
         XCTAssertTrue(Page.films.text.contains("film cartridge"))

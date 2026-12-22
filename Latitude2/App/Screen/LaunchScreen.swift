@@ -50,7 +50,7 @@ struct LaunchArt: View {
             }
         }
         let stem = at(0.3375, 0.5)
-        bar(CGPoint(x: mix(cx, stem.x), y: stem.y), long: 0.60 * s * grown, thick: mix(4, 0.125 * s), angle: 90, .amber, 1)
+        bar(CGPoint(x: mix(cx, stem.x), y: stem.y), long: 0.60 * s * grown, thick: mix(4, 0.125 * s), angle: 90, Color(hex: 0xFFB057), 1)
     }
 }
 

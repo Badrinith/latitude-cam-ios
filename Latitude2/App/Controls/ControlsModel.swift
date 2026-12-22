@@ -31,13 +31,32 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     private(set) var exposingSeconds: Double?
     /// The same shutter as the ladder names it ("1", "0.4", "1/3"), for the sentence.
     private(set) var exposingLabel: String?
-    /// The manual controls are in use. Turning them off is the reset: every ring goes back to automatic, exposure to 0.
+    /// The manual controls are in use. Off, every one is automatic and exposure 0; what was set by hand comes back when they are on again.
     var isPro = Preferences.pro {
         didSet {
             guard isPro != oldValue else { return }
             Preferences.pro = isPro
-            if isPro { relight(.shutter) } else { rings = .main; returnToAutomatic(); relight(.exposure) }
+            if isPro { restore(); relight(.shutter) } else {
+                kept = ControlKey.allCases.compactMap { key in dial.stop(for: key).value.map { (key, $0) } }
+                keptCard = greyCard ? whiteTint : nil
+                rings = .main; returnToAutomatic(); relight(.exposure)
+            }
         }
+    }
+    @ObservationIgnored private var kept: [(ControlKey, Double)] = []
+    @ObservationIgnored private var keptCard: Double?         // a grey card's exact tint, which lies between two stops
+    private func restore() {
+        for (key, value) in kept where dial.ladders[key]?.isFixed == false && (key != .exposure || bias == 0) {
+            dial.place(key, at: dial.ladders[key]!.index(nearest: value))
+        }
+        if let tint = keptCard { whiteTint = tint; greyCard = true; cardStops = whiteStops }
+        kept = []; keptCard = nil
+        send()
+    }
+    /// Its scale is put away: a finger on the picture and the button mean what they always do.
+    func finish() {
+        if rings != .main { rings = .main }
+        if asksWhite { asksWhite = false }
     }
 
     /// Which rings the barrel shows: exposure (or, in Pro, aperture, shutter and ISO), focus, or white balance.
@@ -309,6 +328,12 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         return false
     }
 
+    /// Exposure's compensation is there in Auto too, so it is only lit; any other control is manual.
+    func select(_ key: ControlKey, index: Int) {
+        if key != .exposure { show(key) } else { relight(key) }
+        select(index: index)
+    }
+
     /// Puts the lit key on stop `index`, from the Camera Control button's list; the automatic stop hands it back to the camera.
     func select(index: Int) {
         guard turns(newGesture: true), index != dial.index[dial.lit], let ladder = dial.ladders[dial.lit], ladder.stops.indices.contains(index) else { return }
@@ -394,7 +419,7 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
         }
         applyMeasured(kelvin: white.kelvin, tint: white.tint)
         feel.play(.lockBump)
-        rings = .main
+        finish()
         relight(.shutter)
         let tint = Int(white.tint.rounded()), set = dial.stop(for: .whiteBalance).value ?? white.kelvin
         show("White set, \(Self.whole(set)) K", saying: "White set from the grey card: \(Self.whole(set)) K, tint \(tint < 0 ? "\u{2212}" : "+")\(abs(tint)).")

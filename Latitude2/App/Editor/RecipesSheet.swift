@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The named recipes, as the one-look board: a smoked sheet with Copy this edit and Paste as capsule keys, Mine / Shared / Built in
-/// chips, the chosen kind's recipes as rows on one plate, each with a small picture of this frame in its look (a tap puts one on the frame and closes; More or a long press offers Delete; the look on the frame has the amber edge
+/// chips, the chosen kind's recipes as rows on one plate, each with a small picture of this frame in its look (a tap puts one on the frame and closes; More or a long press offers Delete; the look on the frame has the red edge
 /// and check), Import as a plus key and Save this look, the lit capsule, beside it.
 struct RecipesSheet: View {
     let shelf: RecipeShelf
@@ -148,7 +148,7 @@ struct RecipesSheet: View {
         }
         .task(id: listed.map(\.id) + [ready ? "ready" : ""]) { await render() }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
-        .tint(.amber)
+        .tint(.accent)
     }
 
     /// A 64 pt row: the look's swatch (its film, drawn: the sheet has no renderer of the frame), the name over its Mono summary,

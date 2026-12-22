@@ -12,6 +12,7 @@ enum Mark: String, CaseIterable, Sendable {
     case camera, menu, settings, slide, caption, photo
     // Shooting
     case film, negative, size, flipCamera, timer, bracket, peaking, grid, zebra, depth, duo, lock, greyCard
+    case speed, grains, warmth, format, histogram, print, flower, sheet
     // Editing
     case light, colour, crop, area, heal, clone, curve, mixer, grade, turn, rotate, flip, drop, brush, subject, erase, clear, invert, eye
     case detail, gradient, oval, auto, picker, level, find
@@ -66,6 +67,15 @@ enum Mark: String, CaseIterable, Sendable {
         case .duo: ("R2.5 4.5 19 15 2.6 M12 4.5 L12 19.5", "")
         case .lock: ("R4.8 10.6 14.4 10.4 2.6 M7.8 10.6 L7.8 8 C7.8 2.4 16.2 2.4 16.2 8 L16.2 10.6", "")
         case .greyCard: ("R3 5 18 14 2.4", "M12 5 L18.6 5 C20 5 21 6 21 7.4 L21 16.6 C21 18 20 19 18.6 19 L12 19 Z")
+
+        case .speed: ("O12 12 9", "A12 12 8.6 -90 130 L12 12 Z")
+        case .grains: ("", "O5 8 1.25 O10 4.6 1.25 O16 5.4 1.25 O20 10 1.25 O13 10.4 1.25 O7.4 13.4 1.25 O18 15.4 1.25 O12.4 16.2 1.25 O6.2 18.6 1.25 O14.6 20 1.25")
+        case .warmth: ("A12 17 4.4 -54 234 L9.4 5.4 C9.4 1.9 14.6 1.9 14.6 5.4 L14.6 13.44 M12 14.8 L12 9", "O12 17 1.9")
+        case .format: ("M5 3.4 L14 3.4 L19 8.4 L19 20.6 L5 20.6 Z M14 3.4 L14 8.4 L19 8.4", "")
+        case .histogram: ("M3.5 20.5 L20.5 20.5 M5 17.2 L5 14.5 M8 17.2 L8 11.5 M11 17.2 L11 6.5 M14 17.2 L14 4 M17 17.2 L17 10.5 M19.8 17.2 L19.8 15", "")
+        case .print: ("M4 6.5 L10 6.5 M14.5 6.5 L20 6.5 M4 12 L7.5 12 M12 12 L20 12 M4 17.5 L12 17.5 M16.5 17.5 L20 17.5", "")
+        case .flower: ("O12 12.4 2.3 O12 6.8 3.3 O17.33 10.67 3.3 O15.29 16.93 3.3 O8.71 16.93 3.3 O6.67 10.67 3.3", "")
+        case .sheet: ("R3.5 5 17 4.6 0.8 R3.5 14.4 17 4.6 0.8 M8 5 L8 9.6 M12 5 L12 9.6 M16 5 L16 9.6 M8 14.4 L8 19 M12 14.4 L12 19 M16 14.4 L16 19", "")
 
         case .light: ("O12 12 4.2 M12 2.2 L12 4.2 M12 19.8 L12 21.8 M2.2 12 L4.2 12 M19.8 12 L21.8 12 M5.07 5.07 L6.5 6.5 M17.5 17.5 L18.93 18.93 M18.93 5.07 L17.5 6.5 M6.5 17.5 L5.07 18.93", "")
         case .colour: ("O12 8.4 5.4 O8 15.2 5.4 O16 15.2 5.4", "")

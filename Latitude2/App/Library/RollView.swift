@@ -182,7 +182,7 @@ struct RollView: View {
     }
 
     /// A frame with its number on the photo, a red Lost tag (or a quiet Not in Photos one), and while choosing a ring that
-    /// turns into the amber check, with the amber edge round a chosen frame.
+    /// turns into the red check, with the red edge round a chosen frame.
     private func cell(_ n: Negative, number: Int) -> some View {
         let inPhotos = model.inPhotos(n), lost = Self.lostHighlights(n), on = selected.contains(n.id)
         let notInPhotos = Self.showsNotInPhotos(n, inPhotos: inPhotos)
@@ -203,7 +203,7 @@ struct RollView: View {
                 }
             }
             .overlay(alignment: .topTrailing) { if selecting { SelectMark(on: on).padding(6) } }
-            .overlay { if on { shape.strokeBorder(Color.amber, lineWidth: 2).allowsHitTesting(false) } }
+            .overlay { if on { shape.strokeBorder(Color.accent, lineWidth: 2).allowsHitTesting(false) } }
             .contentShape(shape)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Frame \(number)")

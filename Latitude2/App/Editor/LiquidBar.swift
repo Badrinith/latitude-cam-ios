@@ -132,7 +132,7 @@ struct LiquidBar: View {
                 }
                 Button { feel(.keyClick); go(tab == .area ? nil : .area) } label: {
                     icon(area ?? .area, dot: false)
-                        .foregroundStyle(area != nil ? Color.amber : .white)
+                        .foregroundStyle(area != nil ? Color.accentText : .white)
                         .frame(width: Self.h, height: Self.h).contentShape(.circle)
                 }
                 .buttonStyle(PressStyle())
@@ -155,7 +155,7 @@ struct LiquidBar: View {
 
     private func icon(_ m: Mark, dot: Bool) -> some View {
         CameraMark(m, size: 24).contentTransition(.opacity)
-            .overlay(alignment: .bottom) { if dot { Circle().fill(Color.amber).frame(width: 4, height: 4).offset(y: 9) } }
+            .overlay(alignment: .bottom) { if dot { Circle().fill(Color.accent).frame(width: 4, height: 4).offset(y: 9) } }
     }
 }
 
@@ -222,7 +222,7 @@ struct DialCapsule: View {
                 .font(.system(size: up ? 72 : 21, weight: up ? .light : .semibold)).monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: d.readout)
-                .foregroundStyle(d.changed ? Color.amber : .white)
+                .foregroundStyle(d.changed ? Color.accentText : .white)
                 .shadow(color: .black.opacity(up ? 0.45 : 0), radius: 14)
                 .fixedSize()
                 .geometryGroup()                 // digits that roll while it lifts stay with the rest
@@ -345,7 +345,7 @@ struct ToolStrip: View {
             }
         }
         .foregroundStyle(.white)
-        .overlay(alignment: .bottom) { if item.changed { Circle().fill(Color.amber).frame(width: 4, height: 4).offset(y: 9) } }
+        .overlay(alignment: .bottom) { if item.changed { Circle().fill(Color.accent).frame(width: 4, height: 4).offset(y: 9) } }
         .shadow(color: .black.opacity(0.35), radius: 4)
     }
 }
@@ -407,7 +407,7 @@ struct ToolWords: View {
                 let on = i == part && p.dial != nil
                 Button { feel(p.run == nil ? .tick : .keyClick); if let run = p.run { run() } else { pick(i) } } label: {
                     Text(p.label).font(.system(size: 16, weight: on ? .semibold : .regular)).lineLimit(1).fixedSize()
-                        .foregroundStyle(on ? Color.white : p.on ? Color.amber : .white.opacity(0.62))
+                        .foregroundStyle(on ? Color.white : p.on ? Color.accentText : .white.opacity(0.62))
                         .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())
