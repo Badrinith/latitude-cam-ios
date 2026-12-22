@@ -897,7 +897,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             if capability.isVariable { stops = capability.recommendedStops.map(Double.init) }
         }
         let max = Swift.max(1, device.maxWhiteBalanceGain)
-        let kelvins = stride(from: 2800.0, through: 8400, by: 100).filter { k in
+        let kelvins = stride(from: 2500.0, through: 10000, by: 100).filter { k in
             let g = device.deviceWhiteBalanceGains(for: .init(temperature: Float(k), tint: 0))
             return [g.redGain, g.greenGain, g.blueGain].allSatisfy { (1...max).contains($0) }
         }
@@ -956,7 +956,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             aperture: Double(device.lensAperture),
             lensPosition: Double(device.lensPosition),
             kelvin: Double(white.temperature),
-            tint: device.whiteBalanceMode == .continuousAutoWhiteBalance ? 0 : Double(white.tint),
+            tint: Double(white.tint),
             meterOffset: Double(device.exposureTargetOffset),
             isLocked: locked)))
     }

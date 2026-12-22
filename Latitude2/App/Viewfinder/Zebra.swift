@@ -5,15 +5,20 @@ import Metal
 /// Red diagonal stripes: the sensor clipped (the linear frame at or above `LiveMeter.limit`), lost for good. Amber stripes running the
 /// other way: past the film's white limit, lost only in this print. A sparse amber dot grid: under the film's black limit (stripes would
 /// hide the shadow detail). The film's limits are measured on the linear frame, in the stops the meter and its band use, so the two
-/// always agree. On screen only; the photo is never touched.
+/// always agree. With `edges`, focus peaking too: amber where neighbouring pixels differ sharply for their brightness. On screen only; the photo is never touched.
 struct ZebraPass {
+    struct Marks: OptionSet {
+        let rawValue: UInt32
+        static let clipping = Marks(rawValue: 1), edges = Marks(rawValue: 2)
+        mutating func set(_ m: Marks, _ on: Bool) { if on { insert(m) } else { remove(m) } }
+    }
     private let pipeline: MTLComputePipelineState
 
     /// Source compiled once with the renderer: a few lines are not worth a Metal file and its build step.
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Limits { float sensor; float white; float black; uint linear; };   // stops from mid grey; linear: an HDR layer's light
+    struct Limits { float sensor; float white; float black; uint linear; uint marks; };   // stops from mid grey; linear: an HDR layer's light; marks: 1 clipping, 2 edges
     static float decode(float y) { return y <= 12.92 * 0.0031308 ? y / 12.92 : pow((y - 1.0) / 1.055 + 1.0, 2.4); }   // Develop.metal's srgbDecode
     kernel void zebra(texture2d<float, access::read> picture [[texture(0)]],
                       texture2d<float, access::sample> linear [[texture(1)]],
@@ -28,11 +33,20 @@ struct ZebraPass {
         const float3 red = float3(1.0, 0.271, 0.227), amber = float3(1.0, 0.690, 0.341);   // system red (dark), the app's amber
         bool down = ((gid.x + gid.y) / 12) % 2 == 0;                  // 12 px stripes, about 4 pt on a 3x screen
         bool up = ((gid.x - gid.y + 12000u) / 12) % 2 == 0;           // the other way
-        bool dot = gid.x % 12 < 3 && gid.y % 12 < 3;
-        if (!isnan(stop)) {
+        bool spot = gid.x % 12 < 3 && gid.y % 12 < 3;
+        if ((limits.marks & 2) != 0) {
+            // The gradient over two pixels each way, against the brightness there, so a dim edge counts as a bright one does.
+            uint2 most = uint2(screen.get_width() - 1, screen.get_height() - 1);
+            const float3 weigh = float3(0.2126, 0.7152, 0.0722);
+            float l = dot(picture.read(uint2(gid.x - min(gid.x, 1u), gid.y)).rgb, weigh), r = dot(picture.read(uint2(min(gid.x + 1, most.x), gid.y)).rgb, weigh);
+            float t = dot(picture.read(uint2(gid.x, gid.y - min(gid.y, 1u))).rgb, weigh), b = dot(picture.read(uint2(gid.x, min(gid.y + 1, most.y))).rgb, weigh);
+            float edge = length(float2(r - l, b - t)) / (dot(c, weigh) + 0.12);
+            c = mix(c, amber, smoothstep(0.22, 0.38, edge));
+        }
+        if ((limits.marks & 1) != 0 && !isnan(stop)) {
             if (stop >= limits.sensor) { if (down) c = mix(c, red, 0.4); }
             else if (stop >= limits.white) { if (up) c = mix(c, amber, 0.4); }
-            else if (stop <= limits.black && dot) c = mix(c, amber, 0.4);
+            else if (stop <= limits.black && spot) c = mix(c, amber, 0.4);
         }
         if (limits.linear != 0) c = float3(decode(c.x), decode(c.y), decode(c.z));   // unlifted: the marks are on the normal picture
         screen.write(float4(c, 1.0), gid);
@@ -48,15 +62,15 @@ struct ZebraPass {
     /// `picture`: the developed frame, the screen's size. `linear`: the frame it was developed from, any size. `band`: the film's latitude
     /// and `sensor` the sensor's limit, in stops from mid grey. `screen`: the drawable. `linearLight`: it is an HDR layer, written in
     /// linear light. Encodes and returns; the caller commits.
-    func encode(_ picture: MTLTexture, linear: MTLTexture, band: ClosedRange<Double>, sensor: Double, into screen: MTLTexture,
+    func encode(_ picture: MTLTexture, linear: MTLTexture, band: ClosedRange<Double>, sensor: Double, marks: Marks, into screen: MTLTexture,
                 linearLight: Bool = false, on commandBuffer: MTLCommandBuffer) throws {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(picture, index: 0)
         encoder.setTexture(linear, index: 1)
         encoder.setTexture(screen, index: 2)
-        var limits = (Float(sensor), Float(band.upperBound), Float(band.lowerBound), UInt32(linearLight ? 1 : 0))
-        encoder.setBytes(&limits, length: 16, index: 0)
+        var limits = (Float(sensor), Float(band.upperBound), Float(band.lowerBound), UInt32(linearLight ? 1 : 0), marks.rawValue)
+        encoder.setBytes(&limits, length: 20, index: 0)
         encoder.dispatchThreads(MTLSize(width: screen.width, height: screen.height, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         encoder.endEncoding()

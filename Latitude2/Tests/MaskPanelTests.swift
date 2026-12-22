@@ -42,7 +42,7 @@ import LatitudeKit
             ScrollView {
                 MaskPanel(model: model, hasDepth: hasDepth, subject: subject, chosen: $chosen, overlay: $overlay, brush: $brush, slider: { t in
                     let v = model.recipe[keyPath: t.key]
-                    return ToolSlider(label: t.label, readout: Tool.readout(v, t), position: 0, origin: 0, begin: {}, move: { _ in },
+                    return ToolRing(label: t.label, readout: Tool.readout(v, t), position: 0, origin: 0, begin: {}, move: { _ in },
                                       end: {}, reset: {}, adjust: { _ in }, hint: t.hint)
                 }, curve: { _ in AnyView(Color.clear.frame(height: 300)) })
             }

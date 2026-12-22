@@ -6,7 +6,7 @@ struct NegativeSheet: View {
     struct Plate: Identifiable, Equatable {
         let layer: Layer?              // nil is the recipe plate
         let title: String
-        let kind: String?              // what the layer is: "Bayer DNG · 12 MP"
+        let kind: String?              // what the layer is: "Bayer DNG, 12 MP"
         let bytes: Int64?
         let note: String?
         let canSwitchOff: Bool
@@ -21,15 +21,15 @@ struct NegativeSheet: View {
     static func sourceLines(_ n: Negative) -> [String] {
         (n.imported != nil ? [importedLine] : []) + (n.processed ? [processedLine] : [])
     }
-    /// "In Photos · Yes/No"; nil for an imported frame never saved, whose source line already says it came from Photos.
+    /// "In Photos" or not; nil for an imported frame never saved, whose source line already says it came from Photos.
     static func inPhotosLine(_ n: Negative, inPhotos: Bool) -> String? {
-        n.imported != nil && n.photosAssetID == nil ? nil : "In Photos · \(inPhotos ? "Yes" : "No")"
+        n.imported != nil && n.photosAssetID == nil ? nil : inPhotos ? "In Photos" : "Not in Photos"
     }
     static let processedLine = "Processed negative: the camera's own photo, with less room to change."
     /// The measured colour error of a frame's RAW profile as the app words it, one decimal in the reader's locale.
     static func profileLine(_ p: CameraProfile?, locale: Locale = .current) -> String {
-        guard let p else { return "Colour profile · Not calibrated" }
-        return "Colour profile · \(figure(p, locale: locale, delta: "ΔE"))"
+        guard let p else { return "Colour profile: not calibrated" }
+        return "Colour profile: \(figure(p, locale: locale, delta: "ΔE"))"
     }
     /// What VoiceOver reads: "ΔE" spelled out.
     static func profileSpoken(_ p: CameraProfile?, locale: Locale = .current) -> String {
@@ -59,17 +59,17 @@ struct NegativeSheet: View {
         switch s { case .sensorRAW: "Sensor RAW"; case .proRAW: "ProRAW 48 MP"; case .processed: "Camera photo" }
     }
 
-    /// "FRAME 12 · ROLL 04 · 96 MB"
+    /// "Frame 12, Roll 04, 96 MB"
     static func caption(frame: Int, roll: String, bytes: Int64?) -> String {
-        (["FRAME \(String(format: "%02d", frame))", roll.uppercased()]
-            + (bytes.map { [ByteCountFormatter.string(fromByteCount: $0, countStyle: .file).uppercased()] } ?? [])).joined(separator: " · ")
+        (["Frame \(String(format: "%02d", frame))", roll]
+            + (bytes.map { [ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)] } ?? [])).joined(separator: ", ")
     }
 
     /// The plate's second line: what the layer is and its size, or why it is not there.
     static func detail(_ p: Plate) -> String {
         guard p.present else { return p.note ?? "" }
         let size = p.bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
-        return ([p.kind, size].compactMap { $0 } + (p.note.map { [$0] } ?? [])).joined(separator: " · ")
+        return ([p.kind, size].compactMap { $0 } + (p.note.map { [$0] } ?? [])).joined(separator: ". ")
     }
 
     static func plates(for n: Negative, bytes: [Layer: Int64]) -> [Plate] {
@@ -82,12 +82,12 @@ struct NegativeSheet: View {
                          canSwitchOff: here && !last, present: here)
         }
         let unrecorded = "Film-Prograph doesn't record this yet."
-        var plates = [image(.sensorRAW, "Sensor RAW", "Bayer DNG · 12 MP"),
-                      image(.proRAW, "ProRAW 48 MP", "Linear DNG · merged by Apple")]
+        var plates = [image(.sensorRAW, "Sensor RAW", "Bayer DNG, 12 MP"),
+                      image(.proRAW, "ProRAW 48 MP", "Linear DNG, merged by Apple")]
         if n.layers.contains(.processed) { plates.append(image(.processed, "Camera photo", "Processed by Apple")) }
         // Depth is never a frame's last layer: a picture always stays beside it.
         let depth = n.layers.contains(.depth)
-        plates += [Plate(layer: .depth, title: "Depth", kind: "Disparity · 1× lens", bytes: depth ? bytes[.depth] : nil,
+        plates += [Plate(layer: .depth, title: "Depth", kind: "Disparity, 1× lens", bytes: depth ? bytes[.depth] : nil,
                          note: depth ? nil : "Not recorded for this frame.", canSwitchOff: depth, present: depth),
                    Plate(layer: .gainMap, title: "HDR gain map", kind: nil, bytes: nil, note: unrecorded, canSwitchOff: false, present: false),
                    Plate(layer: nil, title: "Recipe", kind: "The look, as text", bytes: nil, note: nil, canSwitchOff: false, present: true)]
@@ -162,9 +162,9 @@ struct NegativeSheet: View {
         }
     }
 
-    /// "HARVEST 200 HOLDS 11 ST": the bracket's name, the film's latitude to the nearest stop.
+    /// "Harvest 200 holds 11 stops": the bracket's name, the film's latitude to the nearest stop.
     static func bracket(_ film: FilmStock, band: ClosedRange<Double>) -> String {
-        "\(film.name.uppercased()) HOLDS \(Int((band.upperBound - band.lowerBound).rounded())) ST"
+        "\(film.name) holds \(Int((band.upperBound - band.lowerBound).rounded())) stops"
     }
 
     private func content(_ n: Negative, bytes: [Layer: Int64]) -> some View {
@@ -173,17 +173,17 @@ struct NegativeSheet: View {
                 let film = FilmStock.stock(id: n.recipe.film.stockID)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("WHAT THE SENSOR KEPT").galleryLabel()
+                        Text("What the sensor kept").galleryLabel()
                         Spacer(minLength: 8)
                         if let lost = ScreenText.lostPercent(reading.lost) {
-                            Text("LOST \(lost)").font(.system(.caption2, design: .monospaced).weight(.bold)).foregroundStyle(.red)
+                            Text("Lost \(lost)").font(.footnote.weight(.semibold)).foregroundStyle(.red)
                         }
                     }
                     Histogram(reading: reading, band: n.recipe.latitude)
                         .accessibilityElement()
                         .accessibilityLabel("This frame's light")
                         .accessibilityValue(MeterView.words(reading, band: n.recipe.latitude, film: film.name))
-                    Text(Self.bracket(film, band: n.recipe.latitude)).font(.system(.caption2, design: .monospaced).weight(.bold))
+                    Text(Self.bracket(film, band: n.recipe.latitude)).font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.amberText).frame(maxWidth: .infinity)
                     Text(Self.holds(span, recipe: n.recipe, lost: reading.lost)).font(.caption).foregroundStyle(ControlStyle.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -192,7 +192,7 @@ struct NegativeSheet: View {
                 .plate(.rect(cornerRadius: 22))
                 .padding(.bottom, 18)
             }
-            Text("LAYERS").galleryLabel().padding(.horizontal, 12).padding(.bottom, 8)
+            Text("Layers").galleryLabel().padding(.horizontal, 12).padding(.bottom, 8)
             VStack(spacing: 0) {
                 ForEach(Array(Self.plates(for: n, bytes: bytes).enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Rectangle().fill(ControlStyle.hairline).frame(height: 1) }
@@ -223,8 +223,8 @@ struct NegativeSheet: View {
             if let line = Self.inPhotosLine(n, inPhotos: model.inPhotos(n)) {
                 Text(line).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                     .foregroundStyle(ControlStyle.text)
-                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: CameraLayout.toolSide)
-                    .instrumentGlass(in: .capsule)
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: ControlStyle.keySide)
+                    .keyMetal(in: .capsule)
             }
             Menu {
                 Picker("Develop from", selection: Binding(get: { chosen }, set: { if $0 != chosen { develop($0) } })) {
@@ -233,11 +233,11 @@ struct NegativeSheet: View {
             } label: {
                 Text("Develop again").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                     .foregroundStyle(Color.onAmber)
-                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: CameraLayout.toolSide)
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: ControlStyle.keySide)
                     .contentShape(.capsule)
             }
-            .buttonStyle(.plain)
-            .instrumentGlass(in: .capsule, interactive: true, lit: true)
+            .buttonStyle(PressStyle(click: .tick))
+            .keyMetal(in: .capsule, interactive: true, lit: true)
             .accessibilityValue("From \(Self.name(chosen))")
             .accessibilityHint("Chooses the layer the frame develops from.")
         }
@@ -248,7 +248,7 @@ struct NegativeSheet: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(p.title).font(.body).foregroundStyle(p.present ? ControlStyle.text : ControlStyle.muted)
-                Text(Self.detail(p).uppercased()).galleryLabel().fixedSize(horizontal: false, vertical: true)
+                Text(Self.detail(p)).galleryLabel().fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if p.present && p.layer != nil {
@@ -266,11 +266,11 @@ struct NegativeSheet: View {
     }
 
     private func develop(_ s: Source) {
-        Task { do { try await model.developFrom(s, for: id) } catch { failure = "The frame could not be changed." } }
+        Task { do { try await model.developFrom(s, for: id); ControlHaptics.shared.play(.lockBump) } catch { ControlHaptics.shared.play(.refused); failure = "The frame could not be changed." } }
     }
 
     private func remove(_ l: Layer) {
-        Task { do { try await model.deleteLayer(l, of: id) } catch { failure = "The layer could not be deleted." } }
+        Task { do { try await model.deleteLayer(l, of: id); ControlHaptics.shared.play(.lockBump) } catch { ControlHaptics.shared.play(.refused); failure = "The layer could not be deleted." } }
     }
 }
 
@@ -295,21 +295,23 @@ struct Segmented<Option: Hashable>: View {
     var enabled: (Option) -> Bool = { _ in true }
     var hint: (Option) -> String = { _ in "" }
     let choose: (Option) -> Void
+    @Namespace private var space
+    @Environment(\.feel) private var feel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 3) {
             ForEach(options, id: \.self) { o in
                 let on = o == selected
-                Button { if !on { choose(o) } } label: {
+                Button { if !on { feel(.fullStop); withAnimation(Motion.of(Motion.slide, reduceMotion)) { choose(o) } } } label: {
                     Text(title(o)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(on ? Color.onAmber : ControlStyle.text)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background { if on { SettingsStyle.lit(.rect(cornerRadius: 13)) } }
-                        .overlay { if on { LitEdge(shape: RoundedRectangle(cornerRadius: 13)) } }
+                        .background { if on { RoundedRectangle(cornerRadius: 13).fill(Barrel.face(lit: true)).matchedGeometryEffect(id: "on", in: space) } }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!enabled(o))
                 .opacity(enabled(o) ? 1 : 0.4)
                 .accessibilityHint(hint(o))

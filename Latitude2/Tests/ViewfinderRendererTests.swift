@@ -81,16 +81,15 @@ final class ViewfinderRendererTests: XCTestCase {
         XCTAssertEqual(r.framesDrawn, 4); XCTAssertEqual(r.framesDropped, 0)
         XCTAssertGreaterThan(r.lastFrameMilliseconds, 0)
     }
-    func testTheLoupeShowsTheCentreOfTheLastFrame() throws {
-        // A frame that is black except for a white centre ninth: the loupe must come out bright, the corners of the main picture dark.
-        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), main = try target(gpu, 126, 126), loupe = try target(gpu, 32, 32)
-        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe
-        let drawn = expectation(description: "main"); XCTAssertTrue(r.draw(try centreLitFrame(126, 126), into: main) { drawn.fulfill() }); wait(for: [drawn], timeout: 5)
-        let done = expectation(description: "loupe"); XCTAssertTrue(r.drawLoupe(into: loupe) { done.fulfill() }); wait(for: [done], timeout: 5)
-        var px = [UInt8](repeating: 0, count: 32 * 32 * 4)
-        loupe.getBytes(&px, bytesPerRow: 32 * 4, from: MTLRegionMake2D(0, 0, 32, 32), mipmapLevel: 0)
-        XCTAssertGreaterThan(px[(16 * 32 + 16) * 4 + 1], 200); XCTAssertGreaterThan(px[(2 * 32 + 2) * 4 + 1], 200)      // the whole loupe is inside the lit centre
-        XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("no new frame since the last loupe") })                          // nothing new: skipped
+    func testPeakingMarksASharpEdgeInAmberAndLeavesFlatAreasAlone() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 126, 126)
+        var recipe = Recipe.neutral; recipe.film.grain = 0; r.recipe = recipe; r.peaking = true
+        let done = expectation(description: "drawn"); XCTAssertTrue(r.draw(try centreLitFrame(126, 126), into: t) { done.fulfill() }); wait(for: [done], timeout: 5)
+        var px = [UInt8](repeating: 0, count: 126 * 126 * 4)
+        t.getBytes(&px, bytesPerRow: 126 * 4, from: MTLRegionMake2D(0, 0, 126, 126), mipmapLevel: 0)
+        func amber(_ x: Int, _ y: Int) -> Bool { let i = (y * 126 + x) * 4; return px[i + 2] > 180 && Int(px[i + 2]) - Int(px[i]) > 80 }
+        XCTAssertTrue((1..<125).contains { amber($0, 63) }, "the lit square's edge")
+        XCTAssertFalse(amber(63, 63)); XCTAssertFalse(amber(3, 3))
     }
     private func colourFrame(_ b: UInt8, _ g: UInt8, _ r: UInt8, _ w: Int = 64, _ h: Int = 48) throws -> CameraFrame {
         let frame = try greyFrame(0, w, h)
@@ -137,10 +136,6 @@ final class ViewfinderRendererTests: XCTestCase {
         let started = Date()
         let shot = await r.requestSnapshot(timeout: 0.1).value()
         XCTAssertNil(shot); XCTAssertLessThan(Date().timeIntervalSince(started), 2)
-    }
-    func testTheLoupeBeforeAnyFrameDrawsNothing() throws {
-        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), loupe = try target(gpu, 32, 32)
-        XCTAssertFalse(r.drawLoupe(into: loupe) { XCTFail("nothing to present") })
     }
     func testAFrameThatArrivesWhileOneIsDrawingIsDropped() throws {
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), t = try target(gpu, 64, 48)

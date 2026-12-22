@@ -23,7 +23,7 @@ private struct RecipeNoticeModifier: ViewModifier {
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
             }
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : ControlStyle.press, value: notice?.alert?.title)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : Motion.slide, value: notice?.alert?.title)
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -43,13 +43,13 @@ private struct NoticeCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: dismiss) {
                 Text("OK").font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
-                    .frame(minWidth: CameraLayout.toolSide, minHeight: CameraLayout.toolSide).contentShape(.capsule)
+                    .frame(minWidth: ControlStyle.keySide, minHeight: ControlStyle.keySide).contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .instrumentGlass(in: .capsule, interactive: true)
+            .keyMetal(in: .capsule, interactive: true)
         }
         .padding(16)
-        .instrumentGlass(in: .rect(cornerRadius: 22))
+        .keyMetal(in: .rect(cornerRadius: 22))
         .padding(.horizontal, 16).padding(.top, 8)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
         .onAppear { AccessibilityNotification.Announcement("\(title). \(message)").post() }

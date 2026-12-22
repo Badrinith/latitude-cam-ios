@@ -61,7 +61,7 @@ struct RecipesSheet: View {
         var parts = ["\(FilmStock.stock(id: r.film.stockID).name)", "\(Int((min(max(r.film.strength, 0), 1) * 100).rounded()))%"]
         if r.exposure != 0 { parts.append(Tool.readout(r.exposure, Tool.tools(.light)[0]) + " EV") }
         if r.film.push != 0 { parts.append("push " + Tool.readout(r.film.push, Tool.tools(.film)[4])) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     /// True when `named` is the look on the frame: putting it on keeps the frame's crop, so the crop is not compared.
@@ -71,7 +71,7 @@ struct RecipesSheet: View {
     }
 
     static func caption(count n: Int, shared: Int = 0) -> String {
-        "\(n) \(n == 1 ? "look" : "looks") · " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
+        "\(n) \(n == 1 ? "look" : "looks"), " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
     }
 
     var body: some View { page }
@@ -165,7 +165,7 @@ struct RecipesSheet: View {
                     .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(r.name).font(.body.weight(on ? .semibold : .regular)).lineLimit(1)
-                        Text(Self.summary(r.recipe).uppercased()).font(.system(size: 10, weight: .semibold, design: .monospaced)).tracking(0.5)
+                        Text(Self.summary(r.recipe)).font(.footnote)
                             .foregroundStyle(ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

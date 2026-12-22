@@ -39,8 +39,8 @@ final class GradeWheelTests: XCTestCase {
     }
 
     func testTheReadingUnderTheWheel() {
-        XCTAssertEqual(GradeWheelView.shortValue(hue: 205, amount: 0.14), "H 205 · S 14")
-        XCTAssertEqual(GradeWheelView.shortValue(hue: -10, amount: 2), "H 350 · S 100")
-        XCTAssertEqual(GradeWheelView.shortValue(hue: 1e19, amount: -1).hasSuffix("S 0"), true)   // huge values from a file do not trap
+        XCTAssertEqual(GradeWheelView.shortValue(hue: 205, amount: 0.14), "205\u{00B0}  14%")
+        XCTAssertEqual(GradeWheelView.shortValue(hue: -10, amount: 2), "350\u{00B0}  100%")
+        XCTAssertEqual(GradeWheelView.shortValue(hue: 1e19, amount: -1).hasSuffix("  0%"), true)   // huge values from a file do not trap
     }
 }

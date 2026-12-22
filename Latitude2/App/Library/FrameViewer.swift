@@ -38,14 +38,14 @@ struct FrameViewer: View {
                  : "This frame is not in Photos. Deleting it removes it for good."
     }
 
-    static func position(_ number: Int, of count: Int) -> String { "\(number) OF \(count)" }
+    static func position(_ number: Int, of count: Int) -> String { "\(number) of \(count)" }
 
-    /// The film and how strongly it is applied: "HARVEST 200 · 80%".
+    /// The film and how strongly it is applied: "Harvest 200, 80%".
     static func filmBadge(_ film: FilmSetting) -> String {
-        "\(FilmStock.stock(id: film.stockID).name.uppercased()) · \(Int((min(max(film.strength, 0), 1) * 100).rounded()))%"
+        "\(FilmStock.stock(id: film.stockID).name), \(Int((min(max(film.strength, 0), 1) * 100).rounded()))%"
     }
 
-    /// "1/125 · ƒ1.8 · ISO 400 · 5600 K", leaving out what the file does not say.
+    /// "1/125  ƒ1.8  ISO 400  5600 K", leaving out what the file does not say.
     static func exposureLine(seconds: Double?, fNumber: Double?, iso: Double?, kelvin: Double?) -> String {
         var parts: [String] = []
         if let s = seconds, s > 0 {
@@ -54,14 +54,14 @@ struct FrameViewer: View {
         if let f = fNumber, f > 0 { parts.append(String(format: "ƒ%.1f", f)) }
         if let iso, iso > 0 { parts.append("ISO \(Int(iso.rounded()))") }
         if let kelvin, kelvin > 0 { parts.append("\(Int((kelvin / 100).rounded()) * 100) K") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: "  ")
     }
 
-    /// "3 DEC 2026 · 18:42".
+    /// "3 Dec 2026, 18:42".
     static func dateLine(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
-        f.locale = locale; f.timeZone = timeZone; f.dateFormat = "d MMM yyyy · HH:mm"
-        return f.string(from: date).uppercased()
+        f.locale = locale; f.timeZone = timeZone; f.dateFormat = "d MMM yyyy, HH:mm"
+        return f.string(from: date)
     }
 
     private var frames: [Negative] { model.rolls.first { $0.id == rollID }?.frames ?? [] }
@@ -72,11 +72,11 @@ struct FrameViewer: View {
 
     @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
-            if chrome { topBar.transition(.opacity) }
+            if chrome { topBar.transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)) }
             TabView(selection: $current) {
                 ForEach(frames) { n in
                     FramePage(negative: n, images: images, animates: !reduceMotion) {
-                        withAnimation(.easeInOut(duration: 0.2)) { chrome.toggle() }
+                        withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
                     }
                     .tag(Optional(n.id))
                 }
@@ -145,7 +145,7 @@ struct FrameViewer: View {
                             Button("Open Photos") { if let url = URL(string: "photos-redirect://") { openURL(url) } }
                         }
                     } message: {
-                        Text(Self.filmBadge(negative.recipe.film) + " · " + (inPhotos ? "In Photos" : "Not in Photos"))
+                        Text(Self.filmBadge(negative.recipe.film) + ", " + (inPhotos ? "In Photos" : "Not in Photos"))
                     }
             }
             BarGlyph(symbol: "square.and.arrow.up", label: "Share", action: share)
@@ -154,7 +154,7 @@ struct FrameViewer: View {
         .padding(.vertical, 4)
     }
 
-    /// How the scene sat in the film: "SCENE 9 ST IN HARVEST 200 [11] FITS", or how far it ran past; the film and its strength
+    /// How the scene sat in the film: "Scene 9 stops, Harvest 200 holds 11" and "Fits", or how far it ran past; the film and its strength
     /// until the frame has been read.
     @ViewBuilder private var bandBadge: some View {
         if let negative {
@@ -162,43 +162,45 @@ struct FrameViewer: View {
             HStack(spacing: 6) {
                 FilmLine(text: band.text)
                 if let verdict = band.verdict {
-                    Text(verdict).font(GalleryStyle.label).tracking(0.66).foregroundStyle(Color.amber)
+                    Text(verdict).font(GalleryStyle.label).foregroundStyle(Color.amber)
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .instrumentGlass(in: .capsule)
+            .keyMetal(in: .capsule)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityElement(children: .combine)
         }
     }
 
-    /// The badge's words: "SCENE 9 ST IN HARVEST 200 [11]" and "FITS", "2 ST OVER", "1 ST UNDER" or "LOST 2.0%".
+    /// The badge's words: "Scene 9 stops, Harvest 200 holds 11" and "Fits", "2 stops over", "1 stop under" or "Lost 2.0%".
     static func band(reading: MeterReading?, film recipe: Recipe) -> (text: String, verdict: String?) {
         let latitude = recipe.latitude, bracket = Int((latitude.upperBound - latitude.lowerBound).rounded())
-        let name = FilmStock.stock(id: recipe.film.stockID).name.uppercased()
+        let name = FilmStock.stock(id: recipe.film.stockID).name
         guard let reading, let span = reading.span() else { return (filmBadge(recipe.film), nil) }
         let fit = Fit(scene: span, film: latitude, lost: reading.lost)
-        let text = "SCENE \(Int((span.upperBound - span.lowerBound).rounded())) ST IN \(name) [\(bracket)]"
-        if fit.fits { return (text, "FITS") }
-        if let lost = ScreenText.lostPercent(reading.lost) { return (text, "LOST \(lost)") }
-        if fit.over >= fit.under { return (text, "\(max(1, Int(fit.over.rounded()))) ST OVER") }
-        return (text, "\(max(1, Int(fit.under.rounded()))) ST UNDER")
+        let text = "Scene \(stops(span.upperBound - span.lowerBound)), \(name) holds \(bracket)"
+        if fit.fits { return (text, "Fits") }
+        if let lost = ScreenText.lostPercent(reading.lost) { return (text, "Lost \(lost)") }
+        if fit.over >= fit.under { return (text, "\(stops(max(1, fit.over))) over") }
+        return (text, "\(stops(max(1, fit.under))) under")
     }
 
-    /// "Frame 12" and "12 / 24", then the shot's settings as one Mono line.
+    private static func stops(_ n: Double) -> String { let n = Int(n.rounded()); return "\(n) \(n == 1 ? "stop" : "stops")" }
+
+    /// "Frame 12" and "12 of 24", then the shot's settings in one line.
     @ViewBuilder private var meta: some View {
         if let negative, let index {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Frame \(String(format: "%02d", index + 1))").font(.title2.bold()).foregroundStyle(ControlStyle.text)
+                    Text("Frame \(String(format: "%02d", index + 1))").font(Barrel.title(24)).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    Text("\(index + 1) / \(frames.count)").font(.system(.footnote, design: .monospaced)).foregroundStyle(ControlStyle.muted)
+                    Text(Self.position(index + 1, of: frames.count)).galleryLabel()
                         .accessibilityLabel("Frame \(index + 1) of \(frames.count)")
                 }
                 let line = Self.exposureLine(seconds: exposure?.exposureSeconds, fNumber: exposure?.fNumber, iso: exposure?.iso,
                                              kelvin: negative.white?.kelvin)
-                Text([line, model.inPhotos(negative) ? "IN PHOTOS" : "NOT IN PHOTOS"].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([line, model.inPhotos(negative) ? "In Photos" : "Not in Photos"].filter { !$0.isEmpty }.joined(separator: "  "))
                     .galleryLabel().fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
@@ -214,12 +216,12 @@ struct FrameViewer: View {
                 LazyHStack(spacing: 4) {
                     ForEach(Array(frames.enumerated()), id: \.element.id) { i, n in
                         let on = n.id == current
-                        Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { current = n.id } } label: {
+                        Button { withAnimation(reduceMotion ? nil : Motion.slide) { current = n.id } } label: {
                             FrameThumb(negative: n, images: images, corner: 5)
                                 .frame(width: on ? 40 : 32)
                                 .overlay { if on { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.amber, lineWidth: 2) } }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle(click: .tick))
                         .id(n.id)
                         .accessibilityLabel("Frame \(i + 1)")
                         .accessibilityAddTraits(on ? .isSelected : [])
@@ -230,9 +232,10 @@ struct FrameViewer: View {
             .scrollIndicators(.hidden)
             // Outside the scroll view, so the strip stops at the same edges as the title and Edit, clear of the Duo's side strip.
             .padding(.horizontal, 16)
+            .onChange(of: current) { ControlHaptics.shared.play(.fullStop) }      // the next frame, felt as film winding on
             .onChange(of: current, initial: true) { _, id in
                 guard let id else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+                withAnimation(reduceMotion ? nil : Motion.slide) { proxy.scrollTo(id, anchor: .center) }
             }
         }
         .padding(.bottom, 12)
@@ -255,8 +258,8 @@ struct FrameViewer: View {
                     CapsuleKey(title: "Negative", symbol: "film") { showingNegative = true }
                 } else {
                     NavigationLink(value: GalleryRoute.negative(current)) { CapsuleKey.face(title: "Negative", symbol: "film") }
-                        .buttonStyle(.plain)
-                        .instrumentGlass(in: .capsule, interactive: true)
+                        .buttonStyle(PressStyle(click: .tick))
+                        .keyMetal(in: .capsule, interactive: true)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 }
             }
@@ -277,7 +280,7 @@ struct FrameViewer: View {
         guard let id else { return }
         Task {
             do { try await model.delete(id) }
-            catch { failure = "The frame could not be deleted." }
+            catch { ControlHaptics.shared.play(.refused); failure = "The frame could not be deleted." }
         }
     }
 }
@@ -292,6 +295,7 @@ private struct FramePage: View {
     let negative: Negative, images: FrameImages, animates: Bool
     let onTap: () -> Void
     @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var size: CGSize = .zero
     @State private var image: UIImage?
     @State private var sharp: UIImage?          // developed at 2.5x the screen (4096 px at most) once the zoom passes 1.5x
@@ -318,7 +322,7 @@ private struct FramePage: View {
                 guard edge > 0 else { return }
                 let developed = await images.image(n.id, recipe: n.recipe, source: key.source, longEdge: edge)
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
+                withAnimation(Motion.of(Motion.slide, reduceMotion)) {
                     image = developed.map { UIImage(cgImage: $0) }
                     failed = developed == nil
                 }

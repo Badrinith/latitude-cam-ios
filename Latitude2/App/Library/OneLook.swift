@@ -14,9 +14,9 @@ struct CapsuleKey: View {
     @Environment(\.feel) private var feel
 
     var body: some View {
-        Button { feel(.keyClick); action() } label: { Self.face(title: title, symbol: symbol, lit: lit, fill: fill) }
-            .buttonStyle(.plain)
-            .instrumentGlass(in: .capsule, interactive: true, lit: lit)
+        Button(action: action) { Self.face(title: title, symbol: symbol, lit: lit, fill: fill) }
+            .buttonStyle(BarrelKeyStyle(lit: lit, onPress: { feel(.keyClick) }))
+            .fixedSize(horizontal: !fill, vertical: true)
             .accessibilityAddTraits(lit ? .isSelected : [])
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
@@ -29,12 +29,12 @@ struct CapsuleKey: View {
         }
         .foregroundStyle(lit ? Color.onAmber : ControlStyle.text)
         .padding(.horizontal, 20)
-        .frame(maxWidth: fill ? .infinity : nil, minHeight: CameraLayout.toolSide)
+        .frame(maxWidth: fill ? .infinity : nil, minHeight: ControlStyle.keySide)
         .contentShape(.capsule)
     }
 }
 
-/// A sheet's own rail: a title (28 bold) over its Mono caps caption on the left, and the sheet's Close key at the right,
+/// A sheet's own rail: a title (28 bold) over its caption on the left, and the sheet's Close key at the right,
 /// a 52 pt glass circle; on the Duo it goes to the side strip with every other key. A grabber sits above.
 struct SheetRail: View {
     let title: String, caption: String
@@ -46,9 +46,9 @@ struct SheetRail: View {
             Capsule().fill(ControlStyle.muted.opacity(0.5)).frame(width: 36, height: 5).accessibilityHidden(true)
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text)
+                    Text(title).font(GalleryStyle.pageTitle).foregroundStyle(ControlStyle.text)
                         .lineLimit(2).minimumScaleFactor(0.7)
-                    Text(caption.uppercased()).galleryLabel().lineLimit(2).minimumScaleFactor(0.7)
+                    Text(caption).galleryLabel().lineLimit(2).minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)

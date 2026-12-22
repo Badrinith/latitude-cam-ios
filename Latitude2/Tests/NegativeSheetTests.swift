@@ -16,7 +16,7 @@ import LatitudeKit
         let raw = plates[0]
         XCTAssertTrue(raw.present); XCTAssertFalse(raw.canSwitchOff)
         XCTAssertEqual(raw.note, "A frame keeps at least one picture."); XCTAssertEqual(raw.bytes, 25_000_000)
-        XCTAssertEqual(NegativeSheet.detail(raw), "Bayer DNG · 12 MP · 25 MB · A frame keeps at least one picture.")
+        XCTAssertEqual(NegativeSheet.detail(raw), "Bayer DNG, 12 MP. 25 MB. A frame keeps at least one picture.")
         XCTAssertFalse(plates[1].present); XCTAssertEqual(NegativeSheet.detail(plates[1]), "Not recorded for this frame.")
         XCTAssertFalse(plates[2].present); XCTAssertEqual(plates[2].note, "Not recorded for this frame.")   // depth: the camera records it now
         XCTAssertFalse(plates[2].canSwitchOff)
@@ -31,8 +31,8 @@ import LatitudeKit
         let plates = NegativeSheet.plates(for: negative([.processed, .depth]), bytes: [.processed: 3_000_000, .depth: 12_288])
         let depth = try plate("Depth", plates)
         XCTAssertTrue(depth.present); XCTAssertTrue(depth.canSwitchOff); XCTAssertNil(depth.note)
-        XCTAssertEqual(depth.kind, "Disparity · 1× lens"); XCTAssertEqual(depth.bytes, 12_288)
-        XCTAssertEqual(NegativeSheet.detail(depth), "Disparity · 1× lens · 12 KB")
+        XCTAssertEqual(depth.kind, "Disparity, 1× lens"); XCTAssertEqual(depth.bytes, 12_288)
+        XCTAssertEqual(NegativeSheet.detail(depth), "Disparity, 1× lens. 12 KB")
         XCTAssertEqual(NegativeSheet.deleteTitle(depth), "Delete the Depth?")
         let photo = try plate("Camera photo", plates)
         XCTAssertFalse(photo.canSwitchOff); XCTAssertEqual(photo.note, "A frame keeps at least one picture.")
@@ -44,7 +44,7 @@ import LatitudeKit
         XCTAssertTrue(try plate("ProRAW 48 MP", plates).canSwitchOff)
         XCTAssertTrue(try plate("Sensor RAW", plates).canSwitchOff)
         XCTAssertNil(try plate("Sensor RAW", plates).note)
-        XCTAssertEqual(NegativeSheet.detail(try plate("ProRAW 48 MP", plates)), "Linear DNG · merged by Apple")
+        XCTAssertEqual(NegativeSheet.detail(try plate("ProRAW 48 MP", plates)), "Linear DNG, merged by Apple")
     }
 
     func testAProcessedFrameShowsTheCameraPhotoPlate() throws {
@@ -55,8 +55,8 @@ import LatitudeKit
     }
 
     func testCaptionNamesTheFrameRollAndWeight() {
-        XCTAssertEqual(NegativeSheet.caption(frame: 12, roll: "Roll 04", bytes: 96_000_000), "FRAME 12 · ROLL 04 · 96 MB")
-        XCTAssertEqual(NegativeSheet.caption(frame: 3, roll: "Roll 04", bytes: nil), "FRAME 03 · ROLL 04")    // sizes not read yet
+        XCTAssertEqual(NegativeSheet.caption(frame: 12, roll: "Roll 04", bytes: 96_000_000), "Frame 12, Roll 04, 96 MB")
+        XCTAssertEqual(NegativeSheet.caption(frame: 3, roll: "Roll 04", bytes: nil), "Frame 03, Roll 04")    // sizes not read yet
     }
     func testTheRowUnderDevelopAgainListsTheFilmsThatHoldTheFrame() {
         var recipe = Recipe.neutral; recipe.film = .picking(.stock(id: "canyon-50"))
@@ -85,14 +85,14 @@ import LatitudeKit
     private let en = Locale(identifier: "en_US")
 
     func testSheetSaysNotCalibrated() {
-        XCTAssertEqual(NegativeSheet.profileLine(nil, locale: en), "Colour profile · Not calibrated")
+        XCTAssertEqual(NegativeSheet.profileLine(nil, locale: en), "Colour profile: not calibrated")
     }
 
     func testSheetShowsTheFigure() {
-        XCTAssertEqual(NegativeSheet.profileLine(profile(), locale: en), "Colour profile · ΔE 1.8 average, 4.2 worst")
+        XCTAssertEqual(NegativeSheet.profileLine(profile(), locale: en), "Colour profile: ΔE 1.8 average, 4.2 worst")
         XCTAssertEqual(NegativeSheet.profileSpoken(profile(), locale: en), "Colour profile, Delta E 1.8 average, 4.2 worst")
         XCTAssertEqual(NegativeSheet.profileLine(profile(mean: 1.84, worst: 4.21), locale: Locale(identifier: "de_DE")),
-                       "Colour profile · ΔE 1,8 average, 4,2 worst")      // the reader's decimal separator
+                       "Colour profile: ΔE 1,8 average, 4,2 worst")      // the reader's decimal separator
     }
 
     /// With no profiles the model finds none and lists no About rows.
@@ -144,14 +144,14 @@ import LatitudeKit
 
     func testUnsavedImportedFrameShowsNoNotInPhotos() {
         var n = negative([.processed])
-        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "In Photos · No")       // camera frames unchanged
-        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: true), "In Photos · Yes")
+        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "Not in Photos")       // camera frames unchanged
+        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: true), "In Photos")
         XCTAssertTrue(RollView.showsNotInPhotos(n, inPhotos: false)); XCTAssertFalse(RollView.showsNotInPhotos(n, inPhotos: true))
         n.imported = ImportedFrom(assetID: "p", at: Date())
         XCTAssertNil(NegativeSheet.inPhotosLine(n, inPhotos: false))
         XCTAssertFalse(RollView.showsNotInPhotos(n, inPhotos: false))
         n.photosAssetID = "saved"                                                              // saved once: as a camera frame
-        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "In Photos · No")
+        XCTAssertEqual(NegativeSheet.inPhotosLine(n, inPhotos: false), "Not in Photos")
         XCTAssertTrue(RollView.showsNotInPhotos(n, inPhotos: false))
     }
 

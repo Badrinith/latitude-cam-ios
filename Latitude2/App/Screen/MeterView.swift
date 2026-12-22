@@ -48,7 +48,7 @@ struct MeterView: View {
                     .id(reduceMotion ? film : "")                                  // Reduce Motion: the old bracket fades out
                     .transition(.opacity)
             }
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.72), value: film)
+            .animation(reduceMotion ? .easeInOut(duration: 0.15) : Motion.slide, value: film)
             .padding(.vertical, 2)
             VStack(spacing: 1) {
                 if let lost = ScreenText.lostPercent(reading.lost) { Text(lost).foregroundStyle(.red) }

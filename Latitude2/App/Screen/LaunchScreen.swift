@@ -55,14 +55,13 @@ struct Landscape: View, @MainActor Animatable {
 /// the icon springs in, the name rises, then each feature slides in after the last while the landscape drifts closer; still (the
 /// screenshot card, Reduce Motion), everything is simply there.
 struct LaunchScreen: View {
-    static let caption = "One renderer · every negative kept"
-    /// The mockup's small caps label: 11 pt SF Mono semibold, tracked.
-    static let label = Font.system(.caption2, design: .monospaced, weight: .semibold)
+    static let caption = "A film camera for your pocket"
+    static let label = Font.footnote.weight(.medium)
     /// What the splash shows the app does, in order; the last only on a foldable.
     static let features: [(symbol: String, text: String)] = [
-        ("film", "\(FilmStock.all.count) film stocks, swiped in a moment"),
-        ("dial.medium", "A real dial for every Pro control"),
-        ("camera.aperture", "The lens is the shutter"),
+        ("film", "\(FilmStock.all.count) film stocks, each its own colour"),
+        ("dial.medium", "A ring for every Pro control"),
+        ("button.programmable", "A shutter you can rest on"),
         ("photo.stack", "Rolls, and a darkroom"),
         ("square.stack.3d.up", "RAW and HEIF, every negative kept"),
         ("rectangle.portrait.on.rectangle.portrait", "Made for the iPhone Duo"),
@@ -97,7 +96,7 @@ struct LaunchScreen: View {
             guard moving else { return }
             try? await Task.sleep(for: .milliseconds(250))
             for i in 1...(2 + Self.features.count) {
-                withAnimation(.spring(duration: 0.7, bounce: 0.32)) { step = i }
+                withAnimation(Motion.slide) { step = i }
                 try? await Task.sleep(for: .milliseconds(i < 3 ? 520 : 380))
             }
             withAnimation(.easeInOut(duration: 1.1)) { sheen = 1 }      // a light passes across the name once all is in
@@ -111,24 +110,24 @@ struct LaunchScreen: View {
                 .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
                 .scaleEffect(shown(0) ? 1 : 0.3).rotationEffect(.degrees(shown(0) ? 0 : -24)).opacity(shown(0) ? 1 : 0)
             VStack(spacing: 6) {
-                Text("Film\(Text("-").foregroundStyle(Color.amber))Prograph").font(.system(size: wordmark, weight: .bold))
+                Text("Film\(Text("-").foregroundStyle(Color.amber))Prograph").font(Barrel.title(wordmark))
                     .lineLimit(1).minimumScaleFactor(0.4)      // the name stays one line inside the card at the largest sizes
                     .foregroundStyle(ControlStyle.text)
                     .overlay {
                         if moving {     // the light, clipped to the letters
                             LinearGradient(colors: [.clear, .white.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
                                 .frame(width: 70).offset(x: sheen * 220)
-                                .mask { Text("Film-Prograph").font(.system(size: wordmark, weight: .bold)).lineLimit(1).minimumScaleFactor(0.4) }
+                                .mask { Text("Film-Prograph").font(Barrel.title(wordmark)).lineLimit(1).minimumScaleFactor(0.4) }
                         }
                     }
-                Text(Self.caption.uppercased()).font(Self.label).tracking(0.9).foregroundStyle(ControlStyle.muted)
+                Text(Self.caption).font(Self.label).foregroundStyle(ControlStyle.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .offset(y: shown(1) ? 0 : 14).opacity(shown(1) ? 1 : 0)
             VStack(alignment: .leading, spacing: 9) {
                 ForEach(Array(features.enumerated()), id: \.offset) { i, f in
                     HStack(spacing: 12) {
-                        Image(systemName: f.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.amber)
+                        CameraMark(f.symbol, size: 16).foregroundStyle(Color.amber)
                             .symbolEffect(.bounce, value: shown(2 + i))
                             .frame(width: 26)
                         Text(f.text).font(.subheadline.weight(.medium)).foregroundStyle(ControlStyle.text)
@@ -143,11 +142,11 @@ struct LaunchScreen: View {
         }
         .multilineTextAlignment(.center)
         .padding(.top, 24).padding(.horizontal, 26).padding(.bottom, 22)
-        .instrumentGlass(in: .rect(cornerRadius: 30))
+        .keyMetal(in: .rect(cornerRadius: 30))
         .offset(y: shown(0) ? 0 : 60).opacity(shown(0) ? 1 : 0)        // the card floats up into place
         .padding(.horizontal, 20)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Film-Prograph. One renderer, every negative kept. " + features.map(\.text).joined(separator: ". "))
+        .accessibilityLabel("Film-Prograph. \(Self.caption). " + features.map(\.text).joined(separator: ". "))
     }
 }
 
@@ -186,8 +185,16 @@ struct FoldSplit<Content: View>: View {
 /// grows a little as it fades (0.35 s) onto the camera. A tap lifts it at once. Reduce Motion: everything shown, a plain fade.
 struct LaunchSplash: ViewModifier {
     static let hold: Duration = .milliseconds(5400)
-    @State private var shown = true
+    @State private var shown = Self.wanted
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Not in the way of a shortcut from the app's icon.
+    private static var wanted: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LAT2_NO_SPLASH"] != nil { return false }   // for screenshots
+        #endif
+        return HomeAction.waiting.action == nil
+    }
 
     func body(content: Content) -> some View {
         content
@@ -208,6 +215,6 @@ struct LaunchSplash: ViewModifier {
 
     private func lift() {
         guard shown else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeIn(duration: 0.35)) { shown = false }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : Motion.slide) { shown = false }
     }
 }

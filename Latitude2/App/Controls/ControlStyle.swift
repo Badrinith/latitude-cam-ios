@@ -1,67 +1,20 @@
 import LatitudeKit
 import SwiftUI
 
-/// The controls' shared geometry, words and finish.
+/// The controls' shared words and finish.
 enum ControlStyle {
-    /// The dial's drag: the signed angle in degrees a finger moved around `centre` from `from` to `to`, wrapped to ±180.
-    /// Positive is clockwise on screen (y grows downward).
-    static func turn(from: CGPoint, to: CGPoint, about centre: CGPoint) -> Double {
-        let a = atan2(from.y - centre.y, from.x - centre.x), b = atan2(to.y - centre.y, to.x - centre.x)
-        let d = remainder(Double(b - a), 2 * .pi)       // wraps to ±π
-        return d.isFinite ? d * 180 / .pi : 0
-    }
-
-    /// A drag's turn, damped as the finger nears the hub: inside the label band's inner edge a small movement sweeps a large angle,
-    /// so each event's turn is scaled by the finger's distance from the centre over that edge (never more than 1).
-    static func dragTurn(from: CGPoint, to: CGPoint, layout: CameraLayout) -> Double {
-        let c = layout.dialCentre, inner = layout.labelBandInner, r = hypot(to.x - c.x, to.y - c.y)
-        return turn(from: from, to: to, about: c) * (inner > 0 ? min(1, Double(r / inner)) : 1)
-    }
-
     /// A release's speed, held to 1500 degrees a second on a 6-degree ladder (in proportion on others), so a flick cannot run away.
     static func releaseVelocity(_ degreesPerSecond: Double, degreesPerStop: Double) -> Double {
         let cap = 1500 * max(degreesPerStop, 0) / 6
         return degreesPerSecond.isFinite ? min(max(degreesPerSecond, -cap), cap) : 0
     }
 
-    /// True when a touch at `point` is on the dial's ring (between the label band's inner edge and the rim + 12 pt) and not on a key or the lens.
-    static func isOnRing(_ point: CGPoint, layout: CameraLayout) -> Bool {
-        let c = layout.dialCentre, r = hypot(point.x - c.x, point.y - c.y)
-        return r >= layout.labelBandInner && r <= layout.dialRadius + 12
-            && !layout.keys.contains { $0.contains(point) } && !layout.lens.contains(point)
-    }
-
-    static func markText(_ mark: KeyMark) -> String? {
-        switch mark {
-        case .none: nil
-        case .auto: "AUTO"
-        case .held: "HELD"
-        case .fixed: "FIXED"
-        case .card: "CARD"
-        }
-    }
-
-    /// The mark a face shows: none where the value already says automatic ("AF").
-    static func markText(for face: KeyFace) -> String? {
-        face.mark == .auto && (face.value == "AF" || face.value == "A") ? nil : markText(face.mark)
-    }
-
-    /// The name VoiceOver reads for the dial turning a key: "Shutter speed" for the speed key, the key's own name otherwise.
-    static func dialName(_ name: String) -> String { name == "SHUTTER" ? "Shutter speed" : fullName(name) }
-
-    /// The full name VoiceOver reads for a key's short name.
-    static func fullName(_ name: String) -> String {
-        ["SHUTTER": "Speed", "ISO": "ISO", "APERTURE": "Aperture", "FOCUS": "Focus", "WB": "White balance"][name] ?? name
-    }
-
     /// A value as it is shown ("1/60", "400", "5200K", "ƒ1.8", "AF", "45%") in the words VoiceOver should say.
-    /// Focus between its ends is a position, said "12 of 20".
-    static func spoken(_ value: String, iso: Bool = false, focus: Bool = false) -> String {
-        if focus, let n = Int(value) { return "\(n) of 20" }
+    static func spoken(_ value: String, iso: Bool = false) -> String {
         switch value {
         case "A": return "automatic"
         case "AF": return "autofocus"
-        case "NEAR", "FAR": return value.lowercased()
+        case "Near", "Far": return value.lowercased()
         case "—", "": return "not known yet"
         default: break
         }
@@ -90,22 +43,16 @@ enum ControlStyle {
         }
     }
 
-    // The Liquid Glass tokens. The whole app is dark (Info.plist), so there is one set.
-    static let plate = Color(hex: 0x1C2430)        // solid surface; Reduce Transparency's stand-in for glass
-    static let plateRaised = Color(hex: 0x2A3442)
-    static let hairline = Color(hex: 0x3A4656)
-    static let text = Color(hex: 0xF4F7FB)
-    static let muted = Color(hex: 0xAAB4C2)
-    static let press = Animation.spring(response: 0.28, dampingFraction: 0.72)
-    /// Engaged controls grow a little under the finger and settle back when it lifts: the film rail, the keys, the dial.
-    static let engage = Animation.spring(response: 0.26, dampingFraction: 0.72)
-    static let engagedRail: CGFloat = 1.16
-    static let engagedKey: CGFloat = 1.08
-    static let engagedDial: CGFloat = 1.035   // a key press: the glass flexes and settles
-    static let contrastEdge: CGFloat = 2            // Increase Contrast: every control's edge, in the text colour
-    static let pressDepth: CGFloat = 3              // how far a pressed control sinks into the surface: its whole side wall
-    static let wall: CGFloat = 3                    // how far a control stands proud of the surface, seen as a dark side wall
+    /// Every round key and the height of every capsule key.
+    static let keySide: CGFloat = 48
 
+    // Barrel's dark metal, neutral so it never tints a picture beside it. The whole app is dark (Info.plist), so there is one set.
+    static let plate = Color(hex: 0x141517)        // a page's groups
+    static let plateRaised = Color(hex: 0x2A2C2F)
+    static let hairline = Color(hex: 0x303235)
+    static let text = Color(hex: 0xF3F3F1)
+    static let muted = Color(hex: 0xA6A9AD)
+    static let contrastEdge: CGFloat = 2            // Increase Contrast: every control's edge, in the text colour
     /// A value set in the monospaced face, with two exceptions so every glyph matches the digits: the aperture's "ƒ" in SF Pro at 90%
     /// (the monospaced ƒ is a wide hooked glyph), and white balance's "K" at 70%, so the key and the dial can both keep it.
     static func valueText(_ value: String, size: CGFloat, weight: Font.Weight) -> Text {
@@ -119,20 +66,6 @@ enum ControlStyle {
         return Text(value).font(mono)
     }
 
-    /// The dial's scale: everything radial (ticks, numerals, the index, type) grows with the dial; the 196 pt half dial is the reference.
-    static func dialScale(_ layout: CameraLayout) -> CGFloat { layout.dialScale }
-
-    /// The amber index, in screen coordinates: its base on the rim, its tip pointing in over the collar, so it never reaches the picture.
-    static func indexMark(_ layout: CameraLayout) -> Path {
-        let c = layout.dialCentre, R = layout.dialRadius, k = dialScale(layout), a = Double(layout.dialIndex)
-        var tri = Path()
-        tri.move(to: CGPoint(x: -6 * k, y: 0))
-        tri.addLine(to: CGPoint(x: 6 * k, y: 0))
-        tri.addLine(to: CGPoint(x: 0, y: 10 * k))
-        tri.closeSubpath()
-        return tri.applying(CGAffineTransform(rotationAngle: a + .pi / 2)
-            .concatenating(CGAffineTransform(translationX: c.x + (R - 0.5) * cos(a), y: c.y + (R - 0.5) * sin(a))))
-    }
 }
 
 extension View {
@@ -160,68 +93,41 @@ extension View {
     }
 }
 
-/// What a held-down control shows on top of its glass: the bevel turned inward (dark at the top inside, an inner shadow from above)
-/// and a soft light under the finger at `contact` (in the control's own coordinates). Increase Contrast shows a 2 pt white
-/// inner rim instead, with no shadow or light.
-struct PressedDepth<S: InsettableShape>: View {
-    let shape: S
-    let contact: CGPoint?
-    let strong: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            if strong {
-                shape.strokeBorder(.white, lineWidth: 2)
-            } else {
-                ZStack {
-                    shape.fill(LinearGradient(stops: [.init(color: .black.opacity(0.38), location: 0), .init(color: .clear, location: 0.46)],
-                                              startPoint: .top, endPoint: .bottom))
-                    shape.fill(Color.white.shadow(.inner(color: .black.opacity(0.45), radius: 2.5, y: 2))).blendMode(.multiply)
-                    if let contact {
-                        let size = proxy.size
-                        shape.fill(RadialGradient(colors: [.white.opacity(0.18), .clear],
-                                                  center: UnitPoint(x: min(max(contact.x / max(size.width, 1), 0), 1),
-                                                                    y: min(max(contact.y / max(size.height, 1), 0), 1)),
-                                                  startRadius: 0, endRadius: 0.62 * hypot(size.width, size.height)))
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The instrument glass. Reduce Transparency makes it a solid plate; Increase Contrast adds a 2 pt edge in the text colour.
-/// `lit` tints the glass itself amber.
-struct InstrumentGlass<S: InsettableShape>: ViewModifier {
+/// A key's or a bar's metal: a raised dark face for a key, amber when `lit`, a flat dark bar where nothing is pressed.
+/// Increase Contrast adds a 2 pt edge in the text colour.
+struct KeyMetal<S: InsettableShape>: ViewModifier {
     let shape: S
     var interactive = false
     var lit = false
-
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let glass = lit ? Glass.lit : Glass.instrument
-        Group {
-            if reduceTransparency {
-                content.background(shape.fill(lit ? Color.amber : ControlStyle.plate))
-            } else {
-                content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
+        content
+            .background {
+                if interactive || lit { shape.fill(Barrel.face(lit: lit)).shadow(color: .black.opacity(0.7), radius: 3, y: 2) } else { shape.fill(Barrel.scrim.opacity(0.88)) }
             }
-        }
-        .overlay {
-            if contrast == .increased {
-                shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false)
+            .overlay {
+                shape.strokeBorder(contrast == .increased ? ControlStyle.text : .white.opacity(0.14), lineWidth: contrast == .increased ? ControlStyle.contrastEdge : 1)
+                    .allowsHitTesting(false)
             }
-        }
     }
 }
 
+/// How things move: every movement is one of these springs, so it starts from rest, carries its speed and settles.
+enum Motion {
+    /// A key or a small mark: light and quick, with a trace of give.
+    static let key = Animation.spring(response: 0.24, dampingFraction: 0.66)
+    /// A panel, a page or a highlight travelling: heavier, arriving without a bounce.
+    static let slide = Animation.spring(response: 0.42, dampingFraction: 0.86)
+    /// A ring turning by itself: mass on a stiff detent.
+    static let settle = Animation.interpolatingSpring(mass: 1, stiffness: 210, damping: 24)
+    /// A short fade in place of travel under Reduce Motion.
+    static func of(_ a: Animation, _ reduceMotion: Bool) -> Animation { reduceMotion ? .easeOut(duration: 0.15) : a }
+}
+
 extension View {
-    func instrumentGlass<S: InsettableShape>(in shape: S, interactive: Bool = false, lit: Bool = false) -> some View {
-        modifier(InstrumentGlass(shape: shape, interactive: interactive, lit: lit))
+    func keyMetal<S: InsettableShape>(in shape: S, interactive: Bool = false, lit: Bool = false) -> some View {
+        modifier(KeyMetal(shape: shape, interactive: interactive, lit: lit))
     }
 
     /// A solid plate, for lists and anything that must read clearly: no glass behind it.

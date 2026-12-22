@@ -49,7 +49,7 @@ final class SettingsScreenTests: XCTestCase {
     func testCategoriesShownOnlyWhenTheyHaveSomethingToShow() {
         let bare = SettingsCategory.shown(hinged: false, apps: false, privacy: false, support: false)
         XCTAssertEqual(bare.map(\.items), [[.controls, .display], [.haptics, .storage], [.about]])
-        XCTAssertEqual(bare.map(\.header), ["CAMERA", "THIS PHONE", nil])
+        XCTAssertEqual(bare.map(\.header), ["Camera", "This phone", nil])
         let all = SettingsCategory.shown(hinged: true, apps: true, privacy: true, support: true)
         XCTAssertEqual(all.map(\.items), SettingsCategory.groups)
         XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.privacy])
@@ -92,41 +92,22 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertFalse(Preferences.hdrOnScreen)
     }
 
-    func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
-        XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
-        XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
-        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded, .sheet, .strata, .wellglass, .drop])
-    }
 
-    /// "Wind on automatically" is Loaded's lever: it shows only while Loaded is the chosen design.
-    @MainActor func testAutoWindShowsOnlyForLoaded() {
-        XCTAssertEqual(CameraDesign.offered.filter { SettingsScreen.showsAutoWind(chosen: $0) }, [.loaded])
-    }
 
-    /// Every row of the picker draws its design small, and each design's first-use card names the gesture it turns on.
-    @MainActor func testEachDesignHasAThumbnailAndAHintWithItsKeyGesture() throws {
-        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever", .sheet: "ruler", .strata: "edge", .wellglass: "wheel", .drop: "hold"]
-        for d in CameraDesign.offered {
-            let image = try XCTUnwrap(ImageRenderer(content: DesignThumbnail(design: d)).cgImage, "\(d)")
-            XCTAssertEqual(CGSize(width: image.width, height: image.height), DesignThumbnail.size, "\(d)")
-            XCTAssertTrue(d.hint.hasPrefix(d.line), "\(d)")
-            XCTAssertTrue(d.hint.contains(try XCTUnwrap(gesture[d])), "\(d): \(d.hint)")
-        }
-    }
 
     func testSupportMailCarriesTheVersionAndDevice() throws {
         let url = try XCTUnwrap(SettingsScreen.supportMail(to: "help@example.com", version: "2.0 (114)", device: "iPhone18,3, iOS 27.1"))
         XCTAssertEqual(url.scheme, "mailto")
         XCTAssertTrue(url.absoluteString.hasPrefix("mailto:help@example.com?subject=Film-Prograph%20support&body="))
-        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Film-Prograph 2.0 (114) · iPhone18,3, iOS 27.1"))
+        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Film-Prograph 2.0 (114), iPhone18,3, iOS 27.1"))
     }
 
     func testEachRowSaysWhatItIsSetTo() {
-        func value(_ c: SettingsCategory, kept: String = "RAW · 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
+        func value(_ c: SettingsCategory, kept: String = "RAW, 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
             SettingsScreen.value(c, kept: kept, clicks: clicks, bytes: bytes, version: "2.0 (114)")
         }
-        XCTAssertEqual(value(.controls), "RAW · 12 MP")      // Controls holds the size and format too
-        XCTAssertEqual(value(.controls, kept: "RAW + JPEG · 48 MP"), "RAW + JPEG · 48 MP")
+        XCTAssertEqual(value(.controls), "RAW, 12 MP")      // Controls holds the size and format too
+        XCTAssertEqual(value(.controls, kept: "RAW + JPEG, 48 MP"), "RAW + JPEG, 48 MP")
         XCTAssertEqual(value(.haptics), "Clicks on")
         XCTAssertEqual(value(.haptics, clicks: false), "Clicks off")
         XCTAssertEqual(value(.storage), "")                         // not loaded yet
@@ -138,12 +119,12 @@ final class SettingsScreenTests: XCTestCase {
 
     func testSavedSummarySaysWhatIsReallyKept() {
         let pro = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48)
-        XCTAssertEqual(SettingsScreen.kept(.raw, .twelve, abilities: pro), "RAW · 12 MP")
-        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .full, abilities: pro), "RAW + JPEG · 48 MP")
-        XCTAssertEqual(SettingsScreen.kept(.jpeg, .full, abilities: pro), "JPEG · 48 MP")
+        XCTAssertEqual(SettingsScreen.kept(.raw, .twelve, abilities: pro), "RAW, 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .full, abilities: pro), "RAW + JPEG, 48 MP")
+        XCTAssertEqual(SettingsScreen.kept(.jpeg, .full, abilities: pro), "JPEG, 48 MP")
         let front = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12)
-        XCTAssertEqual(SettingsScreen.kept(.raw, .full, abilities: front), "HEIF · 12 MP")
-        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .twelve, abilities: front), "JPEG · 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.raw, .full, abilities: front), "HEIF, 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .twelve, abilities: front), "JPEG, 12 MP")
     }
 
     /// Settings → Depth is greyed out with the reason: no depth camera first, then a format that keeps a RAW, then full size.

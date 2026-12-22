@@ -37,6 +37,41 @@
 			<string>Owner</string>
 		</dict>
 	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>selfie</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Take a selfie</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>person.crop.square</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>film</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Choose a film</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>film</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>pro</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Pro controls</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>dial.low</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>last</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Edit the last photo</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>slider.horizontal.3</string>
+		</dict>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

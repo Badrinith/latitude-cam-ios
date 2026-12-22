@@ -15,7 +15,7 @@ struct ExportSheet: View {
     }
     static func sizeText(longEdge: Int?, megapixels: Int?) -> String {
         if let longEdge { return "\(longEdge) px" }
-        return megapixels.map { "Full · \($0) MP" } ?? "Full"
+        return megapixels.map { "Full, \($0) MP" } ?? "Full"
     }
     static func skippedText(_ frames: [Int]) -> String {
         "Frames \(frames.map { String(format: "%02d", $0) }.joined(separator: ", ")) couldn't be developed and were left out."
@@ -26,11 +26,11 @@ struct ExportSheet: View {
     /// The format line: HDR's single format is a HEIF carrying the gain map.
     static func formatLine(_ d: Destination, _ f: ExportFormat) -> String { d == .hdr ? "HEIF with HDR" : formatName(f) }
 
-    /// "1 FRAME · ROLL 04 / 12", or the count alone for more than one.
+    /// "1 frame, Roll 04 / 12", or the count alone for more than one.
     static func caption(roll: String, numbers: [Int]) -> String {
         let n = numbers.count
         let which = n == 1 ? " / \(String(format: "%02d", numbers[0]))" : ""
-        return "\(n) \(n == 1 ? "FRAME" : "FRAMES") · \(roll.uppercased())\(which)"
+        return "\(n) \(n == 1 ? "frame" : "frames"), \(roll)\(which)"
     }
     /// How much of the bar the out-of-range share fills: a tenth of the pixels out of range fills it.
     static func outOfRangeFill(_ state: ExportState) -> Double {
@@ -154,9 +154,9 @@ struct ExportSheet: View {
     private var outOfRange: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("OUT OF RANGE AFTER RENDER").galleryLabel()
+                Text("Out of range after export").galleryLabel()
                 Spacer(minLength: 8)
-                Text(Self.outOfRangeText(model.state)).font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(ControlStyle.text)
+                Text(Self.outOfRangeText(model.state)).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
             }
             Capsule().fill(ControlStyle.plateRaised).frame(height: 4)
                 .overlay(alignment: .leading) {
@@ -177,7 +177,7 @@ struct ExportSheet: View {
             Text(title).foregroundStyle(ControlStyle.text)
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                Text(value).font(.system(.subheadline, design: .monospaced)).foregroundStyle(ControlStyle.muted)
+                Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted)
                 if menu { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted) }
             }
         }
@@ -190,8 +190,10 @@ struct ExportSheet: View {
         if case .finished = model.state { model.cancel() }       // exporting again starts from scratch
         task = Task {
             await model.run()
+            if case .failed = model.state { ControlHaptics.shared.play(.refused) }
             // A stale run's late return must not open an empty share or picker.
             guard case .finished = model.state, !Task.isCancelled, !model.files.isEmpty else { return }
+            ControlHaptics.shared.play(.lockBump)
             switch goal { case .share: shared = model.files; case .save: saved = model.files }
         }
     }

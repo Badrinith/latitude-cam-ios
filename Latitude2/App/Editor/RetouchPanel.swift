@@ -37,8 +37,8 @@ struct RetouchPanel: View {
     private var radius: Double { spot?.radius ?? settings.radius }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        Deck(ring: sizeRing) {
+            HStack(spacing: 6) {
                 GlassKey(title: "Heal", on: settings.kind == .heal, fill: true) { settings.kind = .heal }
                     .accessibilityHint("A tap on the picture heals a spot.")
                 GlassKey(title: "Clone", on: settings.kind == .clone, fill: true) { settings.kind = .clone }
@@ -47,9 +47,8 @@ struct RetouchPanel: View {
                     .opacity(full || finding ? 0.38 : 1).disabled(full || finding)
                     .accessibilityHint(full ? Self.full : finding ? "Looking for dust." : "Adds a heal spot on each speck of dust it measures.")
             }
-            sizeSlider
             if let s = spot {
-                HStack(spacing: 0) {
+                HStack(spacing: 6) {
                     LabelledGlyph(symbol: "trash", title: "Delete spot") { model.deleteSpot(s.id) }
                         .accessibilityHint("Undo brings it back.")
                     LabelledGlyph(symbol: s.kind == .heal ? "doc.on.doc" : "bandage", title: s.kind == .heal ? "Switch to clone" : "Switch to heal") {
@@ -62,20 +61,20 @@ struct RetouchPanel: View {
                 Text(line).font(.system(size: 14)).foregroundStyle(ControlStyle.muted).frame(minHeight: 44, alignment: .leading)
             }
         }
-        .padding(.top, 6)
     }
 
-    private var sizeSlider: ToolSlider {
+    private var sizeRing: ToolRing {
         let v = radius, lo = Self.radii.lowerBound, span = Self.radii.upperBound - lo
         func set(_ x: Double) {
             let r = min(Self.radii.upperBound, max(lo, (x * 1000).rounded() / 1000))
             settings.radius = r
             if let id = model.selectedSpotID { model.setSpot(id) { $0.radius = r } }
         }
-        return ToolSlider(label: "Brush size", readout: String(format: "%.1f%%", v * 100), position: min(1, max(0, (v - lo) / span)), origin: 0,
+        return ToolRing(label: "Brush size", readout: String(format: "%.1f%%", v * 100), position: min(1, max(0, (v - lo) / span)), origin: 0,
                           begin: model.beginGesture, move: { set(lo + $0 * span) }, end: model.endGesture,
                           reset: { model.endGesture(); set(RetouchSettings().radius) }, adjust: { set(v + 0.001 * Double($0)) },
-                          hint: "How big the next spot is, and the size of the selected one.")
+                          hint: "How big the next spot is, and the size of the selected one.",
+                        scale: .plain, changed: v != RetouchSettings().radius)
     }
 
     /// The measuring runs off the main actor: slow in a debug build, and the rest of the editor stays usable meanwhile.

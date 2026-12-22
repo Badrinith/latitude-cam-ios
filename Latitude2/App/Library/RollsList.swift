@@ -8,6 +8,8 @@ struct RollsList: View {
     let model: GalleryModel, images: FrameImages, darkroom: Darkroom
     let onCamera: () -> Void
     var onSettings: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.feel) private var feel
     @State private var width: CGFloat = 0
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
@@ -21,12 +23,12 @@ struct RollsList: View {
     }
 
     static func caption(rolls n: Int, bytes: Int64) -> String {
-        "\(n) \(n == 1 ? "ROLL" : "ROLLS") · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file).uppercased())"
+        "\(n) \(n == 1 ? "roll" : "rolls"), \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
     }
 
     /// "IN CAMERA · 12/36", or "IN CAMERA · 12" for a roll with no length.
     static func inCameraBadge(_ roll: GalleryRoll) -> String {
-        "IN CAMERA · \(roll.frames.count)" + (roll.roll.length.map { "/\($0)" } ?? "")
+        "In camera, \(roll.frames.count)" + (roll.roll.length.map { " of \($0)" } ?? "")
     }
 
     /// The chosen rolls' frames for one export, oldest roll first, numbered on through them; titled by the roll when there is one.
@@ -64,7 +66,9 @@ struct RollsList: View {
                 if let line = importModel.line { Text(line).galleryLabel().padding(.horizontal, 16).padding(.bottom, 4) }
             }
         }
-        .safeAreaInset(edge: .bottom) { if selecting { exportBar } }
+        .safeAreaInset(edge: .bottom) { if selecting { exportBar.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)) } }
+        .animation(Motion.of(Motion.slide, reduceMotion), value: selecting)
+        .animation(Motion.of(Motion.key, reduceMotion), value: selected)
         .overlay {
             if model.loaded, model.rolls.isEmpty {
                 EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
@@ -97,7 +101,7 @@ struct RollsList: View {
     private var header: some View {
         HStack(alignment: .lastTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Rolls").font(GalleryStyle.title).tracking(-0.4).foregroundStyle(ControlStyle.text)
+                Text("Rolls").font(GalleryStyle.title).foregroundStyle(ControlStyle.text)
                 Text(Self.caption(rolls: model.rolls.count, bytes: model.rolls.reduce(0) { $0 + $1.bytes })).galleryLabel()
             }
             .accessibilityElement(children: .combine)
@@ -113,10 +117,10 @@ struct RollsList: View {
             ForEach(model.rolls) { roll in
                 if selecting {
                     Button { if !selected.insert(roll.id).inserted { selected.remove(roll.id) } } label: { card(roll) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle(click: .tick))
                 } else {
                     NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle(click: .tick))
                 }
             }
             if !selecting { loadPlate }
@@ -135,10 +139,10 @@ struct RollsList: View {
                     }
                     .overlay(alignment: .topLeading) {
                         if inCamera {
-                            Text(Self.inCameraBadge(roll)).font(.system(.caption2, design: .monospaced).weight(.bold)).tracking(0.5)
+                            Text(Self.inCameraBadge(roll)).font(.caption.weight(.semibold))
                                 .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.7)
                                 .padding(.horizontal, 9).padding(.vertical, 4)
-                                .instrumentGlass(in: .capsule)
+                                .keyMetal(in: .capsule)
                                 .padding(8)
                         }
                     }
@@ -152,12 +156,12 @@ struct RollsList: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(roll.title)
         .accessibilityValue([inCamera ? "in the camera" : nil, on ? "selected" : nil,
-                             "\(roll.subtitle.lowercased()), latitude \(roll.bracket) stops, \(ByteCountFormatter.string(fromByteCount: roll.bytes, countStyle: .file))"]
+                             "\(roll.subtitle), holds \(roll.bracket) stops, \(ByteCountFormatter.string(fromByteCount: roll.bytes, countStyle: .file))"]
                                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Films are loaded at the camera, from its film pill: the plate takes you there.
+    /// Films are loaded at the camera, from its film key: the plate takes you there.
     private var loadPlate: some View {
         Button(action: onCamera) {
             RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plateRaised)
@@ -172,8 +176,8 @@ struct RollsList: View {
                 }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens the camera, where the film pill loads a new roll.")
+        .buttonStyle(PressStyle(click: .keyClick))
+        .accessibilityHint("Opens the camera, where the film key loads a new roll.")
     }
 
     private var exportBar: some View {
@@ -186,7 +190,7 @@ struct RollsList: View {
             .disabled(n == 0)
         }
         .padding(4)
-        .instrumentGlass(in: .capsule)
+        .keyMetal(in: .capsule)
         .frame(maxWidth: 560)
         .padding(.horizontal, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
@@ -214,11 +218,11 @@ private struct BracketMark: Shape {
     }
 }
 
-/// "3 SELECTED" in amber Mono.
+/// "3 selected", in amber.
 struct SelectedCount: View {
     let n: Int
     var body: some View {
-        Text("\(n) SELECTED").font(.system(.footnote, design: .monospaced).weight(.semibold)).foregroundStyle(Color.amber)
+        Text("\(n) selected").font(.footnote.weight(.semibold)).contentTransition(.numericText(value: Double(n))).foregroundStyle(Color.amber)
             .accessibilityLabel("\(n) selected")
     }
 }
@@ -244,13 +248,13 @@ struct SelectKey: View {
     let selecting: Bool, hint: String
     let action: () -> Void
     @Environment(\.sideStrip) private var strip
+    @Environment(\.feel) private var feel
 
     var body: some View {
         if selecting && !strip {
             Button(action: action) { BarGlyph.face("xmark") }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.onAmber)
-                .instrumentGlass(in: .circle, interactive: true, lit: true)
+                .buttonStyle(BarrelKeyStyle(lit: true, onPress: { feel(.keyClick) }))
+                .frame(width: BarGlyph.size, height: BarGlyph.size)
                 .accessibilityLabel("Cancel")
         } else {
             // shortcut: the side strip draws every key plain, so Cancel is not lit there; light it once StripKey carries `lit`.

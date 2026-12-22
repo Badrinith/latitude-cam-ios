@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import LatitudeKit
 
-/// Runs one import and says how it is going: "Importing 2 of 5…", then a line such as "3 imported · 1 already here".
+/// Runs one import and says how it is going: "Importing 2 of 5…", then a line such as "3 imported, 1 already here".
 @MainActor @Observable final class ImportModel {
     static let symbol = "square.and.arrow.down", label = "Import", hint = "Open photos from your library."
 
@@ -31,7 +31,7 @@ import LatitudeKit
 
     static func resultLine(_ r: ImportResult) -> String {
         [(r.imported.count, "imported"), (r.alreadyHere, "already here"), (r.unreadable, "could not be read")]
-            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
+            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
     }
 
     /// Marks the model busy as the picker returns, before the run starts.

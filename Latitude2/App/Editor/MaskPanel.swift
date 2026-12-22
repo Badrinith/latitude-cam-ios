@@ -80,9 +80,10 @@ struct MaskPanel: View {
     @Binding var chosen: UUID?
     @Binding var overlay: Bool
     @Binding var brush: BrushSettings
-    let slider: (Tool) -> ToolSlider
+    let slider: (Tool) -> ToolRing
     let curve: (WritableKeyPath<Recipe, ToneCurves>) -> AnyView
     @State private var section = LocalSection.light
+    @State private var tool = ""                    // the cell the ring turns; none yet is the first
 
     /// "Brush 2": the kind and its place in the recipe's masks, counted from 1.
     static func title(_ r: Recipe, _ id: UUID) -> String {
@@ -122,19 +123,28 @@ struct MaskPanel: View {
     /// The chosen mask while the recipe still holds it (an undo or a reset may take it away).
     private var mask: Mask? { chosen.flatMap { id in model.recipe.masks.first { $0.id == id } } }
 
+    /// What the chosen mask picks (with the brush's own), then the open section's tools.
+    private func picking(_ m: Mask) -> [ToolRing] { (m.kind == .brush ? brushRings : []) + Tool.selection(m.id, m.kind).map(slider) }
+    private func local(_ m: Mask) -> [ToolRing] { Tool.local(m.id, section).map(slider) }
+    private var ring: ToolRing? {
+        guard let m = mask else { return nil }
+        let all = picking(m) + local(m)
+        return all.first { $0.label == tool } ?? all.first
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Deck(ring: ring) {
             masksRow
             addRow
             if let m = mask { controls(m).id(m.id) }    // a drag held across a change of mask ends there
         }
-        .padding(.top, 6)
         .onChange(of: subject) { _, s in
             if model.recipe.masks.contains(where: { $0.kind == .subject }), let line = Self.subjectLine(s) {
                 AccessibilityNotification.Announcement(line).post()
             }
         }
         .onChange(of: section) { model.endGesture() }
+        .onChange(of: tool) { model.endGesture() }
     }
 
     @ViewBuilder private var masksRow: some View {
@@ -176,7 +186,7 @@ struct MaskPanel: View {
     private var addRow: some View {
         let count = model.recipe.masks.count, full = count >= Mask.limit
         return VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 0) {
+            HStack(spacing: 6) {
                 ForEach([MaskKind.brightness, .colour, .brush, .subject, .depth], id: \.self) { k in
                     let off = full || (k == .depth && !hasDepth)
                     LabelledGlyph(symbol: Self.symbol(k), title: k.title) {
@@ -210,28 +220,32 @@ struct MaskPanel: View {
 
     /// Paint or erase, Clear, and the brush's three sliders. They change the next stroke, not the recipe.
     @ViewBuilder private func brushControls(_ m: Mask) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
             LabelledGlyph(symbol: "eraser", title: "Erase", on: brush.erase) { brush.erase.toggle() }
                 .accessibilityHint("Strokes take the mask away instead of painting it.")
             LabelledGlyph(symbol: "xmark.circle", title: "Clear") { model.clearStrokes(m.id) }
                 .opacity(m.strokes.isEmpty ? 0.38 : 1).disabled(m.strokes.isEmpty)
                 .accessibilityHint("Removes every stroke. Undo brings them back.")
         }
-        brushSlider("Size", \.size, hint: "How wide the brush is.")
-        brushSlider("Feather", \.feather, hint: "How softly the brush's edge fades.")
-        brushSlider("Flow", \.flow, hint: "How much each stroke paints.")
     }
 
-    private func brushSlider(_ label: String, _ key: WritableKeyPath<BrushSettings, Double>, hint: String) -> ToolSlider {
+    private var brushRings: [ToolRing] {
+        [brushSlider("Size", \.size, hint: "How wide the brush is."), brushSlider("Feather", \.feather, hint: "How softly the brush's edge fades."),
+         brushSlider("Flow", \.flow, hint: "How much each stroke paints.")]
+    }
+
+    private func brushSlider(_ label: String, _ key: WritableKeyPath<BrushSettings, Double>, hint: String) -> ToolRing {
         let v = brush[keyPath: key]
         func set(_ x: Double) { brush[keyPath: key] = min(1, max(0, (x * 100).rounded() / 100)) }
-        return ToolSlider(label: label, readout: "\(Int((v * 100).rounded()))", position: v, origin: 0, begin: {}, move: set, end: {},
-                          reset: { brush[keyPath: key] = BrushSettings()[keyPath: key] }, adjust: { set(v + 0.01 * Double($0)) }, hint: hint)
+        return ToolRing(label: label, readout: "\(Int((v * 100).rounded()))", position: v, origin: 0, begin: {}, move: set, end: {},
+                          reset: { brush[keyPath: key] = BrushSettings()[keyPath: key] }, adjust: { set(v + 0.01 * Double($0)) }, hint: hint,
+                        changed: v != BrushSettings()[keyPath: key])
     }
 
     private func controls(_ m: Mask) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
+        let current = Binding(get: { ring?.label ?? "" }, set: { tool = $0 })
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 LabelledGlyph(symbol: "circle.lefthalf.filled", title: "Invert", on: m.invert) {
                     model.endGesture(); model.change { $0[mask: m.id].invert.toggle() }
                 }
@@ -243,17 +257,16 @@ struct MaskPanel: View {
             }
             source(m)
             if m.kind == .brush { brushControls(m) }
-            ForEach(Tool.selection(m.id, m.kind), id: \.key) { slider($0) }
+            ToolCells(tools: picking(m), chosen: current)
             HStack(spacing: 8) {
                 ForEach(LocalSection.allCases, id: \.self) { s in
                     GlassKey(title: s.title, on: s == section, fill: true) { section = s }
                 }
             }
-            .padding(.vertical, 6)
             if section == .curve {
                 curve(\.[mask: m.id].local.curve)
             } else {
-                ForEach(Tool.local(m.id, section), id: \.key) { slider($0) }
+                ToolCells(tools: local(m), chosen: current)
             }
         }
     }

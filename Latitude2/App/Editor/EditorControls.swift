@@ -62,7 +62,7 @@ struct Tool {
         case .detail:
             return [Tool(label: "Sharpen", key: \.detail.sharpen, range: 0...1, step: 0.01),
                     signed("Clarity", \.detail.clarity), signed("Texture", \.detail.texture), signed("Dehaze", \.detail.dehaze),
-                    Tool(label: "Noise reduction", key: \.detail.noise, range: 0...1, step: 0.01),
+                    Tool(label: "Noise", key: \.detail.noise, range: 0...1, step: 0.01),
                     Tool(label: "Colour noise", key: \.detail.colourNoise, range: 0...1, step: 0.01)]
         case .optics:
             return [Tool(label: "Fringe removal", key: \.optics.fringe, range: 0...1, step: 0.01),
@@ -75,7 +75,7 @@ struct Tool {
                     Tool(label: "Horizontal", key: \.crop.horizontal, range: -1...1, step: 0.01, hint: "Higher makes the right edge taller.")]
         case .effects:
             return [Tool(label: "Light leak", key: \.effects.leak, range: 0...1, step: 0.01),
-                    Tool(label: "Dust and scratches", key: \.effects.dust, range: 0...1, step: 0.01),
+                    Tool(label: "Dust", key: \.effects.dust, range: 0...1, step: 0.01),
                     Tool(label: "Glow", key: \.effects.glow, range: 0...1, step: 0.01)]
         }
     }
@@ -85,6 +85,15 @@ struct Tool {
         [Tool(label: "Hue", key: \.mixer[band].hue, range: -1...1, step: 0.01),
          Tool(label: "Saturation", key: \.mixer[band].saturation, range: -1...1, step: 0.01),
          Tool(label: "Brightness", key: \.mixer[band].brightness, range: -1...1, step: 0.01)]
+    }
+
+    /// What its ring is engraved with.
+    var scale: RingScale {
+        if key == \Recipe.film.push { return .push }
+        if key == \Recipe.crop.straighten { return .straighten }
+        if range == -3...3 { return .stops }
+        if range == 0...360 { return .hues }
+        return range == -1...1 ? .signed : range == 0...1 ? .hundred : .plain
     }
 
     /// Exposure in stops ("+0.35"), push in thirds of a stop ("+1⅓"), strength and fade in percent ("100%"), the rest out of
@@ -166,7 +175,7 @@ struct GlassKey: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .instrumentGlass(in: .capsule, interactive: true, lit: on)
+        .keyMetal(in: .capsule, interactive: true, lit: on)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -183,205 +192,18 @@ struct RoundKey: View {
         Button { feel(.keyClick); action() } label: { BarGlyph.face(symbol) }
             .buttonStyle(.plain)
             .foregroundStyle(ControlStyle.text)
-            .instrumentGlass(in: .circle, interactive: true)
+            .keyMetal(in: .circle, interactive: true)
             .accessibilityLabel(label)
             .accessibilityHint(hint)
     }
 }
 
-/// A glyph over a small caps word (the Crop group's Flip, Rotate, Turn, Perspective); amber while its state is on.
+/// An action's cell: a glyph over its word, amber while its state is on.
 struct LabelledGlyph: View {
     let symbol: String, title: String
     var on = false
     let action: () -> Void
-    @Environment(\.feel) private var feel
-
-    var body: some View {
-        Button { feel(.keyClick); action() } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 18))
-                    .foregroundStyle(on ? Color.amberText : ControlStyle.text)
-                Text(title.uppercased()).galleryLabel(on ? Color.amberText : ControlStyle.text)
-            }
-            .frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-// MARK: Slider
-
-/// How a slider's track is drawn.
-enum TrackStyle {
-    /// An 8 pt track with an amber fill from the zero point, and a glass thumb.
-    case fill
-    /// The track coloured as the value runs (the Mixer's hue, saturation and brightness), no fill.
-    case gradient([Color])
-    /// A ruler of ticks with an amber needle (Straighten).
-    case ruler
-}
-
-/// The mockup's slider: a monospaced caps label and its reading above the track, an amber fill from `origin` and a 24 pt glass
-/// thumb. A sideways drag moves it and a vertical one is left to the panel's scroll; a double tap puts it back.
-struct ToolSlider: View {
-    let label: String
-    let readout: String
-    /// Where the thumb is, 0...1 along the track.
-    let position: Double
-    /// Where the fill starts: the centre for −100…+100 tools, the left for 0…100 ones. A tick marks it unless it is the left end.
-    let origin: Double
-    let begin: () -> Void
-    let move: (Double) -> Void
-    let end: () -> Void
-    let reset: () -> Void
-    /// VoiceOver: one step up (+1) or down (−1).
-    let adjust: (Int) -> Void
-    var hint: String?
-    var style: TrackStyle = .fill
-
-    @State private var dragging = false
-    @State private var width: CGFloat = 0
-    @Environment(\.feel) private var feel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.isEnabled) private var enabled
-
-    private static let inset: CGFloat = 12   // half the thumb: its centre reaches both ends of the track
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label.uppercased()).galleryLabel()
-                Spacer(minLength: 8)
-                Text(readout).font(.system(size: 14, weight: .semibold, design: .monospaced)).monospacedDigit()
-                    .foregroundStyle(ControlStyle.text)
-            }
-            .frame(minHeight: 20)
-            track.frame(height: 28)
-        }
-        .padding(.bottom, 6)
-        .frame(minHeight: 56)
-        .opacity(enabled ? 1 : 0.38)
-        .contentShape(.rect)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .gesture(SidewaysPan(began: { x in dragging = true; begin(); move(at: x) },
-                             moved: { x in move(at: x) },
-                             ended: { dragging = false; end() }))
-        .onDisappear { if dragging { dragging = false; end() } }   // removed mid-drag: UIKit may never send .cancelled
-        .onTapGesture(count: 2) { feel(.autoStop); reset() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(readout)
-        .accessibilityHint(hint ?? "")
-        .accessibilityAdjustableAction { d in
-            switch d {
-            case .increment: adjust(1)
-            case .decrement: adjust(-1)
-            @unknown default: break
-            }
-        }
-        .accessibilityAction(named: "Reset", reset)
-    }
-
-    private func move(at x: CGFloat) {
-        let span = width - 2 * Self.inset
-        guard span > 0 else { return }
-        let p = min(1, max(0, Double((x - Self.inset) / span)))
-        if let f = EditorFeel.slider(from: position, to: p, origin: origin) { feel(f) }
-        move(p)
-    }
-
-    private var track: some View {
-        GeometryReader { geo in
-            let span = geo.size.width - 2 * Self.inset, y = geo.size.height / 2
-            let x = Self.inset + span * position, o = Self.inset + span * origin
-            switch style {
-            case .ruler:
-                ZStack {
-                    Canvas { ctx, size in
-                        // A short tick every 2.5 % of the run, a long one every 12.5 %.
-                        for i in 0...40 {
-                            let tx = Self.inset + span * CGFloat(i) / 40, long = i % 5 == 0
-                            let p = Path(CGRect(x: tx - (long ? 0.75 : 0.5), y: size.height - (long ? 18 : 9) - 2,
-                                                width: long ? 1.5 : 1, height: long ? 18 : 9))
-                            ctx.fill(p, with: .color(long ? ControlStyle.text : ControlStyle.muted))
-                        }
-                    }
-                    Capsule().fill(Color.amber).frame(width: 3, height: 28).position(x: x, y: y)
-                }
-            case .fill, .gradient:
-                ZStack {
-                    if case .gradient(let colours) = style {
-                        Capsule().fill(LinearGradient(colors: colours, startPoint: .leading, endPoint: .trailing))
-                            .frame(width: max(0, span + 8), height: 8).position(x: geo.size.width / 2, y: y)
-                    } else {
-                        // The track; the amber runs from the zero point to the value.
-                        Capsule().fill(ControlStyle.plateRaised).frame(width: max(0, span + 8), height: 8).position(x: geo.size.width / 2, y: y)
-                        Capsule().fill(Color.amber)
-                            .frame(width: abs(x - o) + (x == o ? 0 : 8), height: 8)
-                            .position(x: (x + o) / 2, y: y)
-                            .opacity(x == o ? 0 : 1)
-                    }
-                    thumb.position(x: x, y: y)
-                }
-            }
-        }
-    }
-
-    /// A light glass thumb; a plain disc under Reduce Transparency.
-    private var thumb: some View {
-        Group {
-            if reduceTransparency {
-                Circle().fill(ControlStyle.text)
-            } else {
-                Color.clear.glassEffect(.regular.tint(Color.white.opacity(0.75)), in: .circle)
-            }
-        }
-        .frame(width: 24, height: 24)
-        .overlay(Circle().strokeBorder(ControlStyle.hairline, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
-        .scaleEffect(dragging && !reduceMotion ? 1.22 : 1)
-        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55), value: dragging)
-    }
-}
-
-/// A pan that starts only when it moves more sideways than up or down, so the panel around it still scrolls; the panel's own
-/// pan waits for it to fail. Reports the finger's x in the view it is attached to.
-struct SidewaysPan: UIGestureRecognizerRepresentable {
-    let began: (CGFloat) -> Void
-    let moved: (CGFloat) -> Void
-    let ended: () -> Void
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard let pan = g as? UIPanGestureRecognizer else { return true }
-            let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y)
-        }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other.view is UIScrollView
-        }
-    }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let g = UIPanGestureRecognizer()
-        g.delegate = context.coordinator
-        g.maximumNumberOfTouches = 1
-        return g
-    }
-
-    func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
-        switch g.state {
-        case .began: began(context.converter.localLocation.x)
-        case .changed: moved(context.converter.localLocation.x)
-        case .ended, .cancelled, .failed: ended()
-        default: break
-        }
-    }
+    var body: some View { ActionCell(cell: CellAction(title: title, symbol: symbol, on: on, action: action)) }
 }
 
 // MARK: Curve
@@ -414,17 +236,17 @@ struct CurvePlate: View {
     private static func x(_ i: Int, _ w: CGFloat) -> CGFloat { pad + CGFloat(i) * (w - 2 * pad) / 4 }
     private static func y(_ v: Double, _ h: CGFloat) -> CGFloat { h - pad - CGFloat(v) * (h - 2 * pad) }
 
-    /// The caption under the plate: "Midtone point · in 128 · out 152", in 0–255 steps.
+    /// The caption under the plate: "Midtone point, 128 to 152", in 0–255 steps.
     static func caption(_ i: Int, _ points: [Double]) -> String {
         let names = ["Black", "Shadow", "Midtone", "Highlight", "White"]
         let out = Int((min(max(points[i], 0), 1) * 255).rounded())
-        return "\(names[i]) point · in \(Int((Double(i) / 4 * 255).rounded())) · out \(out)"
+        return "\(names[i]) point, \(Int((Double(i) / 4 * 255).rounded())) to \(out)"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             graph
-            Text(Self.caption(focus, points).uppercased()).galleryLabel().accessibilityHidden(true)
+            Text(Self.caption(focus, points)).galleryLabel().accessibilityHidden(true)
         }
     }
 
@@ -460,7 +282,7 @@ struct CurvePlate: View {
                         .overlay(Circle().strokeBorder(i == focus ? Color.clear : ControlStyle.plate, lineWidth: 2))
                         .frame(width: 16, height: 16)
                         .scaleEffect(held == i && !reduceMotion ? 1.3 : 1)
-                        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: held)
+                        .animation(reduceMotion ? nil : Motion.key, value: held)
                         .position(x: Self.x(i, w), y: Self.y(points[i], h))
                 }
             }

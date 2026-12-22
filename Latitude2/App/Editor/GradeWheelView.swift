@@ -52,7 +52,7 @@ struct GradeWheelView: View {
                 let centre = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
                 let p = GradeWheelMath.point(hue: hue, amount: amount, radius: radius)
                 ZStack {
-                    Color.clear.instrumentGlass(in: .circle)             // a glass disc
+                    Color.clear.keyMetal(in: .circle)             // a glass disc
                     Circle().strokeBorder(AngularGradient(colors: Self.rim, center: .center), lineWidth: Self.ring)
                     // A mark each 30° of hue across the ring, and the centre ring the puck clicks into.
                     ForEach(0..<12, id: \.self) { i in
@@ -83,8 +83,8 @@ struct GradeWheelView: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(minWidth: 44, maxWidth: side, minHeight: 44)
-            Text(title.uppercased()).galleryLabel(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.75)
-            Text(Self.shortValue(hue: hue, amount: amount)).font(.system(size: 11, weight: .medium, design: .monospaced)).monospacedDigit()
+            Text(title).galleryLabel(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.75)
+            Text(Self.shortValue(hue: hue, amount: amount)).font(Barrel.din(14))
                 .foregroundStyle(ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
@@ -109,9 +109,9 @@ struct GradeWheelView: View {
         return a == 0 ? "None" : "Hue \(Int(GradeWheelMath.wrapped(hue).rounded()) % 360)\u{00B0}, \(Int((a * 100).rounded()))%"
     }
 
-    /// The reading under the wheel: "H 205 · S 14". Wrapped and clamped as `value`.
+    /// The reading under the wheel: "205°  14%". Wrapped and clamped as `value`.
     static func shortValue(hue: Double, amount: Double) -> String {
-        "H \(Int(GradeWheelMath.wrapped(hue).rounded()) % 360) · S \(Int((min(max(amount, 0), 1) * 100).rounded()))"
+        "\(Int(GradeWheelMath.wrapped(hue).rounded()) % 360)\u{00B0}  \(Int((min(max(amount, 0), 1) * 100).rounded()))%"
     }
 
     /// The colour a hue gives, as on the ring.

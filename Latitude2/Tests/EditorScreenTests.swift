@@ -7,6 +7,29 @@ final class EditorScreenTests: XCTestCase {
         XCTAssertEqual(EditorGroup.allCases.map(\.title), ["Film", "Light", "Curve", "Colour", "Mixer", "Grade", "Detail", "Optics", "Crop", "Masks", "Effects", "Retouch"])
     }
 
+    func testEveryGroupHasOneTab() {
+        XCTAssertEqual(EditorTab.allCases.map(\.title), ["Film", "Light", "Colour", "Crop", "Area", "Repair"])
+        for g in EditorGroup.allCases { XCTAssertEqual(EditorTab.allCases.filter { $0.groups.contains(g) }.count, 1, "\(g)") }
+        XCTAssertTrue(EditorTab.allCases.allSatisfy { UIImage(systemName: $0.symbol) != nil })
+    }
+
+    /// A ring's marks lie where its values do: end to end, evenly, with home on a numbered mark.
+    func testEveryRingIsEngravedOverItsWholeRun() {
+        for g in EditorGroup.allCases {
+            for t in Tool.tools(g) {
+                let s = t.scale, home = (Recipe.neutral[keyPath: t.key] - t.range.lowerBound) / (t.range.upperBound - t.range.lowerBound) * s.units
+                XCTAssertEqual(s.marks.first?.at, 0, t.label); XCTAssertEqual(s.marks.last?.at ?? 0, s.units, accuracy: 1e-9, t.label)
+                XCTAssertTrue(home >= 0 && home <= s.units, t.label)
+                if t.range.lowerBound < 0 { XCTAssertEqual(s.marks.first { abs($0.at - home) < 1e-6 }?.label, "0", t.label) }
+            }
+        }
+        XCTAssertEqual(RingScale.kelvin.marks.last?.at ?? 0, RingScale.kelvin.units, accuracy: 1e-6)
+    }
+
+    func testTheBorderCellGoesRoundEveryBorder() {
+        XCTAssertEqual(EditorScreen.next(border: .none), .black); XCTAssertEqual(EditorScreen.next(border: .white), .none)
+    }
+
     func testToolsOfEachGroup() {
         XCTAssertEqual(Tool.tools(.film).map(\.label), ["Strength", "Grain", "Grain size", "Fade", "Push / pull"])
         XCTAssertEqual(Tool.tools(.light).map(\.label), ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
@@ -85,7 +108,7 @@ final class EditorScreenTests: XCTestCase {
 
     func testDetailTools() {
         let tools = Tool.tools(.detail)
-        XCTAssertEqual(tools.map(\.label), ["Sharpen", "Clarity", "Texture", "Dehaze", "Noise reduction", "Colour noise"])
+        XCTAssertEqual(tools.map(\.label), ["Sharpen", "Clarity", "Texture", "Dehaze", "Noise", "Colour noise"])
         var r = Recipe.neutral
         r[keyPath: tools[3].key] = 0.4
         XCTAssertEqual(r.detail.dehaze, 0.4)
@@ -122,19 +145,14 @@ final class EditorScreenTests: XCTestCase {
     }
 
     func testTheCurveCaptionReadsTheTouchedPointIn255Steps() {
-        XCTAssertEqual(CurvePlate.caption(2, [0, 0.25, 0.6, 0.75, 1]), "Midtone point · in 128 · out 153")
-        XCTAssertEqual(CurvePlate.caption(0, [-3, 0.25, 0.5, 0.75, 1]), "Black point · in 0 · out 0")   // clamped
-    }
-
-    func testTheFilmSheetReadsTheSpeedFromTheID() {
-        XCTAssertEqual(FilmSheet.speed(FilmStock.stock(id: "harvest-200")), "ISO 200")
-        XCTAssertNil(FilmSheet.speed(FilmStock.stock(id: "snap-cream")))   // no speed in the id: no line
+        XCTAssertEqual(CurvePlate.caption(2, [0, 0.25, 0.6, 0.75, 1]), "Midtone point, 128 to 153")
+        XCTAssertEqual(CurvePlate.caption(0, [-3, 0.25, 0.5, 0.75, 1]), "Black point, 0 to 0")   // clamped
     }
 
     @MainActor func testARecipeRowSaysItsFilmStrengthAndWhatElseItChanges() {
         var r = Recipe.neutral
         r.film = FilmSetting.picking(FilmStock.stock(id: "harvest-200")); r.film.strength = 0.8; r.film.push = 1
-        XCTAssertEqual(RecipesSheet.summary(r), "Harvest 200 · 80% · push +1")
+        XCTAssertEqual(RecipesSheet.summary(r), "Harvest 200, 80%, push +1")
         r.exposure = -0.3
         XCTAssertTrue(RecipesSheet.summary(r).contains("\u{2212}0.30 EV"))
     }
@@ -351,7 +369,7 @@ extension EditorScreenTests {
 
     func testEffectsTools() {
         let tools = Tool.tools(.effects)
-        XCTAssertEqual(tools.map(\.label), ["Light leak", "Dust and scratches", "Glow"])
+        XCTAssertEqual(tools.map(\.label), ["Light leak", "Dust", "Glow"])
         XCTAssertEqual(tools.map(\.key), [\Recipe.effects.leak, \.effects.dust, \.effects.glow])
         XCTAssertEqual(tools.map(\.range), [0...1, 0...1, 0...1])
         XCTAssertEqual(tools.map(\.step), [0.01, 0.01, 0.01])
@@ -365,14 +383,6 @@ extension EditorScreenTests {
         let t = Tool.tools(.effects)[0]
         XCTAssertEqual(Tool.readout(1e300, t), "100")
         XCTAssertEqual(Tool.readout(-1e9, t), "0")
-    }
-
-    func testBorderStepsStopAtTheEnds() {
-        XCTAssertEqual(EditorScreen.border(.none, stepped: 1), .black)
-        XCTAssertEqual(EditorScreen.border(.black, stepped: 1), .white)
-        XCTAssertEqual(EditorScreen.border(.white, stepped: 1), .white)
-        XCTAssertEqual(EditorScreen.border(.white, stepped: -1), .black)
-        XCTAssertEqual(EditorScreen.border(.none, stepped: -1), .none)
     }
 
     @MainActor func testPasteCarriesEffectsButNotCrop() throws {

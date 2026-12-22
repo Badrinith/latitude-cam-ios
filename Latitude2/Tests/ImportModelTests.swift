@@ -6,7 +6,7 @@ import LatitudeKit
     func testResultLine() {
         func r(_ n: Int, _ a: Int, _ u: Int) -> ImportResult { ImportResult(imported: (0..<n).map { _ in UUID() }, alreadyHere: a, unreadable: u, rollID: nil) }
         XCTAssertEqual(ImportModel.resultLine(r(3, 0, 0)), "3 imported")
-        XCTAssertEqual(ImportModel.resultLine(r(3, 1, 2)), "3 imported · 1 already here · 2 could not be read")
+        XCTAssertEqual(ImportModel.resultLine(r(3, 1, 2)), "3 imported, 1 already here, 2 could not be read")
         XCTAssertEqual(ImportModel.resultLine(r(0, 2, 0)), "2 already here")
     }
 
@@ -72,7 +72,7 @@ import LatitudeKit
                      ImportItem(file: bad, assetID: "c", created: nil)]
         let m = ImportModel(importer: d.importer), seen = Seen()
         await m.run(fetches(items.map(Optional.some) + [nil], model: { nil }, darkroom: d, seen: seen))      // the last pick could not be copied
-        XCTAssertEqual(m.result, "2 imported · 2 could not be read")
+        XCTAssertEqual(m.result, "2 imported, 2 could not be read")
         let (d2, dir2) = try rig()
         await ImportModel(importer: d2.importer).run(fetches([nil, nil], model: { nil }, darkroom: d2, seen: seen), folder: dir2)
         let rolls = await d2.rolls.all(); XCTAssertTrue(rolls.isEmpty)                     // all failed: no roll

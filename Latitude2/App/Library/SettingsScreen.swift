@@ -9,7 +9,7 @@ enum SettingsCategory: CaseIterable, Hashable {
 
     /// The list's plates, each under its header (`headers`, by index).
     static let groups: [[SettingsCategory]] = [[.controls, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
-    static let headers: [String?] = ["CAMERA", "THIS PHONE", "HELP", nil]
+    static let headers: [String?] = ["Camera", "This phone", "Help", nil]
 
     /// The plates as shown: the front screen only on a foldable; More apps, Privacy and Support once AppInfo has something for them.
     static func shown(hinged: Bool, apps: Bool = !AppInfo.otherApps.isEmpty,
@@ -45,7 +45,7 @@ enum SettingsCategory: CaseIterable, Hashable {
     }
     var symbol: String {
         switch self {
-        case .controls: "camera.aperture"
+        case .controls: "camera"
         case .frontScreen: "rectangle.portrait.on.rectangle.portrait"
         case .display: "sun.max"
         case .haptics: "iphone.radiowaves.left.and.right"
@@ -74,8 +74,6 @@ struct SettingsScreen: View {
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
     @State private var keepDepth = Preferences.keepDepth
-    @State private var design = Preferences.design
-    @State private var autoWind = Preferences.autoWind
     @State private var doomed: GalleryRoll?              // the roll whose RAWs the owner is asked about
     @State private var failure: String?
     @State private var colourRows: [ColourRow] = []
@@ -138,7 +136,7 @@ struct SettingsScreen: View {
     /// What a category is set to, shown muted at the end of its row.
     static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false, hdrOnScreen: Bool = true) -> String {
         switch c {
-        case .controls: kept      // what each shot keeps; the dial side is on the page
+        case .controls: kept      // what each shot keeps; the hand is on the page
         case .frontScreen: frontScreen ? "On" : "Off"
         case .display: hdrOnScreen ? "HDR on" : "HDR off"
         case .haptics: clicks ? "Clicks on" : "Clicks off"
@@ -148,10 +146,10 @@ struct SettingsScreen: View {
         }
     }
 
-    /// What the camera really keeps, after any fallback: "RAW · 12 MP", "RAW + JPEG · 48 MP", "HEIF · 12 MP".
+    /// What the camera really keeps, after any fallback: "RAW, 12 MP", "RAW + JPEG, 48 MP", "HEIF, 12 MP".
     static func kept(_ format: StillFormat, _ size: StillSize, abilities: StillAbilities) -> String {
         let plan = StillPlan.plan(format, size, abilities: abilities)
-        return "\(plan.format.title) · \(plan.full ? abilities.fullMegapixels : min(12, abilities.fullMegapixels)) MP"
+        return "\(plan.format.title), \(plan.full ? abilities.fullMegapixels : min(12, abilities.fullMegapixels)) MP"
     }
     private var chosenSize: StillSize { capture?.size ?? size }
     private var chosenFormat: StillFormat { capture?.format ?? format }
@@ -176,7 +174,7 @@ struct SettingsScreen: View {
         mail.scheme = "mailto"
         mail.path = address
         mail.queryItems = [URLQueryItem(name: "subject", value: "\(AppInfo.name) support"),
-                           URLQueryItem(name: "body", value: "\n\n\n\(AppInfo.name) \(version) · \(device)")]
+                           URLQueryItem(name: "body", value: "\n\n\n\(AppInfo.name) \(version), \(device)")]
         return mail.url
     }
 
@@ -215,7 +213,7 @@ struct SettingsScreen: View {
                 .navigationDestination(for: SettingsCategory.self) { c in
                     page { content(c) }
                         .safeAreaBar(edge: .top) {
-                            PageHeader(title: c.title, caption: value(c).uppercased(), backLabel: "Settings", back: { if !path.isEmpty { path.removeLast() } }) {
+                            PageHeader(title: c.title, caption: value(c), backLabel: "Settings", back: { if !path.isEmpty { path.removeLast() } }) {
                                 EmptyView()
                             }
                         }
@@ -258,14 +256,14 @@ struct SettingsScreen: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     largeTitle("Settings")
-                    Text("\(AppInfo.name) \(AppInfo.version)".uppercased()).galleryLabel()
+                    Text("\(AppInfo.name) \(AppInfo.version)").galleryLabel()
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 BarGlyph(symbol: "xmark", label: "Close", action: onClose)
             }
-            .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
+            .padding(.top, 4).padding(.bottom, 20)
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(SettingsCategory.shown(hinged: hinged), id: \.items) { group in
                     VStack(alignment: .leading, spacing: 0) {
@@ -291,12 +289,12 @@ struct SettingsScreen: View {
     private func detail(_ c: SettingsCategory) -> some View {
         page {
             VStack(alignment: .leading, spacing: 4) {
-                Text(c.title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text)
-                if !value(c).isEmpty { Text(value(c).uppercased()).galleryLabel() }
+                Text(c.title).font(GalleryStyle.pageTitle).foregroundStyle(ControlStyle.text)
+                if !value(c).isEmpty { Text(value(c)).galleryLabel() }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .padding(.leading, 8).padding(.top, 18).padding(.bottom, 20)
+            .padding(.top, 4).padding(.bottom, 20)
             content(c)
         }
         .id(c)     // a new category starts at its top
@@ -315,20 +313,20 @@ struct SettingsScreen: View {
     }
 
     private func largeTitle(_ text: String) -> some View {
-        Text(text).font(GalleryStyle.title).tracking(-0.68).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
+        Text(text).font(GalleryStyle.title).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
     }
 
-    /// A group's small capitals, over its plate.
+    /// A group's name, over its plate.
     private func sectionLabel(_ text: String) -> some View {
         Text(text).galleryLabel().padding(.horizontal, 16).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
     }
 
     /// A sentence under a plate.
     private func note(_ text: String) -> some View {
-        Text(text).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
+        Text(text).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 16).padding(.top, 8)
     }
 
-    /// A category: its glyph, its name, what it is set to (Mono) and a chevron. In two panes the one shown beside it is the app's
+    /// A category: its glyph, its name, what it is set to and a chevron. In two panes the one shown beside it is the app's
     /// selected plate (raised, amber edge) with an amber glyph. At AX3 and above the value moves under the name.
     private func categoryRow(_ c: SettingsCategory, value: String?, selected: Bool, chevron: Bool = true, first: Bool = true, last: Bool = true,
                              action: @escaping () -> Void) -> some View {
@@ -338,7 +336,7 @@ struct SettingsScreen: View {
                 RowStack {
                     Text(c.title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    if let value, !value.isEmpty { Text(value).font(Self.mono).foregroundStyle(ControlStyle.muted) }
+                    if let value, !value.isEmpty { Text(value).font(Self.value).foregroundStyle(ControlStyle.muted) }
                 }
                 if chevron {
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted)
@@ -352,13 +350,13 @@ struct SettingsScreen: View {
                            check: false)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle(click: .tick))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// A row's value: 13 pt Mono, scaling with Dynamic Type.
-    private static let mono = Font.system(.footnote, design: .monospaced)
+    /// A row's value.
+    private static let value = Font.subheadline
 
     /// A row that does something or opens somewhere: amber text and a glyph at the end.
     private func actionRow(_ title: String, symbol: String, hint: String = "", action: @escaping () -> Void) -> some View {
@@ -373,7 +371,7 @@ struct SettingsScreen: View {
             .frame(minHeight: 52)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle(click: .tick))
         .accessibilityHint(hint)
     }
 
@@ -397,34 +395,18 @@ struct SettingsScreen: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if Self.showsDesignPicker(offered: CameraDesign.offered) {
-                sectionLabel("CAMERA DESIGN")
-                SettingsGroup {
-                    ForEach(CameraDesign.offered, id: \.self) { d in
-                        choiceRow(d.title, detail: d.line, on: design == d, design: d) { design = d; Preferences.design = d }
-                    }
+            if hinged {      // on a phone the shutter is in the middle for either hand
+                sectionLabel("Shutter hand")
+                Segmented(options: [Hand.left, .right], selected: hand, title: { $0 == .left ? "Left" : "Right" }) {
+                    hand = $0
+                    Preferences.hand = $0
                 }
                 .padding(.bottom, 22)
             }
-            if Self.showsAutoWind(chosen: design) {
-                SettingsGroup {
-                    Toggle("Wind on automatically", isOn: $autoWind)
-                        .frame(minHeight: 52)
-                        .onChange(of: autoWind) { _, on in Preferences.autoWind = on }
-                }
-                note("Loaded's wind lever: on, each shot winds the film on by itself.")
-                    .padding(.bottom, 22)
-            }
-            sectionLabel("DIAL SIDE")
-            Segmented(options: [Hand.left, .right], selected: hand, title: { $0 == .left ? "Left" : "Right" }) {
-                hand = $0
-                Preferences.hand = $0
-            }
-            .padding(.bottom, 22)
             SettingsGroup {
                 Toggle("Show each photo after taking it", isOn: $quickPreview)
                     .frame(minHeight: 52)
-                    .onChange(of: quickPreview) { _, on in Preferences.quickPreview = on }
+                    .onChange(of: quickPreview) { _, on in ControlHaptics.shared.play(on ? .fullStop : .tick); Preferences.quickPreview = on }
             }
             .padding(.bottom, 22)
             saved
@@ -437,7 +419,7 @@ struct SettingsScreen: View {
                 Toggle("Viewfinder on the front screen", isOn: $frontScreen)
                     .padding(.vertical, 6)
                     .frame(minHeight: 52)
-                    .onChange(of: frontScreen) { _, on in Preferences.frontScreen = on }
+                    .onChange(of: frontScreen) { _, on in ControlHaptics.shared.play(on ? .fullStop : .tick); Preferences.frontScreen = on }
             }
             note("While the phone is open and the camera is running, the outside screen shows the viewfinder, so the people you photograph can see the picture.")
         }
@@ -449,20 +431,20 @@ struct SettingsScreen: View {
         SettingsGroup {
             Toggle("Clicks you can feel", isOn: $clicks)
                 .frame(minHeight: 52)
-                .onChange(of: clicks) { _, on in Preferences.clicks = on }
+                .onChange(of: clicks) { _, on in Preferences.clicks = on; ControlHaptics.shared.play(.lockBump) }
         }
     }
 
     /// The resolution and the files each shot keeps. What this camera cannot keep falls back, and the footnote says so.
     private var saved: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionLabel("RESOLUTION")
+            sectionLabel("Resolution")
             SettingsGroup {
                 choiceRow("12 MP", detail: nil, on: chosenSize == .twelve) { setSize(.twelve) }
                 choiceRow("Full resolution", detail: "\(abilities.fullMegapixels) MP", on: chosenSize == .full) { setSize(.full) }
             }
             .padding(.bottom, 22)
-            sectionLabel("FORMAT")
+            sectionLabel("Format")
             SettingsGroup {
                 ForEach(StillFormat.allCases, id: \.self) { f in
                     choiceRow(f.title, detail: Self.detail(f), on: chosenFormat == f) { setFormat(f) }
@@ -477,18 +459,13 @@ struct SettingsScreen: View {
     @ViewBuilder private var depthSwitch: some View {
         let reason = Self.depthReason(chosenFormat, chosenSize, abilities: abilities)
         SettingsGroup {
-            Toggle(Self.depthTitle, isOn: Binding(get: { (capture?.keepDepth ?? keepDepth) && reason == nil }, set: { setKeepDepth($0) }))
+            Toggle(Self.depthTitle, isOn: Binding(get: { (capture?.keepDepth ?? keepDepth) && reason == nil }, set: { ControlHaptics.shared.play($0 ? .fullStop : .tick); setKeepDepth($0) }))
                 .frame(minHeight: 52)
                 .disabled(reason != nil)
                 .accessibilityHint(reason ?? "Keeps the camera's depth beside HEIF and JPEG shots on the 1× lens.")
         }
         if let reason { note(reason) }
     }
-
-    /// The design choice is worth a section only once there is something to choose between.
-    static func showsDesignPicker(offered: [CameraDesign]) -> Bool { offered.count > 1 }
-    /// "Wind on automatically" sets Loaded's lever, so it shows only while Loaded is chosen.
-    static func showsAutoWind(chosen: CameraDesign) -> Bool { chosen == .loaded }
 
     private static func detail(_ f: StillFormat) -> String {
         switch f {
@@ -505,14 +482,13 @@ struct SettingsScreen: View {
     private func setKeepDepth(_ on: Bool) { keepDepth = on; if let capture { capture.keepDepth = on } else { Preferences.keepDepth = on } }
 
     /// A choice with a check when chosen. At AX3 and above the detail moves under the title.
-    private func choiceRow(_ title: String, detail: String?, on: Bool, design: CameraDesign? = nil, action: @escaping () -> Void) -> some View {
+    private func choiceRow(_ title: String, detail: String?, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                if let design { DesignThumbnail(design: design) }
                 RowStack {
                     Text(title).foregroundStyle(ControlStyle.text)
                     Spacer(minLength: 8)
-                    if let detail { Text(detail).font(Self.mono).foregroundStyle(ControlStyle.muted) }
+                    if let detail { Text(detail).font(Self.value).foregroundStyle(ControlStyle.muted) }
                 }
                 Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).frame(width: 22).foregroundStyle(Color.amber).opacity(on ? 1 : 0)
             }
@@ -520,7 +496,7 @@ struct SettingsScreen: View {
             .frame(minHeight: 52)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle(click: .tick))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(detail ?? "")
@@ -535,14 +511,14 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Used by Film-Prograph")
                     Spacer(minLength: 8)
-                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(Self.mono).foregroundStyle(ControlStyle.muted)
+                    Text(gallery.loaded ? Self.bytes(gallery.rolls.reduce(0) { $0 + $1.bytes }) : "…").font(Self.value).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
             }
             if gallery.loaded {
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionLabel("ROLLS")
+                    sectionLabel("Rolls")
                     SettingsGroup {
                         if gallery.rolls.isEmpty {
                             Text("No rolls yet.").foregroundStyle(GalleryStyle.labelColour).frame(minHeight: 52)
@@ -559,22 +535,22 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(roll.title).font(.body.weight(.semibold))
-                    Text(Self.bytes(roll.bytes).uppercased()).galleryLabel(ControlStyle.text)
+                    Text(Self.bytes(roll.bytes)).galleryLabel(ControlStyle.text)
                 }
                 // The film is left out: the frames and the date are what tell rolls apart here.
-                Text("\(roll.frames.count) \(roll.frames.count == 1 ? "FRAME" : "FRAMES") · \(roll.dateText)")
+                Text(roll.countLine)
                     .galleryLabel()
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(roll.title)
-            .accessibilityValue("\(roll.subtitle.lowercased()), \(Self.bytes(roll.bytes))")
+            .accessibilityValue("\(roll.subtitle), \(Self.bytes(roll.bytes))")
             Spacer(minLength: 8)
             Button { doomed = roll } label: {
                 Text("Delete RAWs").font(.system(size: 14, weight: .semibold)).foregroundStyle(ControlStyle.text)
                     .padding(.horizontal, 14).frame(minHeight: 44)
                     .contentShape(.capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle(click: .tick))
             .background(Capsule().fill(ControlStyle.plateRaised))
             .accessibilityLabel("Delete the RAWs of \(roll.title)")
             // On the key, so its popover points at the roll it asks about.
@@ -592,7 +568,7 @@ struct SettingsScreen: View {
 
     private func delete(_ roll: GalleryRoll) {
         Task {
-            do { try await gallery.deleteRAWs(roll.frames.map(\.id)) } catch { failure = "The RAWs could not be deleted." }
+            do { try await gallery.deleteRAWs(roll.frames.map(\.id)) } catch { ControlHaptics.shared.play(.refused); failure = "The RAWs could not be deleted." }
         }
     }
 
@@ -611,7 +587,7 @@ struct SettingsScreen: View {
         VStack(alignment: .leading, spacing: 22) {
             if !AppInfo.support.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionLabel("QUESTIONS")
+                    sectionLabel("Questions")
                     SettingsGroup {
                         ForEach(AppInfo.support) { s in
                             DisclosureGroup {
@@ -632,19 +608,19 @@ struct SettingsScreen: View {
                 }
                 rateRow
             }
-            Text("\(AppInfo.name.uppercased()) \(AppInfo.version)").galleryLabel().padding(.horizontal, 6)
+            Text("\(AppInfo.name) \(AppInfo.version)").galleryLabel().padding(.horizontal, 16)
         }
     }
 
     private var privacy: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if !AppInfo.privacyUpdated.isEmpty { Text("UPDATED \(AppInfo.privacyUpdated.uppercased())").galleryLabel().padding(.horizontal, 6) }
+            if !AppInfo.privacyUpdated.isEmpty { Text("Updated \(AppInfo.privacyUpdated)").galleryLabel().padding(.horizontal, 16) }
             ForEach(AppInfo.privacy) { s in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(s.title).font(.headline).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
                     Text(s.body).foregroundStyle(ControlStyle.text.opacity(0.82))
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 16)
             }
             if let url = AppInfo.privacyURL {
                 SettingsGroup { actionRow("Read it on the web", symbol: "arrow.up.right") { openURL(url) } }
@@ -669,7 +645,7 @@ struct SettingsScreen: View {
                     .frame(minHeight: 52)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle(click: .tick))
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Opens the App Store")
             }
@@ -685,13 +661,13 @@ struct SettingsScreen: View {
                 RowStack {
                     Text("Film-Prograph")
                     Spacer(minLength: 8)
-                    Text(AppInfo.version).font(Self.mono).foregroundStyle(ControlStyle.muted)
+                    Text(AppInfo.version).font(Self.value).foregroundStyle(ControlStyle.muted)
                 }
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
             }
             VStack(alignment: .leading, spacing: 0) {
-                sectionLabel("ACCESS")
+                sectionLabel("Access")
                 SettingsGroup {
                     accessRow("Camera", allowed: camera)
                     accessRow("Photos", allowed: photos)
@@ -701,7 +677,7 @@ struct SettingsScreen: View {
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                sectionLabel(Self.colourAccuracy.uppercased())
+                sectionLabel(Self.colourAccuracy)
                 SettingsGroup {
                     if colourRows.isEmpty {
                         RowStack { Text(Self.uncalibrated).foregroundStyle(GalleryStyle.labelColour); Spacer(minLength: 8) }
@@ -711,7 +687,7 @@ struct SettingsScreen: View {
                         RowStack {
                             Text(row.label)
                             Spacer(minLength: 8)
-                            Text(row.figure).font(Self.mono).foregroundStyle(ControlStyle.muted)
+                            Text(row.figure).font(Self.value).foregroundStyle(ControlStyle.muted)
                         }
                         .frame(minHeight: 52)
                         .accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
@@ -754,9 +730,9 @@ struct DisplayPage: View {
                     .padding(.vertical, 6)
                     .frame(minHeight: 52)
                     .contentShape(Rectangle())
-                    .onChange(of: on) { _, on in Preferences.hdrOnScreen = on }
+                    .onChange(of: on) { _, on in ControlHaptics.shared.play(on ? .fullStop : .tick); Preferences.hdrOnScreen = on }
             }
-            Text(Self.note).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 6).padding(.top, 8)
+            Text(Self.note).font(.footnote).foregroundStyle(GalleryStyle.labelColour).padding(.horizontal, 16).padding(.top, 8)
         }
     }
 }
@@ -784,159 +760,4 @@ private struct SettingsGroup<Content: View>: View {
 enum SettingsStyle {
     static let onAmber = Color.onAmber
 
-    static func lit<S: Shape>(_ shape: S) -> some View {
-        shape.fill(LinearGradient(stops: [.init(color: Color(hex: 0xFFC98A), location: 0), .init(color: .amber, location: 0.4),
-                                          .init(color: .amberDeep, location: 1)], startPoint: .top, endPoint: .bottom))
-            .shadow(color: Color.amberDeep.opacity(0.35), radius: 9, y: 5)
-    }
-}
-
-/// A design drawn small for its picker row: a phone-shaped sketch of its camera screen, not a screenshot. Decorative; the row says it.
-struct DesignThumbnail: View {
-    static let size = CGSize(width: 36, height: 52)
-    let design: CameraDesign
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        ZStack {
-            switch design {
-            case .classic: classic
-            case .pop: pop
-            case .loaded: loaded
-            case .sheet: sheet
-            case .strata: strata
-            case .wellglass: wellglass
-            case .drop: drop
-            }
-        }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(ControlStyle.hairline, lineWidth: 1))
-        .accessibilityHidden(true)
-    }
-
-    /// The same small landscape stands in for the picture in every design.
-    private var picture: some View {
-        // The hill is an overlay so its width never widens the sketch.
-        LinearGradient(colors: [Color(hex: 0x7FB6D9), Color(hex: 0xF2C89B)], startPoint: .top, endPoint: .bottom)
-            .overlay(alignment: .bottom) { Ellipse().fill(Color(hex: 0x3F6B4A)).frame(width: 60, height: 16).offset(x: 10, y: 9) }
-            .clipped()
-    }
-
-    /// The dial's arc over the shutter, with a key either side.
-    private var classic: some View {
-        VStack(spacing: 3) {
-            picture.frame(height: 28).clipShape(.rect(cornerRadius: 2))
-            ZStack {
-                Circle().trim(from: 0.55, to: 0.95).stroke(Color.amber, style: StrokeStyle(lineWidth: 1.5, dash: [1, 1.5]))
-                    .frame(width: 30, height: 30).offset(y: 9)
-                HStack(spacing: 5) {
-                    Circle().fill(ControlStyle.hairline).frame(width: 5)
-                    Circle().fill(.white).frame(width: 9)
-                    Circle().fill(ControlStyle.hairline).frame(width: 5)
-                }
-                .offset(y: 4)
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .padding(3)
-        .background(Color.black)
-    }
-
-    /// Cream plastic: the picture in a dark rim, three chunky round keys under it.
-    private var pop: some View {
-        VStack(spacing: 4) {
-            picture.frame(height: 26).clipShape(.rect(cornerRadius: 4)).padding(1.5).background(Pop.recess, in: .rect(cornerRadius: 5))
-            HStack(spacing: 2.5) {
-                Circle().fill(Pop.teal).frame(width: 7)
-                Circle().fill(Pop.accent).overlay(Circle().stroke(Pop.creamEdge, lineWidth: 1.5)).frame(width: 11)
-                Circle().fill(Pop.yellow).frame(width: 7)
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .padding(3)
-        .background(Pop.cream)
-    }
-
-    /// A dark camera back: the film-memo window, a chrome shutter and the wind lever under the thumb.
-    private var loaded: some View {
-        VStack(spacing: 3) {
-            picture.frame(height: 26).clipShape(.rect(cornerRadius: 1))
-            HStack(spacing: 0) {
-                Rectangle().fill(Loaded.cream).frame(width: 12, height: 7).overlay(alignment: .leading) { Rectangle().fill(Loaded.amber).frame(width: 3) }
-                Spacer(minLength: 0)
-                Circle().fill(Loaded.chrome).frame(width: 7)
-            }
-            Capsule().fill(Loaded.chrome).frame(width: 14, height: 3).rotationEffect(.degrees(-30)).frame(maxWidth: .infinity, alignment: .trailing)
-            Spacer(minLength: 0)
-        }
-        .padding(3)
-        .background(Loaded.ink)
-    }
-
-    /// Near-black body: the mirrored picture down in its hood between two knurled edge wheels, the cream meter and the ruby window.
-    private var wellglass: some View {
-        let knurl = RoundedRectangle(cornerRadius: 1.5).fill(Wellglass.knurl).frame(width: 3.5, height: 16)
-        return VStack(spacing: 3) {
-            HStack(spacing: 2) {
-                knurl
-                picture.scaleEffect(x: -1, y: 1).frame(width: 21, height: 28).clipShape(.rect(cornerRadius: 1))
-                    .padding(1.5).background(Wellglass.hood, in: .rect(cornerRadius: 2.5))
-                knurl
-            }
-            HStack(spacing: 2) {
-                Circle().fill(Wellglass.ruby).frame(width: 5)
-                RoundedRectangle(cornerRadius: 1.5).fill(Wellglass.cream).frame(width: 14, height: 5)
-                Circle().fill(Wellglass.cream.opacity(0.8)).frame(width: 5)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 5)
-        .background(Wellglass.body)
-    }
-
-    /// The picture to the edges, and one glass bead low on the right with its amber roll ring.
-    private var drop: some View {
-        ZStack(alignment: .bottomTrailing) {
-            picture
-            ZStack {
-                Circle().fill(.white.opacity(0.3)).overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 0.6))
-                Circle().trim(from: 0, to: 0.6).stroke(Color(hex: 0xFFB347), lineWidth: 1.2).rotationEffect(.degrees(-90)).padding(1.2)
-                Circle().fill(.white).padding(3.5)
-            }
-            .frame(width: 13, height: 13)
-            .padding(.trailing, 6).padding(.bottom, 12)
-        }
-    }
-
-    /// The picture to the edges, and at the foot three tinted sheet edges (Glass, Film, Light) beside the white shutter.
-    private var strata: some View {
-        ZStack(alignment: .bottom) {
-            picture
-            HStack(spacing: 1.5) {
-                ForEach([StrataSheet.light, .film, .glass], id: \.self) { s in
-                    RoundedRectangle(cornerRadius: 1.5).fill(StrataInk.tint(s).opacity(0.85)).frame(width: 6.5, height: 5)
-                }
-                Circle().fill(.white).frame(width: 8, height: 8).padding(.leading, 1)
-            }
-            .padding(.bottom, 4)
-        }
-    }
-
-    /// Near-black: the picture up top, the orange settings line, and the strip ending in the empty frame with its white shutter.
-    private var sheet: some View {
-        VStack(spacing: 2.5) {
-            picture.frame(width: 22, height: 31).clipShape(.rect(cornerRadius: 2.5))
-            Capsule().fill(Sheet.accent.opacity(0.8)).frame(width: 24, height: 1.5)
-            HStack(spacing: 2) {
-                RoundedRectangle(cornerRadius: 1.5).fill(Sheet.paper.opacity(0.35)).frame(width: 8, height: 9)
-                RoundedRectangle(cornerRadius: 1.5).fill(Sheet.paper.opacity(0.5)).frame(width: 8, height: 9)
-                RoundedRectangle(cornerRadius: 1.5).strokeBorder(Sheet.accent, lineWidth: 0.8)
-                    .overlay(Circle().fill(.white).frame(width: 4.5)).frame(width: 8, height: 9)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(3)
-        .background(Sheet.ground)
-    }
 }

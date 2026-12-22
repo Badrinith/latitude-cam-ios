@@ -64,36 +64,29 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.firstRun") }
         set { defaults.set(newValue, forKey: "latitude2.firstRun") }
     }
-    /// The camera screen's design; Classic until another is chosen, or if the stored one is unknown or not built yet.
-    static var design: CameraDesign {
-        get { defaults.string(forKey: "latitude2.design").flatMap(CameraDesign.init(rawValue:)).flatMap { CameraDesign.offered.contains($0) ? $0 : nil } ?? .classic }
-        set { defaults.set(newValue.rawValue, forKey: "latitude2.design") }
+    /// Seconds the self-timer waits before the photograph; 0 is off.
+    static var timer: Int {
+        get { defaults.integer(forKey: "latitude2.timer") }
+        set { defaults.set(newValue, forKey: "latitude2.timer") }
     }
-    /// Loaded: the film winds on by itself after each shot.
-    static var autoWind: Bool {
-        get { defaults.bool(forKey: "latitude2.autoWind") }
-        set { defaults.set(newValue, forKey: "latitude2.autoWind") }
+    /// Stops between a bracket's three frames; 0 is off.
+    static var bracket: Int {
+        get { defaults.integer(forKey: "latitude2.bracket") }
+        set { defaults.set(newValue, forKey: "latitude2.bracket") }
     }
-    /// Wellglass: the picture mirror-reversed, as on a waist-level finder. On until turned round; the saved photo is never mirrored.
-    static var mirror: Bool {
-        get { defaults.object(forKey: "latitude2.mirror") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "latitude2.mirror") }
+    /// Sharp edges are marked in the viewfinder while focus is set by hand.
+    static var peaking: Bool {
+        get { defaults.object(forKey: "latitude2.peaking") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.peaking") }
     }
-    /// Drop: where the bead was left, as a fraction of the screen (so it carries to another size); nil until it is moved. Clamped on use.
-    static var dropPlace: CGPoint? {
-        get {
-            guard let xy = defaults.array(forKey: "latitude2.dropPlace") as? [Double], xy.count == 2, xy.allSatisfy(\.isFinite) else { return nil }
-            return CGPoint(x: xy[0], y: xy[1])
-        }
-        set { defaults.set(newValue.map { [Double($0.x), Double($0.y)] }, forKey: "latitude2.dropPlace") }
+    /// Thirds and a level line over the picture.
+    static var grid: Bool {
+        get { defaults.bool(forKey: "latitude2.grid") }
+        set { defaults.set(newValue, forKey: "latitude2.grid") }
     }
-    /// A design's first-use hint has been shown.
-    static func hintSeen(_ d: CameraDesign) -> Bool {
-        (defaults.stringArray(forKey: "latitude2.hints") ?? []).contains(d.rawValue)
-    }
-    static func sawHint(_ d: CameraDesign) {
-        var seen = defaults.stringArray(forKey: "latitude2.hints") ?? []
-        if !seen.contains(d.rawValue) { seen.append(d.rawValue) }
-        defaults.set(seen, forKey: "latitude2.hints")
+    /// Lost highlights and shadows are striped while a ring turns.
+    static var warnClipping: Bool {
+        get { defaults.object(forKey: "latitude2.warnClipping") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.warnClipping") }
     }
 }

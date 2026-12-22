@@ -79,7 +79,7 @@ private struct PaneSheet<Sheet: View>: ViewModifier {
                         .transformPreference(StripKeys.self) { for i in $0.indices { $0[i].inSheet = true } }
                 }
             }
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.3), value: isPresented && right != nil)
+            .animation(Motion.of(Motion.slide, reduceMotion), value: isPresented && right != nil)
             .onChange(of: isPresented) { was, now in if was, !now, right != nil { onDismiss?() } }
     }
 }
