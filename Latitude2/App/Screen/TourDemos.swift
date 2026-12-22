@@ -1,36 +1,50 @@
 import LatitudeKit
 import SwiftUI
 
-/// The tour's demonstrations: each plays by itself while its page is up, until a finger takes it over; from then on it is the finger's.
+/// The moving examples of the tour and the guide.
+enum Demo: Hashable {
+    case film, edge, auto, focus, shutter, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
+}
+
+/// One of them: it plays by itself while it is up, until a finger takes it over; from then on it is the finger's.
 /// `u` scales a drawing 340 × 300 to the room it has.
 struct TourDemo: View {
-    let page: FirstRunScreen.Page
+    let demo: Demo
     static let size = CGSize(width: 340, height: 300)
 
     var body: some View {
         GeometryReader { geo in
             let u = min(geo.size.width / Self.size.width, geo.size.height / Self.size.height, 1.3)
-            demo(u).frame(width: Self.size.width * u, height: Self.size.height * u)
+            play(u).frame(width: Self.size.width * u, height: Self.size.height * u)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    @ViewBuilder private func demo(_ u: CGFloat) -> some View {
-        switch page {
-        case .films: FilmDemo(u: u)
-        case .pro: EdgeDemo(u: u)
+    @ViewBuilder private func play(_ u: CGFloat) -> some View {
+        switch demo {
+        case .film: FilmDemo(u: u)
+        case .edge: EdgeDemo(u: u)
+        case .auto: AutoDemo(u: u)
+        case .focus: FocusDemo(u: u)
         case .shutter: ShutterDemo(u: u)
-        case .gallery: RollDemo(u: u)
-        case .lenses: LensDemo(u: u)
+        case .timer: TimerDemo(u: u)
+        case .lens: LensDemo(u: u)
+        case .helpers: HelpersDemo(u: u)
+        case .button: ButtonDemo(u: u)
         case .duo: DuoDemo(u: u)
-        case .camera: MarkDemo()
+        case .roll: RollDemo(u: u)
+        case .look: LookDemo(u: u)
+        case .export: ExportDemo(u: u)
+        case .ask: AskDemo(u: u)
+        case .mark: MarkDemo()
+        case .edit(let lesson): EditDemo(lesson: lesson, u: u)
         }
     }
 }
 
 extension View {
     /// Calls `step` again and again while the view is up and `on`; never under Reduce Motion.
-    fileprivate func plays(_ on: Bool, every seconds: Double, _ step: @escaping @MainActor () -> Void) -> some View {
+    func plays(_ on: Bool, every seconds: Double, _ step: @escaping @MainActor () -> Void) -> some View {
         modifier(Plays(on: on, seconds: seconds, step: step))
     }
 }
@@ -54,11 +68,11 @@ private struct Plays: ViewModifier {
 }
 
 /// The scene the tour photographs, as a film draws it.
-private struct Scene: View {
+struct Shot: View {
     let film: String
     var radius: CGFloat = 8
     var body: some View {
-        FilmSwatch(stock: FilmStock.stock(id: film)).clipShape(.rect(cornerRadius: radius))
+        Pond(film: film).clipShape(.rect(cornerRadius: radius))
             .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(.white.opacity(0.16), lineWidth: 1) }
     }
 }
@@ -80,7 +94,7 @@ private struct FilmDemo: View {
         VStack(spacing: 26 * u) {
             ZStack {
                 ForEach((at - 2)...(at + 2), id: \.self) { i in
-                    VStack(spacing: 7 * u) { holes; Scene(film: film(i), radius: 4).frame(width: w - 10 * u, height: h); holes }
+                    VStack(spacing: 7 * u) { holes; Shot(film: film(i), radius: 4).frame(width: w - 10 * u, height: h); holes }
                         .frame(width: w).padding(.vertical, 7 * u).background(Film.base)
                         .offset(x: CGFloat(i - at) * w)
                         .transition(.identity)
@@ -127,7 +141,7 @@ private struct EdgeDemo: View {
 
     var body: some View {
         VStack(spacing: 14 * u) {
-            Scene(film: "harvest-200").frame(width: 190 * u, height: 126 * u)
+            Shot(film: "harvest-200").frame(width: 190 * u, height: 126 * u)
                 .brightness(max(-0.55, min(0.55, Self.over(at) * 0.13)))
                 .clipShape(.rect(cornerRadius: 8))
             VStack(spacing: 4) {
@@ -183,7 +197,7 @@ private struct ShutterDemo: View {
         let w = 236 * u, h = 158 * u, rests = beat == .resting
         VStack(spacing: 16 * u) {
             ZStack {
-                Scene(film: "ember-400")
+                Shot(film: "ember-400")
                 if rests { Corners().stroke(Color.accent, style: .init(lineWidth: 3 * u, lineCap: .round)).padding(12 * u).transition(reduceMotion ? .opacity : .scale(scale: 1.14).combined(with: .opacity)) }
                 ZStack { if beat == .firing { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
                     .clipShape(.rect(cornerRadius: 8))
@@ -193,7 +207,7 @@ private struct ShutterDemo: View {
                 VStack(spacing: 2) {     // the roll it is kept on
                     ZStack {
                         RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x1B1B1B))
-                        if count > 0 { Scene(film: "ember-400", radius: 9).id(count).transition(reduceMotion ? .opacity : .offset(x: 90 * u, y: -170 * u).combined(with: .scale(scale: 3))) }
+                        if count > 0 { Shot(film: "ember-400", radius: 9).id(count).transition(reduceMotion ? .opacity : .offset(x: 90 * u, y: -170 * u).combined(with: .scale(scale: 3))) }
                     }
                     .frame(width: 52 * u, height: 52 * u)
                     .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.35), lineWidth: 1.5) }
@@ -263,7 +277,7 @@ private struct RollDemo: View {
         ZStack {
             ForEach(0..<9, id: \.self) { i in
                 let up = lifted == i, x = CGFloat(i % 3 - 1) * (w + gap), y = CGFloat(i / 3 - 1) * (h + gap)
-                Scene(film: Self.films[kept[i]], radius: 6)
+                Shot(film: Self.films[kept[i]], radius: 6)
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accent, lineWidth: 2.5).opacity(up ? 1 : 0) }
                     .frame(width: up ? w * 2.1 : w, height: up ? h * 2.1 : h)
                     .shadow(color: .black.opacity(up ? 0.7 : 0), radius: 18, y: 12)
@@ -308,9 +322,9 @@ private struct LensDemo: View {
     var body: some View {
         let w = 280 * u, h = 196 * u, z = Self.zooms[at].scale
         VStack(spacing: 20 * u) {
-            // Drawn at the size it is seen at, about the mountain's top, so it stays sharp all the way in.
-            FilmSwatch(stock: FilmStock.stock(id: "canyon-50")).frame(width: w * z, height: h * z)
-                .offset(x: 0, y: h * z * 0.12 * min(1, z - 1))
+            // Drawn at the size it is seen at, closing in on Gerald, so it stays sharp all the way in.
+            Pond(film: "harvest-200").frame(width: w * z, height: h * z)
+                .offset(x: min((z - 1) / 2, (0.5 - Gerald.place.x) * z) * w, y: -min((z - 1) / 2, (Gerald.place.y - 0.5) * z) * h)
                 .frame(width: w, height: h).clipShape(.rect(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.16), lineWidth: 1) }
             HStack(spacing: 0) {
@@ -364,7 +378,7 @@ private struct DuoDemo: View {
         return ZStack {
             shape.fill(.black)
             if top || at == 2 {
-                FilmSwatch(stock: FilmStock.stock(id: "glacier-100")).frame(width: w - 12, height: at == 2 ? 2 * h - 12 : h - 10)
+                Pond(film: "glacier-100").frame(width: w - 12, height: at == 2 ? 2 * h - 12 : h - 10)
                     .frame(width: w - 12, height: h - 6, alignment: top ? .top : .bottom).clipped()
                     .transition(.opacity)
             } else {

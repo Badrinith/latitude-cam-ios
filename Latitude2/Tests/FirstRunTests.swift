@@ -12,17 +12,18 @@ final class FirstRunTests: XCTestCase {
     }
 
     func testPagesRunInOrderEndingOnTheCameraWhereItIsAsked() {
-        typealias Page = FirstRunScreen.Page
-        XCTAssertEqual(FirstRunScreen.pages(duo: true, askCamera: true), [.films, .pro, .shutter, .gallery, .lenses, .duo, .camera])
-        XCTAssertEqual(FirstRunScreen.pages(duo: false, askCamera: true), [.films, .pro, .shutter, .gallery, .lenses, .camera])
-        XCTAssertEqual(FirstRunScreen.pages(duo: true, askCamera: false), [.films, .pro, .shutter, .gallery, .lenses, .duo])
-        XCTAssertEqual(FirstRunScreen.pages(duo: false, askCamera: false).last, .lenses)
+        let all = FirstRunScreen.Page.allCases
+        XCTAssertEqual(FirstRunScreen.pages(duo: true, askCamera: true, button: true), all)
+        XCTAssertEqual(all.last, .camera); XCTAssertEqual(all.first, .films)
+        XCTAssertEqual(FirstRunScreen.pages(duo: false, askCamera: true, button: true), all.filter { $0 != .duo })
+        XCTAssertEqual(FirstRunScreen.pages(duo: true, askCamera: true, button: false), all.filter { $0 != .button })
+        XCTAssertEqual(FirstRunScreen.pages(duo: false, askCamera: false).last, .help)
     }
 
     func testCopy() {
         typealias Page = FirstRunScreen.Page
-        XCTAssertEqual(Page.allCases.map(\.title), ["Load a film", "The film is the camera", "Rest, then shoot", "Change your mind later",
-                                                    "Step closer", "Made for the Duo", "Allow the camera"])
+        XCTAssertEqual(Set(Page.allCases.map(\.title)).count, Page.allCases.count)
+        XCTAssertEqual(Set(Page.allCases.map(\.demo)).count, Page.allCases.count)      // each shows its own feature
         for p in Page.allCases { XCTAssertFalse(p.text.isEmpty, "\(p)") }
         XCTAssertTrue(Page.films.text.contains("film cartridge"))
         XCTAssertTrue(Page.duo.text.contains("front screen"))

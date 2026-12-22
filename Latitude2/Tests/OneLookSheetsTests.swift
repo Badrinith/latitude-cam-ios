@@ -31,7 +31,7 @@ import LatitudeKit
         XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: false)] + FilmStock.all), style)
         XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: true)] + FilmStock.all),
                        "Most films are in the style of classic stocks; a few are modelled on the real film and named for it.")
-        XCTAssertTrue(AppInfo.support.contains { $0.title == "Changing film" && $0.body.contains(AppInfo.filmStyle(FilmStock.all)) })
+        XCTAssertTrue(AppInfo.support.contains { $0.body.contains(AppInfo.filmStyle(FilmStock.all)) })
     }
 
     func testRecipesKeepTheID() throws {

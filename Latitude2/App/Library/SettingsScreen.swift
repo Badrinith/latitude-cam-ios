@@ -5,16 +5,16 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, button, frontScreen, display, haptics, storage, support, privacy, moreApps, about
+    case controls, button, frontScreen, display, haptics, storage, guide, support, privacy, moreApps, about
 
     /// The list's plates, each under its header (`headers`, by index).
-    static let groups: [[SettingsCategory]] = [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]]
+    static let groups: [[SettingsCategory]] = [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.guide, .support, .privacy, .moreApps], [.about]]
     static let headers: [String?] = ["Camera", "This phone", "Help", nil]
 
     /// The plates as shown: the front screen only on a foldable; Camera Control only on a phone with one; More apps, Privacy and Support once AppInfo has something for them.
     static func shown(hinged: Bool, button: Bool = ButtonMode.hasButton, apps: Bool = !AppInfo.otherApps.isEmpty,
                       privacy: Bool = !AppInfo.privacy.isEmpty || AppInfo.privacyURL != nil,
-                      support: Bool = !AppInfo.support.isEmpty || AppInfo.supportURL != nil || AppInfo.supportEmail != nil)
+                      support: Bool = AppInfo.supportURL != nil || AppInfo.supportEmail != nil)
         -> [(header: String?, items: [SettingsCategory])] {
         zip(headers, groups).map { header, group in
             (header, group.filter {
@@ -39,6 +39,7 @@ enum SettingsCategory: CaseIterable, Hashable {
         case .display: "Display and HDR"
         case .haptics: "Haptics and sound"
         case .storage: "Storage"
+        case .guide: "Help guide"
         case .support: "Support"
         case .privacy: "Privacy"
         case .moreApps: "More apps"
@@ -53,6 +54,7 @@ enum SettingsCategory: CaseIterable, Hashable {
         case .display: .screen
         case .haptics: .haptics
         case .storage: .reel
+        case .guide: .book
         case .support: .speech
         case .privacy: .lock
         case .moreApps: .contact
@@ -150,7 +152,7 @@ struct SettingsScreen: View {
         case .display: hdrOnScreen ? "HDR on" : "HDR off"
         case .haptics: clicks ? "Clicks on" : "Clicks off"
         case .storage: bytes.map(Self.bytes) ?? ""
-        case .support, .privacy, .moreApps: ""
+        case .guide, .support, .privacy, .moreApps: ""
         case .about: version
         }
     }
@@ -403,6 +405,7 @@ struct SettingsScreen: View {
         case .display: display
         case .haptics: haptics
         case .storage: storage
+        case .guide: GuidePage(foldable: hinged) { Preferences.firstRunDone = false; onClose() }
         case .support: support
         case .privacy: privacy
         case .moreApps: moreApps
@@ -633,21 +636,6 @@ struct SettingsScreen: View {
 
     private var support: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if !AppInfo.support.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    sectionLabel("Questions")
-                    SettingsGroup {
-                        ForEach(AppInfo.support) { s in
-                            DisclosureGroup {
-                                Text(s.body).foregroundStyle(ControlStyle.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14)
-                            } label: {
-                                Text(s.title).font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text).padding(.vertical, 14)
-                            }
-                            .disclosureGroupStyle(AnswerStyle())
-                        }
-                    }
-                }
-            }
             SettingsGroup {
                 if let email = AppInfo.supportEmail, let mail = Self.supportMail(to: email, version: AppInfo.version, device: Self.device) {
                     actionRow("Email support", symbol: .postcard) { openURL(mail) }
@@ -745,10 +733,6 @@ struct SettingsScreen: View {
             }
             SettingsGroup {
                 rateRow
-                actionRow("Show the tour again", symbol: .reset, hint: "Closes Settings") {
-                    Preferences.firstRunDone = false
-                    onClose()
-                }
             }
         }
         .task { let rows = await gallery.colourAccuracy(); if !Task.isCancelled { colourRows = rows } }
@@ -786,7 +770,7 @@ struct DisplayPage: View {
 }
 
 /// A question whose answer slides out from under it, with the app's own arrow turning down.
-private struct AnswerStyle: DisclosureGroupStyle {
+struct AnswerStyle: DisclosureGroupStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -807,7 +791,7 @@ private struct AnswerStyle: DisclosureGroupStyle {
 }
 
 /// A plate of rows with hairlines between them, as the mockup's groups are.
-private struct SettingsGroup<Content: View>: View {
+struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {

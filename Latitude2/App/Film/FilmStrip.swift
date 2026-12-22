@@ -261,11 +261,13 @@ struct ScaleFace: View, Animatable {
     let stops: [Stop], item: FilmControl, pitch: CGFloat
     /// The ends the keys cover.
     var inset: CGFloat = 0, degrees = 0.0
+    /// Every stop as a word, however many there are.
+    var words = false
     nonisolated var animatableData: Double { get { position } set { position = newValue } }
 
     var body: some View {
         Canvas { c, size in
-            let mid = size.width / 2, reach = Int(mid / pitch) + 1, here = Int(position.rounded()), few = stops.count <= 8 || item == .film
+            let mid = size.width / 2, reach = Int(mid / pitch) + 1, here = Int(position.rounded()), few = words || stops.count <= 8 || item == .film
             guard !stops.isEmpty else { return }
             let ids = FilmStock.all, named = few ? [] : Self.named(stops, pitch: pitch)
             for i in max(0, here - reach)...max(0, min(stops.count - 1, max(0, here + reach))) where stops.indices.contains(i) && (few || stops[i].value != nil) {

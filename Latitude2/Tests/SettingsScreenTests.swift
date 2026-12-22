@@ -38,9 +38,9 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testCategoriesInOrderAndGroupedAsTheMockup() {
-        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Camera Control", "Front screen", "Display and HDR", "Haptics and sound", "Storage",
+        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Camera Control", "Front screen", "Display and HDR", "Haptics and sound", "Storage", "Help guide",
                                                                 "Support", "Privacy", "More apps", "About"])
-        XCTAssertEqual(SettingsCategory.groups, [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
+        XCTAssertEqual(SettingsCategory.groups, [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.guide, .support, .privacy, .moreApps], [.about]])
         XCTAssertEqual(SettingsCategory.groups.flatMap { $0 }, SettingsCategory.allCases)    // every category is in a plate, once
         XCTAssertEqual(SettingsCategory.headers.count, SettingsCategory.groups.count)
     }
@@ -48,11 +48,11 @@ final class SettingsScreenTests: XCTestCase {
     /// The front screen only on a foldable; More apps, Privacy and Support only once AppInfo has something for them.
     func testCategoriesShownOnlyWhenTheyHaveSomethingToShow() {
         let bare = SettingsCategory.shown(hinged: false, button: false, apps: false, privacy: false, support: false)
-        XCTAssertEqual(bare.map(\.items), [[.controls, .display], [.haptics, .storage], [.about]])
-        XCTAssertEqual(bare.map(\.header), ["Camera", "This phone", nil])
+        XCTAssertEqual(bare.map(\.items), [[.controls, .display], [.haptics, .storage], [.guide], [.about]])
+        XCTAssertEqual(bare.map(\.header), ["Camera", "This phone", "Help", nil])
         let all = SettingsCategory.shown(hinged: true, button: true, apps: true, privacy: true, support: true)
         XCTAssertEqual(all.map(\.items), SettingsCategory.groups)
-        XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.privacy])
+        XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.guide, .privacy])
     }
 
     func testDisplayAndHDRIsACategoryRightAfterTheFrontScreen() throws {

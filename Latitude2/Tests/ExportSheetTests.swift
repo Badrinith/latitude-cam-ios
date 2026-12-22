@@ -51,7 +51,7 @@ final class ExportSheetTests: XCTestCase {
         XCTAssertEqual(ExportSheet.formatLine(.wideColour, .heif10), "HEIF 10-bit")
     }
     func testTheHelpTextNamesHDR() {
-        XCTAssertTrue(AppInfo.support.contains { $0.body.contains("Web, Wide colour, HDR or Print") })
+        XCTAssertTrue(Guide.groups.flatMap(\.topics).contains { $0.steps.contains("Choose Web, Wide colour, HDR or Print.") })
     }
 
     /// The sheet in a window, as VoiceOver sees it.

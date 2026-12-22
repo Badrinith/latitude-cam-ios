@@ -2,34 +2,75 @@ import AVFoundation
 import LatitudeKit
 import SwiftUI
 
-/// The tour, shown once to a new user (and again when Settings replays it): a page for each of the camera's main features, where the
+/// The tour, shown once to a new user (and again when Settings replays it): a page for each of the app's features, where the
 /// feature itself plays and can be tried, ending on the camera permission where it has not been asked. The camera screen holds the feed
 /// until it closes.
 struct FirstRunScreen: View {
     enum Page: Int, CaseIterable, Identifiable {
-        case films, pro, shutter, gallery, lenses, duo, camera
+        case films, pro, auto, focus, shutter, timer, lenses, helpers, button, gallery, edit, areas, repair, looks, duo, help, camera
 
         var id: Int { rawValue }
         var title: String {
             switch self {
             case .films: "Load a film"
             case .pro: "The film is the camera"
+            case .auto: "Or let it drive"
+            case .focus: "Poke the duck"
             case .shutter: "Rest, then shoot"
-            case .gallery: "Change your mind later"
+            case .timer: "Run for it"
             case .lenses: "Step closer"
+            case .helpers: "Cheat a little"
+            case .button: "A button with ambitions"
+            case .gallery: "Change your mind later"
+            case .edit: "One dial, no panic"
+            case .areas: "Only the duck"
+            case .repair: "What crumb?"
+            case .looks: "Steal your own look"
             case .duo: "Made for the Duo"
+            case .help: "Lost? Ask the duck"
             case .camera: "Allow the camera"
             }
         }
         var text: String {
             switch self {
-            case .films: "Every film has its own colour and grain. Tap the film cartridge under the picture to load another."
-            case .pro: "Tap a hole in the film’s edge to open its scale, or hold it and slide. Pull the film sideways for more, or up for everything. A leaves it all to the camera."
-            case .shutter: "Hold a finger on the shutter to lock light and focus. Lift to shoot, or slide off to let it go."
-            case .gallery: "Pull the film back to see what you took. Your negatives are always kept: open a roll and develop any frame again on another film."
-            case .lenses: "Tap a lens round the shutter, or slide between them. The flower is Macro, for things a few centimetres away."
-            case .duo: "Stand it half open like a laptop, or open it flat for the whole picture. The front screen can show people how they look."
+            case .films: "Tap the film cartridge under the picture and slide. Every film has its own colour and grain. The duck is Gerald. He models for bread."
+            case .pro: "Tap a hole in the film’s edge to open its scale, or hold it and slide. Pull the film sideways for more, or up for everything. Yes, the holes are the buttons."
+            case .auto: "Tap A and the camera sets everything, while you think about lunch. Tap A again and your own settings come back."
+            case .focus: "Tap what should be sharp. Slide across the picture for lighter or darker. Gerald would like it known that he is ticklish."
+            case .shutter: "Hold a finger on the shutter to lock light and focus. Lift to shoot, or slide off to let it go. Blinkers never see it coming."
+            case .timer: "Timer gives you 3 or 10 seconds to waddle into the picture. Bracket takes three: darker, normal and lighter. One of them will be your good side."
+            case .lenses: "Tap a lens round the shutter, or slide between them. At 8× you can see what Gerald really thinks of you. The flower is Macro, for things a few centimetres away."
+            case .helpers: "Pull the film up for a grid and level, a histogram, stripes on what is too bright and red edges on what is sharp. The photo never tells."
+            case .button: "Slide on Camera Control for zoom, light and film, and press it to shoot. Settings, Camera Control changes its job description."
+            case .gallery: "Pull the film back to see what you took. Your negatives are always kept, so any frame can be developed again on another film. Regret is optional."
+            case .edit: "Tap Edit, pick a tool and turn the dial. Swipe up or down on the photo for the next tool. Hold the photo to see how far you have come."
+            case .areas: "Edit one part: a subject, an oval, a gradient, one colour, or whatever you paint. Everything else minds its own business."
+            case .repair: "Find dust heals the specks by itself. Tap a spot and it was never there. Clone copies things, so one duck can become two. Please don’t tell Gerald."
+            case .looks: "Save an edit as a look, put it on other photos or send it to a friend. Then export for the web, wide colour, HDR or print."
+            case .duo: "Stand it half open like a laptop, or open it flat for the whole picture. The front screen can show people how they look, so they can stop asking."
+            case .help: "Settings, Help guide has every feature with a moving example, and answers to the usual questions. This tour lives there too."
             case .camera: "Film-Prograph needs the camera to take pictures. There is no account, and your photos stay on this iPhone."
+            }
+        }
+        var demo: Demo {
+            switch self {
+            case .films: .film
+            case .pro: .edge
+            case .auto: .auto
+            case .focus: .focus
+            case .shutter: .shutter
+            case .timer: .timer
+            case .lenses: .lens
+            case .helpers: .helpers
+            case .button: .button
+            case .gallery: .roll
+            case .edit: .edit(.first)
+            case .areas: .edit(.areas)
+            case .repair: .edit(.repair)
+            case .looks: .look
+            case .duo: .duo
+            case .help: .ask
+            case .camera: .mark
             }
         }
     }
@@ -45,9 +86,9 @@ struct FirstRunScreen: View {
     /// Until it has been seen, or Settings asks for it again.
     static func shouldShow(done: Bool) -> Bool { !done }
 
-    /// The pages: the Duo's only on a foldable, the permission only while the camera has not been asked.
-    static func pages(duo: Bool, askCamera: Bool) -> [Page] {
-        Page.allCases.filter { ($0 != .duo || duo) && ($0 != .camera || askCamera) }
+    /// The pages: the Duo's only on a foldable, the button's only on a phone that has it, the permission only while the camera has not been asked.
+    static func pages(duo: Bool, askCamera: Bool, button: Bool = ButtonMode.hasButton) -> [Page] {
+        Page.allCases.filter { ($0 != .duo || duo) && ($0 != .camera || askCamera) && ($0 != .button || button) }
     }
 
     /// The stage's black, the launch screen's own, so one opens onto the other.
@@ -78,12 +119,19 @@ struct FirstRunScreen: View {
                 }
             } else {
                 VStack(spacing: 14) {
-                    if !typeSize.isAccessibilitySize { demo.padding(.top, 12).frame(minHeight: 150) }
-                    words.layoutPriority(1)
+                    if typeSize.isAccessibilitySize {       // the largest words first; the example where it still fits
+                        ViewThatFits(in: .vertical) {
+                            VStack(spacing: 14) { demo.frame(minHeight: 220); copy.id(page).transition(turns) }
+                            words
+                        }
+                    } else {
+                        demo.padding(.top, 12).frame(minHeight: 150)
+                        words.layoutPriority(1)
+                    }
                     foot
                 }
                 .padding(.horizontal, 20).padding(.bottom, 4)
-                .frame(maxHeight: .infinity, alignment: .bottom)      // without the demo (large type) the page still fills the screen
+                .frame(maxHeight: .infinity, alignment: .bottom)      // without the demo the page still fills the screen
             }
         }
         .background { Self.stage.ignoresSafeArea().contentShape(.rect).gesture(swipe) }
@@ -103,7 +151,7 @@ struct FirstRunScreen: View {
     }
 
     private var demo: some View {
-        ZStack { TourDemo(page: page).id(page).transition(turns) }
+        ZStack { TourDemo(demo: page.demo).id(page).transition(turns) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityHidden(true)      // the words say it
     }
@@ -130,7 +178,7 @@ struct FirstRunScreen: View {
     /// Where the tour is, as a film that moves on a mark a page; then the main key and, under it, the way past.
     private var foot: some View {
         VStack(spacing: 8) {
-            ScaleFace(position: Double(index), stops: pages.indices.map { Stop(label: "\($0 + 1)", value: 0, isWhole: true) }, item: .format, pitch: 52)
+            ScaleFace(position: Double(index), stops: pages.indices.map { Stop(label: "\($0 + 1)", value: 0, isWhole: true) }, item: .format, pitch: 52, words: true)
                 .background(Film.base).frame(height: 46).clipShape(.rect(cornerRadius: 6))
                 .animation(Motion.of(Motion.settle, reduceMotion), value: index)
                 .contentShape(.rect).gesture(swipe)
