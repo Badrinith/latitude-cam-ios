@@ -39,6 +39,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private(set) var roll: Roll?
     private(set) var frame = 0
     private(set) var developing = 0
+    /// Photographs taken in from the locked camera this launch, for what shows the newest ones.
+    private(set) var takenIn = 0
     /// A shot is between the shutter and the store: the roll must not change under it.
     private(set) var firing = false
     /// `start()` has counted the current roll's frames; until then `frame` is not known.
@@ -76,6 +78,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private var rolls: RollBook { darkroom.rolls }
     private var library: PhotoLibrary { darkroom.library }
     private var exporter: Exporter { darkroom.exporter }
+    /// Where the phone is, for the frame's record: nil unless location is on.
+    @ObservationIgnored var whereabouts: @MainActor () -> Place? = { Whereabouts.shared.place }
     @ObservationIgnored private let freeSpace: @Sendable () -> Int64
     @ObservationIgnored private let now: @Sendable () -> Date
     /// The share of a RAW's pixels that clipped; nil when it cannot be read.
@@ -193,6 +197,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: Set(still.files.keys),
                          processed: Set(still.files.keys).isDisjoint(with: [.sensorRAW, .proRAW]), photosAssetID: nil)
             made.white = white
+            made.place = whereabouts()
             n = made
             try await store.add(n, files: still.files, moving: true)
         } catch {
@@ -212,6 +217,32 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         develop(n, frame: shot, metadata: still.metadata)
         return finish(.saved(frame: shot))
+    }
+
+    /// Puts the photographs taken on a locked phone (LockedCamera) on the current roll with its film, oldest first, and queues them for
+    /// Photos like any other shot. True when nothing is left behind, so the folder may be thrown away: a file that could not be kept
+    /// stays where it is for the next launch, as it is the only copy.
+    func takeIn(_ folder: URL) async -> Bool {
+        guard let all = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return false }
+        let files = all.filter { $0.pathExtension == "heic" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var keptAll = true
+        for file in files {
+            do {
+                let roll = try await currentRoll()
+                var recipe = Recipe.neutral
+                recipe.film = .picking(FilmStock.stock(id: roll.stockID))
+                let at = Double(file.deletingPathExtension().lastPathComponent).map { Date(timeIntervalSince1970: $0 / 1000) } ?? now()   // named by its time
+                var n = Negative(id: UUID(), rollID: roll.id, shotAt: at, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
+                n.place = Place(file: file, at: at)
+                try await store.add(n, files: [.processed: file], moving: true)
+                frame += 1; takenIn += 1
+            } catch {
+                log.error("a photograph from the locked camera could not be kept: \(error, privacy: .public)")
+                keptAll = false
+            }
+        }
+        if !files.isEmpty { await resume() }
+        return keptAll
     }
 
     /// Reads the RAW's lost highlights in the background and keeps them on the negative; the live meter's limit moves a third of the way
@@ -361,7 +392,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         let source = Source.chosen(for: n)
         // Nil if the file cannot be found or read; the export below then fails and is logged.
         let file = try? await store.url(for: source.layer, of: n.id)
-        let metadata = metadata ?? file.flatMap { Self.metadata(of: $0, shotAt: n.shotAt) }
+        let metadata = metadata.map { Self.adding(n, to: $0) } ?? file.flatMap { Self.metadata(of: $0, for: n) }
         let heif = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-develop-\(UUID().uuidString).heic")
         defer { try? FileManager.default.removeItem(at: heif) }
         do {
@@ -409,8 +440,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// The capture's metadata read back from a kept file's own EXIF and TIFF tags; a tag the file lacks stays nil.
-    /// Nil when the file has neither dictionary. The date is the file's, with its offset, else `shotAt`.
-    nonisolated static func metadata(of url: URL, shotAt: Date) -> CaptureMetadata? {
+    /// Nil when the file has neither dictionary. The date is the file's, with its offset, else the record's. The film and the place are the record's.
+    nonisolated static func metadata(of url: URL, for n: Negative) -> CaptureMetadata? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
@@ -418,21 +449,28 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         guard exif != nil || tiff != nil else { return nil }
         func number(_ key: CFString) -> Double? { (exif?[key] as? NSNumber)?.doubleValue }
 
-        var zone = TimeZone.current, date = shotAt
+        var zone = TimeZone.current, date = n.shotAt
         if let offset = exif?[kCGImagePropertyExifOffsetTimeOriginal] as? String, let parsed = Self.zone(offset) { zone = parsed }
         if let text = exif?[kCGImagePropertyExifDateTimeOriginal] as? String {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
             f.timeZone = zone; f.dateFormat = "yyyy:MM:dd HH:mm:ss"
-            date = f.date(from: text) ?? shotAt
+            date = f.date(from: text) ?? n.shotAt
         }
         let iso = (exif?[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber])?.first?.doubleValue
-        return CaptureMetadata(shotAt: date, timeZone: zone, exposureSeconds: number(kCGImagePropertyExifExposureTime), iso: iso,
+        var made = CaptureMetadata(shotAt: date, timeZone: zone, exposureSeconds: number(kCGImagePropertyExifExposureTime), iso: iso,
                                fNumber: number(kCGImagePropertyExifFNumber), focalLengthMM: number(kCGImagePropertyExifFocalLength),
                                lensModel: exif?[kCGImagePropertyExifLensModel] as? String,
                                make: tiff?[kCGImagePropertyTIFFMake] as? String ?? "Apple",
                                // shortcut: CaptureMetadata needs a model; a file without one gets an empty model tag.
                                model: tiff?[kCGImagePropertyTIFFModel] as? String ?? "")
+        made.readTags(properties[kCGImagePropertyExifDictionary] as? [String: Any] ?? [:])
+        return adding(n, to: made)
+    }
+    private nonisolated static func adding(_ n: Negative, to m: CaptureMetadata) -> CaptureMetadata {
+        var m = m
+        m.film = "\(FilmStock.stock(id: n.recipe.film.stockID).name), \(Int((min(max(n.recipe.film.strength, 0), 1) * 100).rounded()))%"; m.place = n.place
+        return m
     }
 
     /// "+05:30" or "-08:00" as a time zone.

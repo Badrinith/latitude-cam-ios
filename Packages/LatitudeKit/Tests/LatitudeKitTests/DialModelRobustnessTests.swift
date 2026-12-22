@@ -92,16 +92,16 @@ final class DialModelRobustnessTests: XCTestCase {
         XCTAssertEqual(m.endDrag(velocity: .nan, reduceMotion: false), []); XCTAssertFalse(m.isCoasting)
         _ = m.beginDrag(); _ = m.endDrag(velocity: 900, reduceMotion: false)
         for x in [Double.nan, .infinity, -.infinity] { _ = m.coast(seconds: x) }
-        XCTAssertTrue(m.rotation.isFinite); XCTAssertTrue(m.turn.isFinite)
+        XCTAssertTrue(m.position(of: .shutter).isFinite); XCTAssertTrue(m.turn.isFinite)
     }
 
     func testAnEmptyOrMissingLadderNeverMoves() {
         var m = DialModel(ladders: [.aperture: .aperture(stops: [])], lit: .aperture)
         XCTAssertEqual(m.stop.label, ""); _ = m.beginDrag()
         XCTAssertEqual(m.drag(byDegrees: 30), [.wall]); XCTAssertEqual(m.step(2), [.wall])
-        XCTAssertEqual(m.endDrag(velocity: 900, reduceMotion: false), []); XCTAssertFalse(m.isCoasting); XCTAssertEqual(m.rotation, 0)
+        XCTAssertEqual(m.endDrag(velocity: 900, reduceMotion: false), []); XCTAssertFalse(m.isCoasting); XCTAssertEqual(m.position(of: m.lit), 0)
         XCTAssertEqual(m.light(.focus), [.keyClick]); XCTAssertEqual(m.stop.label, "")
-        _ = m.beginDrag(); XCTAssertEqual(m.drag(byDegrees: 30), [.wall]); XCTAssertEqual(m.rotation, 0)
+        _ = m.beginDrag(); XCTAssertEqual(m.drag(byDegrees: 30), [.wall]); XCTAssertEqual(m.position(of: m.lit), 0)
         XCTAssertEqual(m.setAllowed([3], for: .focus), [])
     }
 

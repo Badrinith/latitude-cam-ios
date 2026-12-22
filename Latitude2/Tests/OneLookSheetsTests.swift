@@ -4,19 +4,7 @@ import LatitudeKit
 
 /// The words and choices the one-look sheets (Negative, Film, Export, Recipes) draw.
 @MainActor final class OneLookSheetsTests: XCTestCase {
-    func testTheFilmRowsSayTheFitInThirdsOfAStop() {
-        XCTAssertEqual(FilmSheet.fitText(Fit(scene: -3...3, film: -5...5)), "FITS")
-        XCTAssertEqual(FilmSheet.fitText(Fit(scene: -3...6, film: -5...5)), "+1 OVER")
-        XCTAssertEqual(FilmSheet.fitText(Fit(scene: -3...7.33, film: -5...5)), "+2⅓ OVER")
-        XCTAssertEqual(FilmSheet.fitText(Fit(scene: -5.67...3, film: -5...5)), "\u{2212}⅔ UNDER")
-        XCTAssertEqual(FilmSheet.fitText(Fit(scene: -3...3, film: -5...5, lost: 0.02)), "LOST")   // the sensor clipped: no film holds it
-    }
 
-    func testAFilmRowsCaptionNamesItsFamilyCharacterAndLatitude() {
-        let stock = FilmStock.stock(id: "harvest-200"), band = stock.latitude()
-        XCTAssertEqual(FilmSheet.caption(stock),
-                       "\(stock.family.rawValue) · [\(Int((band.upperBound - band.lowerBound).rounded()))]".uppercased())
-    }
 
     private func modelled(_ id: String, cleared: Bool) -> FilmStock {
         let c: [[Double]] = [[-3, 0.1], [-1, 0.4], [0, 0.8], [2, 1.8]]
@@ -26,15 +14,6 @@ import LatitudeKit
         return FilmStock.stock(id: id).attaching([m])
     }
 
-    func testCountLine() {
-        let all = FilmStock.all
-        XCTAssertEqual(FilmSheet.countLine(all), "21 stocks · in the style of, not a match")
-        let one = [modelled("petal-160", cleared: true)] + all.filter { $0.id != "petal-160" }
-        XCTAssertEqual(FilmSheet.countLine(one), "21 stocks · 1 modelled on their film, the rest in the style of")
-        let notCleared = [modelled("petal-160", cleared: false)] + all.filter { $0.id != "petal-160" }
-        XCTAssertEqual(FilmSheet.countLine(notCleared), "21 stocks · in the style of, not a match")
-        XCTAssertEqual(FilmSheet.speed(one[0]), "ISO 400")   // a modelled stock reads the real film's speed from its name
-    }
 
     /// The built-in looks name their stocks by id, so a stock renamed to its real film is still found, not Neutral 200.
     func testBuiltInLooksFindTheirStockWhenItIsModelled() {
@@ -52,7 +31,7 @@ import LatitudeKit
         XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: false)] + FilmStock.all), style)
         XCTAssertEqual(AppInfo.filmStyle([modelled("petal-160", cleared: true)] + FilmStock.all),
                        "Most films are in the style of classic stocks; a few are modelled on the real film and named for it.")
-        XCTAssertTrue(AppInfo.support.contains { $0.title == "Changing film" && $0.body.contains(AppInfo.filmStyle(FilmStock.all)) })
+        XCTAssertTrue(AppInfo.support.contains { $0.body.contains(AppInfo.filmStyle(FilmStock.all)) })
     }
 
     func testRecipesKeepTheID() throws {
@@ -65,7 +44,7 @@ import LatitudeKit
     }
 
     func testTheNegativesBracketNamesWhatTheFilmHolds() {
-        XCTAssertEqual(NegativeSheet.bracket(FilmStock.stock(id: "harvest-200"), band: -6.2...4.9), "HARVEST 200 HOLDS 11 ST")
+        XCTAssertEqual(NegativeSheet.bracket(FilmStock.stock(id: "harvest-200"), band: -6.2...4.9), "Harvest 200 holds 11 stops")
     }
 
     func testWideColoursKeyIsShortAndTheOthersKeepTheirNames() {
@@ -78,7 +57,8 @@ import LatitudeKit
         XCTAssertTrue(RecipesSheet.applied(look, on: frame))
         frame.exposure = 0.2
         XCTAssertFalse(RecipesSheet.applied(look, on: frame))
-        XCTAssertEqual(RecipesSheet.caption(count: 1), "1 look · film and edits")
+        XCTAssertEqual(RecipesSheet.caption(count: 1), "1 look, film and edits")
+        XCTAssertEqual(RecipesSheet.caption(count: 0), "Film and edits", "the built-in looks are there, so not \"0 looks\"")
     }
 
     func testAPreviewKeepsThisFramesCropAndSpotsNotTheRecipes() throws {
@@ -119,7 +99,7 @@ import LatitudeKit
         XCTAssertEqual(RecipesSheet.firstKind([mine, sent]), .mine)
         XCTAssertEqual(RecipesSheet.firstKind([sent]), .shared)
         XCTAssertEqual(RecipesSheet.firstKind([]), .builtIn)
-        XCTAssertEqual(RecipesSheet.caption(count: 6, shared: 2), "6 looks · 2 shared with you")
+        XCTAssertEqual(RecipesSheet.caption(count: 6, shared: 2), "6 looks, 2 shared with you")
     }
 
     func testBuiltInLooksHaveTheirOwnFilmsAndNames() {

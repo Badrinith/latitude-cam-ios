@@ -5,6 +5,8 @@ import Metal
 import Observation
 import os
 import QuartzCore
+import simd
+import Vision
 
 /// The editor's live picture. The negative is decoded once by `open`; each `show` re-runs only the render graph, into the
 /// attached layer's next drawable (or, with no layer, an offscreen texture of the decode's scale and the canvas's shape). One render at a time:
@@ -209,6 +211,68 @@ import QuartzCore
         guard let ci = CIImage(mtlTexture: texture, options: [.colorSpace: displayP3]) else { return nil }
         let upright = ci.oriented(.downMirrored)    // texture rows run top first, Core Image's run bottom first
         return context.createCGImage(upright, from: upright.extent, format: .RGBA8, colorSpace: displayP3)
+    }
+
+    // MARK: Worked out from the picture
+
+    /// The temperature and tint that turn the colour at `p` (normalised to the upright source) grey; nil for black, or before the negative is open.
+    func white(at p: SIMD2<Double>) async -> (kelvin: Double, tint: Double)? {
+        guard let negative, let rgb = await colour(at: p) else { return nil }
+        let shot = negative.asShot
+        return await Task.detached { PictureHelp.white(rgb, asShot: shot) }.value
+    }
+
+    /// The hue at `p` in OKLCH degrees, with `recipe`'s white balance; nil where the picture is near grey.
+    func hue(at p: SIMD2<Double>, _ recipe: Recipe) async -> Double? {
+        guard let negative, let rgb = await colour(at: p) else { return nil }
+        let c = OKLab.lch(WhiteBalance.matrix(asShot: negative.asShot, temperature: recipe.temperature, tint: recipe.tint) * SIMD3<Float>(rgb))
+        return c.y.isFinite && c.y > 0.03 * max(c.x, 0.05) ? Double(c.z) : nil
+    }
+
+    private func colour(at p: SIMD2<Double>) async -> SIMD3<Double>? {
+        guard let negative else { return nil }
+        let gpu = gpu
+        return await Task.detached(priority: .userInitiated) { try? negative.colour(at: p, gpu: gpu) }.value
+    }
+
+    /// The depth at `p`, 0 the farthest and 1 the nearest; nil for a photo without depth.
+    func depth(at p: SIMD2<Double>) -> Double? {
+        guard let t = mattes.depth, t.pixelFormat == .r16Float, (0...1).contains(p.x), (0...1).contains(p.y) else { return nil }
+        var v: Float16 = 0
+        t.getBytes(&v, bytesPerRow: 2, from: MTLRegionMake2D(min(t.width - 1, Int(p.x * Double(t.width))), min(t.height - 1, Int(p.y * Double(t.height))), 1, 1), mipmapLevel: 0)
+        return Double(v)
+    }
+
+    /// The straighten that levels `recipe`'s picture, in degrees; nil when no horizon is seen.
+    func level(_ recipe: Recipe) async -> Double? {
+        var r = recipe; r.crop.straighten = 0; r.masks = []; r.film.grain = 0
+        guard let image = await thumbnails([r], longEdge: 1024).first ?? nil else { return nil }
+        return await Task.detached(priority: .userInitiated) { Self.level(image) }.value
+    }
+
+    nonisolated static func level(_ image: CGImage) -> Double? {
+        let ask = VNDetectHorizonRequest()
+        try? VNImageRequestHandler(cgImage: image).perform([ask])
+        guard let a = ask.results?.first?.angle else { return nil }
+        let d = -Double(a) * 180 / .pi          // Vision's angle is the horizon's own tilt; the crop turns it back
+        return abs(d) <= 45 ? (d * 10).rounded() / 10 : nil
+    }
+
+    // MARK: The film's wash
+
+    /// The layer over the canvas that holds the last picture while the new one spreads under it.
+    @ObservationIgnored weak var washLayer: CAMetalLayer?
+
+    /// Draws `recipe` once into the wash layer; false when it could not, and the change is then made at once.
+    func hold(_ recipe: Recipe) async -> Bool {
+        guard let negative, let layer = washLayer, layer.drawableSize.width > 0, let drawable = layer.nextDrawable(),
+              let cb = gpu.developQueue.makeCommandBuffer(),
+              (try? developer.encode(negative, recipe: recipe, into: drawable.texture, on: cb, crop: false, mattes: mattes, display: hdr ? .screen : .sdr)) != nil else { return false }
+        cb.present(drawable)
+        return await withCheckedContinuation { c in
+            cb.addCompletedHandler { @Sendable cb in c.resume(returning: cb.status == .completed) }
+            cb.commit()
+        }
     }
 
     /// Returns once no render is on the GPU and none can start now.

@@ -65,15 +65,15 @@ struct GalleryScreen: View {
 
 /// The gallery's look, from the mockup.
 enum GalleryStyle {
-    static let background = Color(hex: 0x05070A)
+    static let background = Color(hex: 0x050505)
     static let plate = ControlStyle.plate
     static let text = ControlStyle.text
     static let labelColour = ControlStyle.muted
     static let quietColour = ControlStyle.muted
-    static let label = Font.system(.caption2, design: .monospaced).weight(.semibold)   // 11 pt, scaling with Dynamic Type
-    static let title = Font.largeTitle.bold()
-    /// A pushed page's title: 28 pt in the mockup, scaling with Dynamic Type.
-    static let pageTitle = Font.title.bold()
+    static let label = Font.footnote.weight(.medium)
+    static let title = Barrel.title(26)
+    /// A pushed page's and a sheet's title.
+    static let pageTitle = Barrel.title(21)
 
     /// Pixels for a picture shown `points` tall, rounded up to a multiple of 64 so similar sizes share one cached develop.
     static func longEdge(points: CGFloat, scale: CGFloat) -> Int {
@@ -83,9 +83,9 @@ enum GalleryStyle {
 }
 
 extension Text {
-    /// The small monospaced capitals the mockup uses for every label.
+    /// Every small label: SF in sentence case, one size and one grey.
     func galleryLabel(_ colour: Color = GalleryStyle.labelColour) -> some View {
-        font(GalleryStyle.label).tracking(0.66).foregroundStyle(colour)
+        font(GalleryStyle.label).foregroundStyle(colour)
     }
 }
 
@@ -100,20 +100,23 @@ struct RowStack<Content: View>: View {
     }
 }
 
-/// Every back, close and bar key: a 21 pt glyph on a 48 pt glass circle, the same everywhere, easy to see and to hit.
+/// Every back, close and bar key: a 26 pt mark on a 48 pt metal circle, the same everywhere, easy to see and to hit.
 struct BarGlyph: View {
-    static let size = CameraLayout.toolSide     // every round key in the app is the camera's tool size
-    let symbol: String, label: String
+    static let size = ControlStyle.keySide     // every round key in the app is the camera's tool size
+    /// Beside a page's 16 pt margin, so the 24 pt mark, not the clear circle round it, lines up with the titles and plates below.
+    static let inset: CGFloat = 10, margin = 16 - inset
+    let symbol: Mark, label: String
     var hint = ""
     let action: () -> Void
     @Environment(\.sideStrip) private var strip
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.feel) private var feel
 
     var body: some View {
         // On the Duo the key goes to the side strip (SideStripHost); here it leaves nothing.
         if strip {
             Color.clear.frame(width: 0, height: 0)
-                .preference(key: StripKeys.self, value: [StripKey(id: symbol + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
+                .preference(key: StripKeys.self, value: [StripKey(id: symbol.rawValue + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
         } else {
             key
         }
@@ -121,17 +124,16 @@ struct BarGlyph: View {
 
     private var key: some View {
         Button(action: action) { Self.face(symbol) }
-        .buttonStyle(.plain)
-        .foregroundStyle(ControlStyle.text)
-        .instrumentGlass(in: .circle, interactive: true)
+        .buttonStyle(PressStyle(onPress: { feel(.keyClick) }))
+        .frame(width: Self.size, height: Self.size)
         .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }
 
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
-    static func face(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).frame(width: size, height: size).contentShape(.circle)
+    static func face(_ symbol: Mark) -> some View {
+        CameraMark(symbol).frame(width: size, height: size).contentShape(.circle)
     }
 }
 
@@ -142,17 +144,17 @@ struct PageHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            BarGlyph(symbol: "chevron.left", label: backLabel, action: back)
+            BarGlyph(symbol: .back, label: backLabel, action: back)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(GalleryStyle.pageTitle).tracking(-0.56).foregroundStyle(ControlStyle.text).lineLimit(2).minimumScaleFactor(0.7)
-                Text(caption).galleryLabel().lineLimit(3).minimumScaleFactor(0.7)
+                Text(title).font(GalleryStyle.pageTitle).foregroundStyle(ControlStyle.text).lineLimit(2).minimumScaleFactor(0.7)
+                if !caption.isEmpty { Text(caption).galleryLabel().lineLimit(3).minimumScaleFactor(0.7) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.horizontal, 12).padding(.vertical, 4)
+        .padding(.horizontal, BarGlyph.margin).padding(.vertical, 4)
     }
 }
 
@@ -165,13 +167,13 @@ struct GalleryBar<Centre: View, Trailing: View>: View {
     var body: some View {
         ZStack {
             HStack {
-                BarGlyph(symbol: "chevron.left", label: backLabel, action: back)
+                BarGlyph(symbol: .back, label: backLabel, action: back)
                 Spacer(minLength: 0)
                 trailing
             }
             centre
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, BarGlyph.margin)
         .padding(.vertical, 4)
     }
 }
@@ -197,27 +199,27 @@ struct ClipDot: View {
     }
 }
 
-/// A small monospaced capital badge, in the mockup's four kinds.
+/// A small badge, in four kinds.
 struct Badge: View {
     enum Kind { case plain, lit, outline, clip }
     let text: String
     var kind = Kind.plain
-    var symbol: String?
+    var symbol: Mark?
     var clipDot = false
 
     var body: some View {
         HStack(spacing: 5) {
             if clipDot { ClipDot(size: 12, ringed: false) }
-            if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .bold)) }
-            Text(text).font(.system(.caption2, design: .monospaced).weight(.bold)).tracking(0.66).textCase(.uppercase)
+            if let symbol { CameraMark(symbol, size: 12) }
+            Text(text).font(.caption.weight(.semibold))
         }
-        .foregroundStyle(kind == .lit ? Color.onAmber : kind == .outline ? ControlStyle.muted : ControlStyle.text)
+        .foregroundStyle(kind == .lit ? Color.onAccent : kind == .outline ? ControlStyle.muted : ControlStyle.text)
         .padding(.horizontal, 9).padding(.vertical, 6)
         .background {
             let shape = RoundedRectangle(cornerRadius: 9)
             switch kind {
             case .plain: shape.fill(ControlStyle.plateRaised)
-            case .lit: shape.fill(Color.amber)
+            case .lit: shape.fill(Color.accentFill)
             case .outline: shape.strokeBorder(ControlStyle.muted, lineWidth: 1)
             case .clip: shape.strokeBorder(Color.red, lineWidth: 1)
             }
@@ -226,60 +228,21 @@ struct Badge: View {
     }
 }
 
-/// A full-width capsule key: amber for the one thing to do next, a raised plate otherwise.
-struct WideKey: View {
-    let title: String
-    var symbol: String?
-    var primary = true
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .semibold)) }
-                Text(title).font(.body.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)     // wraps at large text, never cut short
-            }
-            .foregroundStyle(primary ? Color.onAmber : ControlStyle.text)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background {
-                if primary { SettingsStyle.lit(.capsule) } else { Capsule().fill(ControlStyle.plateRaised) }
-            }
-            .overlay { if primary { LitEdge(shape: Capsule()) } }
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)     // a key stays a key at the largest sizes; its name still grows past xxxL
-    }
-}
-
-/// A lit control's text-coloured edge under Increase Contrast.
-struct LitEdge<S: InsettableShape>: View {
-    let shape: S
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        if contrast == .increased {
-            shape.strokeBorder(ControlStyle.text, lineWidth: ControlStyle.contrastEdge).allowsHitTesting(false)
-        }
-    }
-}
-
 /// A screen with nothing to show yet: a glyph, a title, a sentence and the one thing to do about it.
 struct EmptyState: View {
-    let symbol: String, title: String, message: String, action: String
+    let symbol: Mark, title: String, message: String, action: String
     var primary = true
     let perform: () -> Void
     var second: (title: String, perform: () -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(ControlStyle.muted)
+            CameraMark(symbol, size: 34).foregroundStyle(ControlStyle.muted)
                 .accessibilityHidden(true)
             Text(title).font(.title2.bold()).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)
-            WideKey(title: action, primary: primary, action: perform).padding(.top, 14)
-            if let second { WideKey(title: second.title, primary: false, action: second.perform) }
+            CapsuleKey(title: action, lit: primary, fill: true, action: perform).padding(.top, 14)
+            if let second { CapsuleKey(title: second.title, fill: true, action: second.perform) }
         }
         .padding(24)
         .frame(maxWidth: 360)
@@ -308,7 +271,7 @@ struct FrameThumb: View {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
                 } else if failed {
-                    Image(systemName: "photo").font(.system(size: 17)).foregroundStyle(GalleryStyle.quietColour)
+                    CameraMark(.photo, size: 20).foregroundStyle(GalleryStyle.quietColour)
                 }
             }
             .clipShape(.rect(cornerRadius: corner))
@@ -318,7 +281,7 @@ struct FrameThumb: View {
                 guard edge > 0 else { return }
                 let developed = await images.image(n.id, recipe: n.recipe, source: Source.chosen(for: n), longEdge: edge)
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.25)) { image = developed; failed = developed == nil }
+                withAnimation(Motion.slide) { image = developed; failed = developed == nil }
             }
     }
 }

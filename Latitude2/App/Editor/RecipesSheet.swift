@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The named recipes, as the one-look board: a smoked sheet with Copy this edit and Paste as capsule keys, Mine / Shared / Built in
-/// chips, the chosen kind's recipes as rows on one plate, each with a small picture of this frame in its look (a tap puts one on the frame and closes; More or a long press offers Delete; the look on the frame has the amber edge
+/// chips, the chosen kind's recipes as rows on one plate, each with a small picture of this frame in its look (a tap puts one on the frame and closes; More or a long press offers Delete; the look on the frame has the red edge
 /// and check), Import as a plus key and Save this look, the lit capsule, beside it.
 struct RecipesSheet: View {
     let shelf: RecipeShelf
@@ -60,8 +60,8 @@ struct RecipesSheet: View {
     static func summary(_ r: Recipe) -> String {
         var parts = ["\(FilmStock.stock(id: r.film.stockID).name)", "\(Int((min(max(r.film.strength, 0), 1) * 100).rounded()))%"]
         if r.exposure != 0 { parts.append(Tool.readout(r.exposure, Tool.tools(.light)[0]) + " EV") }
-        if r.film.push != 0 { parts.append("push " + Tool.readout(r.film.push, Tool.tools(.film)[4])) }
-        return parts.joined(separator: " · ")
+        if r.film.push != 0 { parts.append("push " + Tool.readout(r.film.push, Tool.tools(.film)[1])) }
+        return parts.joined(separator: ", ")
     }
 
     /// True when `named` is the look on the frame: putting it on keeps the frame's crop, so the crop is not compared.
@@ -71,7 +71,7 @@ struct RecipesSheet: View {
     }
 
     static func caption(count n: Int, shared: Int = 0) -> String {
-        "\(n) \(n == 1 ? "look" : "looks") · " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
+        n == 0 ? "Film and edits" : "\(n) \(n == 1 ? "look" : "looks"), " + (shared > 0 ? "\(shared) shared with you" : "film and edits")
     }
 
     var body: some View { page }
@@ -116,7 +116,7 @@ struct RecipesSheet: View {
             .scrollIndicators(.hidden)
             .padding(.top, 12)
             HStack(spacing: 12) {
-                RoundKey(symbol: "plus", label: "Import a recipe", hint: "Adds a .latrecipe file from Files.") { importing = true }
+                RoundKey(symbol: .plus, label: "Import a recipe", hint: "Adds a .latrecipe file from Files.") { importing = true }
                 CapsuleKey(title: "Save this look", lit: true, fill: true) { name = ""; naming = true }
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
@@ -148,7 +148,7 @@ struct RecipesSheet: View {
         }
         .task(id: listed.map(\.id) + [ready ? "ready" : ""]) { await render() }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {}
-        .tint(.amber)
+        .tint(.accent)
     }
 
     /// A 64 pt row: the look's swatch (its film, drawn: the sheet has no renderer of the frame), the name over its Mono summary,
@@ -165,7 +165,7 @@ struct RecipesSheet: View {
                     .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(r.name).font(.body.weight(on ? .semibold : .regular)).lineLimit(1)
-                        Text(Self.summary(r.recipe).uppercased()).font(.system(size: 10, weight: .semibold, design: .monospaced)).tracking(0.5)
+                        Text(Self.summary(r.recipe)).font(.footnote)
                             .foregroundStyle(ControlStyle.muted).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -185,15 +185,15 @@ struct RecipesSheet: View {
                 Color.clear.frame(width: 48, height: 1)     // the plate's check sits here
             } else {
                 Menu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) }
+                    Button(role: .destructive) { delete(r.name) } label: { Label { Text("Delete") } icon: { Mark.bin.image } }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(ControlStyle.muted)
+                    CameraMark(.more, size: CameraMark.cell).foregroundStyle(ControlStyle.muted)
                         .frame(width: 48, height: 48).contentShape(.rect)
                 }
                 .accessibilityLabel("More for \(r.name)")
             }
         }
-        .contextMenu { if shown != .builtIn { Button("Delete", systemImage: "trash", role: .destructive) { delete(r.name) } } }
+        .contextMenu { if shown != .builtIn { Button(role: .destructive) { delete(r.name) } label: { Label { Text("Delete") } icon: { Mark.bin.image } } } }
         .selectedPlate(on, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
     /// This frame in each listed look, as putting the look on keeps the frame's own crop, spots and brushes.

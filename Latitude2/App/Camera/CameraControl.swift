@@ -7,7 +7,7 @@ struct CameraReadback: Sendable, Equatable {
     var aperture: Double           // f-number
     var lensPosition: Double       // 0 nearest ... 1 farthest
     var kelvin: Double
-    var tint: Double = 0           // device tint units; 0 when automatic
+    var tint: Double = 0           // device tint units, automatic or set
     var meterOffset: Double        // stops; positive is over
     var isLocked: Bool             // exposure and focus held by the lens rest
 }

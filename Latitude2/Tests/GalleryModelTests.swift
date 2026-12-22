@@ -48,12 +48,12 @@ import LatitudeKit
         let bytes = await d.store.bytes(inRoll: first.id)
         XCTAssertEqual(m.rolls[1].bytes, bytes); XCTAssertGreaterThan(bytes, 0)
         XCTAssertEqual(m.rolls[1].title, "Roll 01")
-        XCTAssertEqual(m.rolls[1].subtitle, "NEUTRAL 200 · 2 FRAMES · 14 NOV")
-        XCTAssertEqual(m.rolls[0].subtitle, "NEUTRAL 200 · 1 FRAME · 17 NOV")
-        XCTAssertEqual(m.rolls[0].countLine, "1 FRAME · 17 NOV")
+        XCTAssertEqual(m.rolls[1].subtitle, "Neutral 200, 2 frames, 14 Nov")
+        XCTAssertEqual(m.rolls[0].subtitle, "Neutral 200, 1 frame, 17 Nov")
+        XCTAssertEqual(m.rolls[0].countLine, "1 frame, 17 Nov")
         let r = FilmStock.stock(id: "neutral-200").latitude()
         XCTAssertEqual(m.rolls[0].bracket, Int((r.upperBound - r.lowerBound).rounded()))
-        XCTAssertEqual(m.rolls[0].filmLine, "NEUTRAL 200 · [\(m.rolls[0].bracket)]")
+        XCTAssertEqual(m.rolls[0].filmLine, "Neutral 200, \(m.rolls[0].bracket) stops")
         XCTAssertEqual(m.inCamera, second.id)       // the book's newest roll is the one in the camera
     }
 
@@ -69,7 +69,7 @@ import LatitudeKit
         let lost = try XCTUnwrap(m.rolls.first { $0.id == lostRoll })
         XCTAssertEqual(lost.number, 2); XCTAssertEqual(lost.frames.count, 2)
         XCTAssertEqual(lost.roll.startedAt, early.shotAt); XCTAssertEqual(lost.roll.stockID, "neutral-200")
-        XCTAssertEqual(lost.dateText, "13 NOV")
+        XCTAssertEqual(lost.dateText, "13 Nov")
         XCTAssertEqual(m.rolls.first { $0.id == known.id }?.number, 1)
     }
 
@@ -238,7 +238,7 @@ import LatitudeKit
         try await shoot(d, roll: two.id, at: day.addingTimeInterval(86_400 * 2), in: root)
         try await shootImported(d, roll: imp.id, at: day.addingTimeInterval(-86_400 * 400), importedAt: day.addingTimeInterval(86_400), in: root)
         await m.load()
-        XCTAssertEqual(m.rolls.map(\.title), ["Roll 02", "Imported · 15 Nov 2023", "Roll 01"])
+        XCTAssertEqual(m.rolls.map(\.title), ["Roll 02", "Imported 15 Nov 2023", "Roll 01"])
         XCTAssertEqual(m.inCamera, two.id)
     }
 
@@ -250,7 +250,7 @@ import LatitudeKit
         let cam = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
         try await shoot(d, roll: cam.id, at: day, in: root)
         await m.load()
-        XCTAssertEqual(m.rolls.map(\.title), ["Imported · 14 Nov 2023", "Roll 01"])
+        XCTAssertEqual(m.rolls.map(\.title), ["Imported 14 Nov 2023", "Roll 01"])
         XCTAssertEqual(m.inCamera, cam.id)
     }
 }

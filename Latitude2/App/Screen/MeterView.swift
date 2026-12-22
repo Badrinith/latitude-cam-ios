@@ -22,9 +22,9 @@ struct Fit: Equatable {
 
 /// The light meter, as the Liquid Glass mockup and the latitude band spec draw it: a dark bar on the picture's edge holding one bar
 /// a stop, brightest at the top, each as long as that stop's share of the frame (the largest fills the width). The film's latitude is
-/// an amber bracket along the bars' base. Bars inside it are white; outside it, under the sensor's limit, amber with a hatch (lost only
+/// a red bracket along the bars' base. Bars inside it are white; outside it, under the sensor's limit, grey with a hatch (lost only
 /// in this print: the negative keeps them); above the limit, red, with a dashed red line at the limit. The foot gives the share lost,
-/// in red, then the scene's span and the film's range, or FITS in amber when the film holds the whole scene.
+/// in red, then the scene's span and the film's range, or FITS when the film holds the whole scene.
 struct MeterView: View {
     let reading: MeterReading
     /// The film's latitude in stops from mid grey, already for its strength and push. The view does no film maths.
@@ -44,23 +44,23 @@ struct MeterView: View {
             ZStack {
                 bars
                 Bracket(low: band.lowerBound, high: band.upperBound, top: Self.top, bottom: Self.bottom, reach: Self.inset)
-                    .stroke(contrast == .increased ? Color.white : Color.amber, lineWidth: contrast == .increased ? 2 : 1.5)
+                    .stroke(contrast == .increased ? Color.white : Color.accent, lineWidth: contrast == .increased ? 2 : 1.5)
                     .id(reduceMotion ? film : "")                                  // Reduce Motion: the old bracket fades out
                     .transition(.opacity)
             }
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.72), value: film)
+            .animation(reduceMotion ? .easeInOut(duration: 0.15) : Motion.slide, value: film)
             .padding(.vertical, 2)
             VStack(spacing: 1) {
                 if let lost = ScreenText.lostPercent(reading.lost) { Text(lost).foregroundStyle(.red) }
                 Text(span.map { "\(Int(($0.upperBound - $0.lowerBound).rounded())) st" } ?? " ").foregroundStyle(ControlStyle.muted)
-                // FITS in amber when the film holds the whole scene. Otherwise "9·Gold" where the film's word fits the 22 pt, else "[9]",
-                // the bracket's own figure (VoiceOver names the film), amber while the scene runs past it.
+                // FITS when the film holds the whole scene. Otherwise "9·Gold" where the film's word fits the 22 pt, else "[9]",
+                // the bracket's own figure (VoiceOver names the film), red while the scene runs past it.
                 let holds = Int((band.upperBound - band.lowerBound).rounded())
                 if fit?.fits == true {
-                    Text("FITS").foregroundStyle(Color.amber)
+                    Text("FITS").foregroundStyle(.white)
                 } else {
                     ViewThatFits(in: .horizontal) { Text("\(holds)·\(Self.short(film))"); Text("[\(holds)]") }
-                        .foregroundStyle(fit == nil ? .white : Color.amber)
+                        .foregroundStyle(fit == nil ? .white : Color.accent)
                 }
             }
             .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -99,13 +99,13 @@ struct MeterView: View {
         }
     }
 
-    /// One stop's bar: red past the sensor's limit, white inside the film's band, otherwise amber with a 1 pt hatch, so colour
+    /// One stop's bar: red past the sensor's limit, white inside the film's band, otherwise grey with a 1 pt hatch, so colour
     /// never carries the meaning alone. Shared with the negative screen's histogram.
     static func bar(_ rect: CGRect, stop: Double, band: ClosedRange<Double>, limit: Double, in context: GraphicsContext) {
         let bar = Path(roundedRect: rect, cornerRadius: 1.5)
         if stop > limit { context.fill(bar, with: .color(.red)); return }
         if band.contains(stop) { context.fill(bar, with: .color(.white.opacity(0.75))); return }
-        context.fill(bar, with: .color(.amber))
+        context.fill(bar, with: .color(.white.opacity(0.45)))
         var hatch = context
         hatch.clip(to: bar)
         var lines = Path()
@@ -141,7 +141,7 @@ struct MeterView: View {
 }
 
 /// The film's latitude along the meter's base: a vertical line from black limit to white limit, with a short foot at each end
-/// reaching in to the bars, like the amber parallel in the app icon. Animatable, so a film change springs it to its new size.
+/// reaching in to the bars, like the red parallel in the app icon. Animatable, so a film change springs it to its new size.
 private struct Bracket: Shape {
     var low: Double, high: Double
     let top: Double, bottom: Double, reach: Double

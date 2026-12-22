@@ -1,13 +1,15 @@
 import LatitudeKit
 import SwiftUI
 
-/// Every roll as a card, newest first, with the space they take; a tap opens the roll. The roll in the camera comes first,
-/// with an amber edge and an IN CAMERA badge. Select chooses rolls to export; the last plate loads a new roll.
+/// Every roll as a card, newest first; a tap opens the roll. The roll in the camera comes first,
+/// with a red edge and an IN CAMERA badge. Select chooses rolls to export; the last plate loads a new roll.
 struct RollsList: View {
     @Environment(\.dynamicTypeSize) private var type
     let model: GalleryModel, images: FrameImages, darkroom: Darkroom
     let onCamera: () -> Void
     var onSettings: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.feel) private var feel
     @State private var width: CGFloat = 0
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
@@ -20,13 +22,9 @@ struct RollsList: View {
         _importModel = State(initialValue: ImportModel(darkroom: darkroom) { await model.load() })
     }
 
-    static func caption(rolls n: Int, bytes: Int64) -> String {
-        "\(n) \(n == 1 ? "ROLL" : "ROLLS") · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file).uppercased())"
-    }
-
     /// "IN CAMERA · 12/36", or "IN CAMERA · 12" for a roll with no length.
     static func inCameraBadge(_ roll: GalleryRoll) -> String {
-        "IN CAMERA · \(roll.frames.count)" + (roll.roll.length.map { "/\($0)" } ?? "")
+        "In camera, \(roll.frames.count)" + (roll.roll.length.map { " of \($0)" } ?? "")
     }
 
     /// The chosen rolls' frames for one export, oldest roll first, numbered on through them; titled by the roll when there is one.
@@ -41,7 +39,7 @@ struct RollsList: View {
     @ViewBuilder private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header.padding(.bottom, 20)
+                header.padding(.bottom, 14)
                 if !model.rolls.isEmpty { grid }
             }
             .padding(.horizontal, 16)
@@ -64,10 +62,12 @@ struct RollsList: View {
                 if let line = importModel.line { Text(line).galleryLabel().padding(.horizontal, 16).padding(.bottom, 4) }
             }
         }
-        .safeAreaInset(edge: .bottom) { if selecting { exportBar } }
+        .safeAreaInset(edge: .bottom) { if selecting { exportBar.transition(reduceMotion ? .opacity : .move(edge: .bottom)) } }
+        .animation(Motion.of(Motion.slide, reduceMotion), value: selecting)
+        .animation(Motion.of(Motion.key, reduceMotion), value: selected)
         .overlay {
             if model.loaded, model.rolls.isEmpty {
-                EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
+                EmptyState(symbol: .film, title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
                            action: "Open camera", perform: onCamera,
                            second: ("Import photos", { if !importModel.busy { picking = true } }))
             }
@@ -82,26 +82,21 @@ struct RollsList: View {
     /// Camera on the left; Select (a lit Cancel while choosing) and Settings on the right. On the Duo the side strip takes them.
     private var rail: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: "camera", label: "Camera", hint: "Back to the camera.", action: onCamera)
+            BarGlyph(symbol: .camera, label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
             BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }
                 .disabled(importModel.busy)
             if !model.rolls.isEmpty {
                 SelectKey(selecting: selecting, hint: "Choose rolls to export.") { selecting.toggle(); selected = [] }
             }
-            if let onSettings { BarGlyph(symbol: "gearshape", label: "Settings", action: onSettings) }
+            if let onSettings { BarGlyph(symbol: .settings, label: "Settings", action: onSettings) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 4)
+        .padding(.horizontal, BarGlyph.margin).padding(.vertical, 4)
     }
 
     private var header: some View {
         HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Rolls").font(GalleryStyle.title).tracking(-0.4).foregroundStyle(ControlStyle.text)
-                Text(Self.caption(rolls: model.rolls.count, bytes: model.rolls.reduce(0) { $0 + $1.bytes })).galleryLabel()
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            Text("Rolls").font(GalleryStyle.title).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if selecting { SelectedCount(n: selected.count) }
         }
@@ -113,10 +108,10 @@ struct RollsList: View {
             ForEach(model.rolls) { roll in
                 if selecting {
                     Button { if !selected.insert(roll.id).inserted { selected.remove(roll.id) } } label: { card(roll) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle(click: .tick))
                 } else {
                     NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle(click: .tick))
                 }
             }
             if !selecting { loadPlate }
@@ -130,50 +125,49 @@ struct RollsList: View {
                 FrameThumb(negative: last, images: images, corner: 16)
                     .overlay {
                         if inCamera || on {
-                            RoundedRectangle(cornerRadius: 16).strokeBorder(Color.amber, lineWidth: 2).allowsHitTesting(false)
+                            RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accent, lineWidth: 2).allowsHitTesting(false)
                         }
                     }
                     .overlay(alignment: .topLeading) {
                         if inCamera {
-                            Text(Self.inCameraBadge(roll)).font(.system(.caption2, design: .monospaced).weight(.bold)).tracking(0.5)
+                            Text(Self.inCameraBadge(roll)).font(.caption.weight(.semibold))
                                 .foregroundStyle(ControlStyle.text).lineLimit(1).minimumScaleFactor(0.7)
                                 .padding(.horizontal, 9).padding(.vertical, 4)
-                                .instrumentGlass(in: .capsule)
+                                .keyMetal(in: .capsule)
                                 .padding(8)
                         }
                     }
                     .overlay(alignment: .topTrailing) { if selecting { SelectMark(on: on).padding(8) } }
             }
-            Text(roll.title).font(.headline).foregroundStyle(ControlStyle.text).padding(.top, 8)
-            FilmLine(text: roll.filmLine).padding(.top, 3)
-            Text(roll.countLine).galleryLabel().padding(.top, 3)
+            Text(roll.title).font(.subheadline.weight(.semibold)).foregroundStyle(ControlStyle.text).padding(.top, 8)
+            Text(roll.subtitle).galleryLabel().lineLimit(2).padding(.top, 2)
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(roll.title)
         .accessibilityValue([inCamera ? "in the camera" : nil, on ? "selected" : nil,
-                             "\(roll.subtitle.lowercased()), latitude \(roll.bracket) stops, \(ByteCountFormatter.string(fromByteCount: roll.bytes, countStyle: .file))"]
+                             "\(roll.subtitle), holds \(roll.bracket) stops, \(ByteCountFormatter.string(fromByteCount: roll.bytes, countStyle: .file))"]
                                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Films are loaded at the camera, from its film pill: the plate takes you there.
+    /// Films are loaded at the camera, from its film key: the plate takes you there.
     private var loadPlate: some View {
         Button(action: onCamera) {
-            RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plateRaised)
+            RoundedRectangle(cornerRadius: 16).fill(ControlStyle.plate)
                 .aspectRatio(4 / 3, contentMode: .fit)
                 .overlay {
                     VStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 22, weight: .regular)).foregroundStyle(ControlStyle.muted)
-                        Text("Load a new roll").font(.subheadline).foregroundStyle(ControlStyle.text).multilineTextAlignment(.center)
+                        CameraMark(.plus).foregroundStyle(ControlStyle.muted)
+                        Text("Load a new roll").font(.footnote).foregroundStyle(ControlStyle.muted).multilineTextAlignment(.center)
                             .minimumScaleFactor(0.7)
                     }
                     .padding(8)
                 }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens the camera, where the film pill loads a new roll.")
+        .buttonStyle(PressStyle(click: .keyClick))
+        .accessibilityHint("Opens the camera, where the film key loads a new roll.")
     }
 
     private var exportBar: some View {
@@ -186,51 +180,30 @@ struct RollsList: View {
             .disabled(n == 0)
         }
         .padding(4)
-        .instrumentGlass(in: .capsule)
+        .keyMetal(in: .capsule)
         .frame(maxWidth: 560)
         .padding(.horizontal, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
     }
 }
 
-/// A film line with the meter's amber bracket mark before it: "[ HARVEST 200 · [11]".
-struct FilmLine: View {
-    let text: String
-    var body: some View {
-        HStack(spacing: 6) {
-            BracketMark().stroke(Color.amber, lineWidth: 1.5).frame(width: 4, height: 10).accessibilityHidden(true)
-            Text(text).galleryLabel().lineLimit(2).minimumScaleFactor(0.8)
-        }
-    }
-}
-
-/// The left half of the meter's bracket: a top, a side and a foot.
-private struct BracketMark: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-        return p
-    }
-}
-
-/// "3 SELECTED" in amber Mono.
+/// "3 selected", in red.
 struct SelectedCount: View {
     let n: Int
     var body: some View {
-        Text("\(n) SELECTED").font(.system(.footnote, design: .monospaced).weight(.semibold)).foregroundStyle(Color.amber)
+        Text("\(n) selected").font(.footnote.weight(.semibold)).contentTransition(.numericText(value: Double(n))).foregroundStyle(Color.accentText)
             .accessibilityLabel("\(n) selected")
     }
 }
 
-/// On a photo while choosing: an empty ring, or an amber disc with a dark check once chosen.
+/// On a photo while choosing: an empty ring, or a red disc with a dark check once chosen.
 struct SelectMark: View {
     let on: Bool
     var body: some View {
         Group {
             if on {
-                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.onAmber)
-                    .frame(width: 22, height: 22).background(Circle().fill(Color.amber))
+                CameraMark(.check, size: 14).foregroundStyle(Color.onAccent)
+                    .frame(width: 22, height: 22).background(Circle().fill(Color.accentFill))
             } else {
                 Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1.5).frame(width: 20, height: 20).shadow(color: .black.opacity(0.4), radius: 2)
             }
@@ -244,17 +217,17 @@ struct SelectKey: View {
     let selecting: Bool, hint: String
     let action: () -> Void
     @Environment(\.sideStrip) private var strip
+    @Environment(\.feel) private var feel
 
     var body: some View {
         if selecting && !strip {
-            Button(action: action) { BarGlyph.face("xmark") }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.onAmber)
-                .instrumentGlass(in: .circle, interactive: true, lit: true)
+            Button(action: action) { BarGlyph.face(.close) }
+                .buttonStyle(BarrelKeyStyle(lit: true, onPress: { feel(.keyClick) }))
+                .frame(width: BarGlyph.size, height: BarGlyph.size)
                 .accessibilityLabel("Cancel")
         } else {
             // shortcut: the side strip draws every key plain, so Cancel is not lit there; light it once StripKey carries `lit`.
-            BarGlyph(symbol: selecting ? "xmark" : "checkmark.circle", label: selecting ? "Cancel" : "Select", hint: selecting ? "" : hint, action: action)
+            BarGlyph(symbol: selecting ? .close : .select, label: selecting ? "Cancel" : "Select", hint: selecting ? "" : hint, action: action)
         }
     }
 }

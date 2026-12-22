@@ -23,19 +23,19 @@ private struct RecipeNoticeModifier: ViewModifier {
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
             }
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : ControlStyle.press, value: notice?.alert?.title)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : Motion.slide, value: notice?.alert?.title)
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 }
 
-/// The board's notice: a glass plate with an amber recipe symbol, the title over its message, and an OK key.
+/// The board's notice: a glass plate with a red recipe symbol, the title over its message, and an OK key.
 private struct NoticeCard: View {
     let title: String, message: String, dismiss: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "doc.text").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.amber).accessibilityHidden(true)
+            CameraMark(.recipe, size: 24).foregroundStyle(Color.accent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(ControlStyle.text)
                 Text(message).font(.subheadline).foregroundStyle(ControlStyle.muted).fixedSize(horizontal: false, vertical: true)
@@ -43,13 +43,13 @@ private struct NoticeCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: dismiss) {
                 Text("OK").font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
-                    .frame(minWidth: CameraLayout.toolSide, minHeight: CameraLayout.toolSide).contentShape(.capsule)
+                    .frame(minWidth: ControlStyle.keySide, minHeight: ControlStyle.keySide).contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .instrumentGlass(in: .capsule, interactive: true)
+            .keyMetal(in: .capsule, interactive: true)
         }
         .padding(16)
-        .instrumentGlass(in: .rect(cornerRadius: 22))
+        .keyMetal(in: .rect(cornerRadius: 22))
         .padding(.horizontal, 16).padding(.top, 8)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
         .onAppear { AccessibilityNotification.Announcement("\(title). \(message)").post() }

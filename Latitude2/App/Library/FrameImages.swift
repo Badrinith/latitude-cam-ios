@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 actor FrameImages {
     private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int, matteMaker: MatteMaker?
     private let profileKey: String
-    private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
     // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it.
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
     private var memory: [String: CGImage] = [:], order: [String] = [], held = 0
@@ -68,6 +67,8 @@ actor FrameImages {
     /// The one digest of a look: the caches and the Photos link (`resume()`) all compare this.
     static func digest(_ r: Recipe) -> String? {
         guard var bytes = try? r.encoded() else { return nil }
+        // Format 11 only added tools it writes when they are set, so a look without one hashes as format 10 did.
+        if !r.usesFormat11 { bytes = lowerVersion(bytes, from: 11, to: 10) ?? bytes }
         // Format 10 only added retouch spots, so a look without one hashes as format 9 did, and then as below.
         if r.spots.isEmpty { bytes = lowerVersion(bytes, from: 10, to: 9) ?? bytes }
         // Format 9 only added the Subject and Depth mask kinds, so a look without one hashes as format 8 did.
@@ -183,7 +184,7 @@ actor FrameImages {
         let mattes = await matteMaker?.mattes(for: n, recipe: recipe) ?? .none
         guard !Task.isCancelled else { return nil }     // a cancelled search reads as no subject: that picture must not be kept
         guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge, mattes: mattes),
-              let img = cgImage(texture) else { return nil }
+              let img = Self.cgImage(texture, context) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
         guard let k, (try? await store.negative(id)) != nil else { return img }
         if let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) {
@@ -194,7 +195,9 @@ actor FrameImages {
         return img
     }
 
-    private func cgImage(_ texture: MTLTexture) -> CGImage? {
+    /// `context` must leave colours alone: the texture already holds display-encoded P3.
+    static func cgImage(_ texture: MTLTexture, _ context: CIContext) -> CGImage? {
+        let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
         guard let ci = CIImage(mtlTexture: texture, options: [.colorSpace: displayP3]) else { return nil }
         let upright = ci.oriented(.downMirrored)    // texture rows run top first, Core Image's run bottom first
         return context.createCGImage(upright, from: upright.extent, format: .RGBA8, colorSpace: displayP3)

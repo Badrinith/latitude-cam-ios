@@ -10,16 +10,37 @@ final class FrameViewerTests: XCTestCase {
         XCTAssertEqual(FrameViewer.clamp(-1, count: 3), 0)
     }
 
+    func testTheInfoCardSaysOnlyWhatIsKnown() {
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.processed], processed: true, photosAssetID: nil)
+        XCTAssertTrue(InfoCard.windows(nil, of: n).isEmpty); XCTAssertTrue(InfoCard.facts(nil, of: n, reading: nil, file: nil).isEmpty)
+        var m = CaptureMetadata(shotAt: Date(), exposureSeconds: 0.008, iso: 100, fNumber: 1.78, lensModel: "iPhone Duo back dual wide camera 5.96mm f/1.6", model: "iPhone Duo")
+        m.numbers = ["ExposureBiasValue": -0.7, "Flash": 16]      // 16: the flash did not fire
+        n.place = Place(latitude: -33.8568, longitude: 151.2153, at: Date())
+        XCTAssertEqual(InfoCard.windows(m, of: n).map(\.value), ["1/125", "ƒ1.8", "100", "-0.7"])
+        let facts = InfoCard.facts(m, of: n, reading: nil, file: nil)
+        XCTAssertEqual(facts.map(\.value), ["iPhone Duo", "33.85680° S"]); XCTAssertEqual(facts.map(\.note), ["Back dual wide camera", "151.21530° E"])
+        m.exposureSeconds = 2; m.numbers["Flash"] = 1
+        XCTAssertEqual(InfoCard.windows(m, of: n).first?.value, "2s"); XCTAssertEqual(InfoCard.facts(m, of: n, reading: nil, file: nil)[0].note, "Back dual wide camera, Flash fired")
+        XCTAssertEqual(InfoCard.lensName("EF24-70mm f/2.8L", model: "Canon EOS R5"), "EF24-70mm f/2.8L")
+    }
+
+    func testTheFilesResolutionAndSize() throws {
+        let url = try ProcessedHEIF.grey(119, in: FileManager.default.temporaryDirectory, properties: [kCGImagePropertyOrientation: 6])
+        let src = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil)), p = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
+        let w = try XCTUnwrap(p[kCGImagePropertyPixelWidth] as? Int), h = try XCTUnwrap(p[kCGImagePropertyPixelHeight] as? Int)
+        let file = try XCTUnwrap(InfoCard.file(url))
+        XCTAssertEqual(file.value, "\(h) × \(w)")       // on its side in the file, upright to look at
+        XCTAssertTrue(file.note.hasSuffix(" HEIC"), file.note)
+        XCTAssertNil(InfoCard.file(URL(filePath: "/nowhere.heic")))
+    }
+
     func testTheFramesDetails() {
-        XCTAssertEqual(FrameViewer.position(12, of: 24), "12 OF 24")
+        XCTAssertEqual(FrameViewer.position(12, of: 24), "12 of 24")
         var film = Recipe.neutral.film
         film.stockID = "harvest-200"; film.strength = 0.8
-        XCTAssertEqual(FrameViewer.filmBadge(film), "HARVEST 200 · 80%")
-        XCTAssertEqual(FrameViewer.exposureLine(seconds: 1.0 / 125, fNumber: 1.78, iso: 400, kelvin: 5612), "1/125 · ƒ1.8 · ISO 400 · 5600 K")
-        XCTAssertEqual(FrameViewer.exposureLine(seconds: 2, fNumber: nil, iso: nil, kelvin: nil), "2s")
-        XCTAssertEqual(FrameViewer.exposureLine(seconds: nil, fNumber: nil, iso: nil, kelvin: nil), "")
+        XCTAssertEqual(FrameViewer.filmBadge(film), "Harvest 200, 80%")
         let date = Date(timeIntervalSince1970: 1_796_323_320)     // 3 Dec 2026, 18:42 UTC
-        XCTAssertEqual(FrameViewer.dateLine(date, locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!), "3 DEC 2026 · 18:42")
+        XCTAssertEqual(FrameViewer.dateLine(date, locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!), "3 Dec 2026, 18:42")
     }
 
     func testTheBandBadgeSaysHowTheSceneSatInTheFilm() {
@@ -32,12 +53,12 @@ final class FrameViewerTests: XCTestCase {
             return MeterReading(bins: b, lost: lost, centre: nil)
         }
         let grey = FrameViewer.band(reading: reading([32: 1]), film: recipe)       // all at mid grey
-        XCTAssertEqual(grey.text, "SCENE 0 ST IN NEUTRAL 200 [\(bracket)]")
-        XCTAssertEqual(grey.verdict, "FITS")
+        XCTAssertEqual(grey.text, "Scene 0 stops, Neutral 200 holds \(bracket)")
+        XCTAssertEqual(grey.verdict, "Fits")
         let wide = reading([28: 0.5, 55: 0.5])                                        // −1 to +5.75 stops
         let fit = Fit(scene: try! XCTUnwrap(wide.span()), film: l)
-        XCTAssertEqual(FrameViewer.band(reading: wide, film: recipe).verdict, "\(max(1, Int(fit.over.rounded()))) ST OVER")
-        XCTAssertEqual(FrameViewer.band(reading: reading([32: 1], lost: 0.02), film: recipe).verdict, "LOST 2.0%")
+        XCTAssertEqual(FrameViewer.band(reading: wide, film: recipe).verdict, "\(Int(fit.over.rounded())) stops over")
+        XCTAssertEqual(FrameViewer.band(reading: reading([32: 1], lost: 0.02), film: recipe).verdict, "Lost 2.0%")
     }
 
     func testDeleteQuestionNamesTheFrameAndSaysWhenItIsGoneForGood() {

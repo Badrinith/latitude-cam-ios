@@ -2,7 +2,7 @@
 
 Film-Prograph, the film camera for iPhone, made by Badrinath G ("we").
 
-Last updated: 6 December 2026
+Last updated: 22 December 2026
 
 ## In short
 
@@ -15,13 +15,12 @@ Nothing leaves your iPhone unless you send it yourself, for example by exporting
 - The camera, to show the viewfinder and take photographs. Film-Prograph doesn't use the microphone and doesn't record sound or video.
 - Your Photos library, to add each photograph to an album called Film-Prograph and to update that photo when you edit it in Film-Prograph. Film-Prograph asks for full access because it reads its own photographs back, to check they are still there and to update them after an edit. It doesn't browse, read, upload or change your other photos. Limited access works too.
 - Haptics, for the clicks you feel when you turn the dial. Turn them off in Settings › Haptics and sound.
-
-Film-Prograph never asks for your location, so your photographs carry no GPS position.
+- Your location, only if you turn on Add location to photos in Settings › Controls. It is off until you do. Film-Prograph then reads where you are while its camera is open, on a locked iPhone too, and writes it into the photographs you take. It isn't sent to us or to anyone. Turn it off there at any time; photographs already taken keep theirs, and Export can leave it out. A photograph you import keeps the place already in its file.
 
 ## What stays on your iPhone
 
 Film-Prograph keeps these in its own storage on your iPhone:
-- Negatives: the RAW (DNG) or processed file of each shot, with its film, your edits and the details the camera records: date, time and time zone, shutter speed, ISO, aperture, focal length, lens and iPhone model.
+- Negatives: the RAW (DNG) or processed file of each shot, with its film, your edits and the details the camera records: date, time and time zone, shutter speed, ISO, aperture, focal length, lens and iPhone model, and the place if you turned location on.
 - Your rolls and your saved recipes.
 - Developed previews. iOS may clear these when space runs low, and Film-Prograph makes them again from the negatives.
 - Your settings, such as the dial side and the file format.
@@ -30,7 +29,7 @@ None of this is sent to us or to anyone else. Like the data of any app, it is in
 
 ## What leaves your iPhone, and only when you choose
 
-- Export and Share recipe open the iOS share sheet, and the files go wherever you send them. Exported photographs carry the capture details listed above and "Film-Prograph" as the software. They carry no location. A recipe file holds only film and edit settings: no picture and nothing about you.
+- Export and Share recipe open the iOS share sheet, and the files go wherever you send them. Exported photographs carry the capture details listed above and "Film-Prograph" as the software. They carry the place only if the photograph has one and Location says Included in Export. A recipe file holds only film and edit settings: no picture and nothing about you.
 - Email support opens your mail app with a message you write. We get only what you send.
 - Rate Film-Prograph opens Film-Prograph's page in the App Store.
 
@@ -42,7 +41,7 @@ Apple may pass us anonymous crash reports and usage figures if you have chosen t
 
 ## Permissions, and how to change them
 
-Film-Prograph asks for the camera and for Photos the first time it needs them. Change either at any time in iPhone Settings › Apps › Film-Prograph. Settings › About in Film-Prograph shows whether each is allowed and opens iPhone Settings for you.
+Film-Prograph asks for the camera and for Photos the first time it needs them, and for your location only when you turn it on. Change any of them at any time in iPhone Settings › Apps › Film-Prograph. Settings › About in Film-Prograph shows whether each is allowed and opens iPhone Settings for you.
 
 Without the camera, Film-Prograph can't take photographs. Without Photos, Film-Prograph still keeps every shot in its own rolls, but nothing is added to Photos.
 

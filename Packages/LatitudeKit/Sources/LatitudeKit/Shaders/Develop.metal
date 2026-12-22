@@ -63,6 +63,11 @@ struct DevelopParams {
     float3x3 S;            // sensitivity: layer exposure from linear P3
     float3x3 C;            // dye: the density each dye layer prints from the three layers
     float gamma;           // the green curve's slope at mid grey, >= 0.1 for a valid model
+    // Film dye crosstalk, already mixed by strength; rows sum to 1, so greys stay grey. 0 skips it, so no bit changes.
+    uint mixOn;
+    float3x3 mix;
+    float brightness;      // the mid tones, -1...1
+    float grainRoughness;  // 0...1, 0 skips it
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -70,13 +75,15 @@ struct LocalTone {
     float3x3 whiteBalance;
     float exposure, white, toneContrast, highlights, shadows, blacks, saturation, vibrance;
     uint curveOn;
+    float brightness;
 };
 
-// Must match MaskParams in RenderGraph.swift. kind: 0 brightness, 1 colour, 2 brush, 3 subject, 4 depth. hue and range in radians.
+// Must match MaskParams in RenderGraph.swift. kind: 0 brightness, 1 colour, 2 brush, 3 subject, 4 depth, 5 gradient, 6 oval. hue and range in radians.
 struct MaskParams {
     LocalTone tone;
     uint kind, invert, apply;
     float amount, low, high, feather, hue, range;
+    float4 shape;          // as Mask.shape
 };
 
 static float3 cbrtSigned(float3 v) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
@@ -201,6 +208,7 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         // already in the exposure, so it shifts the light the model sees. The model reads the capped light: inf * 0 is NaN.
         rgb = filmModel(p, film, scene);
     } else {
+        if (p.mixOn != 0) rgb = p.mix * scene;   // the capped light: inf * 0 is NaN
         rgb = max(rgb * p.gains.rgb, 0.0);
         rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
     }
@@ -222,6 +230,8 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
     float s = log2(max(dot(rgb, luma), 1e-6) / 0.18);
     float stops = 1.5 * tone.shadows * (1.0 - smoothstep(-4.0, 0.0, s)) + 1.5 * tone.highlights * smoothstep(0.0, 3.0, s)
                 + 0.5 * tone.toneContrast * s;
+    // Brightness: the mid tones alone, nothing at black or white.
+    if (tone.brightness != 0.0) stops += 0.9 * tone.brightness * smoothstep(-5.0, -0.5, s) * (1.0 - smoothstep(0.0, 3.5, s));
     float lift = exp2(stops);
     rgb *= lift;
     scene *= lift;
@@ -269,6 +279,8 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         float wS = 1.0 - smoothstep(-4.0, 0.0, gs), wH = smoothstep(0.0, 3.0, gs), wM = max(0.0, 1.0 - wS - wH);
         float3 lab = toOKLab(p, rgb);
         lab.yz += wS * p.gradeShadows.xy + wM * p.gradeMidtones.xy + wH * p.gradeHighlights.xy;
+        float gl = wS * p.gradeShadows.z + wM * p.gradeMidtones.z + wH * p.gradeHighlights.z;
+        if (gl != 0.0) lab.x *= exp2(gl);
         rgb = fromOKLab(p, lab);
     }
 
@@ -351,7 +363,16 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
 static float maskSelection(constant MaskParams& m, float3 base, texture2d<float, access::sample> brush, constant DevelopParams& p,
                            float2 framePos) {
     float w;
-    if (m.kind == 1) {
+    if (m.kind >= 5) {                                   // a shape on the uncropped source, like a stroke
+        float3 h = p.toSource * float3(framePos, 1.0);
+        float2 q = h.xy / h.z;
+        if (m.kind == 5) {                               // measured in pixels, so the gradient runs square to its line
+            float2 a = m.shape.xy * p.sourceSize, d = m.shape.zw * p.sourceSize - a;
+            w = 1.0 - smoothstep(0.0, 1.0, dot(q - a, d) / max(dot(d, d), 1.0));
+        } else {
+            w = 1.0 - smoothstep(1.0 - max(m.feather, 0.01), 1.0, length((q / p.sourceSize - m.shape.xy) / m.shape.zw));
+        }
+    } else if (m.kind == 1) {
         float3 lin = select(pow((base + 0.055) / 1.055, 2.4), base / 12.92, base <= 0.04045);   // the inverse of srgbEncode
         float3 lab = toOKLab(p, lin);
         float d = fmod(abs(atan2(lab.z, lab.y) - m.hue), 2.0 * M_PI_F);
@@ -394,7 +415,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     float4 px = fetch(source, gid, size);
     float2 framePos = p.origin + (float2(gid) + 0.5) * p.step;
     LocalTone baseTone = { p.whiteBalance, p.exposure, p.white, p.toneContrast, p.highlights, p.shadows, p.blacks, p.saturation,
-                           p.vibrance, p.curveOn };
+                           p.vibrance, p.curveOn, p.brightness };
     float gain;
     float3 encoded = developCore(px, p, baseTone, curve, bands, film, framePos, gain);
 
@@ -434,11 +455,15 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     // Stage 7. Grain, sized against the frame's long edge (square cells, same per sensor pixel upright or turned),
     //    strongest in the mid tones.
     float weight = 1.0 - abs(2.0 * dot(encoded, luma) - 1.0) * 0.6;
-    encoded += valueNoise(framePos / p.longEdge * p.grainFrequency, p.seed) * p.grainAmount * weight;
+    float2 at = framePos / p.longEdge * p.grainFrequency;
+    float grain = valueNoise(at, p.seed);
+    // Rough grain breaks each clump up with a finer, harder layer.
+    if (p.grainRoughness != 0.0) grain = mix(grain, 0.7 * grain + 1.1 * valueNoise(at * 2.7, p.seed ^ 0x726f7567u), p.grainRoughness);
+    encoded += grain * p.grainAmount * weight;
 
     // Border, last and flat, drawn inside the picture over its edges: black is a filed-out carrier, white a clean print margin.
     if (picture && p.border != 0) {
-        float bw = 0.035 * S, cover;
+        float bw = 0.035 * S, cover = 0.0;
         if (p.border == 1) {
             float rc = 0.02 * S;
             float2 q = abs(inPic - 0.5 * p.picture.zw) - (0.5 * p.picture.zw - bw - rc);
@@ -446,6 +471,18 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             float along = q.x > q.y ? inPic.y : inPic.x + 7.0 * S;               // each side its own rough edge
             sd += valueNoise(float2(along / (0.01 * S), 3.0), p.seed ^ 0x626f7264u) * 0.004 * S;
             cover = saturate(sd / foot + 0.5);
+        } else if (p.border == 3) {
+            // The film itself: a dark rebate down both long sides with its holes, and a thin frame line across the ends.
+            bool wide = p.picture.z >= p.picture.w;
+            float across = wide ? inPic.y : inPic.x, along = wide ? inPic.x : inPic.y;
+            float rebate = 0.075 * S, side = min(across, S - across), pitch = 0.075 * S;
+            float end = min(along, max(p.picture.z, p.picture.w) - along);
+            cover = max(saturate((rebate - side) / foot + 0.5), saturate((0.02 * S - end) / foot + 0.5));
+            float2 q = abs(float2(fmod(along, pitch) - 0.5 * pitch, side - 0.5 * rebate)) - float2(0.013, 0.018) * S;
+            float hole = saturate(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.006 * S) / foot);
+            encoded = mix(encoded, mix(float3(0.012), float3(0.86, 0.84, 0.8), hole), cover);
+            gain = mix(gain, 1.0, cover);
+            cover = 0.0;
         } else {
             float e = min(min(inPic.x, p.picture.z - inPic.x), min(inPic.y, p.picture.w - inPic.y));
             cover = saturate((bw - e) / foot + 0.5);

@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 import os
 import CoreGraphics
@@ -114,6 +115,36 @@ enum ProcessedHEIF {
         XCTAssertEqual(kept.map(\.processed), [true])
         let depth = try await m.darkroom.store.url(for: .depth, of: kept[0].id)
         XCTAssertEqual(depth.pathExtension, "tiff")
+    }
+
+    /// Shots from the locked phone join the current roll in the order taken, with its film.
+    func testShotsFromTheLockedCameraJoinTheRoll() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for ms in ["1700000002000", "1700000001000"] {
+            try fm.moveItem(at: ProcessedHEIF.grey(120, in: dir), to: dir.appendingPathComponent(ms + ".heic"))
+        }
+        let place = try XCTUnwrap(Place(latitude: -33.8568, longitude: 151.2153, at: Date()))
+        try fm.removeItem(at: dir.appendingPathComponent("1700000002000.heic"))
+        try fm.moveItem(at: ProcessedHEIF.grey(120, in: dir, properties: [kCGImagePropertyGPSDictionary: place.gps]), to: dir.appendingPathComponent("1700000002000.heic"))
+        let m = CaptureModel(camera: PairStub(), darkroom: try Darkroom(root: fm.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                                                        library: MemoryPhotoLibrary(access: .refused)),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
+        await m.start()
+        let all = await m.takeIn(dir)
+        XCTAssertTrue(all); XCTAssertEqual(m.frame, 2); XCTAssertEqual(m.takenIn, 2)
+        let roll = try XCTUnwrap(m.roll), kept = await m.darkroom.store.negatives(inRoll: roll.id)
+        XCTAssertEqual(kept.map(\.shotAt.timeIntervalSince1970), [1_700_000_001, 1_700_000_002])
+        XCTAssertEqual(kept.map(\.recipe.film.stockID), [roll.stockID, roll.stockID])
+        XCTAssertNil(kept[0].place); XCTAssertEqual(try XCTUnwrap(kept[1].place).latitude, -33.8568, accuracy: 1e-4)      // only what the file says
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [])
+        let again = await m.takeIn(dir)
+        XCTAssertTrue(again); XCTAssertEqual(m.frame, 2)
+        // A folder that cannot be read is not reported empty.
+        let missing = await m.takeIn(dir.appendingPathComponent("gone"))
+        XCTAssertFalse(missing)
     }
 
     func testARawAndJPEGShotKeepsBothLayersOnOneNegative() async throws {
@@ -449,6 +480,27 @@ enum ProcessedHEIF {
         for url in gone { XCTAssertFalse(fm.fileExists(atPath: url.path), url.lastPathComponent) }
         XCTAssertTrue(fm.fileExists(atPath: kept.path)); try fm.removeItem(at: kept)
     }
+    func testAPlaceIsKeptOnlyWithLocationOnAndOnlyWhileItIsFresh() async throws {
+        let now = Date(), here = CLLocation(coordinate: .init(latitude: 12.9716, longitude: 77.5946), altitude: 900, horizontalAccuracy: 5, verticalAccuracy: 3, timestamp: now)
+        XCTAssertEqual(Place(here, now: now)?.latitude, 12.9716)
+        XCTAssertNil(Place(here, now: now.addingTimeInterval(121))); XCTAssertNil(Place(nil, now: now))
+        let was = Preferences.defaults; defer { Preferences.defaults = was }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        XCTAssertFalse(Preferences.location); XCTAssertNil(Whereabouts.shared.place)
+
+        let lib = MemoryPhotoLibrary(), darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: lib)
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }; try await Task.sleep(for: .milliseconds(300))
+        let m = CaptureModel(camera: feed, darkroom: darkroom, freeSpace: { 10_000_000_000 })
+        await m.start()
+        m.whereabouts = { Place(here, now: now) }
+        _ = await m.fire(); try await drain(m)
+        let kept = await darkroom.store.allNegatives()
+        XCTAssertEqual(kept.first?.place?.longitude, 77.5946)
+        let props = CGImageSourceCopyPropertiesAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(try XCTUnwrap(lib.saved.first?.photo) as CFData, nil)), 0, nil) as? [CFString: Any]
+        let gps = try XCTUnwrap(props?[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+        XCTAssertEqual(gps[kCGImagePropertyGPSLatitude] as? Double ?? 0, 12.9716, accuracy: 0.0001)
+    }
+
     func testAShotQueuedAgainCarriesTheMetadataOfItsFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let lib = MemoryPhotoLibrary(), darkroom = try Darkroom(root: root, library: lib), store = darkroom.store, rolls = darkroom.rolls
@@ -462,7 +514,7 @@ enum ProcessedHEIF {
         try await store.add(n, files: [.processed: file])
 
         let kept = try await store.url(for: .processed, of: n.id)
-        let read = try XCTUnwrap(CaptureModel.metadata(of: kept, shotAt: n.shotAt))
+        let read = try XCTUnwrap(CaptureModel.metadata(of: kept, for: n))
         XCTAssertEqual(read.timeZone.secondsFromGMT(), 19_800); XCTAssertEqual(read.shotAt, Date(timeIntervalSince1970: 1_796_097_600))
         XCTAssertEqual(read.iso, 400); XCTAssertEqual(read.fNumber, 1.8); XCTAssertEqual(read.exposureSeconds ?? 0, 1.0 / 125, accuracy: 1e-9)
         XCTAssertEqual(read.model, "iPhone Duo"); XCTAssertNil(read.lensModel); XCTAssertNil(read.focalLengthMM)
@@ -552,9 +604,10 @@ enum ProcessedHEIF {
         let plain = try XCTUnwrap(FrameImages.digest(shot.recipe))
         try await store.setPhotosRecipeDigest(plain + "+proRAW", for: shot.id)    // Photos holds a render of a layer no longer chosen
         await m.resume()
-        for _ in 0..<100 where lib.edits[asset] == nil { try await Task.sleep(for: .milliseconds(100)) }
+        // The record is written just after Photos takes the edit.
+        var back = try await store.negative(shot.id)
+        for _ in 0..<100 where back.photosRecipeDigest != plain { try await Task.sleep(for: .milliseconds(100)); back = try await store.negative(shot.id) }
         XCTAssertNotNil(lib.edits[asset])
-        let back = try await store.negative(shot.id)
         XCTAssertEqual(back.photosRecipeDigest, plain)
     }
     func testChangingFilmWhileAShotWaitsToDevelopGivesOnePhotoWithTheNewFilm() async throws {
@@ -588,7 +641,7 @@ enum ProcessedHEIF {
     }
     func testLoadIsRefusedBeforeStartAndWhileAShotIsInFlight() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }
+        let feed = SyntheticFeed(); feed.start(); defer { feed.stop() }; try await Task.sleep(for: .milliseconds(300))
         try await Task.sleep(for: .milliseconds(300))
         let m = CaptureModel(camera: feed, darkroom: try Darkroom(root: root, library: MemoryPhotoLibrary()), freeSpace: { 10_000_000_000 })
         try await m.load(FilmStock.stock(id: "grit-400"))       // start() has not counted the frames

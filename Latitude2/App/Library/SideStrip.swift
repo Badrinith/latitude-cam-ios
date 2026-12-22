@@ -5,7 +5,7 @@ import SwiftUI
 /// (a phone, the Duo turned so the strip is not on the right) nothing changes.
 struct StripKey: Identifiable {
     let id: String
-    let symbol: String, label: String, hint: String, enabled: Bool
+    let symbol: Mark, label: String, hint: String, enabled: Bool
     let action: () -> Void
     var inSheet = false        // from a sheet in the right pane: while one is up, only its keys show
 }
@@ -30,6 +30,7 @@ private struct SideStripHost: ViewModifier {
     @State private var cutout: CGRect?                  // the status strip's cut-out, in screen points: a right-edge one at least 60 wide
     @State private var origin: CGPoint = .zero          // the page's top-left on the screen
 
+    @Environment(\.feel) private var feel
     private var strip: CGRect? { hinged ? cutout : nil }
 
     func body(content: Content) -> some View {
@@ -41,9 +42,8 @@ private struct SideStripHost: ViewModifier {
                     VStack(spacing: 8) {          // the camera's tool pitch: 52 + 8
                         ForEach(keys) { k in
                             Button(action: k.action) { BarGlyph.face(k.symbol) }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(ControlStyle.text)
-                                .instrumentGlass(in: .circle, interactive: true)
+                                .buttonStyle(BarrelKeyStyle(onPress: { feel(.keyClick) }))
+                                .frame(width: BarGlyph.size, height: BarGlyph.size)
                                 .opacity(k.enabled ? 1 : 0.38)
                                 .disabled(!k.enabled)
                                 .accessibilityLabel(k.label)

@@ -48,6 +48,8 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var source: Source?
     /// Set for a frame imported from Photos; nil for a camera frame and on older records.
     public var imported: ImportedFrom?
+    /// Where it was taken; nil with location off, and on older records.
+    public var place: Place?
 
     /// The schema the record was read with; a newer one is written back as it was, since its unknown parts are kept.
     var schema = Negative.currentSchema
@@ -69,7 +71,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "source", "imported"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "source", "imported", "place"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -88,6 +90,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         match = try c.decodeIfPresent(Double.self, forKey: Key("match"))
         source = try c.decodeIfPresent(Source.self, forKey: Key("source"))
         imported = try c.decodeIfPresent(ImportedFrom.self, forKey: Key("imported"))
+        place = try c.decodeIfPresent(Place.self, forKey: Key("place"))
         let names = try c.decodeIfPresent([String].self, forKey: Key("layers")) ?? []
         layers = Set(names.compactMap(Layer.init(rawValue:)))
         unknownLayers = names.filter { Layer(rawValue: $0) == nil }
@@ -114,6 +117,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(match, forKey: Key("match"))
         try c.encodeIfPresent(source, forKey: Key("source"))
         try c.encodeIfPresent(imported, forKey: Key("imported"))
+        try c.encodeIfPresent(place, forKey: Key("place"))
     }
 }
 

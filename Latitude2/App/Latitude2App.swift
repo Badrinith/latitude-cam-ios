@@ -1,5 +1,6 @@
 import AVFoundation
 import LatitudeKit
+import LockedCameraCapture
 import os
 import SwiftUI
 
@@ -23,7 +24,7 @@ struct Latitude2App: App {
             case "gallery": GalleryDemo()
             case "settings": GalleryDemo(settings: true)
             case "editor": GalleryDemo(editor: true)
-            case "firstrun": FirstRunScreen {}
+            case "firstrun": FirstRunScreen(start: FirstRunScreen.Page.allCases.first { "\($0)" == ProcessInfo.processInfo.environment["LAT2_TOUR"] } ?? .films) {}   // LAT2_TOUR=pro: that page
             case "launch": LaunchScreen()           // the launch card, held for screenshots
             default: camera
             }
@@ -57,14 +58,30 @@ struct Latitude2App: App {
             CameraScreen(source: source, renderer: renderer, capture: capture, captureFailed: captureFailed,
                          gallery: gallery?.model, images: gallery?.images)
                 .task { await openCapture() }
+                .task(id: capture != nil) { if let capture { await Self.takeInLocked(capture) } }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active, captureFailed { Task { await openCapture() } }
+                    // Before the phone can lock: the film and the location switch, for the locked camera.
+                    if phase != .active, let film = capture?.roll?.stockID { Task { try? await CaptureIntent.updateAppContext(.init(film: film, places: Preferences.location)) } }
                 }
         } else {
             Text("This device cannot draw the viewfinder.")
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.black)
+        }
+    }
+
+    /// The photographs taken on the locked phone, now and as more arrive. A folder goes only once everything in it is on the roll.
+    @MainActor private static func takeInLocked(_ capture: CaptureModel) async {
+        let manager = LockedCameraCaptureManager.shared
+        for await update in manager.sessionContentUpdates {
+            let folders: [URL] = switch update {
+            case .initial(let urls): urls
+            case .added(let url): [url]
+            default: []
+            }
+            for folder in folders where await capture.takeIn(folder) { try? await manager.invalidateSessionContent(at: folder) }
         }
     }
 

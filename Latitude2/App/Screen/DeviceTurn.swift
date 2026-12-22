@@ -8,13 +8,16 @@ enum OrientationPolicy {
     static let largeShortSide: CGFloat = 600
 
     static func isLarge(_ screen: CGSize) -> Bool { min(screen.width, screen.height) >= largeShortSide }
-    static func supported(screen: CGSize) -> UIInterfaceOrientationMask { isLarge(screen) ? .all : .portrait }
+    static func supported(screen: CGSize, page: Bool = false) -> UIInterfaceOrientationMask { isLarge(screen) ? .all : page ? .allButUpsideDown : .portrait }
+
+    /// The gallery, the editor or settings is over the camera: those turn with the phone; the camera itself stays put.
+    @MainActor static var pageIsUp = false { didSet { if pageIsUp != oldValue { refresh() } } }
 
     /// Asks UIKit to ask again, as the Duo folds or unfolds, and turns an outer screen that was left sideways back to portrait.
     @MainActor static func refresh() {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            let mask = supported(screen: scene.screen.bounds.size)
+            let mask = supported(screen: scene.screen.bounds.size, page: pageIsUp)
             if mask == .portrait, scene.effectiveGeometry.interfaceOrientation.isLandscape {
                 // UIKit calls the handler off the main thread: @Sendable keeps it from being taken as main-actor isolated (a runtime trap).
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { @Sendable _ in }
@@ -25,7 +28,13 @@ enum OrientationPolicy {
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        OrientationPolicy.supported(screen: (window?.screen ?? UIScreen.main).bounds.size)
+        OrientationPolicy.supported(screen: (window?.screen ?? UIScreen.main).bounds.size, page: OrientationPolicy.pageIsUp)
+    }
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let item = options.shortcutItem { HomeAction.waiting.action = HomeAction(item) }
+        let made = UISceneConfiguration(name: nil, sessionRole: session.role)
+        made.delegateClass = SceneDelegate.self
+        return made
     }
 }
 
@@ -69,7 +78,13 @@ enum DeviceTurn {
         UIDevice.current.endGeneratingDeviceOrientationNotifications()
     }
 
-    func update(_ orientation: UIDeviceOrientation) { degrees = DeviceTurn.angle(for: orientation, keeping: degrees) }
+    func update(_ orientation: UIDeviceOrientation) {
+        degrees = DeviceTurn.angle(for: orientation, keeping: degrees)
+        #if DEBUG
+        // LAT2_TURN=90 or -90 holds the content turned, for screenshots: simctl cannot turn a simulator.
+        if let held = ProcessInfo.processInfo.environment["LAT2_TURN"].flatMap(Double.init) { degrees = held }
+        #endif
+    }
 }
 
 extension EnvironmentValues {
@@ -88,7 +103,7 @@ private struct Upright: ViewModifier {
         content
             .scaleEffect(Int(degrees) % 180 == 0 ? 1 : fit)
             .rotationEffect(.degrees(degrees))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: degrees)
+            .animation(reduceMotion ? nil : Motion.slide, value: degrees)
     }
 }
 

@@ -36,13 +36,15 @@ public struct FilmSetting: Codable, Equatable, Sendable {
     // Format 3. A missing key reads as 0.
     public var fade = 0.0           // 0...1, added to the stock's own fade
     public var push = 0.0           // -2...2 stops, in thirds
+    // Format 11. A missing key reads as 0, and 0 is not written.
+    public var roughness = 0.0      // 0...1, how broken up the grain is
     /// Film fields this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
-    public init(stockID: String, strength: Double, grain: Double, grainSize: Double, fade: Double = 0, push: Double = 0,
+    public init(stockID: String, strength: Double, grain: Double, grainSize: Double, fade: Double = 0, push: Double = 0, roughness: Double = 0,
                 unknown: [String: JSONValue] = [:]) {
         self.stockID = stockID; self.strength = strength; self.grain = grain; self.grainSize = grainSize
-        self.fade = fade; self.push = push; self.unknown = unknown
+        self.fade = fade; self.push = push; self.roughness = roughness; self.unknown = unknown
     }
 
     private struct Key: CodingKey {
@@ -67,8 +69,8 @@ public struct FilmSetting: Codable, Equatable, Sendable {
             default: return nil
             }
         }
-        guard let fade = optional("fade"), let push = optional("push") else { return nil }
-        self.init(stockID: id, strength: strength, grain: grain, grainSize: grainSize, fade: fade, push: push, unknown: rest)
+        guard let fade = optional("fade"), let push = optional("push"), let roughness = optional("roughness") else { return nil }
+        self.init(stockID: id, strength: strength, grain: grain, grainSize: grainSize, fade: fade, push: push, roughness: roughness, unknown: rest)
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,6 +90,7 @@ public struct FilmSetting: Codable, Equatable, Sendable {
         try c.encode(grainSize, forKey: Key("grainSize"))
         try c.encode(fade, forKey: Key("fade"))
         try c.encode(push, forKey: Key("push"))
+        if roughness != 0 { try c.encode(roughness, forKey: Key("roughness")) }
     }
 }
 
@@ -170,6 +173,9 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var masks: [Mask] = []
     // Format 10. A missing key reads as none.
     public var spots: [RetouchSpot] = []
+    // Format 11. A missing key reads as 0, and 0 is not written.
+    public var brightness = 0.0     // -1...1, the mid tones alone
+    public var mono = 0.0           // 0...1, black and white
     /// Tools this version does not know, kept verbatim; a key named like a known field is dropped on write (known wins).
     public var unknown: [String: JSONValue]
 
@@ -177,7 +183,7 @@ public struct Recipe: Codable, Equatable, Sendable {
         self.version = version; self.film = film; self.exposure = exposure; self.unknown = unknown
     }
 
-    private static let numberKeys = ["contrast", "highlights", "shadows", "whites", "blacks", "tint", "vibrance", "saturation"]
+    private static let numberKeys = ["contrast", "highlights", "shadows", "whites", "blacks", "tint", "vibrance", "saturation", "brightness", "mono"]
 
     public static let neutral = Recipe(
         version: RecipeFormat.version,
@@ -285,6 +291,7 @@ public struct Recipe: Codable, Equatable, Sendable {
             contrast = numbers["contrast"]!; highlights = numbers["highlights"]!; shadows = numbers["shadows"]!
             whites = numbers["whites"]!; blacks = numbers["blacks"]!; tint = numbers["tint"]!
             vibrance = numbers["vibrance"]!; saturation = numbers["saturation"]!
+            brightness = numbers["brightness"]!; mono = numbers["mono"]!
             self.temperature = temperature; self.curve = curve; self.mixer = mixer; self.grade = grade
             self.detail = detail; self.optics = optics; self.crop = crop; self.effects = effects
             self.masks = masks; self.spots = spots
@@ -318,5 +325,15 @@ public struct Recipe: Codable, Equatable, Sendable {
         try c.encode(effects, forKey: Key("effects"))
         try c.encode(masks, forKey: Key("masks"))
         if !spots.isEmpty { try c.encode(spots, forKey: Key("spots")) }
+        if brightness != 0 { try c.encode(brightness, forKey: Key("brightness")) }
+        if mono != 0 { try c.encode(mono, forKey: Key("mono")) }
+    }
+
+    /// Whether the picture needs anything format 11 added. One that does not is byte for byte what format 10 wrote, bar the version.
+    public var usesFormat11: Bool {
+        brightness != 0 || mono != 0 || film.roughness != 0 || detail.blur != 0 || effects.halation != 0 || effects.border == .film
+            || [grade.shadows, grade.midtones, grade.highlights].contains { $0.brightness != 0 }
+            || masks.contains { !$0.isNeutral && ($0.kind == .linear || $0.kind == .radial || $0.local.brightness != 0) }
+            || spots.contains { $0.opacity != 1 }
     }
 }

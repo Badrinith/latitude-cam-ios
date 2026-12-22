@@ -7,20 +7,13 @@ import os
 import Synchronization
 
 /// Turns frames into pictures. Owns the lineariser, the render graph and the meter. Not tied to a view, so it can be tested.
-/// Each frame also copies its centre (`loupeShare` of each side) into a small texture the loupe develops later, so the loupe never
-/// races the next frame.
-// @unchecked: the texture cache is thread-safe; `linear` is touched only while holding `busy`; `centre` only by a frame that claimed
-// it (holding `busy` while `loupeBusy` is clear) or by the loupe (holding `loupeBusy` while `busy` is clear); the rest is in `state`.
+// @unchecked: the texture cache is thread-safe; `linear` and `developed` are touched only while holding `busy`; the rest is in `state`.
 final class ViewfinderRenderer: @unchecked Sendable {
     private struct State {
         var recipe = Recipe.neutral
-        var zebra = false                // mark the sensor's and the film's limits on screen
+        var marks: ZebraPass.Marks = []  // the sensor's and the film's limits, and sharp edges, marked on screen
         var hdr = false                  // draw for an HDR layer (Display.screen)
         var busy = false
-        var loupeBusy = false
-        var centre: (fullSize: CGSize, crop: CGRect)?   // where the last finished frame's centre copy sits in it; nil before one
-        var centreShown = false          // the loupe has already drawn this centre
-        var loupeShare = 1.0 / 25        // the share of each side of the frame the loupe shows
         var drawn = 0, dropped = 0
         var milliseconds = 0.0
         var wallTime = false             // the last time was measured on the CPU, because the GPU reported none
@@ -43,7 +36,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private var linear: MTLTexture?        // the frame's size, reused until the size changes; owned by whoever set `busy`
     private var developed: MTLTexture?     // the screen's size, for the zebra to read; owned like `linear`
     private let zebraPass: ZebraPass?      // nil if it could not compile: the picture then shows without stripes
-    private var centre: MTLTexture?        // the last frame's centre, `loupeShare` of its width and height, for the loupe
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "viewfinder")
 
@@ -66,11 +58,17 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     /// Red stripes over the clipped highlights, from the next frame on (the spec's Clipping state). Off to start.
     var zebra: Bool {
-        get { state.withLock { $0.zebra } }
-        set { state.withLock { $0.zebra = newValue } }
+        get { state.withLock { $0.marks.contains(.clipping) } }
+        set { state.withLock { $0.marks.set(.clipping, newValue) } }
     }
 
-    /// Draws for an HDR layer (Display.screen) from the next frame claimed on; off to start. Snapshots and the loupe stay SDR.
+    /// Red along sharp edges, for focusing by hand. Off to start.
+    var peaking: Bool {
+        get { state.withLock { $0.marks.contains(.edges) } }
+        set { state.withLock { $0.marks.set(.edges, newValue) } }
+    }
+
+    /// Draws for an HDR layer (Display.screen) from the next frame claimed on; off to start. Snapshots stay SDR.
     func setHDR(_ on: Bool) { state.withLock { $0.hdr = on } }
 
     /// The newest finished meter reading. Updated every fourth frame drawn (every frame when frames are slower than ten a second), shortly after that frame presents. Never waits.
@@ -88,17 +86,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     /// True while a frame is being drawn or metered; a caller may skip work for a frame that would be dropped.
     var isBusy: Bool { state.withLock { $0.busy } }
-    /// True when the loupe could draw now: a finished frame's centre it has not shown, and nothing drawing. Checked before the loupe
-    /// takes a drawable, so it never takes one only to give it back; `drawLoupe` checks again under the lock.
-    var hasNewCentre: Bool { state.withLock { !$0.busy && !$0.loupeBusy && !$0.centreShown && $0.centre != nil } }
-
-    /// The share of each side of the frame the loupe shows, from the next frame on: the loupe's diameter over 4 × the picture's
-    /// shorter side on screen gives 4× magnification. The crop is held to at least 8 pixels and at most the frame.
-    var loupeShare: Double {
-        get { state.withLock { $0.loupeShare } }
-        set { state.withLock { $0.loupeShare = newValue.isFinite ? newValue : 1.0 / 25 } }
-    }
-
     var framesDrawn: Int { state.withLock { $0.drawn } }
     var framesDropped: Int { state.withLock { $0.dropped } }
     /// Counts a frame the caller skipped without calling `draw` because the renderer was busy.
@@ -119,17 +106,15 @@ final class ViewfinderRenderer: @unchecked Sendable {
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool, copiesCentre: Bool, share: Double, wanted: [SnapshotRequest], zebra: Bool, hdr: Bool)? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, wanted: [SnapshotRequest], marks: ZebraPass.Marks, hdr: Bool)? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
-            // While the loupe reads the centre copy this frame leaves it alone; the loupe shows the frame before.
-            if !s.loupeBusy { s.centre = nil }
             defer { s.wanted = [] }
             // Every fourth frame is metered; when frames come slower than ten a second, every one is, or the reading would be seconds old.
             let now = CACurrentMediaTime(), slow = s.lastDrawAt > 0 && now - s.lastDrawAt > 0.1
             s.lastDrawAt = now
-            return (s.recipe, s.drawn % 4 == 0 || slow, !s.loupeBusy, s.loupeShare, s.wanted, s.zebra, s.hdr)
+            return (s.recipe, s.drawn % 4 == 0 || slow, s.wanted, s.marks, s.hdr)
         }
         guard let claim else { return false }
 
@@ -139,12 +124,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
             log.fault("viewfinder stretched: frame \(width, privacy: .public)x\(height, privacy: .public) into \(target.width, privacy: .public)x\(target.height, privacy: .public)")
         }
         #endif
-
-        // The loupe's crop, in pixels and in the frame's own units: worked out once, for the copy and for the grain.
-        let cw = min(width, max(8, Int((Double(width) * claim.share).rounded()))), ch = min(height, max(8, Int((Double(height) * claim.share).rounded())))
-        let crop = MTLOrigin(x: (width - cw) / 2, y: (height - ch) / 2, z: 0), cropSize = MTLSize(width: cw, height: ch, depth: 1)
-        let sx = frame.size.width / CGFloat(width), sy = frame.size.height / CGFloat(height)
-        let centreFrame = CGRect(x: CGFloat(crop.x) * sx, y: CGFloat(crop.y) * sy, width: CGFloat(cw) * sx, height: CGFloat(ch) * sy)
 
         let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
         var small: [Int: MTLTexture] = [:]
@@ -158,17 +137,16 @@ final class ViewfinderRenderer: @unchecked Sendable {
             guard made == kCVReturnSuccess, let cvTexture, let source = CVMetalTextureGetTexture(cvTexture) else { throw DrawError.textureCache(made) }
             guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
-            if claim.zebra, let zebraPass {
+            if !claim.marks.isEmpty, let zebraPass {
                 if let d = developed, d.width != target.width || d.height != target.height { developed = nil }
                 let developed = try developed ?? gpu.texture(width: target.width, height: target.height)
                 self.developed = developed
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: developed, on: cb, spatial: false)
-                try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: LiveMeter.limit, into: target,
+                try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: LiveMeter.limit, marks: claim.marks, into: target,
                                      linearLight: claim.hdr, on: cb)
             } else {
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, display: claim.hdr ? .screen : .sdr, into: target, on: cb, spatial: false)
             }
-            if claim.copiesCentre { try copyCentre(of: linear, at: crop, size: cropSize, on: cb) }
             // One small render per distinct size asked for this frame in the live recipe, and one for each ask with a recipe of its own.
             for edge in Set(claim.wanted.filter { $0.recipe == nil }.map(\.longEdge)) {
                 guard let t = snapshotTarget(for: frame.size, longEdge: edge) else { continue }
@@ -210,7 +188,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
             state.withLock {
                 $0.wallTime = gpuTime <= 0
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
-                if claim.copiesCentre { $0.centre = (frame.size, centreFrame); $0.centreShown = false }
             }
             // Free before presenting, so a frame drawn as soon as this one shows is not dropped; a metered frame stays busy for the read.
             if !claim.metered { state.withLock { $0.busy = false; $0.heldMs = (CACurrentMediaTime() - committed) * 1000 } }
@@ -235,7 +212,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     /// Asks for a picture of the next frame drawn, developed with the live recipe into 32 × 24 (24 × 32 for an upright frame), in Display P3
     /// as the viewfinder shows it. Returns at once: the next `draw` adds the small render to its own command buffer, and the request's
     /// `value()` gives the picture, or nil if no frame arrives within `timeout` seconds.
-    /// `longEdge` 0 is the 32 × 24 the match figure uses; the quick preview asks for a larger one (kept small, so it is cheap at fire time).
+    /// `longEdge` 0 is the 32 × 24 the match figure uses; the picture shown after a shot asks for a larger one, at most 1600.
     /// `recipe` develops it in another recipe than the live one (the film sheet's live swatches).
     func requestSnapshot(timeout: Double = 0.5, longEdge: Int = 0, recipe: Recipe? = nil) -> SnapshotRequest {
         let request = SnapshotRequest(longEdge: longEdge, recipe: recipe)
@@ -246,7 +223,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     private func snapshotTarget(for frame: CGSize, longEdge: Int) -> MTLTexture? {
         let wide = frame.width > frame.height
-        let long = longEdge > 0 ? min(longEdge, 512) : 32, short = long * 3 / 4
+        let long = longEdge > 0 ? min(longEdge, 1600) : 32, short = long * 3 / 4
         let w = wide ? long : short, h = wide ? short : long
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
@@ -262,53 +239,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: space,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-
-    /// Copies the crop of `linear` into `centre`, made or remade to fit. Only by a frame that claimed it.
-    private func copyCentre(of linear: MTLTexture, at origin: MTLOrigin, size: MTLSize, on cb: MTLCommandBuffer) throws {
-        if let c = centre, c.width != size.width || c.height != size.height { centre = nil }
-        let centre = try centre ?? gpu.texture(width: size.width, height: size.height)
-        self.centre = centre
-        guard let blit = cb.makeBlitCommandEncoder() else { throw DrawError.noCommandBuffer }
-        blit.copy(from: linear, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin, sourceSize: size, to: centre, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
-        blit.endEncoding()
-    }
-
-    /// Develops the centre of the last finished frame into `target` (the loupe's drawable) through the same render graph and calls
-    /// `present` once the GPU has finished. Returns false, doing nothing, before any frame has finished, when no new frame has finished
-    /// since the last loupe, while the main picture is being drawn or metered, or while the last loupe is still drawing: a loupe frame
-    /// is skipped, never waited for.
-    @discardableResult func drawLoupe(into target: MTLTexture, present: @escaping @Sendable () -> Void) -> Bool {
-        let claim: (recipe: Recipe, fullSize: CGSize, crop: CGRect)? = state.withLock { s in
-            guard !s.busy, !s.loupeBusy, !s.centreShown, let c = s.centre else { return nil }
-            s.loupeBusy = true
-            s.centreShown = true
-            return (s.recipe, c.fullSize, c.crop)
-        }
-        guard let claim else { return false }
-        let commandBuffer: MTLCommandBuffer, source: MTLTexture
-        do {
-            guard let centre, let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
-            try graph.encode(centre, fullSize: claim.fullSize, recipe: claim.recipe, into: target, on: cb, frame: claim.crop, spatial: false)
-            commandBuffer = cb
-            source = centre
-        } catch {
-            state.withLock { $0.loupeBusy = false; $0.centreShown = false }
-            logError("viewfinder could not draw the loupe: \(error)")
-            return false
-        }
-        nonisolated(unsafe) let held = source   // not Sendable; kept until the GPU is done with it
-        commandBuffer.addCompletedHandler { [self] cb in
-            withExtendedLifetime(held) {}
-            let ok = cb.status == .completed
-            state.withLock { $0.loupeBusy = false; if !ok { $0.centreShown = false } }
-            guard ok else {
-                return logError("viewfinder loupe GPU work failed: \(cb.error.map { "\($0)" } ?? "status \(cb.status.rawValue)")")
-            }
-            present()
-        }
-        commandBuffer.commit()
-        return true
     }
 
     /// True at most once a second for each kind of line.

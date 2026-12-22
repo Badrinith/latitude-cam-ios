@@ -4,7 +4,7 @@ import SwiftUI
 @testable import Latitude2
 
 final class ExportSheetTests: XCTestCase {
-    /// SwiftUI builds its accessibility tree only while an assistive client is on (see `MaskPanelTests`).
+    /// SwiftUI builds its accessibility tree only while an assistive client is on.
     private typealias SetAutomation = @convention(c) (Bool) -> Void
     nonisolated(unsafe) private static var automation: (set: SetAutomation, was: Bool)?
     override class func setUp() {
@@ -32,12 +32,12 @@ final class ExportSheetTests: XCTestCase {
     }
     func testSizeCopy() {
         XCTAssertEqual(ExportSheet.sizeText(longEdge: 2048, megapixels: 12), "2048 px")
-        XCTAssertEqual(ExportSheet.sizeText(longEdge: nil, megapixels: 12), "Full · 12 MP")
+        XCTAssertEqual(ExportSheet.sizeText(longEdge: nil, megapixels: 12), "Full, 12 MP")
         XCTAssertEqual(ExportSheet.sizeText(longEdge: nil, megapixels: nil), "Full")
     }
     func testCaptionAndOutOfRangeBar() {
-        XCTAssertEqual(ExportSheet.caption(roll: "Roll 04", numbers: [12]), "1 FRAME · ROLL 04 / 12")
-        XCTAssertEqual(ExportSheet.caption(roll: "Roll 04", numbers: [1, 2, 3]), "3 FRAMES · ROLL 04")
+        XCTAssertEqual(ExportSheet.caption(roll: "Roll 04", numbers: [12]), "1 frame, Roll 04 / 12")
+        XCTAssertEqual(ExportSheet.caption(roll: "Roll 04", numbers: [1, 2, 3]), "3 frames, Roll 04")
         XCTAssertEqual(ExportSheet.outOfRangeFill(.ready), 0)
         XCTAssertEqual(ExportSheet.outOfRangeFill(.finished(outOfRange: 0.008)), 0.08, accuracy: 1e-9)
         XCTAssertEqual(ExportSheet.outOfRangeFill(.finished(outOfRange: 0.5)), 1)
@@ -51,7 +51,7 @@ final class ExportSheetTests: XCTestCase {
         XCTAssertEqual(ExportSheet.formatLine(.wideColour, .heif10), "HEIF 10-bit")
     }
     func testTheHelpTextNamesHDR() {
-        XCTAssertTrue(AppInfo.support.contains { $0.body.contains("Web, Wide colour, HDR or Print") })
+        XCTAssertTrue(Guide.groups.flatMap(\.topics).contains { $0.steps.contains("Choose Web, Wide colour, HDR or Print.") })
     }
 
     /// The sheet in a window, as VoiceOver sees it.

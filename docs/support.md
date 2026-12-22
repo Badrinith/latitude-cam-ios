@@ -1,73 +1,318 @@
 # Film-Prograph Support
 
-Help with Film-Prograph, the film camera for iPhone, made by Badrinath G. Can't find an answer? Write to badrinathgovindan2026@gmail.com.
+Help with Film-Prograph, the film camera for iPhone, made by Badrinath G. Can’t find an answer? Write to badrinathgovindan2026@gmail.com.
 
-## Changing film
+The same guide is in the app, with a moving example for each feature: open Settings, then Help guide.
 
-Swipe up or down on the film key to change film, or double-tap it to see every stock. The films are in the style of classic stocks, not exact copies.
+## Taking photos
 
-Partway through a roll, a new film starts a new roll; the roll you were on keeps its film. To change the look of frames you have already taken, open the roll and tap Develop roll, or open one frame and tap Edit.
+### Choose a film
 
-## Pro controls and the dial
+A film sets the colour, contrast and grain of the whole roll.
 
-With Pro on, the manual controls show. With it off, the camera sets exposure, focus and white balance itself.
+1. Tap the film cartridge under the picture.
+2. Slide through the films. The picture shows each one live.
+3. Stop on the one you want and it is loaded.
 
-Tap a key (shutter speed, ISO, aperture, focus or white balance), then turn the glass ring. It ticks at each third of a stop. The reset key sets every key back to automatic. Where a lens can't change something, such as a fixed aperture, Film-Prograph says so.
+A new film partway through a roll starts a new roll. The app asks first.
 
-Rest a finger on the lens to lock exposure and focus, and press it to take the picture. To move the dial to the other hand, use Settings › Controls › Dial side.
+### Use the film’s edge
 
-## Where your photographs are saved
+Each hole under the picture is a control.
 
-Every shot is kept twice. Film-Prograph keeps the negative in its own rolls, and adds the developed photograph to Apple Photos, in an album called Film-Prograph. When you shoot RAW, the RAW file is attached to that photo.
+1. Tap a hole to open its scale, then slide.
+2. Or hold a hole and slide, to change it without opening it.
+3. Pull the film sideways for more holes, or up to see them all.
+4. Tap the A at the end of a scale to give that control back to the camera.
 
-When you edit a frame in Film-Prograph, the photo in Photos is updated to match. The negative itself is never changed.
+Red means you set it. White means the camera did.
 
-If Photos access is off, or Photos can't take a picture, the frame is still kept in Film-Prograph and shows as not in Photos.
+### Let the camera decide
 
-Import opens photos from your library. Film-Prograph keeps its own copy, and your originals are never changed.
+Auto sets everything and tidies the controls away.
 
-## RAW, JPEG, HEIF and full resolution
+1. Tap the round A key. The holes close.
+2. Take pictures.
+3. Tap A again to get your own settings back.
 
-Choose in Settings › Saved layers.
-- RAW keeps the untouched sensor data, as a DNG file.
-- RAW + JPEG keeps both files for each shot.
-- HEIF makes small files; JPEG opens anywhere. Both are processed by Apple.
+The film, lens and format stay as you chose them.
 
-Resolution is 12 MP or full resolution. RAW at full resolution needs ProRAW. Where this iPhone can't keep exactly what you chose, Film-Prograph uses the nearest it can and says so under the choices.
+### Focus and brightness
 
-## Lenses and the front camera
+Tap what matters. Slide for the light.
 
-Tap the lens key to step through the back lenses. Swipe up or down on it to reach every lens, the front camera included.
+1. Tap the picture where it should be sharp.
+2. Slide right across the picture for lighter, left for darker.
+3. To focus by hand, open Focus and slide. What is sharp is edged in red.
+4. Tap the picture again to go back to automatic focus.
 
-## The iPhone Duo
+Turn on Peaking to keep the red edges on all the time.
 
-- Folded, Film-Prograph works as on any iPhone.
-- Open, the picture fills the screen. The gallery and Settings open in the right-hand pane, and the back and close keys sit in the side strip under the status icons.
-- Half open, like a laptop, the picture is on the top screen and the controls on the bottom.
-- Front-screen viewfinder: turn on Settings › Controls › Show the viewfinder on the front screen when open, and the people you photograph see the picture. It needs iOS 27.1 or later.
+### Take the picture
 
-## Recipes
+The shutter fires when you lift, not when you press.
 
-A recipe is a film and a set of edits. In the editor, save an edit as a recipe, then put it on other frames.
+1. Rest a finger on the shutter. Light and focus lock.
+2. Move the phone to frame it.
+3. Lift to shoot, or slide off to let it go.
 
-To share one, open a roll and tap Share recipe: it sends a .latrecipe file with the film and edits of the roll's newest frame. To add a recipe someone sent you, open the .latrecipe file from Messages, Mail, Files or AirDrop and choose Film-Prograph. It appears in your recipes. A recipe file holds no picture and nothing about you.
+The marks round the shutter count the frames on the roll.
 
-## Exporting photographs
+### Self-timer and bracket
 
-In a roll, select the frames you want and tap Export, then choose Web, Wide colour or Print. Export makes copies for the share sheet; the negatives are always kept.
+Time to run, and three chances to get the light right.
 
-## Freeing storage
+1. Pull the film up and tap Timer. Choose 3 or 10 seconds.
+2. Tap Bracket and choose ±1 or ±2.
+3. Press the shutter. The bracket takes a darker, a normal and a lighter frame.
 
-Settings › Storage shows how much space Film-Prograph uses, roll by roll. Delete RAWs removes a roll's frames from Film-Prograph; their photos in Apple Photos stay. Frames that are not in Photos would be gone for good, and Film-Prograph tells you before deleting them.
+Press the shutter again to stop the countdown.
 
-To remove one frame, open it and tap Delete. Developed previews are a cache that iOS can clear on its own when space runs low.
+### Lenses, macro and selfies
 
-## Camera or Photos access refused
+Every lens stands round the shutter.
 
-Open iPhone Settings › Apps › Film-Prograph, then turn on Camera and set Photos to Full Access (Limited Access works too). Settings › About in Film-Prograph shows both and has a key that opens iPhone Settings.
+1. Tap a lens, from .5× to the longest this iPhone has.
+2. Slide along them for anything in between.
+3. Tap the flower for Macro, a few centimetres away.
+4. Tap the two arrows for the front camera, and again to come back.
 
-## Reporting a problem
+Where a zoom has no RAW, the processed photo is kept instead.
 
-Write to badrinathgovindan2026@gmail.com, or use Email support in Settings › Support in the app.
+### Helpers on the picture
 
-Please say which iPhone you have, its iOS version, Film-Prograph's version (in Settings › About), what you did and what happened. A screenshot helps. Only send photographs you are happy to share.
+Aids you can see and the photo never keeps.
+
+1. Pull the film up to see all the controls.
+2. Tap Grid for thirds and a level. The level turns red when you are straight.
+3. Tap Histogram for the spread of light, or Print for live data on the film’s edge.
+4. Tap Clipping for stripes on what is too bright, and Peaking for edges on what is sharp.
+
+Red means on. Tap again to turn one off.
+
+### Camera Control
+
+The button on the side of the iPhone can do more than shoot.
+
+1. Press it to take a picture.
+2. Slide on it to change zoom, exposure, film or the control you used last.
+3. Choose what it changes in Settings, Camera Control: Everyday, Manual, Zoom only or Your own.
+4. To open the app with it, choose Film-Prograph in the iPhone’s Settings, Camera, Camera Control.
+
+It works from a locked iPhone too, with your film on the picture. Those photos join your roll when you next open the app.
+
+### On the iPhone Duo
+
+Closed, half open or flat, the camera follows.
+
+1. Stand it half open like a laptop: picture above, controls below.
+2. Hold it open sideways: the controls and the editor’s tools stand in a column at your thumb. Slide up or down.
+3. Turn on Front to show people how they look on the front screen.
+4. Choose the side of the shutter in Settings, Controls, Shutter hand.
+
+The front screen needs iOS 27.1 or later.
+
+## Rolls and sharing
+
+### Look back at your roll
+
+Negatives are always kept, so nothing is final.
+
+1. Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.
+2. Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.
+3. Tap Develop roll to put another film on every frame.
+4. In Rolls, tap Import to bring in photos you already have.
+
+Open a frame and tap Negative to see what is kept, and which films can hold its light.
+
+### Looks
+
+Save an edit once, use it for ever.
+
+1. In the editor, open Film, tap Looks, then All looks.
+2. Tap Save this look and name it.
+3. On another photo, open All looks and tap it.
+4. To send one, open a roll and tap Share recipe.
+
+Copy this edit and Paste do the same for a single photo. Each photo keeps its own crop and repairs.
+
+### Export
+
+Copies made for where they are going.
+
+1. Open a frame and tap Share, or tap Select in a roll and choose frames.
+2. Choose Web, Wide colour, HDR or Print.
+3. Tap Share for the share sheet, or Export to save to Files.
+
+Only a copy leaves. The negative stays as it is.
+
+## Editing
+
+### How the editor works
+
+One bar, one dial, one tool at a time.
+
+1. Open a photo and tap Edit.
+2. Tap a group on the bar: Film, Light, Colour, Detail, Frame or Repair.
+3. Tap a tool, then turn the dial, or slide sideways on the photo.
+4. Swipe up or down on the photo for the next tool.
+5. Hold the photo to see it without your edits. Then tap Save.
+
+Undo and Redo go back and forth as far as you like. The negative is never changed.
+
+### Film and effects
+
+Change the film after the fact.
+
+1. Tap Film and pick one from the strip.
+2. Turn the dial for its strength.
+3. Tap Effects for push, grain, fade, halation, glow, light leak and dust.
+
+Halation is the red glow film gets round bright lights.
+
+### Light and curve
+
+Save a bright sky, open a dark corner.
+
+1. Tap Light, then Auto for a good start.
+2. Turn Highlights down to bring back a bright sky.
+3. Turn Shadows up to see into the dark.
+4. Open Curve and drag its points for finer control, in all colours or in red, green or blue.
+
+Whites and Blacks move only the very brightest and darkest parts.
+
+### Colour
+
+Warm it, calm it, or change just the blues.
+
+1. Tap Pick white, then something on the photo that should be white or grey.
+2. Turn Temperature for warmer or cooler.
+3. Open Colours to change one colour by itself. Pick from the photo finds it for you.
+4. Open Grading to tint the shadows, midtones and highlights.
+
+Skin sits in orange. Turn its brightness, and leave its hue alone.
+
+### Detail
+
+Crisper, softer, or less foggy.
+
+1. Turn Sharpen for crisper edges.
+2. Texture works on fine detail, Clarity on larger shapes.
+3. Dehaze clears a misty view.
+4. Noise and Colour noise smooth a dark photo.
+
+Lens blur works on photos taken with Depth turned on.
+
+### Frame
+
+Straighten, crop, turn and finish.
+
+1. Tap Level it to straighten from the horizon, or turn Straighten yourself.
+2. Choose a Shape, then drag the corners.
+3. Use Rotate, Flip, Vertical and Horizontal to put a building upright.
+4. Finish with Vignette, a Border or a Date stamp.
+
+Reset the crop brings back everything outside it.
+
+### Edit one part
+
+Areas change what you choose and leave the rest alone.
+
+1. Tap the round key at the right of the bar.
+2. Add a subject, gradient, oval, brush, bright parts, one colour or depth.
+3. Drag it into place, or paint with a finger.
+4. Now choose Light, Colour or Detail. Only that part changes.
+
+Inside out swaps the part for everything around it. Show tints it red so you can check.
+
+### Repair
+
+Dust, crumbs and small regrets.
+
+1. Tap Repair, then Find dust to heal every speck it sees.
+2. Tap Heal, then a spot on the photo, to blend it away.
+3. Tap Clone, then a place, to copy another part over it.
+4. Drag a spot to move it. Turn Size and Opacity on the dial.
+
+A photo keeps up to 100 repairs, and each can be taken off again.
+
+## Questions
+
+### Are these real films?
+
+The films are in the style of classic stocks, not exact copies. Each has its own colour, contrast and grain.
+
+### Why did a new roll start?
+
+A roll has one film. Load another partway through and it goes on a new roll; the app asks first. To change photos you already took, open the roll and tap Develop roll, or open one frame and tap Edit.
+
+### Where are my photos?
+
+In two places. Film-Prograph keeps the negative in its own rolls, and adds the developed photo to Apple Photos, in an album called Film-Prograph. If Photos access is off, the frame is still kept here and shows as not in Photos.
+
+### Does editing change the original?
+
+No. The negative is never changed, and Start over takes every edit off. When you save, the copy in Photos is updated to match.
+
+### RAW, HEIF or JPEG?
+
+Choose Format on the film’s edge or in Settings, Controls.
+
+- RAW keeps everything the sensor saw. Best for editing, largest file.
+- RAW + JPEG keeps both.
+- HEIF is small and looks good.
+- JPEG opens anywhere.
+
+RAW at full resolution needs ProRAW. In Photos, a RAW shows as the developed picture with the RAW attached.
+
+### Why is something greyed out?
+
+This lens, format or photo can’t do it. Tap it and the app says why. For example, some lenses have a fixed aperture.
+
+### Why is a control red?
+
+You set it, so the camera leaves it alone. Tap the A at the end of its scale to hand it back.
+
+### How do I blur the background?
+
+Turn on Depth before you shoot: pull the film up and tap it. It uses the 1× lens at 12 MP in HEIF or JPEG, and sets those for you. Then in the editor open Detail, Lens blur. Photos taken without depth can’t be blurred this way.
+
+### Camera Control opens another camera
+
+In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone.
+
+### What is written into my photos?
+
+Every photo carries its date, shutter, ISO, aperture, lens and film. Open a photo and tap the i to see them, with its resolution and file size. Tap again to put them away. The place is added only if you turn on Add location to photos in Settings, Controls. Export can leave it out.
+
+### Is there a faster way in?
+
+Hold the app’s icon on the Home Screen for Take a selfie, Choose a film, Pro controls and Edit the last photo. There is a button for the Lock Screen and Control Centre too.
+
+### Someone sent me a .latrecipe file
+
+It is a look. Open it from Messages, Mail or Files and choose Film-Prograph, and it joins your looks. It holds no picture and nothing about anyone.
+
+### Can I edit photos from other cameras?
+
+Yes. In Rolls, tap Import. Film-Prograph makes its own copy, and the original in Photos is never changed.
+
+### How do I free up space?
+
+Settings, Storage shows each roll’s size. Delete RAWs removes a roll’s frames from Film-Prograph; the photos in Apple Photos stay. Any frame that is not in Photos would be gone for good, and the app tells you first.
+
+### I said no to Camera or Photos
+
+Open iPhone Settings, Apps, Film-Prograph. Turn on Camera and set Photos to Full Access or Limited Access. Settings, About has a key that takes you there.
+
+### Does it film video?
+
+No. Film-Prograph takes photographs only, and never uses the microphone.
+
+### What do you know about me?
+
+Nothing. There is no account, no tracking and no internet connection. Your photos leave this iPhone only when you share them, or through your own iCloud.
+
+### Something is broken
+
+Use Email support in Settings, Support. Please say what you did and what happened. The app’s version and your iPhone model are filled in for you. A screenshot helps.

@@ -31,6 +31,7 @@ import Synchronization
     }
     var onLimits: (@MainActor (CameraLimits) -> Void)?     // called when the lens changes: the front camera's limits are narrower
     let lenses = Lens.synthetic
+    let macro: Lens? = Lens.syntheticMacro
     private(set) var lens: Lens?
     var onReadback: (@MainActor (CameraReadback) -> Void)?
     var onRefused: (@MainActor (ControlKey) -> Void)?
@@ -82,12 +83,17 @@ import Synchronization
 
     /// The front camera's picture is mirrored, as the system camera's preview is.
     func choose(_ lens: Lens) {
-        guard lenses.contains(lens), lens != self.lens else { return }
+        guard lenses.contains(lens) || lens == macro, lens != self.lens else { return }
         self.lens = lens
-        Preferences.lens = lens.id
+        if lens != macro { Preferences.lens = lens.id }
         painter.sink.withLock { $0.mirrored = lens.front }
         limits = Self.limits(front: lens.front, refusesLockedISO: refusesLockedISO)
         land()   // the last commands again, within the new limits
+    }
+
+    /// The drawn scene has one field: only the lens is followed.
+    func zoom(to zoom: Double, settled: Bool) {
+        if let at = Lens.at(zoom, in: lenses.filter { !$0.front }, running: lens?.device, settled: settled) { choose(at.counts) }
     }
 
     /// The picture as it is now, as a HEIF (or a JPEG where the format asks), with the simulated exposure as its metadata.

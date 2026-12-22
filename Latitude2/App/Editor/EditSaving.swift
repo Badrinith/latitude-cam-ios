@@ -71,7 +71,7 @@ extension Darkroom {
         let heif = FileManager.default.temporaryDirectory.appendingPathComponent("latitude-develop-\(UUID().uuidString).heic")
         defer { try? FileManager.default.removeItem(at: heif) }
         try await exporter.export(id, recipe: n.recipe, source: source, format: .heif10, to: heif,
-                                  metadata: file.flatMap { CaptureModel.metadata(of: $0, shotAt: n.shotAt) },
+                                  metadata: file.flatMap { CaptureModel.metadata(of: $0, for: n) },
                                   mattes: await matteMaker.mattes(for: n, recipe: n.recipe))
         if let asset = n.photosAssetID {
             do {

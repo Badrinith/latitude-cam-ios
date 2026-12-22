@@ -15,7 +15,7 @@ struct ExportSheet: View {
     }
     static func sizeText(longEdge: Int?, megapixels: Int?) -> String {
         if let longEdge { return "\(longEdge) px" }
-        return megapixels.map { "Full · \($0) MP" } ?? "Full"
+        return megapixels.map { "Full, \($0) MP" } ?? "Full"
     }
     static func skippedText(_ frames: [Int]) -> String {
         "Frames \(frames.map { String(format: "%02d", $0) }.joined(separator: ", ")) couldn't be developed and were left out."
@@ -26,11 +26,11 @@ struct ExportSheet: View {
     /// The format line: HDR's single format is a HEIF carrying the gain map.
     static func formatLine(_ d: Destination, _ f: ExportFormat) -> String { d == .hdr ? "HEIF with HDR" : formatName(f) }
 
-    /// "1 FRAME · ROLL 04 / 12", or the count alone for more than one.
+    /// "1 frame, Roll 04 / 12", or the count alone for more than one.
     static func caption(roll: String, numbers: [Int]) -> String {
         let n = numbers.count
         let which = n == 1 ? " / \(String(format: "%02d", numbers[0]))" : ""
-        return "\(n) \(n == 1 ? "FRAME" : "FRAMES") · \(roll.uppercased())\(which)"
+        return "\(n) \(n == 1 ? "frame" : "frames"), \(roll)\(which)"
     }
     /// How much of the bar the out-of-range share fills: a tenth of the pixels out of range fills it.
     static func outOfRangeFill(_ state: ExportState) -> Double {
@@ -45,6 +45,7 @@ struct ExportSheet: View {
     /// Where the finished files go: Share hands them to the share sheet, Export saves them to a folder in Files.
     enum Goal { case share, save }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
     private func close() { if let closePane { closePane() } else { dismiss() } }
@@ -59,6 +60,7 @@ struct ExportSheet: View {
     @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
             SheetRail(title: "Export", caption: Self.caption(roll: model.rollTitle, numbers: model.frames.map(\.number)), close: close)
+                .frame(maxWidth: 592)      // the 560 pt plates below and their margins
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     destinations
@@ -91,33 +93,34 @@ struct ExportSheet: View {
         .onChange(of: shared == nil && saved == nil) { _, closed in if closed { model.cleanUp() } }
     }
 
-    /// The four destinations as 52 pt capsule keys, the chosen one lit.
+    /// The four destinations in one slot, the lit plate sliding to the chosen one.
     private var destinations: some View {
-        HStack(spacing: 6) {
-            ForEach(Destination.allCases, id: \.self) { d in
-                CapsuleKey(title: Self.keyTitle(d), lit: d == model.destination, fill: true) { if d != model.destination { model.choose(d) } }
-                    .disabled(busy)
-                    .opacity(!busy || d == model.destination ? 1 : 0.4)
-                    .accessibilityLabel(d.title)
-            }
-        }
+        Segmented(options: Destination.allCases, selected: model.destination, title: Self.keyTitle, spoken: \.title,
+                  enabled: { !busy || $0 == model.destination }, choose: model.choose)
     }
 
     /// Share and Export, a pair of capsules with Export lit, as the board's negative footer. While a run goes, Cancel and its count take their place.
     private var footer: some View {
-        HStack(spacing: 12) {
+        ZStack {
             if busy {
-                CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
-                CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), lit: true, fill: true) {}
-                    .opacity(0.5).disabled(true)
+                HStack(spacing: 12) {
+                    CapsuleKey(title: "Cancel", fill: true) { task?.cancel(); model.cancel() }
+                    CapsuleKey(title: Self.buttonTitle(photos: model.frames.count, state: model.state), lit: true, fill: true) {}
+                        .opacity(0.5).disabled(true)
+                }
+                .transition(reduceMotion ? .opacity : .offset(y: 160))
             } else {
-                CapsuleKey(title: "Share", symbol: "square.and.arrow.up", fill: true) { start(.share) }
-                    .accessibilityHint("Opens the share sheet.")
-                CapsuleKey(title: "Export", lit: true, fill: true) { start(.save) }
-                    .accessibilityLabel(Self.buttonTitle(photos: model.frames.count, state: model.state))
-                    .accessibilityHint("Saves to a folder in Files.")
+                HStack(spacing: 12) {
+                    CapsuleKey(title: "Share", symbol: .share, fill: true) { start(.share) }
+                        .accessibilityHint("Opens the share sheet.")
+                    CapsuleKey(title: "Export", lit: true, fill: true) { start(.save) }
+                        .accessibilityLabel(Self.buttonTitle(photos: model.frames.count, state: model.state))
+                        .accessibilityHint("Saves to a folder in Files.")
+                }
+                .transition(reduceMotion ? .opacity : .offset(y: 160))
             }
         }
+        .animation(Motion.of(Motion.slide, reduceMotion), value: busy)
     }
 
     private var options: some View {
@@ -144,6 +147,14 @@ struct ExportSheet: View {
                 Button("Clip") { model.options.fit = .clip }
             } label: { row("Fit colours", model.options.fit == .keepHue ? "Keep hue" : "Clip", menu: true) }
                 .disabled(busy)
+            if model.hasPlace {
+                hairline
+                Menu {
+                    Button("Included") { model.options.place = true }
+                    Button("Left out") { model.options.place = false }
+                } label: { row("Location", model.options.place ? "Included" : "Left out", menu: true) }
+                    .disabled(busy)
+            }
         }
         .plate(.rect(cornerRadius: 22))
     }
@@ -154,13 +165,13 @@ struct ExportSheet: View {
     private var outOfRange: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("OUT OF RANGE AFTER RENDER").galleryLabel()
+                Text("Out of range after export").galleryLabel()
                 Spacer(minLength: 8)
-                Text(Self.outOfRangeText(model.state)).font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(ControlStyle.text)
+                Text(Self.outOfRangeText(model.state)).font(.footnote.weight(.semibold)).foregroundStyle(ControlStyle.text)
             }
             Capsule().fill(ControlStyle.plateRaised).frame(height: 4)
                 .overlay(alignment: .leading) {
-                    GeometryReader { g in Capsule().fill(Color.red).frame(width: g.size.width * Self.outOfRangeFill(model.state)) }
+                    GeometryReader { g in Capsule().fill(Color.red).frame(width: g.size.width * Self.outOfRangeFill(model.state)).animation(Motion.of(Motion.settle, reduceMotion), value: Self.outOfRangeFill(model.state)) }
                 }
                 .clipShape(.capsule)
                 .accessibilityHidden(true)
@@ -177,12 +188,12 @@ struct ExportSheet: View {
             Text(title).foregroundStyle(ControlStyle.text)
             Spacer(minLength: 8)
             HStack(spacing: 10) {
-                Text(value).font(.system(.subheadline, design: .monospaced)).foregroundStyle(ControlStyle.muted)
-                if menu { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(ControlStyle.muted) }
+                Text(value).font(.subheadline).foregroundStyle(ControlStyle.muted)
+                if menu { CameraMark(.forward, size: 18).foregroundStyle(ControlStyle.muted) }
             }
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 52)
+        .frame(minHeight: ControlStyle.rowHeight)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
@@ -190,8 +201,10 @@ struct ExportSheet: View {
         if case .finished = model.state { model.cancel() }       // exporting again starts from scratch
         task = Task {
             await model.run()
+            if case .failed = model.state { ControlHaptics.shared.play(.refused) }
             // A stale run's late return must not open an empty share or picker.
             guard case .finished = model.state, !Task.isCancelled, !model.files.isEmpty else { return }
+            ControlHaptics.shared.play(.lockBump)
             switch goal { case .share: shared = model.files; case .save: saved = model.files }
         }
     }

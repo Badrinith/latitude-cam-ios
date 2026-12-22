@@ -12,21 +12,20 @@ struct GalleryRoll: Identifiable, Equatable {
     var bytes: Int64
     /// The start date as "14 NOV", made by the model so the locale and time zone are its own.
     let dateText: String
-    /// "Imported · 13 Dec" for an import roll, which has no number; nil for a camera roll.
+    /// "Imported 13 Dec" for an import roll, which has no number; nil for a camera roll.
     var importTitle: String?
 
     var id: UUID { roll.id }
     var title: String { importTitle ?? "Roll \(String(format: "%02d", number))" }
-    /// The roll's film, in capitals.
-    var film: String { FilmStock.stock(id: roll.stockID).name.uppercased() }
+    /// The roll's film.
+    var film: String { FilmStock.stock(id: roll.stockID).name }
     var subtitle: String {
-        let n = frames.count
-        return "\(film) · \(n) \(n == 1 ? "FRAME" : "FRAMES") · \(dateText)"
+        "\(film), \(countLine)"
     }
-    /// The film with its latitude bracket, as the meter marks it: "HARVEST 200 · [11]".
-    var filmLine: String { "\(film) · [\(bracket)]" }
-    /// The frame count and start date: "12 FRAMES · 14 NOV".
-    var countLine: String { "\(frames.count) \(frames.count == 1 ? "FRAME" : "FRAMES") · \(dateText)" }
+    /// The film with its latitude: "Harvest 200, 11 stops".
+    var filmLine: String { "\(film), \(bracket) stops" }
+    /// The frame count and start date: "12 frames, 14 Nov".
+    var countLine: String { "\(frames.count) \(frames.count == 1 ? "frame" : "frames"), \(dateText)" }
     /// The film's latitude in whole stops, the meter's bracket figure: 11 for "[11]".
     var bracket: Int {
         let r = FilmStock.stock(id: roll.stockID).latitude()
@@ -80,7 +79,7 @@ struct GalleryRoll: Identifiable, Equatable {
             guard !frames.isEmpty else { continue }
             built.append(GalleryRoll(roll: roll, number: roll.imported ? 0 : number, frames: frames,
                                      bytes: await darkroom.store.bytes(inRoll: roll.id),
-                                     dateText: dates.string(from: roll.startedAt).uppercased(),
+                                     dateText: dates.string(from: roll.startedAt),
                                      importTitle: roll.imported ? importTitle(roll.startedAt) : nil))
         }
         let linked = negatives.compactMap(\.photosAssetID)
@@ -92,11 +91,11 @@ struct GalleryRoll: Identifiable, Equatable {
         loaded = true
     }
 
-    /// "Imported · 13 Dec", with the year when it is not this one.
+    /// "Imported 13 Dec", with the year when it is not this one.
     private func importTitle(_ date: Date) -> String {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = timeZone
         let thisYear = cal.component(.year, from: Date()) == cal.component(.year, from: date)
-        return "Imported · " + (thisYear ? dates : yearDates).string(from: date)
+        return "Imported " + (thisYear ? dates : yearDates).string(from: date)
     }
 
     /// Loads, then reloads on each change of the store until the task is cancelled.
@@ -112,6 +111,8 @@ struct GalleryRoll: Identifiable, Equatable {
     /// What Latitude may do in Apple Photos, read fresh each time so a change in iPhone Settings shows on return.
     var photosAccess: LibraryAccess { darkroom.library.access }
 
+    /// The file the frame develops from.
+    func file(of n: Negative) async -> URL? { try? await darkroom.store.url(for: Source.chosen(for: n).layer, of: n.id) }
     func inPhotos(_ n: Negative) -> Bool { n.photosAssetID.map(inPhotosIDs.contains) ?? false }
 
     /// Gives the roll's frames the film, drops their developed pictures, and returns how many changed.

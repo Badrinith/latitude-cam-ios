@@ -61,6 +61,10 @@ private struct DevelopParams {
     var modelStrength: Float = 0
     var S = matrix_identity_float3x3, C = matrix_identity_float3x3   // sensitivity and dye
     var gamma: Float = 1          // the green curve's slope at mid grey
+    var mixOn: UInt32 = 0         // 1: the stock's dye crosstalk runs before the balance
+    var mix = matrix_identity_float3x3
+    var brightness: Float = 0     // the mid tones, -1...1
+    var grainRoughness: Float = 0
 }
 
 /// The tone tools a mask can move. Must match LocalTone in Develop.metal, whose size is padded to 96.
@@ -68,20 +72,22 @@ private struct LocalTone {
     var whiteBalance: simd_float3x3
     var exposure, white, toneContrast, highlights, shadows, blacks, saturation, vibrance: Float
     var curveOn: UInt32
-    private var pad: (UInt32, UInt32, UInt32) = (0, 0, 0)
+    var brightness: Float
+    private var pad: (UInt32, UInt32) = (0, 0)
 
     init(_ p: DevelopParams) {
         whiteBalance = p.whiteBalance; exposure = p.exposure; white = p.white; toneContrast = p.toneContrast
         highlights = p.highlights; shadows = p.shadows; blacks = p.blacks; saturation = p.saturation; vibrance = p.vibrance
-        curveOn = p.curveOn
+        curveOn = p.curveOn; brightness = p.brightness
     }
 }
 
-/// Must match MaskParams in Develop.metal. `kind`: 0 brightness, 1 colour, 2 brush, 3 subject, 4 depth. `hue` and `range` in radians.
+/// Must match MaskParams in Develop.metal. `kind`: 0 brightness, 1 colour, 2 brush, 3 subject, 4 depth, 5 gradient, 6 oval. `hue` and `range` in radians.
 private struct MaskParams {
     var tone: LocalTone
     var kind, invert, apply: UInt32
     var amount, low, high, feather, hue, range: Float
+    var shape: SIMD4<Float>
 }
 
 /// Turns a linear picture and a recipe into display pixels, in one compute pass.
@@ -166,6 +172,8 @@ public struct RenderGraph: Sendable {
                 spatial: Bool = true, sourceFrame: CGRect? = nil, geometry: CropGeometry? = nil,
                 stamp: StampDate? = nil, picture: CGRect? = nil, showMask: Int? = nil, mattes: MaskMattes = .none,
                 patches: PatchReader? = nil) throws {
+        var recipe = recipe
+        if mattes.depth == nil { recipe.detail.blur = 0 }     // lens blur reads the depth
         let g = spatial ? SpatialPass.cropping(geometry) : nil
         let sourceSize = fullSize
         let fullSize = g?.outputSize ?? sourceSize      // from here on, the output's size: grain, vignette and `frame` follow it
@@ -177,16 +185,22 @@ public struct RenderGraph: Sendable {
         let sourceFrame = sourceFrame ?? (g == nil ? frame : CGRect(origin: .zero, size: sourceSize))
         let gains = (1 - strength) + stock.gains * strength
         let effects = recipe.effects.clamped()
-        let border: UInt32 = switch effects.border { case .none: 0; case .black: 1; case .white: 2 }
+        let border: UInt32 = switch effects.border { case .none: 0; case .black: 1; case .white: 2; case .film: 3 }
         // A picture with no area (or not finite) would divide by zero in the kernel: the whole output instead.
         let whole = CGRect(origin: .zero, size: fullSize)
         let picture = picture.flatMap { $0.width > 0 && $0.height > 0 && $0.width.isFinite && $0.height.isFinite
                                                  && $0.minX.isFinite && $0.minY.isFinite ? $0 : nil } ?? whole
         func tool(_ v: Double) -> Float { Float(min(max(v, -1), 1)) }
-        // A wheel is an OKLab a/b offset: amount * 0.06 along its hue.
+        // A wheel is an OKLab a/b offset, amount * 0.06 along its hue, and its brightness in stops of lightness.
         func wheel(_ w: GradeWheel) -> SIMD4<Float> {
             let h = w.hue * .pi / 180, a = min(max(w.amount, 0), 1) * 0.06
-            return SIMD4(Float(a * cos(h)), Float(a * sin(h)), 0, 0)
+            return SIMD4(Float(a * cos(h)), Float(a * sin(h)), 0.5 * tool(w.brightness), 0)
+        }
+        // Black and white: the stock's own by its strength, or the tool's, whichever is more. The tool's alone has no tint.
+        func mono(_ r: Recipe) -> SIMD4<Float> {
+            let own = min(max(r.mono.isFinite ? r.mono : 0, 0), 1)
+            guard let tint = stock.mono else { return own > 0 ? SIMD4(1, 1, 1, Float(own)) : .zero }
+            return SIMD4(SIMD3<Float>(tint), Float(max(strength, own)))
         }
         // The base's parameters, and with a mask's deltas applied, the variant's tone.
         func developParams(_ recipe: Recipe) -> DevelopParams { DevelopParams(
@@ -206,7 +220,7 @@ public struct RenderGraph: Sendable {
             toneContrast: tool(recipe.contrast), highlights: tool(recipe.highlights), shadows: tool(recipe.shadows),
             blacks: tool(recipe.blacks), saturation: tool(recipe.saturation), vibrance: tool(recipe.vibrance), curveOn: recipe.curve.isIdentity ? 0 : 1,
             filmSaturation: Float(1 + (stock.saturation - 1) * strength), fade: Float(fade), pivot: Float(0.18 * pow(2, push)),
-            mono: stock.mono.map { SIMD4(SIMD3<Float>($0), Float(strength)) } ?? .zero,
+            mono: mono(recipe),
             shadowTint: SIMD4(SIMD3<Float>(stock.shadowTint * strength * 0.4), 0),
             highlightTint: SIMD4(SIMD3<Float>(stock.highlightTint * strength * 0.4), 0),
             toLMS: OKLab.fromLinearP3, toLab: OKLab.toLab, fromLab: OKLab.fromLab, fromLMS: OKLab.fromLMS,
@@ -218,7 +232,8 @@ public struct RenderGraph: Sendable {
             picture: SIMD4(Float(picture.minX), Float(picture.minY), Float(picture.width), Float(picture.height)),
             leak: Float(effects.leak), dust: Float(effects.dust),
             border: border,
-            stamp: effects.dateStamp ? stamp.map { SIMD4(Int32($0.day), Int32($0.month), Int32($0.year), 1) } ?? .zero : .zero) }
+            stamp: effects.dateStamp ? stamp.map { SIMD4(Int32($0.day), Int32($0.month), Int32($0.year), 1) } ?? .zero : .zero,
+            brightness: tool(recipe.brightness), grainRoughness: Float(min(max(film.roughness.isFinite ? film.roughness : 0, 0), 1))) }
         var params = developParams(recipe)
 
         // Spots first, on the linear source: everything after sees the retouched picture.
@@ -232,7 +247,7 @@ public struct RenderGraph: Sendable {
             let (w, h) = SpatialPass.outputSize(source: raw, sourceFrame: sourceFrame, frame: frame)
             let detailed = try gpu.texture(width: w, height: h)
             try spatialPass.encode(raw, sourceFrame: sourceFrame, into: detailed, frame: frame, fullSize: sourceSize, recipe: r,
-                                   geometry: g, edge: Double(max(picture.width, picture.height)), scratch: scratch, on: commandBuffer)
+                                   geometry: g, edge: Double(max(picture.width, picture.height)), depth: mattes.depth, scratch: scratch, on: commandBuffer)
             return detailed
         }
         var unmasked = recipe; unmasked.masks = []
@@ -257,15 +272,16 @@ public struct RenderGraph: Sendable {
             // Without its matte a Depth mask is plain coverage of the empty texture, so a band from 0 still selects nothing.
             let kind: UInt32 = switch m.kind {
             case .brightness: 0; case .colour: 1; case .brush: 2; case .subject: 3; case .depth: mattes.depth == nil ? 3 : 4
+            case .linear: 5; case .radial: 6
             }
             masks.append(MaskParams(tone: tone, kind: kind, invert: m.invert ? 1 : 0, apply: apply ? 1 : 0, amount: Float(m.amount),
                                     low: Float(m.low), high: Float(m.high), feather: Float(m.feather),
-                                    hue: Float(m.hue * .pi / 180), range: Float(m.range * .pi / 180)))
+                                    hue: Float(m.hue * .pi / 180), range: Float(m.range * .pi / 180), shape: SIMD4<Float>(m.shape)))
             let coverage: MTLTexture? = switch m.kind {     // nil binds the empty texture: a missing matte selects nothing
             case .brush: try maskRaster.encode(m.strokes, fullSize: sourceSize, on: commandBuffer)
             case .subject: mattes.subject
             case .depth: mattes.depth
-            case .brightness, .colour: nil
+            case .brightness, .colour, .linear, .radial: nil
             }
             brushes.append(coverage)
             if spatial && apply && m.local.hasDetail { variants[masks.count - 1] = try prePass(recipe.applying(m, asShot: asShot)) }
@@ -276,6 +292,9 @@ public struct RenderGraph: Sendable {
         params.showMask = Int32(shown.flatMap { s in active.firstIndex { $0.index == s } } ?? -1)
         params.toSource = g?.homography ?? matrix_identity_float3x3
         params.sourceSize = SIMD2(Float(sourceSize.width), Float(sourceSize.height))
+        if strength > 0, let mix = stock.mix {
+            params.mixOn = 1; params.mix = matrix_identity_float3x3 * Float(1 - strength) + mix * Float(strength)
+        }
         // At strength 0 the model is off, so a modelled stock at 0 is Neutral bit for bit, as every other stock is.
         let model = strength > 0 ? stock.model : nil
         // 768 floats, 3 KB: setBytes below, as the curve. No model is skipped by the shader, so one unread entry is bound.

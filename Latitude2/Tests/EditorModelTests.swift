@@ -241,7 +241,7 @@ import LatitudeKit
         let before = m.recipe
         XCTAssertNil(m.addMask(.brush))
         XCTAssertEqual(m.recipe, before)
-        XCTAssertEqual(MaskPanel.addHint(count: 8), "Eight masks is the most. Delete one to add another.")
+        XCTAssertEqual(AreaWords.addHint(count: 8), "Eight areas is the most. Remove one to add another.")
     }
 
     // Ruling 1: deleting ends the drag first, so the drag and the delete are two undo steps.

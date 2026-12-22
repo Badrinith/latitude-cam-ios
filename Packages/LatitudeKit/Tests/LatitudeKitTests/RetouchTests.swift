@@ -11,7 +11,7 @@ final class RetouchTests: XCTestCase {
         let back = try Recipe(data: r.encoded())
         XCTAssertEqual(back.spots, r.spots)
         XCTAssertEqual(back.spots[1].unknown["z"], .number(1))
-        XCTAssertEqual(back.version, 10)
+        XCTAssertEqual(back.version, 11)
     }
 
     func testFormatNineOpens() throws {
@@ -35,7 +35,7 @@ final class RetouchTests: XCTestCase {
 
     func testMistypedSpotsAreNotARecipe() {
         for s in [#"{}"#, #"[{"kind":"patch"}]"#, #"[{"kind":"heal","x":"a"}]"#, #"[1]"#] {
-            XCTAssertThrowsError(try Recipe(data: Data(#"{"version":10,\#(film),"exposure":0,"spots":\#(s)}"#.utf8)), s) {
+            XCTAssertThrowsError(try Recipe(data: Data(#"{"version":11,\#(film),"exposure":0,"spots":\#(s)}"#.utf8)), s) {
                 XCTAssertEqual($0 as? RecipeError, .notARecipe)
             }
         }

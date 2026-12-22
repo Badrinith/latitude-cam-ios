@@ -39,6 +39,7 @@ struct RightPane<Content: View>: View {
     let right: CGFloat
     let close: () -> Void
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -56,7 +57,7 @@ struct RightPane<Content: View>: View {
                     .environment(\.closePane, close)
             }
         }
-        .transition(.move(edge: .trailing).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))      // the dimming fades as the pane slides
     }
 }
 
@@ -79,7 +80,7 @@ private struct PaneSheet<Sheet: View>: ViewModifier {
                         .transformPreference(StripKeys.self) { for i in $0.indices { $0[i].inSheet = true } }
                 }
             }
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.3), value: isPresented && right != nil)
+            .animation(Motion.of(Motion.slide, reduceMotion), value: isPresented && right != nil)
             .onChange(of: isPresented) { was, now in if was, !now, right != nil { onDismiss?() } }
     }
 }

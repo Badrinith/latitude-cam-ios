@@ -154,7 +154,7 @@ import LatitudeKit
     @discardableResult func addMask(_ kind: MaskKind) -> UUID? {
         guard recipe.masks.count < Mask.limit else { return nil }
         endGesture()
-        let m = kind == .depth ? Mask.newDepth() : Mask(kind: kind)
+        let m = kind == .depth ? Mask.newDepth() : Mask.newShape(kind)
         change { $0.masks.append(m) }
         return m.id
     }
@@ -179,7 +179,7 @@ import LatitudeKit
 
     /// A spot at `centre` (normalised) as one undo step, selected; nil once the recipe holds `RetouchSpot.limit`. The source is the
     /// finder's pick, or with no `luma` 3R to the right (to the left if that is outside). `aspect` (width / height) turns R into x units then.
-    @discardableResult func addSpot(at centre: SIMD2<Double>, radius: Double, kind: SpotKind, luma: LumaImage?, aspect: Double) -> UUID? {
+    @discardableResult func addSpot(at centre: SIMD2<Double>, radius: Double, opacity: Double = 1, kind: SpotKind, luma: LumaImage?, aspect: Double) -> UUID? {
         guard recipe.spots.count < RetouchSpot.limit else { return nil }
         let source: SIMD2<Double>
         if let luma {
@@ -188,7 +188,7 @@ import LatitudeKit
             let dx = 3 * radius / min(max(aspect, 1e-6), 1)
             source = SIMD2(centre.x + dx <= 1 ? centre.x + dx : centre.x - dx, centre.y)
         }
-        guard let spot = RetouchSpot(kind: kind, x: centre.x, y: centre.y, sx: source.x, sy: source.y, radius: radius).clamped() else { return nil }
+        guard let spot = RetouchSpot(kind: kind, x: centre.x, y: centre.y, sx: source.x, sy: source.y, radius: radius, opacity: opacity).clamped() else { return nil }
         endGesture()
         change { $0.spots.append(spot) }
         selectedSpotID = spot.id
@@ -268,12 +268,12 @@ import LatitudeKit
     }
 
     /// The largest centred window of `aspect`, in the picture's orientation.
+    /// A turn of the dial through several shapes is one undo step.
     func pick(_ aspect: CropAspect, fullSize: CGSize) { centre(fullSize: fullSize) { $0.aspect = aspect; $0.turned = false } }
     /// The ratio against the picture's orientation, or back.
-    func turn(fullSize: CGSize) { centre(fullSize: fullSize) { $0.turned.toggle() } }
+    func turn(fullSize: CGSize) { endGesture(); centre(fullSize: fullSize) { $0.turned.toggle() } }
 
     private func centre(fullSize: CGSize, _ edit: (inout Crop) -> Void) {
-        endGesture()
         var c = recipe.crop
         edit(&c)
         if c.aspect == .original {
@@ -285,6 +285,25 @@ import LatitudeKit
         }
         change { $0.crop = c }
     }
+
+    /// Auto: the Light tools that set the picture right.
+    func auto(_ a: (exposure: Double, contrast: Double, highlights: Double, shadows: Double, whites: Double, blacks: Double)) {
+        endGesture()
+        change { $0.exposure = a.exposure; $0.contrast = a.contrast; $0.highlights = a.highlights; $0.shadows = a.shadows; $0.whites = a.whites; $0.blacks = a.blacks }
+    }
+
+    /// `b` seen `t` of the way from `a`: how the photo glides after an undo, a reset or Auto. What is not a plain value is `b`'s at once.
+    static func between(_ a: Recipe, _ b: Recipe, _ t: Double) -> Recipe {
+        var r = b
+        func mix(_ k: WritableKeyPath<Recipe, Double>) { r[keyPath: k] = a[keyPath: k] + (b[keyPath: k] - a[keyPath: k]) * t }
+        for k in glides { mix(k) }
+        for k in [\Recipe.curve.all, \.curve.red, \.curve.green, \.curve.blue] where a[keyPath: k].count == b[keyPath: k].count {
+            r[keyPath: k] = zip(a[keyPath: k], b[keyPath: k]).map { $0 + ($1 - $0) * t }
+        }
+        if let x = a.temperature, let y = b.temperature { r.temperature = x + (y - x) * t }
+        return r
+    }
+    private static let glides = [EditorGroup.film, .light, .colour, .detail, .effects, .optics].flatMap { Tool.tools($0).map(\.key) }
 
     private func set(_ new: Recipe) { change { $0 = new } }
 

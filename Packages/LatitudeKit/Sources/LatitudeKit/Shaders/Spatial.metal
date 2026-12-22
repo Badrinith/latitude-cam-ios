@@ -200,13 +200,52 @@ kernel void spatialBright(texture2d<float, access::read> src [[texture(0)]],
     out.write(float4(rgb * smoothstep(0.6, 1.6, dot(rgb, luma) * gain), 1.0), gid);
 }
 
-// The picture plus the blurred bright part. Everything else, negatives included, passes through as the other steps leave it.
+struct LensParams {   // as LensParams in SpatialPass.swift
+    float3x3 toSource;             // output pixels to source pixels
+    float2 outOrigin, outStep, sourceSize;
+    float radius, focus;           // radius: the widest blur, in texture pixels; focus: the depth kept sharp
+};
+
+// Lens blur, first half: how far out of focus each pixel is, in alpha, and its light weighted by that. A sharp pixel weighs
+// nothing, so its colour never spreads into the blur behind it.
+// shortcut: the depth is read at the crop's homography, like a mask's matte, and does not follow the Distortion slider; upgrade with theirs.
+kernel void spatialDefocus(texture2d<float, access::read> src [[texture(0)]],
+                           texture2d<float, access::sample> depth [[texture(1)]],
+                           texture2d<float, access::write> out [[texture(2)]],
+                           constant LensParams& l [[buffer(0)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+    constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
+    float3 h = l.toSource * float3(l.outOrigin + (float2(gid) + 0.5) * l.outStep, 1.0);
+    float c = smoothstep(0.05, 0.6, abs(depth.sample(s, h.xy / h.z / l.sourceSize).r - l.focus));
+    out.write(float4(clamp(src.read(gid).rgb, 0.0, 64.0) * c, c), gid);
+}
+
+// Second half: an even disc, as an open lens draws one, over the softened first half.
+kernel void spatialLens(texture2d<float, access::read> src [[texture(0)]],
+                        texture2d<float, access::read> sharp [[texture(1)]],
+                        texture2d<float, access::sample> soft [[texture(2)]],
+                        texture2d<float, access::write> out [[texture(3)]],
+                        constant LensParams& l [[buffer(0)]],
+                        uint2 gid [[thread_position_in_grid]]) {
+    constexpr sampler s(coord::pixel, filter::linear, address::clamp_to_edge);
+    float4 px = src.read(gid);
+    float c = sharp.read(gid).a;
+    if (c <= 0.0) { out.write(px, gid); return; }
+    float4 sum = 0.0;
+    for (int i = 0; i < 64; i++) {
+        float r = sqrt((float(i) + 0.5) / 64.0) * l.radius * c, a = float(i) * 2.39996323;
+        sum += soft.sample(s, float2(gid) + 0.5 + r * float2(cos(a), sin(a)));
+    }
+    out.write(float4(mix(px.rgb, sum.rgb / max(sum.a, 1e-4), smoothstep(0.0, 0.2, c)), px.a), gid);
+}
+
+// The picture plus the blurred bright part times `tint`: white for the glow, red for a stock's halation. Everything else, negatives included, passes through as the other steps leave it.
 kernel void spatialGlow(texture2d<float, access::read> src [[texture(0)]],
                         texture2d<float, access::read> blurred [[texture(1)]],
                         texture2d<float, access::write> out [[texture(2)]],
-                        constant float& amount [[buffer(0)]],
+                        constant float3& tint [[buffer(0)]],
                         uint2 gid [[thread_position_in_grid]]) {
     float4 px = src.read(gid);
     float3 rgb = clamp(px.rgb, -65504.0, 65504.0);
-    out.write(float4(clamp(rgb + amount * 0.6 * blurred.read(gid).rgb, -65504.0, 65504.0), px.a), gid);
+    out.write(float4(clamp(rgb + tint * blurred.read(gid).rgb, -65504.0, 65504.0), px.a), gid);
 }

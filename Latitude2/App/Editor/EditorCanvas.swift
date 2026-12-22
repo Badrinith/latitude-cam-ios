@@ -10,7 +10,14 @@ struct EditorCanvas: UIViewRepresentable {
     /// VoiceOver: what the picture cannot do (a brush mask is painted by touch).
     var hint = ""
 
-    init(renderer: EditorRenderer, hdr: Bool = false, hint: String = "") { self.renderer = renderer; self.hdr = hdr; self.hint = hint }
+    /// The second canvas over the first, which the film's wash uncovers it with.
+    var wash = false
+    /// VoiceOver cannot hold the photo: this shows it before the edits, and again after.
+    var compare: (() -> Void)?
+
+    init(renderer: EditorRenderer, hdr: Bool = false, hint: String = "", wash: Bool = false, compare: (() -> Void)? = nil) {
+        self.renderer = renderer; self.hdr = hdr; self.hint = hint; self.wash = wash; self.compare = compare
+    }
 
     /// The drawable follows the bounds (MTKView resizes it only when `currentDrawable` is read, which this view never does);
     /// each new size hands the layer to the renderer again, which redraws the last picture at that size.
@@ -30,7 +37,7 @@ struct EditorCanvas: UIViewRepresentable {
     func makeUIView(context: Context) -> MTKView {
         let view = SizedMTKView(frame: .zero)
         view.backgroundColor = .black
-        view.isAccessibilityElement = true
+        view.isAccessibilityElement = !wash
         view.accessibilityLabel = "The picture"
         view.accessibilityTraits = .image
         guard let gpu = try? GPU.shared(), let layer = view.layer as? CAMetalLayer else { return view }   // no Metal: stays black
@@ -42,6 +49,7 @@ struct EditorCanvas: UIViewRepresentable {
         view.isOpaque = true
         view.autoResizeDrawable = false               // layoutSubviews alone sets the drawable's size
         ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .rgba16Float)
+        if wash { renderer.washLayer = layer; return view }
         renderer.hdr = hdr
         view.renderer = renderer
         renderer.attach(layer)
@@ -50,12 +58,25 @@ struct EditorCanvas: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         view.accessibilityHint = hint
+        view.accessibilityCustomActions = compare.map { act in [UIAccessibilityCustomAction(name: "Compare with the original") { _ in act(); return true }] }
         if let layer = view.layer as? CAMetalLayer, view.device != nil { ScreenRange.apply(to: layer, hdr: hdr, sdrFormat: .rgba16Float) }
-        renderer.hdr = hdr
+        if !wash { renderer.hdr = hdr }
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: ()) {
         guard let layer = view.layer as? CAMetalLayer else { return }
         (view as? SizedMTKView)?.renderer?.detach(layer)
+    }
+}
+
+/// What is still covered while a film spreads up from the bar: nothing at 1, the whole photo at 0.
+struct WashCover: View, Animatable {
+    var p: Double
+    nonisolated var animatableData: Double { get { p } set { p = newValue } }
+    var body: some View {
+        GeometryReader { g in
+            RadialGradient(stops: [.init(color: .clear, location: max(0, p * 1.35 - 0.35)), .init(color: .black, location: min(1, max(0.001, p * 1.35)))],
+                           center: .bottom, startRadius: 0, endRadius: hypot(g.size.width / 2, g.size.height) * 1.02)
+        }
     }
 }

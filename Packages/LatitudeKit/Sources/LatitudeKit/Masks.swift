@@ -1,10 +1,10 @@
 import Foundation
 
 public enum MaskKind: String, CaseIterable, Sendable {
-    case brightness, colour, brush, subject, depth
+    case brightness, colour, brush, subject, depth, linear, radial
 
-    /// Only brush masks belong to one photo; every other kind travels with a pasted or named look.
-    public var carriesWithLook: Bool { self != .brush }
+    /// Only drawn masks belong to one photo; every other kind travels with a pasted or named look.
+    public var carriesWithLook: Bool { self != .brush && self != .linear && self != .radial }
 
     public var title: String {
         switch self {
@@ -13,6 +13,8 @@ public enum MaskKind: String, CaseIterable, Sendable {
         case .brush: "Brush"
         case .subject: "Subject"
         case .depth: "Depth"
+        case .linear: "Gradient"
+        case .radial: "Oval"
         }
     }
 }
@@ -96,13 +98,14 @@ public struct LocalAdjustments: Codable, Equatable, Sendable {
     public var temperature = 0.0, tint = 0.0, vibrance = 0.0, saturation = 0.0
     public var curve = ToneCurves.neutral
     public var sharpen = 0.0
+    public var brightness = 0.0      // format 11; 0 is not written
     public var clarity = 0.0, texture = 0.0, dehaze = 0.0
     public var unknown: [String: JSONValue] = [:]
 
     private static var unitKeys: [(String, WritableKeyPath<LocalAdjustments, Double>)] { [
         ("contrast", \.contrast), ("highlights", \.highlights), ("shadows", \.shadows), ("whites", \.whites), ("blacks", \.blacks),
         ("temperature", \.temperature), ("tint", \.tint), ("vibrance", \.vibrance), ("saturation", \.saturation),
-        ("clarity", \.clarity), ("texture", \.texture), ("dehaze", \.dehaze),
+        ("clarity", \.clarity), ("texture", \.texture), ("dehaze", \.dehaze), ("brightness", \.brightness),
     ] }
 
     public init(exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0, whites: Double = 0,
@@ -157,13 +160,13 @@ public struct LocalAdjustments: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: Key.self)
         for (k, v) in unknown { try c.encode(v, forKey: Key(k)) }
         try c.encode(exposure, forKey: Key("exposure"))
-        for (key, k) in Self.unitKeys { try c.encode(self[keyPath: k], forKey: Key(key)) }
+        for (key, k) in Self.unitKeys where key != "brightness" || brightness != 0 { try c.encode(self[keyPath: k], forKey: Key(key)) }
         try c.encode(curve, forKey: Key("curve"))
         try c.encode(sharpen, forKey: Key("sharpen"))
     }
 }
 
-/// A part of the picture, chosen by brightness, colour or brush, and the changes made there.
+/// A part of the picture, chosen by brightness, colour, brush, shape or a matte, and the changes made there.
 public struct Mask: Codable, Equatable, Sendable, Identifiable {
     /// The renderer uses the first `limit` masks; a recipe may hold more.
     public static let limit = 8
@@ -175,6 +178,9 @@ public struct Mask: Codable, Equatable, Sendable, Identifiable {
     public var low = 0.6, high = 1.0, feather = 0.3  // brightness 0...1; feather also softens colour
     public var hue = 220.0, range = 30.0          // colour: degrees, and half-width 1...90
     public var strokes: [BrushStroke] = []
+    /// Format 11: two points, normalised to the upright source like a stroke's. A gradient is full at the first and gone at the
+    /// second; an oval's first is its centre and its second its half width and half height.
+    public var shape = SIMD4(0.5, 0.1, 0.5, 0.55)
     public var local = LocalAdjustments()
     public var unknown: [String: JSONValue] = [:]
 
@@ -182,6 +188,13 @@ public struct Mask: Codable, Equatable, Sendable, Identifiable {
 
     /// A depth mask starts on the near half.
     public static func newDepth(id: UUID = UUID()) -> Mask { var m = Mask(id: id, kind: .depth); m.low = 0.5; m.high = 1; return m }
+
+    /// A gradient from the top, or an oval in the middle.
+    public static func newShape(_ kind: MaskKind, id: UUID = UUID()) -> Mask {
+        var m = Mask(id: id, kind: kind)
+        if kind == .radial { m.shape = SIMD4(0.5, 0.45, 0.3, 0.25); m.feather = 0.5 }
+        return m
+    }
 
     /// Every value in range, `low <= high`; a non-finite value reads as its default.
     public func clamped() -> Mask {
@@ -192,6 +205,8 @@ public struct Mask: Codable, Equatable, Sendable, Identifiable {
         m.hue = hue.isFinite ? (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) : 220
         m.range = fit(range, 1...90, 30)
         m.strokes = strokes.map { $0.clamped() }
+        let fallback = Mask.newShape(kind).shape
+        for i in 0..<4 { m.shape[i] = kind == .radial && i > 1 ? fit(shape[i], 0.01...3, fallback[i]) : fit(shape[i], -2...3, fallback[i]) }
         m.local = local.clamped()
         return m
     }
@@ -218,6 +233,13 @@ public struct Mask: Codable, Equatable, Sendable, Identifiable {
             }
         default: return nil
         }
+        switch rest.removeValue(forKey: "shape") {
+        case nil: break
+        case .array(let a)?:
+            guard a.count == 4 else { return nil }
+            for (i, v) in a.enumerated() { guard case .number(let n) = v else { return nil }; m.shape[i] = n }
+        default: return nil
+        }
         if let l = rest.removeValue(forKey: "local") {
             guard let local = LocalAdjustments(json: l) else { return nil }
             m.local = local
@@ -241,6 +263,7 @@ public struct Mask: Codable, Equatable, Sendable, Identifiable {
         try c.encode(hue, forKey: Key("hue"))
         try c.encode(range, forKey: Key("range"))
         try c.encode(strokes, forKey: Key("strokes"))
+        if kind == .linear || kind == .radial { try c.encode((0..<4).map { shape[$0] }, forKey: Key("shape")) }
         try c.encode(local, forKey: Key("local"))
     }
 }
@@ -261,6 +284,7 @@ extension Recipe {
             r[keyPath: k] = min(max(r[keyPath: k] + d, range.lowerBound), range.upperBound)
         }
         add(\.exposure, l.exposure, -3...3)
+        add(\.brightness, l.brightness)
         add(\.contrast, l.contrast); add(\.highlights, l.highlights); add(\.shadows, l.shadows)
         add(\.whites, l.whites); add(\.blacks, l.blacks)
         add(\.tint, l.tint); add(\.vibrance, l.vibrance); add(\.saturation, l.saturation)

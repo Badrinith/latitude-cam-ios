@@ -3,11 +3,45 @@ import CoreGraphics
 @testable import LatitudeKit
 
 final class EditorLayoutTests: XCTestCase {
-    private func check(_ s: CameraLayoutTests.Screen, aspect: CGFloat) {
-        let L = EditorLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, pictureAspect: aspect)
-        let tag = "\(s.name) aspect \(aspect)"
-        let rects: [(String, CGRect)] = [("back", L.back), ("undo", L.undo), ("redo", L.redo), ("compare", L.compare), ("done", L.done),
-                                         ("picture", L.picture), ("groups", L.groups), ("panel", L.panel), ("actions", L.actions)]
+    struct Screen { let name: String, size: CGSize, safe: Insets, fold: CGRect?, cutouts: [CGRect], homeBar: Bool; var pictureIsWide: Bool? = nil }
+    static let screens: [Screen] = [
+        .init(name: "small 375x667", size: .init(width: 375, height: 667), safe: .init(top: 20), fold: nil, cutouts: [], homeBar: false),
+        .init(name: "393x852", size: .init(width: 393, height: 852), safe: .init(top: 59, bottom: 34), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "402x874", size: .init(width: 402, height: 874), safe: .init(top: 62, bottom: 34), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "440x956", size: .init(width: 440, height: 956), safe: .init(top: 62, bottom: 34), fold: nil, cutouts: [], homeBar: true),
+        // From the owner's Duo, read from its console log.
+        .init(name: "Duo folded 457x951", size: .init(width: 457, height: 951), safe: .init(bottom: 34, right: 84), fold: nil,
+              cutouts: [CGRect(x: 390.67, y: 29.33, width: 37, height: 37), CGRect(x: 373, y: 0, width: 84, height: 195.67)], homeBar: true),
+        .init(name: "Duo open 951x669", size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84),
+              fold: CGRect(x: 455.5, y: 0, width: 40, height: 669), cutouts: [CGRect(x: 867, y: 0, width: 84, height: 124)], homeBar: true),
+        .init(name: "phone sideways 874x402", size: .init(width: 874, height: 402), safe: .init(left: 62, bottom: 21, right: 62), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "small sideways 667x375", size: .init(width: 667, height: 375), safe: .init(), fold: nil, cutouts: [], homeBar: false),
+        .init(name: "sideways 844x390", size: .init(width: 844, height: 390), safe: .init(left: 47, bottom: 21, right: 47), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "sideways 852x393", size: .init(width: 852, height: 393), safe: .init(left: 59, bottom: 21, right: 59), fold: nil, cutouts: [], homeBar: true),
+        .init(name: "sideways 932x430", size: .init(width: 932, height: 430), safe: .init(left: 59, bottom: 21, right: 59), fold: nil, cutouts: [], homeBar: true),
+        // The owner's Duo, folded, as the phone itself reported on 2026-11-29 (the simulator says 466 wide).
+        .init(name: "Duo folded, real 461x678", size: .init(width: 461, height: 678), safe: .init(bottom: 34, right: 84), fold: nil,
+              cutouts: [CGRect(x: 394.67, y: 29.33, width: 37, height: 37), CGRect(x: 377, y: 0, width: 84, height: 195.67)], homeBar: true),
+        // The owner's Duo, unfolded and held upright-shaped, as the phone reported on 2026-11-29.
+        .init(name: "Duo unfolded upright 669x951", size: .init(width: 669, height: 951), safe: .init(top: 82, bottom: 34), fold: nil,
+              cutouts: [CGRect(x: 525, y: 0, width: 144, height: 82)], homeBar: true),
+        // Other states the owner's Duo reported while being turned unfolded (2026-11-29); some may be passing states.
+        .init(name: "Duo unfolded turned 951x669 top inset", size: .init(width: 951, height: 669), safe: .init(top: 82, bottom: 34), fold: nil,
+              cutouts: [CGRect(x: 807, y: 0, width: 144, height: 82)], homeBar: true),
+        .init(name: "Duo unfolded 951x669 wide cut-out", size: .init(width: 951, height: 669), safe: .init(bottom: 34, right: 84), fold: nil,
+              cutouts: [CGRect(x: 807, y: 0, width: 144, height: 82)], homeBar: true),
+        .init(name: "Duo unfolded upright 669x951 corner cut-out", size: .init(width: 669, height: 951), safe: .init(top: 82, bottom: 34), fold: nil,
+              cutouts: [CGRect(x: 585, y: 0, width: 84, height: 124)], homeBar: true),
+        // A picture too small for the reading (225 wide, under 2.2 readings), so the reading stays off it and the meter has no 120 pt.
+        .init(name: "wide 640x300, tall picture", size: .init(width: 640, height: 300), safe: .init(bottom: 21), fold: nil, cutouts: [], homeBar: true,
+              pictureIsWide: false),
+    ]
+
+    private func check(_ s: Screen, aspect: CGFloat, hand: Hand, open: Bool) {
+        let L = EditorLayout.resolve(size: s.size, safe: s.safe, fold: s.fold, cutouts: s.cutouts, pictureAspect: aspect, hand: hand, open: open)
+        let tag = "\(s.name) aspect \(aspect) \(hand) \(open ? "open" : "closed")"
+        // Closed, the strip and its words are not there and the picture may use their room.
+        let rects: [(String, CGRect)] = [("picture", L.picture), ("keys", L.keys), ("bar", L.bar)] + (open ? [("words", L.words), ("strip", L.strip)] : [])
         let screen = CGRect(origin: .zero, size: s.size)
         let limit = s.size.height - s.safe.bottom
         for (n, r) in rects {
@@ -23,48 +57,37 @@ final class EditorLayoutTests: XCTestCase {
         for i in rects.indices { for j in rects.indices where j > i {
             XCTAssertFalse(rects[i].1.intersects(rects[j].1), "\(tag): \(rects[i].0) overlaps \(rects[j].0)")
         } }
-        // Every round key is the camera's 52 pt tool size, Save too at its narrowest (it then shows its check alone).
-        for (n, r) in rects.prefix(5) { XCTAssertGreaterThanOrEqual(r.width, 52, "\(tag): \(n) narrow"); XCTAssertGreaterThanOrEqual(r.height, 52, "\(tag): \(n) short") }
-        XCTAssertEqual(L.actions.width, 4 * 52 + 3 * 8, accuracy: 0.01, "\(tag): action keys")
-        XCTAssertEqual(L.done.minY, L.actions.minY, "\(tag): Save sits in the bottom row")
-        XCTAssertGreaterThanOrEqual(L.groups.height, 44, tag); XCTAssertGreaterThanOrEqual(L.actions.height, 52, tag)
         XCTAssertEqual(L.picture.width / L.picture.height, aspect, accuracy: 0.01, "\(tag): picture shape")
         XCTAssertEqual(L.twoPanes, s.size.width > s.size.height, tag)
-        // The minimums hold on every screen but the synthetic 640x300, which gets the fallback (the panel keeps what is left).
-        if s.name != "wide 640x300, tall picture" {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 132, "\(tag): panel")
-            XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 200, "\(tag): picture short edge")
-        } else {
-            XCTAssertGreaterThanOrEqual(L.panel.height, 84, "\(tag): panel fallback")   // 16 pt went to the 52 pt key and bottom rows
-            XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), 180, "\(tag): picture fallback")
-        }
-        if !L.twoPanes { XCTAssertGreaterThanOrEqual(L.done.maxY, limit - 8 - 0.01, "\(tag): column leaves height unused") }
-        if s.name == "Duo open 951x669" {
+        XCTAssertGreaterThanOrEqual(min(L.picture.width, L.picture.height), s.homeBar && s.size.height < 320 ? 180 : 200, "\(tag): picture short edge")
+        // Six groups and the part-of-the-photo key, each at least a finger wide.
+        XCTAssertEqual(L.standing, s.size.width > s.size.height && s.size.height >= 600, tag)      // the open Duo sideways alone
+        XCTAssertGreaterThanOrEqual((max(L.bar.width, L.bar.height) - 73) / 6, s.size.width < 700 && s.size.height < 400 ? 38 : 44, "\(tag): bar")
+        XCTAssertGreaterThanOrEqual(max(L.keys.width, L.keys.height), 4 * 44 + 3 * 6, "\(tag): keys")
+        if L.standing { XCTAssertEqual(L.bar.midY, L.strip.midY, accuracy: 0.01, tag); XCTAssertEqual(L.words.midY, L.strip.midY, accuracy: 0.01, tag) }
+        else { XCTAssertEqual(L.bar.midX, L.strip.midX, accuracy: s.safe.left == s.safe.right || L.twoPanes ? 0.01 : 0.6, "\(tag): the strip's middle is over the dial") }
+        if L.twoPanes { XCTAssertEqual(L.bar.midX > L.picture.midX, hand == .right, tag) }
+        if s.name == "Duo open 951x669", hand == .right {
             XCTAssertLessThanOrEqual(L.picture.maxX, s.fold!.minX, tag)
-            XCTAssertGreaterThanOrEqual(L.panel.minX, s.fold!.maxX, tag)
+            XCTAssertGreaterThanOrEqual(L.bar.minX, s.fold!.maxX, tag)
         }
     }
 
     func testEveryScreenAndPictureShape() {
-        for s in CameraLayoutTests.screens { for a in [0.75 as CGFloat, 4.0 / 3.0 as CGFloat] { check(s, aspect: a) } }
+        for s in Self.screens { for a in [0.75 as CGFloat, 4.0 / 3.0 as CGFloat] { for hand in [Hand.right, .left] { for open in [true, false] { check(s, aspect: a, hand: hand, open: open) } } } }
     }
 
-    func testPanelIsIdealWhereItFitsAndGivesWayOnASmallPhone() {
-        let big = CameraLayoutTests.screens.first { $0.name == "402x874" }!
-        XCTAssertEqual(EditorLayout.resolve(size: big.size, safe: big.safe, pictureAspect: 0.75).panel.height, 300)
-        let small = CameraLayoutTests.screens.first { $0.name == "small 375x667" }!
-        let L = EditorLayout.resolve(size: small.size, safe: small.safe, pictureAspect: 0.75)
-        XCTAssertLessThan(L.panel.height, 300)
-        XCTAssertEqual(L.picture.width, 201, accuracy: 1.5)   // the panel takes all but what the picture's short edge needs
-    }
-
-    func testCloseLeftTheRestRightAndSaveAtTheFoot() {
-        let s = CameraLayoutTests.screens.first { $0.name == "402x874" }!
-        let L = EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 4.0 / 3.0)
-        XCTAssertEqual(L.back.minX, 12, accuracy: 0.5); XCTAssertEqual(L.compare.maxX, s.size.width - 12, accuracy: 0.5)
-        XCTAssertEqual(L.redo.minX - L.undo.minX, 60, accuracy: 0.01); XCTAssertEqual(L.compare.minX - L.redo.minX, 60, accuracy: 0.01)
-        XCTAssertEqual(L.done.maxX, s.size.width - 12, accuracy: 0.5); XCTAssertGreaterThan(L.done.minY, L.panel.maxY)
-        XCTAssertGreaterThanOrEqual(L.picture.width, s.size.width - 16)   // all but edge to edge: the panel keeps its 300 pt
+    /// Opening a group moves the picture; it does not shrink it on a phone with the room.
+    func testOpeningAGroupKeepsThePicturesSize() {
+        let duo = Self.screens.first { $0.name == "Duo unfolded 951x669 wide cut-out" }!
+        let sizes = [true, false].map { EditorLayout.resolve(size: duo.size, safe: duo.safe, cutouts: duo.cutouts, pictureAspect: 4 / 3, open: $0).picture }
+        XCTAssertEqual(sizes[0].size, sizes[1].size); XCTAssertGreaterThan(sizes[0].width, 550)
+        for name in ["402x874", "440x956"] {
+            let s = Self.screens.first { $0.name == name }!
+            let at = { EditorLayout.resolve(size: s.size, safe: s.safe, pictureAspect: 0.75, open: $0).picture }
+            XCTAssertEqual(at(true).width, s.size.width, accuracy: 6, name); XCTAssertEqual(at(false).width, s.size.width, accuracy: 0.01, name)
+            XCTAssertLessThan(at(true).midY, at(false).midY, name)
+        }
     }
 
     func testNonsenseInputReturns() {

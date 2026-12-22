@@ -19,10 +19,15 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.pro") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.pro") }
     }
-    /// Each photo is shown for a moment on the camera screen after it is taken.
-    static var quickPreview: Bool {
-        get { defaults.object(forKey: "latitude2.quickPreview") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "latitude2.quickPreview") }
+    /// The scene's brightness over the picture.
+    static var histogram: Bool {
+        get { defaults.bool(forKey: "latitude2.histogram") }
+        set { defaults.set(newValue, forKey: "latitude2.histogram") }
+    }
+    /// What the camera is doing now, printed on the film's edge.
+    static var edgePrint: Bool {
+        get { defaults.object(forKey: "latitude2.edgePrint") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "latitude2.edgePrint") }
     }
     /// The viewfinder on the Duo's front screen while it is open, for the people being photographed. Off unless chosen.
     static var frontScreen: Bool {
@@ -49,6 +54,11 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.keepDepth") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.keepDepth") }
     }
+    /// New shots remember where they were taken. Off until turned on.
+    static var location: Bool {
+        get { defaults.bool(forKey: "latitude2.location") }
+        set { defaults.set(newValue, forKey: "latitude2.location") }
+    }
     /// The chosen camera's id (`Lens.id`); nil until one is chosen, which is the back wide.
     static var lens: String? {
         get { defaults.string(forKey: "latitude2.lens") }
@@ -64,36 +74,40 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.firstRun") }
         set { defaults.set(newValue, forKey: "latitude2.firstRun") }
     }
-    /// The camera screen's design; Classic until another is chosen, or if the stored one is unknown or not built yet.
-    static var design: CameraDesign {
-        get { defaults.string(forKey: "latitude2.design").flatMap(CameraDesign.init(rawValue:)).flatMap { CameraDesign.offered.contains($0) ? $0 : nil } ?? .classic }
-        set { defaults.set(newValue.rawValue, forKey: "latitude2.design") }
+    /// Seconds the self-timer waits before the photograph; 0 is off.
+    static var timer: Int {
+        get { defaults.integer(forKey: "latitude2.timer") }
+        set { defaults.set(newValue, forKey: "latitude2.timer") }
     }
-    /// Loaded: the film winds on by itself after each shot.
-    static var autoWind: Bool {
-        get { defaults.bool(forKey: "latitude2.autoWind") }
-        set { defaults.set(newValue, forKey: "latitude2.autoWind") }
+    /// Stops between a bracket's three frames; 0 is off.
+    static var bracket: Int {
+        get { defaults.integer(forKey: "latitude2.bracket") }
+        set { defaults.set(newValue, forKey: "latitude2.bracket") }
     }
-    /// Wellglass: the picture mirror-reversed, as on a waist-level finder. On until turned round; the saved photo is never mirrored.
-    static var mirror: Bool {
-        get { defaults.object(forKey: "latitude2.mirror") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "latitude2.mirror") }
+    /// Sharp edges are marked in the viewfinder while focus is set by hand.
+    static var peaking: Bool {
+        get { defaults.bool(forKey: "latitude2.peaking") }
+        set { defaults.set(newValue, forKey: "latitude2.peaking") }
     }
-    /// Drop: where the bead was left, as a fraction of the screen (so it carries to another size); nil until it is moved. Clamped on use.
-    static var dropPlace: CGPoint? {
-        get {
-            guard let xy = defaults.array(forKey: "latitude2.dropPlace") as? [Double], xy.count == 2, xy.allSatisfy(\.isFinite) else { return nil }
-            return CGPoint(x: xy[0], y: xy[1])
-        }
-        set { defaults.set(newValue.map { [Double($0.x), Double($0.y)] }, forKey: "latitude2.dropPlace") }
+    /// What a slide on the Camera Control changes.
+    static var buttonMode: ButtonMode {
+        get { defaults.string(forKey: "latitude2.buttonMode").flatMap(ButtonMode.init(rawValue:)) ?? .everyday }
+        set { defaults.set(newValue.rawValue, forKey: "latitude2.buttonMode") }
     }
-    /// A design's first-use hint has been shown.
-    static func hintSeen(_ d: CameraDesign) -> Bool {
-        (defaults.stringArray(forKey: "latitude2.hints") ?? []).contains(d.rawValue)
+    /// The ones picked for `ButtonMode.own`.
+    static var buttonOwn: [ButtonControl] {
+        get { defaults.stringArray(forKey: "latitude2.buttonOwn")?.compactMap(ButtonControl.init(rawValue:)) ?? [.zoom, .exposure, .shutter, .iso] }
+        set { defaults.set(newValue.map(\.rawValue), forKey: "latitude2.buttonOwn") }
     }
-    static func sawHint(_ d: CameraDesign) {
-        var seen = defaults.stringArray(forKey: "latitude2.hints") ?? []
-        if !seen.contains(d.rawValue) { seen.append(d.rawValue) }
-        defaults.set(seen, forKey: "latitude2.hints")
+    static var buttonControls: [ButtonControl] { buttonMode.controls ?? buttonOwn }
+    /// Thirds and a level line over the picture.
+    static var grid: Bool {
+        get { defaults.bool(forKey: "latitude2.grid") }
+        set { defaults.set(newValue, forKey: "latitude2.grid") }
+    }
+    /// Lost highlights and shadows are striped while a ring turns.
+    static var warnClipping: Bool {
+        get { defaults.bool(forKey: "latitude2.warnClipping") }
+        set { defaults.set(newValue, forKey: "latitude2.warnClipping") }
     }
 }

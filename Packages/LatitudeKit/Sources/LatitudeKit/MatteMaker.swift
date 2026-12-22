@@ -40,12 +40,12 @@ public struct MatteMaker: Sendable {
         self.gpu = gpu; self.store = store; self.developer = developer; self.finder = finder
     }
 
-    /// The mattes `recipe`'s masks read, and only those: a recipe with no Subject mask never runs Vision, and one with no Depth
-    /// mask never reads the depth layer. A matte that cannot be made is nil (an empty matte).
+    /// The mattes `recipe`'s masks and lens blur read, and only those: a recipe with no Subject mask never runs Vision, and one with no Depth
+    /// mask or lens blur never reads the depth layer. A matte that cannot be made is nil (an empty matte).
     public func mattes(for negative: Negative, recipe: Recipe) async -> MaskMattes {
         let kinds = Set(recipe.masks.map(\.kind))
         var m = MaskMattes.none
-        if kinds.contains(.depth) { m.depth = await depth(for: negative) }
+        if kinds.contains(.depth) || recipe.detail.blur > 0 { m.depth = await depth(for: negative) }
         if kinds.contains(.subject) {
             do { m.subject = try await subject(for: negative) }
             catch { Self.log.error("subject matte failed: \(error, privacy: .public)") }

@@ -8,7 +8,7 @@ import simd
 /// Sharpen, texture, clarity, dehaze and the two noise tools all work on blurs of the picture and bring it back to the same size.
 struct SpatialPass: Sendable {
     private let gpu: GPU
-    private let pack, ratio, bilateral, blurPass, boxPass, apply, warp, fringe, labL, bright, glow: MTLComputePipelineState
+    private let pack, ratio, bilateral, blurPass, boxPass, apply, warp, fringe, labL, bright, glow, defocus, lens: MTLComputePipelineState
 
     init(gpu: GPU) throws {
         guard let url = Bundle.module.url(forResource: "Spatial", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
@@ -23,6 +23,7 @@ struct SpatialPass: Sendable {
         pack = try make("spatialPack"); ratio = try make("spatialRatio"); bilateral = try make("spatialBilateral"); blurPass = try make("spatialBlur"); boxPass = try make("spatialBox"); apply = try make("spatialApply")
         warp = try make("spatialWarp"); fringe = try make("spatialFringe"); labL = try make("spatialLabL")
         bright = try make("spatialBright"); glow = try make("spatialGlow")
+        defocus = try make("spatialDefocus"); lens = try make("spatialLens")
     }
 
     /// Test hook: the largest long edge the pass has run on since the last reset (the pass's textures are all this size or smaller).
@@ -55,11 +56,23 @@ struct SpatialPass: Sendable {
     /// The glow's blur, in output pixels: fixed, so the glow amount never sizes a texture or the halo.
     static func glowSigma(edge: Double) -> Double { 0.015 * edge }
 
+    /// How strongly the recipe halates, 0...1, its stock's and its own together: light that went through the film, off its back and into the red layer.
+    static func halation(_ r: Recipe) -> Float {
+        let s = r.film.strength.isFinite ? min(max(r.film.strength, 0), 1) : 0
+        return Float(min(FilmStock.stock(id: r.film.stockID).halation * s + r.effects.clamped().halation, 1))
+    }
+    /// The halation's blur, in output pixels: tighter than the glow's, a ring round a light and not a haze.
+    static func halationSigma(edge: Double) -> Double { 0.006 * edge }
+
+    /// The lens blur's widest disc, in output pixels, and how much its light is softened first (so 64 reads fill it).
+    static func lensRadius(_ r: Recipe, edge: Double) -> Double { 0.02 * edge * (r.detail.blur.isFinite ? min(max(r.detail.blur, 0), 1) : 0) }
+    private static func lensSoftness(_ radius: Double) -> Double { radius / 8 }
+
     /// Whether the pre-pass runs: for Detail, fringe, distortion or glow, or for a crop that is not neutral (nil is none),
     /// or for a rendered mask with Detail, whose variant has a pre-pass of its own.
     static func needed(_ r: Recipe, geometry: CropGeometry? = nil) -> Bool {
         let o = optics(r.optics)
-        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0 || r.effects.clamped().glow > 0 || cropping(geometry) != nil
+        return !Params(r.detail).isNeutral || o.fringe > 0 || o.distortion != 0 || r.effects.clamped().glow > 0 || halation(r) > 0 || r.detail.blur > 0 || cropping(geometry) != nil
             || !detailMasks(r).isEmpty
     }
 
@@ -89,6 +102,8 @@ struct SpatialPass: Sendable {
         let edge = Double(max(fullSize.width, fullSize.height)), s = Params(r.detail).sigmas(edge: edge)
         return Int(ceil(3 * max(s.s, s.t, s.c, s.n))) + 4 + (optics(r.optics).fringe > 0 ? 7 : 0)
             + (r.effects.clamped().glow > 0 ? Int(ceil(3 * glowSigma(edge: edge))) : 0)
+            + (r.detail.blur > 0 ? Int(ceil(lensRadius(r, edge: edge) + 3 * lensSoftness(lensRadius(r, edge: edge)))) + 2 : 0)
+            + (halation(r) > 0 ? Int(ceil(3 * halationSigma(edge: edge))) : 0)
     }
 
     /// Where the warp reads for the output pixel at full-frame position `p` (pixel centres at .5), in full-frame pixels.
@@ -133,6 +148,12 @@ struct SpatialPass: Sendable {
         var distortion: Float
         var project: UInt32 = 0
     }
+    /// Must match LensParams in Spatial.metal.
+    private struct LensParams {
+        var toSource: simd_float3x3
+        var outOrigin, outStep, sourceSize: SIMD2<Float>
+        var radius, focus: Float
+    }
     /// Must match FringeParams in Spatial.metal.
     private struct FringeParams {
         var toLMS = OKLab.fromLinearP3, toLab = OKLab.toLab, fromLab = OKLab.fromLab, fromLMS = OKLab.fromLMS
@@ -141,12 +162,12 @@ struct SpatialPass: Sendable {
 
     /// Writes the picture into `target`, which is `frame` at the scale of `source`. `sourceFrame` is where `source` sits in the full
     /// frame: it is the frame itself, or a larger region when distortion reads from outside it (see `sourceRect`). Order: warp,
-    /// fringe removal, the Detail steps, then glow. Every intermediate texture lives as long as the command buffer.
+    /// fringe removal, the Detail steps, lens blur (with `depth`, the frame's matte), halation, then glow. Every intermediate texture lives as long as the command buffer.
     /// With a crop (`geometry`), `frame` is in output pixels and `sourceFrame` in source pixels; the blurs measure the output.
     /// `edge`: the long edge the blurs are sized against, in output pixels; nil is the output's. The editor passes its crop window's.
     func encode(_ source: MTLTexture, sourceFrame: CGRect, into target: MTLTexture, frame: CGRect, fullSize: CGSize,
-                recipe: Recipe, geometry: CropGeometry? = nil, edge: Double? = nil, scratch pool: Scratch? = nil, on cb: MTLCommandBuffer) throws {
-        let p = Params(recipe.detail), o = Self.optics(recipe.optics), amount = Float(recipe.effects.clamped().glow), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
+                recipe: Recipe, geometry: CropGeometry? = nil, edge: Double? = nil, depth: MTLTexture? = nil, scratch pool: Scratch? = nil, on cb: MTLCommandBuffer) throws {
+        let p = Params(recipe.detail), o = Self.optics(recipe.optics), amount = Float(recipe.effects.clamped().glow), red = Self.halation(recipe), (w, h) = Self.outputSize(source: source, sourceFrame: sourceFrame, frame: frame)
         let g = Self.cropping(geometry), out = g?.outputSize ?? fullSize
         let k = Double(w) / Double(frame.width), edge = edge ?? Double(max(out.width, out.height))
         let full = p.sigmas(edge: edge)
@@ -156,6 +177,7 @@ struct SpatialPass: Sendable {
         func run(_ pipeline: MTLComputePipelineState, _ textures: [MTLTexture], _ setup: (MTLComputeCommandEncoder) -> Void = { _ in }) throws {
             try self.run(pipeline, textures, grid: grid, on: cb, setup)
         }
+        let disc = depth == nil ? 0 : Self.lensRadius(recipe, edge: edge), last = amount == 0 && red == 0 && disc == 0
         let pool = pool ?? Scratch(gpu: gpu)
         pool.rewind()
         func texture() throws -> MTLTexture { try pool.take(w, h) }
@@ -173,7 +195,7 @@ struct SpatialPass: Sendable {
                                 srcScale: SIMD2(Float(source.width) / Float(sourceFrame.width), Float(source.height) / Float(sourceFrame.height)),
                                 distortion: Float(o.distortion))
             if let g { wp.homography = g.homography; wp.project = 1 }
-            let warped = o.fringe == 0 && p.isNeutral && amount == 0 ? target : try texture()
+            let warped = o.fringe == 0 && p.isNeutral && last ? target : try texture()
             try run(warp, [source, warped]) { $0.setBytes(&wp, length: MemoryLayout<WarpParams>.stride, index: 0) }
             source = warped
         }
@@ -182,12 +204,12 @@ struct SpatialPass: Sendable {
             let lightness = try texture()
             try run(labL, [source, lightness]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             let gf = try blur(lightness, sigma(2))
-            let fixed = p.isNeutral && amount == 0 ? target : try texture()
+            let fixed = p.isNeutral && last ? target : try texture()
             try run(fringe, [source, gf, fixed]) { $0.setBytes(&fp, length: MemoryLayout<FringeParams>.stride, index: 0) }
             source = fixed
         }
         if !p.isNeutral {
-            let detailed = amount == 0 ? target : try texture()
+            let detailed = last ? target : try texture()
             let packed = try texture()
             try run(pack, [source, packed])
             var smooth = Bilateral(texture: packed)
@@ -212,15 +234,35 @@ struct SpatialPass: Sendable {
             try run(apply, [source, packed, smooth.texture, gs, gt, gc, gn, detailed]) { $0.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0) }
             source = detailed
         }
-        guard amount > 0 else { return }
+        if let depth, disc > 0 {
+            var lp = LensParams(toSource: g?.homography ?? matrix_identity_float3x3, outOrigin: SIMD2(Float(frame.minX), Float(frame.minY)),
+                                outStep: SIMD2(Float(frame.width) / Float(w), Float(frame.height) / Float(h)),
+                                sourceSize: SIMD2(Float(fullSize.width), Float(fullSize.height)),
+                                radius: Float(disc * k), focus: Float(min(max(recipe.detail.focus.isFinite ? recipe.detail.focus : 1, 0), 1)))
+            let weighted = try texture()
+            try run(defocus, [source, depth, weighted]) { $0.setBytes(&lp, length: MemoryLayout<LensParams>.stride, index: 0) }
+            let soft = try blur(weighted, sigma(Self.lensSoftness(disc)))
+            let blurred = amount == 0 && red == 0 ? target : try texture()
+            try run(lens, [source, weighted, soft, blurred]) { $0.setBytes(&lp, length: MemoryLayout<LensParams>.stride, index: 0) }
+            source = blurred
+        }
+        guard amount > 0 || red > 0 else { return }
 
-        // Glow keys on brightness after exposure and push, as develop will apply them; the blur is the output's, never the amount's.
+        // Both key on brightness after exposure and push, as develop will apply them; the blurs are the output's, never the amount's.
         var gain = Float(exp2(min(max(recipe.exposure.isFinite ? recipe.exposure : 0, -8), 8) + min(max(recipe.film.push.isFinite ? recipe.film.push : 0, -2), 2)))
-        var a = amount
-        let lit = try texture()
-        try run(bright, [source, lit]) { $0.setBytes(&gain, length: 4, index: 0) }
-        let blurred = try blur(lit, sigma(Self.glowSigma(edge: edge)))
-        try run(glow, [source, blurred, target]) { $0.setBytes(&a, length: 4, index: 0) }
+        func spread(_ from: MTLTexture, sigma s: Double, tint: SIMD3<Float>, into to: MTLTexture) throws {
+            var tint = tint
+            let lit = try texture()
+            try run(bright, [from, lit]) { $0.setBytes(&gain, length: 4, index: 0) }
+            let blurred = try blur(lit, sigma(s))
+            try run(glow, [from, blurred, to]) { $0.setBytes(&tint, length: MemoryLayout<SIMD3<Float>>.stride, index: 0) }
+        }
+        if red > 0 {
+            let ringed = amount == 0 ? target : try texture()
+            try spread(source, sigma: Self.halationSigma(edge: edge), tint: SIMD3(1, 0.22, 0.05) * (red * 0.6), into: ringed)
+            source = ringed
+        }
+        if amount > 0 { try spread(source, sigma: Self.glowSigma(edge: edge), tint: SIMD3(repeating: amount * 0.6), into: target) }
     }
 
     private struct Bilateral { let texture: MTLTexture }

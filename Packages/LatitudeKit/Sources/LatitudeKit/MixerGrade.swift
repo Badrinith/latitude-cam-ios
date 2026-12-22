@@ -117,19 +117,20 @@ public struct Mixer: Codable, Equatable, Sendable {
     }
 }
 
-/// One colour wheel of the grade: hue in OKLCH degrees 0..<360, amount 0...1.
+/// One colour wheel of the grade: hue in OKLCH degrees 0..<360, amount 0...1, brightness -1...1 (format 11; 0 is not written).
 public struct GradeWheel: Codable, Equatable, Sendable {
-    public var hue = 0.0, amount = 0.0
+    public var hue = 0.0, amount = 0.0, brightness = 0.0
     public var unknown: [String: JSONValue] = [:]
 
-    public init(hue: Double = 0, amount: Double = 0, unknown: [String: JSONValue] = [:]) {
-        self.hue = hue; self.amount = amount; self.unknown = unknown
+    public init(hue: Double = 0, amount: Double = 0, brightness: Double = 0, unknown: [String: JSONValue] = [:]) {
+        self.hue = hue; self.amount = amount; self.brightness = brightness; self.unknown = unknown
     }
 
     init?(json: JSONValue) {
         guard case .object(var rest) = json,
-              let hue = take("hue", from: &rest), let amount = take("amount", from: &rest) else { return nil }
-        self.init(hue: hue, amount: amount, unknown: rest)
+              let hue = take("hue", from: &rest), let amount = take("amount", from: &rest),
+              let brightness = take("brightness", from: &rest) else { return nil }
+        self.init(hue: hue, amount: amount, brightness: brightness, unknown: rest)
     }
 
     public init(from decoder: Decoder) throws { self = try decodeObject(decoder) { GradeWheel(json: $0) } }
@@ -139,6 +140,7 @@ public struct GradeWheel: Codable, Equatable, Sendable {
         for (k, v) in unknown { try c.encode(v, forKey: Key(k)) }
         try c.encode(hue, forKey: Key("hue"))
         try c.encode(amount, forKey: Key("amount"))
+        if brightness != 0 { try c.encode(brightness, forKey: Key("brightness")) }
     }
 }
 
@@ -155,9 +157,9 @@ public struct Grade: Codable, Equatable, Sendable {
         self.balance = balance; self.unknown = unknown
     }
 
-    /// The picture is unchanged unless a wheel has an amount above 0: a wheel's hue, and the balance, move nothing on their own.
+    /// The picture is unchanged unless a wheel has an amount above 0 or a brightness: a wheel's hue, and the balance, move nothing on their own.
     /// The renderer skips the grade on this, and the digest drops it on this, so the two always agree.
-    public var isNeutral: Bool { ![shadows, midtones, highlights].contains { $0.amount > 0 } }
+    public var isNeutral: Bool { ![shadows, midtones, highlights].contains { $0.amount > 0 || $0.brightness != 0 } }
 
     init?(json: JSONValue) {
         guard case .object(var rest) = json else { return nil }

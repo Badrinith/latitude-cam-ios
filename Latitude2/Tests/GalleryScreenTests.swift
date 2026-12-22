@@ -47,8 +47,6 @@ final class GalleryScreenTests: XCTestCase {
     }
 
     func testRollsCaptionCountsRollsAndSpace() {
-        XCTAssertEqual(RollsList.caption(rolls: 4, bytes: 1_200_000_000), "4 ROLLS · 1.2 GB")
-        XCTAssertEqual(RollsList.caption(rolls: 1, bytes: 0), "1 ROLL · ZERO KB")
     }
 
     @MainActor func testBadgesAndEmptyStateDraw() {
@@ -57,7 +55,7 @@ final class GalleryScreenTests: XCTestCase {
             let host = UIHostingController(rootView: Badge(text: "Frame 12", kind: kind, clipDot: kind == .outline))
             XCTAssertGreaterThan(host.sizeThatFits(in: CGSize(width: 300, height: 100)).width, 40)
         }
-        let empty = UIHostingController(rootView: EmptyState(symbol: "film", title: "No rolls yet", message: "Take a picture.", action: "Open camera") {})
+        let empty = UIHostingController(rootView: EmptyState(symbol: .film, title: "No rolls yet", message: "Take a picture.", action: "Open camera") {})
         XCTAssertGreaterThan(empty.sizeThatFits(in: CGSize(width: 390, height: 800)).height, 100)
     }
 
@@ -68,8 +66,8 @@ final class GalleryScreenTests: XCTestCase {
         let r1 = Roll(stockID: "neutral-200", startedAt: .now, length: 36), r2 = Roll(stockID: "neutral-200", startedAt: .now)
         let one = GalleryRoll(roll: r1, number: 1, frames: [neg(r1.id), neg(r1.id)], bytes: 0, dateText: "1 DEC")
         let two = GalleryRoll(roll: r2, number: 2, frames: [neg(r2.id)], bytes: 0, dateText: "2 DEC")
-        XCTAssertEqual(RollsList.inCameraBadge(one), "IN CAMERA · 2/36")
-        XCTAssertEqual(RollsList.inCameraBadge(two), "IN CAMERA · 1")
+        XCTAssertEqual(RollsList.inCameraBadge(one), "In camera, 2 of 36")
+        XCTAssertEqual(RollsList.inCameraBadge(two), "In camera, 1")
         let both = RollsList.export([two, one], selected: [one.id, two.id])
         XCTAssertEqual(both.title, "Rolls")
         XCTAssertEqual(both.frames.map(\.number), [1, 2, 3])                       // numbered on through the rolls, oldest first
@@ -77,9 +75,9 @@ final class GalleryScreenTests: XCTestCase {
         XCTAssertEqual(RollsList.export([two, one], selected: [two.id]).title, "Roll 02")
         var n = neg(r1.id)
         n.lost = 0.021
-        XCTAssertEqual(RollView.lostTag(n), "LOST 2%")
+        XCTAssertEqual(RollView.lostTag(n), "Lost 2%")
         n.lost = 0.005
-        XCTAssertEqual(RollView.lostTag(n), "LOST 1%")
+        XCTAssertEqual(RollView.lostTag(n), "Lost 1%")
     }
 
     func testExportOfMixedRollsGoesOldestFirst() {
@@ -91,7 +89,7 @@ final class GalleryScreenTests: XCTestCase {
         let imp = Roll(id: UUID(), stockID: "neutral-200", startedAt: day.addingTimeInterval(100), imported: true)
         let one = GalleryRoll(roll: c1, number: 1, frames: [neg(c1.id)], bytes: 0, dateText: "")
         let two = GalleryRoll(roll: c2, number: 2, frames: [neg(c2.id)], bytes: 0, dateText: "")
-        let mid = GalleryRoll(roll: imp, number: 0, frames: [neg(imp.id), neg(imp.id)], bytes: 0, dateText: "", importTitle: "Imported · 1 Dec")
+        let mid = GalleryRoll(roll: imp, number: 0, frames: [neg(imp.id), neg(imp.id)], bytes: 0, dateText: "", importTitle: "Imported 1 Dec")
         let all = RollsList.export([two, mid, one], selected: [one.id, two.id, mid.id])
         XCTAssertEqual(all.frames.map(\.negative.id), (one.frames + mid.frames + two.frames).map(\.id))
         XCTAssertEqual(all.frames.map(\.number), [1, 2, 3, 4])

@@ -4,6 +4,7 @@ import LatitudeKit
 /// Plays each ControlFeel as a Core Haptics pattern. The engine lives on its own queue, so a slow start never holds up the main thread;
 /// it is made as the player is made, started again after the system stops or resets it, and stays silent where there is no haptic hardware.
 @MainActor final class ControlHaptics: FeelPlayer {
+    static let shared = ControlHaptics()     // one engine for the whole app
     private let player = Player()
 
     init() { prepare() }

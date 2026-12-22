@@ -4,7 +4,7 @@ import LatitudeKit
 @testable import Latitude2
 
 final class SettingsScreenTests: XCTestCase {
-    /// SwiftUI builds its accessibility tree only while an assistive client is on (see `MaskPanelTests`).
+    /// SwiftUI builds its accessibility tree only while an assistive client is on.
     private typealias SetAutomation = @convention(c) (Bool) -> Void
     nonisolated(unsafe) private static var automation: (set: SetAutomation, was: Bool)?
     override class func setUp() {
@@ -38,28 +38,28 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testCategoriesInOrderAndGroupedAsTheMockup() {
-        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Front screen", "Display and HDR", "Haptics and sound", "Storage",
+        XCTAssertEqual(SettingsCategory.allCases.map(\.title), ["Controls", "Camera Control", "Front screen", "Display and HDR", "Haptics and sound", "Storage", "Help guide",
                                                                 "Support", "Privacy", "More apps", "About"])
-        XCTAssertEqual(SettingsCategory.groups, [[.controls, .frontScreen, .display], [.haptics, .storage], [.support, .privacy, .moreApps], [.about]])
+        XCTAssertEqual(SettingsCategory.groups, [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.guide, .support, .privacy, .moreApps], [.about]])
         XCTAssertEqual(SettingsCategory.groups.flatMap { $0 }, SettingsCategory.allCases)    // every category is in a plate, once
         XCTAssertEqual(SettingsCategory.headers.count, SettingsCategory.groups.count)
     }
 
     /// The front screen only on a foldable; More apps, Privacy and Support only once AppInfo has something for them.
     func testCategoriesShownOnlyWhenTheyHaveSomethingToShow() {
-        let bare = SettingsCategory.shown(hinged: false, apps: false, privacy: false, support: false)
-        XCTAssertEqual(bare.map(\.items), [[.controls, .display], [.haptics, .storage], [.about]])
-        XCTAssertEqual(bare.map(\.header), ["CAMERA", "THIS PHONE", nil])
-        let all = SettingsCategory.shown(hinged: true, apps: true, privacy: true, support: true)
+        let bare = SettingsCategory.shown(hinged: false, button: false, apps: false, privacy: false, support: false)
+        XCTAssertEqual(bare.map(\.items), [[.controls, .display], [.haptics, .storage], [.guide], [.about]])
+        XCTAssertEqual(bare.map(\.header), ["Camera", "This phone", "Help", nil])
+        let all = SettingsCategory.shown(hinged: true, button: true, apps: true, privacy: true, support: true)
         XCTAssertEqual(all.map(\.items), SettingsCategory.groups)
-        XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.privacy])
+        XCTAssertEqual(SettingsCategory.shown(hinged: false, apps: false, privacy: true, support: false)[2].items, [.guide, .privacy])
     }
 
     func testDisplayAndHDRIsACategoryRightAfterTheFrontScreen() throws {
         let all = SettingsCategory.allCases
         XCTAssertEqual(all.firstIndex(of: .display), try XCTUnwrap(all.firstIndex(of: .frontScreen)) + 1)
         XCTAssertEqual(SettingsCategory.display.title, "Display and HDR")
-        XCTAssertEqual(SettingsCategory.display.symbol, "sun.max")
+        XCTAssertEqual(SettingsCategory.display.symbol, .screen)
         XCTAssertEqual(SettingsScreen.value(.display, kept: "", clicks: true, bytes: nil, version: ""), "HDR on")
         XCTAssertEqual(SettingsScreen.value(.display, kept: "", clicks: true, bytes: nil, version: "", hdrOnScreen: false), "HDR off")
     }
@@ -92,41 +92,23 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertFalse(Preferences.hdrOnScreen)
     }
 
-    func testDesignPickerShowsOnlyWhenMoreThanOneIsOffered() {
-        XCTAssertFalse(SettingsScreen.showsDesignPicker(offered: [.classic]))
-        XCTAssertTrue(SettingsScreen.showsDesignPicker(offered: [.classic, .pop]))
-        XCTAssertEqual(CameraDesign.offered, [.classic, .pop, .loaded, .sheet, .strata, .wellglass, .drop])
-    }
 
-    /// "Wind on automatically" is Loaded's lever: it shows only while Loaded is the chosen design.
-    @MainActor func testAutoWindShowsOnlyForLoaded() {
-        XCTAssertEqual(CameraDesign.offered.filter { SettingsScreen.showsAutoWind(chosen: $0) }, [.loaded])
-    }
 
-    /// Every row of the picker draws its design small, and each design's first-use card names the gesture it turns on.
-    @MainActor func testEachDesignHasAThumbnailAndAHintWithItsKeyGesture() throws {
-        let gesture: [CameraDesign: String] = [.classic: "dial", .pop: "LIGHT", .loaded: "lever", .sheet: "ruler", .strata: "edge", .wellglass: "wheel", .drop: "hold"]
-        for d in CameraDesign.offered {
-            let image = try XCTUnwrap(ImageRenderer(content: DesignThumbnail(design: d)).cgImage, "\(d)")
-            XCTAssertEqual(CGSize(width: image.width, height: image.height), DesignThumbnail.size, "\(d)")
-            XCTAssertTrue(d.hint.hasPrefix(d.line), "\(d)")
-            XCTAssertTrue(d.hint.contains(try XCTUnwrap(gesture[d])), "\(d): \(d.hint)")
-        }
-    }
 
     func testSupportMailCarriesTheVersionAndDevice() throws {
         let url = try XCTUnwrap(SettingsScreen.supportMail(to: "help@example.com", version: "2.0 (114)", device: "iPhone18,3, iOS 27.1"))
         XCTAssertEqual(url.scheme, "mailto")
         XCTAssertTrue(url.absoluteString.hasPrefix("mailto:help@example.com?subject=Film-Prograph%20support&body="))
-        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Film-Prograph 2.0 (114) · iPhone18,3, iOS 27.1"))
+        XCTAssertTrue(url.absoluteString.removingPercentEncoding!.hasSuffix("Film-Prograph 2.0 (114), iPhone18,3, iOS 27.1"))
     }
 
     func testEachRowSaysWhatItIsSetTo() {
-        func value(_ c: SettingsCategory, kept: String = "RAW · 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
+        func value(_ c: SettingsCategory, kept: String = "RAW, 12 MP", clicks: Bool = true, bytes: Int64? = nil) -> String {
             SettingsScreen.value(c, kept: kept, clicks: clicks, bytes: bytes, version: "2.0 (114)")
         }
-        XCTAssertEqual(value(.controls), "RAW · 12 MP")      // Controls holds the size and format too
-        XCTAssertEqual(value(.controls, kept: "RAW + JPEG · 48 MP"), "RAW + JPEG · 48 MP")
+        XCTAssertEqual(value(.controls), "RAW, 12 MP")      // Controls holds the size and format too
+        XCTAssertEqual(value(.controls, kept: "RAW + JPEG, 48 MP"), "RAW + JPEG, 48 MP")
+        XCTAssertEqual(value(.button), "Everyday")
         XCTAssertEqual(value(.haptics), "Clicks on")
         XCTAssertEqual(value(.haptics, clicks: false), "Clicks off")
         XCTAssertEqual(value(.storage), "")                         // not loaded yet
@@ -138,12 +120,12 @@ final class SettingsScreenTests: XCTestCase {
 
     func testSavedSummarySaysWhatIsReallyKept() {
         let pro = StillAbilities(sensorRAW: true, proRAW: true, fullMegapixels: 48)
-        XCTAssertEqual(SettingsScreen.kept(.raw, .twelve, abilities: pro), "RAW · 12 MP")
-        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .full, abilities: pro), "RAW + JPEG · 48 MP")
-        XCTAssertEqual(SettingsScreen.kept(.jpeg, .full, abilities: pro), "JPEG · 48 MP")
+        XCTAssertEqual(SettingsScreen.kept(.raw, .twelve, abilities: pro), "RAW, 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .full, abilities: pro), "RAW + JPEG, 48 MP")
+        XCTAssertEqual(SettingsScreen.kept(.jpeg, .full, abilities: pro), "JPEG, 48 MP")
         let front = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 12)
-        XCTAssertEqual(SettingsScreen.kept(.raw, .full, abilities: front), "HEIF · 12 MP")
-        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .twelve, abilities: front), "JPEG · 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.raw, .full, abilities: front), "HEIF, 12 MP")
+        XCTAssertEqual(SettingsScreen.kept(.rawJPEG, .twelve, abilities: front), "JPEG, 12 MP")
     }
 
     /// Settings → Depth is greyed out with the reason: no depth camera first, then a format that keeps a RAW, then full size.

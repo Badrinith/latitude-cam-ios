@@ -8,12 +8,13 @@ final class ImporterTests: XCTestCase {
     private let ci = CIContext()
 
     /// A small flat picture rendered by Core Image, written as `type`; `exif` goes in as the EXIF dictionary.
-    private func picture(_ name: String, _ type: UTType, in dir: URL, exif: [CFString: Any]? = nil, grey: CGFloat = 0.5) throws -> URL {
+    private func picture(_ name: String, _ type: UTType, in dir: URL, exif: [CFString: Any]? = nil, gps: [CFString: Any]? = nil, grey: CGFloat = 0.5) throws -> URL {
         let img = CIImage(color: CIColor(red: grey, green: grey, blue: grey)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 48))
         let cg = ci.createCGImage(img, from: img.extent)!
         let url = dir.appendingPathComponent(name)
         let dest = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
-        CGImageDestinationAddImage(dest, cg, exif.map { [kCGImagePropertyExifDictionary: $0] as CFDictionary })
+        var tags: [CFString: Any] = [:]; tags[kCGImagePropertyExifDictionary] = exif; tags[kCGImagePropertyGPSDictionary] = gps
+        CGImageDestinationAddImage(dest, cg, tags as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(dest))
         return url
     }
@@ -37,6 +38,21 @@ final class ImporterTests: XCTestCase {
         XCTAssertEqual(res.rollID, n.rollID)
         let dev = try Developer(gpu: try .shared(), store: r.store)
         _ = try await dev.preview(n.id, source: .processed, longEdge: 32)
+    }
+
+    func testAnImportKeepsThePlaceItCameWith() async throws {
+        let r = try rig(), at = Date(timeIntervalSince1970: 1_709_629_200)
+        for (type, name) in [(UTType.jpeg, "a.jpg"), (.heic, "a.heic")] {
+            for (lat, long, up) in [(-33.8568, 151.2153, -4.0), (51.4779, -0.0015, 46.0)] {
+                let place = try XCTUnwrap(Place(latitude: lat, longitude: long, altitude: up, accuracy: 8, at: at))
+                let res = await r.importer.run([ImportItem(file: try picture(name, type, in: r.dir, gps: place.gps), assetID: nil, created: at)], now: Date(), progress: { _, _ in })
+                let kept = try await r.store.negative(XCTUnwrap(res.imported.first)), found = try XCTUnwrap(kept.place)
+                XCTAssertEqual(found.latitude, lat, accuracy: 1e-4); XCTAssertEqual(found.longitude, long, accuracy: 1e-4)
+                XCTAssertEqual(try XCTUnwrap(found.altitude), up, accuracy: 0.01); XCTAssertEqual(found.at, at)
+            }
+        }
+        let none = await r.importer.run([ImportItem(file: try picture("n.jpg", .jpeg, in: r.dir), assetID: nil, created: nil)], now: Date(), progress: { _, _ in })
+        let plain = try await r.store.negative(XCTUnwrap(none.imported.first)); XCTAssertNil(plain.place)
     }
 
     func testShotDateComesFromTheFile() throws {
