@@ -62,7 +62,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         set { state.withLock { $0.marks.set(.clipping, newValue) } }
     }
 
-    /// Amber along sharp edges, for focusing by hand. Off to start.
+    /// Red along sharp edges, for focusing by hand. Off to start.
     var peaking: Bool {
         get { state.withLock { $0.marks.contains(.edges) } }
         set { state.withLock { $0.marks.set(.edges, newValue) } }

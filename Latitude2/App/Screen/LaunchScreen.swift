@@ -1,7 +1,7 @@
 import LatitudeKit
 import SwiftUI
 
-/// The F of the app's icon, made as the camera makes a setting: a ring spins in and runs down through its marks to the amber index,
+/// The F of the app's icon, made as the camera makes a setting: a ring spins in and runs down through its marks to the red index,
 /// then the index and the next two marks fold into the letter. Every part is a function of `t`, the seconds since it began.
 struct LaunchArt: View {
     /// When the ring has run down and the letter forms; when the name follows; when all of it is still.
@@ -50,7 +50,7 @@ struct LaunchArt: View {
             }
         }
         let stem = at(0.3375, 0.5)
-        bar(CGPoint(x: mix(cx, stem.x), y: stem.y), long: 0.60 * s * grown, thick: mix(4, 0.125 * s), angle: 90, Color(hex: 0xFFB057), 1)
+        bar(CGPoint(x: mix(cx, stem.x), y: stem.y), long: 0.60 * s * grown, thick: mix(4, 0.125 * s), angle: 90, Color(hex: 0xF0322B), 1)
     }
 }
 

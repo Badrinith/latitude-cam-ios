@@ -55,7 +55,7 @@ import XCTest
         XCTAssertEqual(Set(EditorTab.allCases.map(\.symbol)).count, EditorTab.allCases.count)
     }
 
-    /// An untouched photo has no amber on it, whatever film it is on; an edit lights its own group alone; and every dial's reset is home.
+    /// An untouched photo has no red on it, whatever film it is on; an edit lights its own group alone; and every dial's reset is home.
     func testOnlyEditsAreMarked() throws {
         for f in FilmStock.all {
             var r = Recipe.neutral; r.film = .picking(f)
