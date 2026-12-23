@@ -59,7 +59,7 @@ enum Guide {
         ]),
         ("Rolls and sharing", [
             Topic(title: "Look back at your roll", mark: .reel, line: "Negatives are always kept, so nothing is final.",
-                  steps: ["Tap the last photo beside the button, or pull the film’s printed top edge to the right. The arrow goes back.", "Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.", "Tap Develop roll to put another film on every frame.", "In Rolls, tap Import to bring in photos you already have.", "Open a photo and tap the bin to delete it here. Its copy in Apple Photos stays."],
+                  steps: ["Tap the last photo beside the button, or pull the film’s printed top edge to the right. The arrow goes back.", "Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.", "Tap Develop roll to put another film on every frame.", "In Rolls, tap Import to bring in photos you already have.", "Tap the bin on a photo, at the camera or in its roll, to delete it here. Its copy in Apple Photos stays."],
                   tip: "Open a frame and tap Negative to see what is kept, and which films can hold its light.", demo: .roll),
             Topic(title: "How a photo was taken", mark: .caption, line: "The settings, the place and the file, behind one key.",
                   steps: ["Open a photo from its roll, or wind back to it at the camera, and tap the i.", "Read the shutter, aperture, ISO, white balance, camera, resolution and file size.", "Tap the i again to put the card away.", "To keep the place too, turn on Add location to photos in Settings, Controls."],

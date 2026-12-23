@@ -53,7 +53,7 @@ enum FilmControl: Int, CaseIterable, Identifiable {
 }
 
 /// A photograph on the film behind the frame now in the gate.
-struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: String; var recipe: Recipe?; var image: CGImage? }
+struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let film: String; var recipe: Recipe?; var image: CGImage? }
 
 /// The film and everything done to it with a finger: pulled along, laid out whole, opened to one control's scale, wound on and back.
 @MainActor @Observable final class FilmDeck {
@@ -419,6 +419,17 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
 
     /// The roll as it is kept, newest last; the pictures come as they are wound past.
     func fill(_ kept: [ReelFrame]) { frames = kept; wind = min(wind, CGFloat(kept.count)) }
+    /// The frame the owner is asked about deleting, and what is said.
+    var doomed: (frame: ReelFrame, says: String)?
+    /// It is gone: the film closes up, so the one before it comes into the gate, or the camera when none is left.
+    func drop(_ id: UUID) {
+        guard let i = frames.firstIndex(where: { $0.id == id }) else { return }
+        var kept = frames; let roll = kept.remove(at: i).roll
+        for j in i..<kept.count where kept[j].roll == roll { kept[j].number -= 1 }
+        // One newer than the gate leaves without moving it.
+        let to = CGFloat(frames.count - i) < wind.rounded() ? wind - 1 : wind
+        if calm() { fill(kept); wind = min(to, CGFloat(kept.count)) } else { withAnimation(Film.wind) { fill(kept); wind = min(to, CGFloat(kept.count)) } }
+    }
     @ObservationIgnored var develop: (ReelFrame, Int) async -> CGImage? = { _, _ in nil }     // with the long edge in pixels
     func see(_ id: UUID) async {
         guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }

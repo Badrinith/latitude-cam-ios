@@ -382,6 +382,8 @@ struct TakenFrame: View {
     let deck: FilmDeck, frame: ReelFrame, layout: FilmLayout
     /// In the gate or next to it, so its picture is wanted.
     let isNear: Bool
+    /// Its picture is on its way into the bin.
+    var isGone = false
     var body: some View {
         let p = layout.picture, b = layout.band
         ZStack(alignment: .topLeading) {
@@ -389,7 +391,7 @@ struct TakenFrame: View {
             EdgePrint(film: frame.film, number: frame.number).place(layout.print)
             ZStack {
                 Color.black
-                if let image = frame.image { Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit() }
+                if let image = frame.image, !isGone { Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit() }
             }
             .place(p)
             ZStack(alignment: layout.flips ? .bottomLeading : .topLeading) { if deck.isSlim { Film.base.frame(height: FilmLayout.slim).overlay { Perforations(pitch: layout.pitch) } } else { Film.base; Canvas { c, size in
@@ -480,14 +482,20 @@ struct ExposureSlide: ViewModifier {
 struct RollQuestion: View {
     let deck: FilmDeck
     var body: some View {
+        PictureQuestion(text: deck.asks.flatMap { FilmSheet.cameraQuestion($0, frame: 1) } ?? "", no: "Keep this film", yes: "New roll") { deck.answer($0) }
+    }
+}
+
+/// A question over the picture, turned with the phone: the red key does it.
+struct PictureQuestion: View {
+    let text: String, no: String, yes: String, answer: (Bool) -> Void
+    var body: some View {
         TurnedLayer {
             VStack(spacing: 14) {
-                if let film = deck.asks {
-                    Text(FilmSheet.cameraQuestion(film, frame: 1) ?? "").font(.callout.weight(.medium)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) {
-                        CapsuleKey(title: "Keep this film", fill: true) { deck.answer(false) }
-                        CapsuleKey(title: "New roll", lit: true, fill: true) { deck.answer(true) }
-                    }
+                Text(text).font(.callout.weight(.medium)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    CapsuleKey(title: no, fill: true) { answer(false) }
+                    CapsuleKey(title: yes, lit: true, fill: true) { answer(true) }
                 }
             }
             .foregroundStyle(.white).dynamicTypeSize(...DynamicTypeSize.accessibility1)

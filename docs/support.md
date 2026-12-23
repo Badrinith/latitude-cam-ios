@@ -169,7 +169,7 @@ Negatives are always kept, so nothing is final.
 2. Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
-5. Open a photo and tap the bin to delete it here. Its copy in Apple Photos stays.
+5. Tap the bin on a photo, at the camera or in its roll, to delete it here. Its copy in Apple Photos stays.
 
 Open a frame and tap Negative to see what is kept, and which films can hold its light.
 

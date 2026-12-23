@@ -64,6 +64,7 @@ struct CameraScreen: View {
     @State private var hinge = Hinge.none
     @State private var frontScreen = Preferences.frontScreen
     @State private var hdr = Preferences.hdrOnScreen          // the viewfinder and the front mirror in HDR
+    @State private var bin = BinRun()
     @State private var told: Negative?               // the wound-back frame whose info is asked for
     @State private var blink = false                 // the shutter's black, over the picture
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
@@ -328,6 +329,36 @@ struct CameraScreen: View {
         }
     }
 
+    /// Asked as the gallery asks, in the same words.
+    private func askDelete(_ f: ReelFrame) {
+        guard isFree(), let capture, let deck, bin.leaving == nil else { return }
+        Task {
+            guard let n = try? await capture.darkroom.store.negative(f.id) else { return controls?.refuse("This photo is still being saved.") ?? () }
+            var kept = false
+            if let asset = n.photosAssetID { kept = await capture.darkroom.library.existing([asset]).contains(asset) }
+            guard deck.shown?.id == f.id else { return }
+            let says = n.photosAssetID == nil && capture.developing > 0 ? "It is still being saved. A copy may stay in Apple Photos."
+                : FrameViewer.deleteMessage(inPhotos: kept, imported: n.imported != nil)
+            withAnimation(Motion.of(Film.sheet, reduceMotion)) { deck.doomed = (f, FrameViewer.deleteTitle(frame: f.number) + "\n" + says) }
+        }
+    }
+
+    /// Out of the store, its picture into the bin, and the film closes up behind it.
+    private func delete(_ f: ReelFrame) {
+        guard let gallery, let deck else { return }
+        Task {
+            do {
+                try await gallery.delete(f.id) {
+                    await bin.take(deck.frames.first { $0.id == f.id }?.image, of: f.id.uuidString, isLast: true, calm: reduceMotion)
+                    deck.drop(f.id)
+                    // The next one is seen on the film alone while it is pulled in.
+                    if bin.leaving != nil { try? await Task.sleep(for: .seconds(1)); bin.settled() }
+                }
+                if let last = deck.frames.last { await deck.see(last.id) }       // the key shows it
+            } catch { controls?.refuse("The frame could not be deleted.") }
+        }
+    }
+
     /// Callbacks first, then start, then read the status, so a status the source reports inside start() is not missed.
     /// The frame callback is set by ViewfinderView when it is made. CameraFeed checks permission again on every start,
     /// so allowing the camera in Settings takes effect when the app comes back.
@@ -431,7 +462,7 @@ struct CameraScreen: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(deck.frames.enumerated()), id: \.element.id) { i, frame in
                     let back = CGFloat(deck.frames.count - i)
-                    TakenFrame(deck: deck, frame: frame, layout: layout, isNear: abs(deck.wind - back) < 1.6)
+                    TakenFrame(deck: deck, frame: frame, layout: layout, isNear: abs(deck.wind - back) < 1.6, isGone: bin.leaving == frame.id.uuidString)
                         .offset(x: (deck.wind - back) * layout.travel.width, y: (deck.wind - back) * layout.travel.height)
                         .accessibilityHidden(deck.shown?.id != frame.id)
                 }
@@ -461,9 +492,17 @@ struct CameraScreen: View {
                 }
                 .offset(x: deck.wind * layout.travel.width, y: deck.wind * layout.travel.height)
                 .accessibilityHidden(deck.isWound)
-                if !deck.rolls { WindTouch(deck: deck, layout: layout) }
-                if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && told != nil && told?.id == deck.shown?.id, model: gallery) }
+                Color.clear.roomOf(bin).allowsHitTesting(false).place(p)
+                if !deck.rolls { WindTouch(deck: deck, layout: layout).opacity(bin.leaving == nil ? 1 : 0) }
+                if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && deck.doomed == nil && told != nil && told?.id == deck.shown?.id, model: gallery) }
                     .place(p.insetBy(dx: min(0, (p.width - min(444, layout.film.width)) / 2), dy: 0)) }      // a small picture's card takes the film's width
+                if let d = deck.doomed {
+                    PictureQuestion(text: d.says, no: "Keep", yes: "Delete") { yes in
+                        withAnimation(Motion.of(Film.sheet, reduceMotion)) { deck.doomed = nil }
+                        if yes { delete(d.frame) } else { feel(.keyClick) }
+                    }
+                    .place(p.insetBy(dx: min(0, (p.width - min(384, layout.film.width)) / 2), dy: 0)).transition(.opacity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: -layout.film.minX).frame(width: layout.film.width, alignment: .topLeading).clipped().offset(x: layout.film.minX)
@@ -472,16 +511,18 @@ struct CameraScreen: View {
             ForEach(deck.flights) { f in
                 FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: slim ? layout.drop : 0), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
             }
-            FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, edit: edit,
+            FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, bin: bin, edit: edit, remove: askDelete,
                        openRoll: { frame in gallery?.showsClips = deck.films; open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .runsIntoBin(bin)
         .modifier(CameraControlButton(deck: deck, feed: source as? CameraFeed))
         .task(id: deck.tells ? deck.shown?.id : nil) {
             guard deck.tells, let id = deck.shown?.id, let n = try? await capture?.darkroom.store.negative(id), !Task.isCancelled else { return }
             told = n
         }
         .onChange(of: deck.isWound) { _, wound in if !wound { deck.tells = false } }
+        .onChange(of: deck.shown?.id) { deck.doomed = nil }
         // A clip ends on what the viewfinder shows then.
         .onChange(of: deck.rolls) { _, rolls in
             guard !rolls else { return }
@@ -526,7 +567,7 @@ struct CameraScreen: View {
     }
 
     /// LAT2_DEMO_FILM=<stock id> loads that film. LAT2_FILM then puts the screen in a state, for screenshots: open (every control laid
-    /// out), video, log (Format open on Log; LAT2_PRO=1), rolling (a clip being filmed), shot and clip (one taken; with LAT2_FLIGHT held on its way into the key), auto, back (wound back a frame), info (one taken, wound back to, and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
+    /// out), video, log (Format open on Log; LAT2_PRO=1), rolling (a clip being filmed), shot and clip (one taken; with LAT2_FLIGHT held on its way into the key), auto, back (wound back a frame), bin (two taken, wound back to the last), info (one taken, wound back to, and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
     private static func demoFilm(_ capture: CaptureModel, _ deck: FilmDeck) {
         let env = ProcessInfo.processInfo.environment
         guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM"] != nil else { return }
@@ -538,6 +579,7 @@ struct CameraScreen: View {
             case "open"?: deck.layOut(true)
             case "auto"?: deck.toggleAuto()
             case "back"?: deck.settle(wind: 1)
+            case "bin"?: for _ in 0..<2 { deck.controls.lensRested(); deck.controls.lensLifted(fired: true); try? await Task.sleep(for: .seconds(4)) }; deck.settle(wind: 1)
             case "info"?: deck.controls.lensRested(); deck.controls.lensLifted(fired: true); try? await Task.sleep(for: .seconds(4)); deck.settle(wind: 1); deck.tells = true
             case "macro"?: deck.toggleMacro()
             case "video"?: deck.flip(.video)

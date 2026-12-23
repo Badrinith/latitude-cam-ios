@@ -242,7 +242,8 @@ struct ModeSwitch: View {
 struct FilmButton: View {
     let deck: FilmDeck, layout: FilmLayout
     let taken: Int
-    let edit: (ReelFrame) -> Void, openRoll: (ReelFrame?) -> Void, openSettings: () -> Void
+    let bin: BinRun
+    let edit: (ReelFrame) -> Void, remove: (ReelFrame) -> Void, openRoll: (ReelFrame?) -> Void, openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -277,6 +278,8 @@ struct FilmButton: View {
             } else {
                 GlassKey(name: "Back", action: { deck.feel(.keyClick); deck.settle(wind: 0) }) { CameraMark(.back) }.accessibilityHint("Goes back to the camera.")
                     .position(layout.place(.back)).offset(y: deck.isSlim ? layout.drop : 0).transition(.opacity)
+                GlassKey(name: "Delete", action: { deck.feel(.keyClick); if let f = deck.shown { remove(f) } }) { BinFace(run: bin) }
+                    .position(layout.place(.bin)).transition(.opacity)
                 word("Edit") { if let f = deck.shown { edit(f) } }.opens("edit").position(layout.place(.edit)).transition(.opacity)
                 word("Roll") { openRoll(deck.shown) }.position(layout.place(.roll)).transition(.opacity)
                 GlassKey(name: "Info", lit: deck.tells, action: { deck.feel(.keyClick); deck.tells.toggle() }) { CameraMark(.caption) }

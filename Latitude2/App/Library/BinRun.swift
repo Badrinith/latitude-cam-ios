@@ -29,6 +29,8 @@ import SwiftUI
         while flight != nil { try? await Task.sleep(for: .milliseconds(20)) }
         try? await Task.sleep(for: .milliseconds(200))      // the lid is seen to shut
     }
+    /// The page has closed up behind it.
+    func settled() { leaving = nil }
     func land(_ id: UUID) {
         guard flight?.id == id else { return }
         flight = nil

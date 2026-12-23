@@ -48,9 +48,12 @@ final class FilmLayoutTests: XCTestCase {
                 for other in (keys + [shutter, l.mode]).dropFirst(i + 1) { XCTAssertFalse(k.intersects(other), "\(what) key \(i)") }
             }
             // Looking back at a photograph: the way back is on its corner, or in the column at the thumb, clear of the words there.
-            let back = round(l.place(.back), 44), words = [FilmLayout.Key.edit, .roll].map { CGRect(x: l.place($0).x - 32, y: l.place($0).y - 22, width: 64, height: 44) }
+            let back = round(l.place(.back), 44), away = round(l.place(.bin), 44), words = [FilmLayout.Key.edit, .roll].map { CGRect(x: l.place($0).x - 32, y: l.place($0).y - 22, width: 64, height: 44) }
             XCTAssertTrue(all.contains(back), what); XCTAssertEqual(p.contains(back), !l.isColumn, what)
-            for b in s.blocked + words + [shutter, l.band] { XCTAssertFalse(back.intersects(b), "\(what) back") }
+            for b in s.blocked + [shutter, l.band] { XCTAssertFalse(back.intersects(b), "\(what) back"); XCTAssertFalse(away.intersects(b), "\(what) bin") }
+            XCTAssertTrue(all.contains(away), what); XCTAssertFalse(back.intersects(away), what); XCTAssertFalse(away.intersects(keys[3]) || away.intersects(p), what)
+            // Both are round, and so are the words' ends.
+            for w in words { for k in [back, away] { let x = min(max(k.midX, w.minX + 22), w.maxX - 22); XCTAssertGreaterThan(hypot(k.midX - x, k.midY - w.midY), 48, what) } }
             for j in 0..<6 {     // the bead on every lens
                 let a = LensRing.angle(Double(j), of: 6) * .pi / 180, bead = round(CGPoint(x: l.shutter.x + l.lensRadius * sin(a), y: l.shutter.y - l.lensRadius * cos(a)), 40)
                 XCTAssertFalse(bead.intersects(l.band), "\(what) lens \(j)"); XCTAssertTrue(all.contains(bead), "\(what) lens \(j)")
