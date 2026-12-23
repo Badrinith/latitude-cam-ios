@@ -22,7 +22,7 @@ private struct ClipThumb: View {
             .overlay { if let image { Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity) } else { GalleryStyle.plate } }
             .overlay(alignment: .bottomTrailing) {
                 Text(ClipModel.time(Int(clip.seconds.rounded()))).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.8), radius: 3).padding(7)
+                    .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.6), in: .capsule).padding(5)
             }
             .clipShape(.rect(cornerRadius: 5)).contentShape(.rect)
             .task(id: clip) { let made = await model.library.poster(of: clip.id, longEdge: 480); withAnimation(Motion.slide) { image = made } }
