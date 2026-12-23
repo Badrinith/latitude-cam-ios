@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The moving examples of the tour and the guide.
 enum Demo: Hashable {
-    case film, edge, auto, focus, shutter, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
+    case film, edge, auto, focus, shutter, video, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
 }
 
 /// One of them: it plays by itself while it is up, until a finger takes it over; from then on it is the finger's.
@@ -27,6 +27,7 @@ struct TourDemo: View {
         case .auto: AutoDemo(u: u)
         case .focus: FocusDemo(u: u)
         case .shutter: ShutterDemo(u: u)
+        case .video: VideoDemo(u: u)
         case .timer: TimerDemo(u: u)
         case .lens: LensDemo(u: u)
         case .helpers: HelpersDemo(u: u)
@@ -409,4 +410,37 @@ private struct MarkDemo: View {
         .padding(20)
         .task { try? await Task.sleep(for: .seconds(LaunchArt.still + 0.3)); isStill = true }
     }
+}
+
+// MARK: Video
+
+/// A clip being filmed: the dish draws in to a square, the frame is edged in red and its time runs. A tap starts and stops it.
+private struct VideoDemo: View {
+    let u: CGFloat
+    @State private var rolls = false
+    @State private var seconds = 0
+    @State private var taken = false
+    @Environment(\.feel) private var feel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 18 * u) {
+            VStack(spacing: 6 * u) {
+                HStack(spacing: 6 * u) { Circle().fill(Film.red).frame(width: 7 * u, height: 7 * u); Text(ClipModel.time(seconds)).font(Barrel.din(14 * u)).monospacedDigit().foregroundStyle(Film.print) }
+                Shot(film: "ember-400", radius: 3).overlay { if rolls { Rectangle().strokeBorder(Film.red, lineWidth: 3 * u).transition(.opacity) } }
+                    .frame(width: 256 * u, height: 144 * u)
+            }
+            .padding(8 * u).background(Film.base)
+            Button { taken = true; press(); feel(rolls ? .shutterSnap : .fullStop) } label: {
+                RoundedRectangle(cornerRadius: rolls ? 8 * u : 32 * u).fill(Film.button).padding(rolls ? 17 * u : 0)
+                    .overlay { if !rolls { CameraMark(.video, size: 24 * u).foregroundStyle(.white).transition(.opacity) } }
+                    .frame(width: 64 * u, height: 64 * u).padding(5 * u).overlay { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 2) }.contentShape(.circle)
+            }
+            .buttonStyle(.plain).accessibilityLabel(rolls ? "Stop filming" : "Start filming")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .plays(!taken, every: 4.2) { press() }
+        .plays(rolls, every: 1) { seconds += 1 }
+    }
+    private func press() { withAnimation(Motion.of(Film.bead, reduceMotion)) { rolls.toggle(); if rolls { seconds = 0 } } }
 }

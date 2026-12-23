@@ -1,4 +1,5 @@
 import CoreImage
+import CoreMedia
 import ImageIO
 import CoreVideo
 import QuartzCore
@@ -10,7 +11,7 @@ import Synchronization
 /// A moving test picture for the simulator and for tests: a dim room with a bright window that slowly brightens and dims.
 /// It simulates a fixed-lens phone camera: automatic exposure is 1/60 at ISO 100, and a manual exposure brightens or darkens
 /// the picture by its difference from that in stops, which it reports as the meter offset.
-@MainActor final class SyntheticFeed: FrameSource, LensCamera {
+@MainActor final class SyntheticFeed: FrameSource, LensCamera, FilmCamera {
     private(set) var status: FeedStatus = .starting {
         didSet { if status != oldValue { onStatus?(status) } }
     }
@@ -21,8 +22,10 @@ import Synchronization
     }
 
     private let painter: Painter
-    private let interval: DispatchTimeInterval
-    private var timer: DispatchSourceTimer?
+    private var interval: DispatchTimeInterval
+    private let still: (size: CGSize, interval: DispatchTimeInterval)     // the picture for photographs
+    private var timer: DispatchSourceTimer?, voice: DispatchSourceTimer?
+    private var isFilming = false
     private weak var previewLayer: CALayer?
     private var follow: Task<Void, Never>?
 
@@ -33,6 +36,7 @@ import Synchronization
     let lenses = Lens.synthetic
     let macro: Lens? = Lens.syntheticMacro
     private(set) var lens: Lens?
+    var runs: String? { lens?.device }
     var onReadback: (@MainActor (CameraReadback) -> Void)?
     var onRefused: (@MainActor (ControlKey) -> Void)?
     private(set) var readback = CameraReadback(shutter: SyntheticFeed.autoShutter, iso: SyntheticFeed.autoISO, aperture: 1.78, lensPosition: SyntheticFeed.autoFocus,
@@ -51,6 +55,7 @@ import Synchronization
     init(size: CGSize = CGSize(width: 1440, height: 1920), framesPerSecond: Int = 30, refusesLockedISO: Bool = false) {
         painter = Painter(width: Int(size.width), height: Int(size.height))
         interval = .nanoseconds(1_000_000_000 / max(framesPerSecond, 1))
+        still = (size, interval)
         self.refusesLockedISO = refusesLockedISO
         let chosen = Lens.chosen(id: Preferences.lens, in: Lens.synthetic)
         limits = Self.limits(front: chosen?.front == true, refusesLockedISO: refusesLockedISO)
@@ -94,6 +99,24 @@ import Synchronization
     /// The drawn scene has one field: only the lens is followed.
     func zoom(to zoom: Double, settled: Bool) {
         if let at = Lens.at(zoom, in: lenses.filter { !$0.front }, running: lens?.device, settled: settled) { choose(at.counts) }
+    }
+
+    // MARK: Filming: a 1080p picture, which the Mac can paint in time, and a hum that swells and fades.
+
+    var onSound: (@Sendable (CMSampleBuffer, [Float]) -> Void)? {
+        get { painter.sink.withLock { $0.onSound } }
+        set { painter.sink.withLock { $0.onSound = newValue } }
+    }
+    var levelling: (turn: CGFloat, mirrored: Bool) { (0, lens?.front == true) }
+    func askForSound() async -> Bool { true }
+    func hold(_ on: Bool) {}
+    func roll(_ on: Bool) {}
+    func film(at rate: Int?) {
+        isFilming = rate != nil
+        interval = rate.map { .nanoseconds(1_000_000_000 / $0) } ?? still.interval
+        let size = rate == nil ? still.size : CGSize(width: 1080, height: 1920)
+        painter.sink.withLock { $0.size = size }
+        if timer != nil { stop(); start() }
     }
 
     /// The picture as it is now, as a HEIF (or a JPEG where the format asks), with the simulated exposure as its metadata.
@@ -189,6 +212,13 @@ import Synchronization
         timer.setEventHandler { @Sendable [painter] in painter.paint() }   // runs on the painter's queue, never the main actor
         timer.resume()
         self.timer = timer
+        if isFilming {
+            let voice = DispatchSource.makeTimerSource(queue: painter.queue)
+            voice.schedule(deadline: .now(), repeating: .milliseconds(50))
+            voice.setEventHandler { @Sendable [painter] in painter.hum() }
+            voice.resume()
+            self.voice = voice
+        }
         follow = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }   // ends with the feed
@@ -201,8 +231,8 @@ import Synchronization
     }
 
     func stop() {
-        timer?.cancel()
-        timer = nil
+        timer?.cancel(); voice?.cancel()
+        timer = nil; voice = nil
         follow?.cancel()
         follow = nil
         status = FeedState.next(status, .stopped)
@@ -230,26 +260,27 @@ import Synchronization
 private final class Painter: @unchecked Sendable {
     struct Sink {
         var onFrame: (@Sendable (CameraFrame) -> Void)?
+        var onSound: (@Sendable (CMSampleBuffer, [Float]) -> Void)?
+        var size: CGSize          // upright
         var wide: Bool? = false
         var stops = 0.0     // the exposure's difference from the meter
         var warmth = 0.0    // -1 (2800 K, blue) ... 0 (5500 K) ... 1 (8400 K, amber)
         var mirrored = false   // the front camera: the patches run the other way
     }
 
-    let sink = Mutex(Sink())
+    let sink: Mutex<Sink>
     let queue = DispatchQueue(label: "Latitude2.synthetic.frames", qos: .userInitiated)   // the main actor waits on `sink`: no inversion
-    private let width: Int, height: Int
     private let started = Date()
     private var pool: CVPixelBufferPool?
     private var poolSize = (0, 0)
+    private var sung = 0                // sound frames given so far
     private var failed = false          // the first failure is logged, later ones are not
     private lazy var context = CIContext()
     /// LAT2_FEED_IMAGE=<path> (debug builds): a picture shown in place of the test room, for App Store screenshots.
     private let scene: CGImage?
 
     init(width: Int, height: Int) {
-        self.width = width
-        self.height = height
+        sink = Mutex(Sink(size: CGSize(width: width, height: height)))
         #if DEBUG
         scene = ProcessInfo.processInfo.environment["LAT2_FEED_IMAGE"].flatMap { path in
             CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
@@ -262,7 +293,18 @@ private final class Painter: @unchecked Sendable {
     func paint() {
         let (onFrame, wide) = sink.withLock { ($0.onFrame, $0.wide) }
         guard let onFrame, let wide, let buffer = draw(wide: wide) else { return }
-        onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))))
+        onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)),
+                            time: CMClockGetTime(CMClockGetHostTimeClock())))
+    }
+
+    /// A twentieth of a second of a 220 Hz tone, stereo, the left a little louder.
+    func hum() {
+        guard let onSound = sink.withLock({ $0.onSound }) else { return }
+        let swell = 0.25 + 0.2 * sin(Date().timeIntervalSince(started) * 2)
+        if let made = SyntheticFeed.tone(from: sung, frames: 2400, loud: swell, at: CMClockGetTime(CMClockGetHostTimeClock())) {
+            onSound(made, [Float(20 * log10(swell)), Float(20 * log10(swell * 0.6))])
+        }
+        sung += 2400
     }
 
     /// A frame painted now, written as a HEIF (or JPEG) to a new temporary file. Painted even when no one is watching the frames.
@@ -313,8 +355,8 @@ private final class Painter: @unchecked Sendable {
     }
 
     private func draw(wide: Bool) -> CVPixelBuffer? {
-        let (stops, warmth, mirrored) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored) }
-        let (w, h) = wide ? (height, width) : (width, height)
+        let (stops, warmth, mirrored, size) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored, $0.size) }
+        let (w, h) = wide ? (Int(size.height), Int(size.width)) : (Int(size.width), Int(size.height))
         guard let buffer = makeBuffer(w, h) else { return nil }
         if let scene { return paint(scene, into: buffer, w: w, h: h, stops: stops, mirrored: mirrored) }
 
@@ -401,5 +443,25 @@ private final class Painter: @unchecked Sendable {
         guard !failed else { return }
         failed = true
         Logger(subsystem: "com.latitude.cam.two", category: "synthetic").error("synthetic feed \(step, privacy: .public) failed: \(code, privacy: .public)")
+    }
+}
+extension SyntheticFeed {
+    /// 16-bit stereo, 48 kHz, 220 Hz, the right channel softer.
+    nonisolated static func tone(from start: Int, frames: Int, loud: Double, at time: CMTime) -> CMSampleBuffer? {
+        var kind = AudioStreamBasicDescription(mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+                                               mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 2, mBitsPerChannel: 16, mReserved: 0)
+        let samples = (0..<frames).flatMap { i -> [Int16] in
+            let v = sin(Double(start + i) * 2 * .pi * 220 / 48_000) * loud * 32_000
+            return [Int16(v), Int16(v * 0.6)]
+        }
+        var format: CMAudioFormatDescription?, block: CMBlockBuffer?, made: CMSampleBuffer?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &kind, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: samples.count * 2, blockAllocator: nil, customBlockSource: nil, offsetToData: 0,
+                                           dataLength: samples.count * 2, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+        guard let format, let block else { return nil }
+        CMBlockBufferReplaceDataBytes(with: samples, blockBuffer: block, offsetIntoDestination: 0, dataLength: samples.count * 2)
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: frames, presentationTimeStamp: time,
+                                                             packetDescriptions: nil, sampleBufferOut: &made)
+        return made
     }
 }

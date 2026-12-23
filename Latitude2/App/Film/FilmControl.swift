@@ -14,7 +14,7 @@ enum Film {
 
 /// One perforation of the film's edge: a control. In the order they come along it.
 enum FilmControl: Int, CaseIterable, Identifiable {
-    case film, exposure, shutter, aperture, iso, focus, white, tint, timer, bracket, format, size, histogram, print, grid, peaking, clipping, depth, front
+    case film, video, rate, exposure, shutter, aperture, iso, focus, white, tint, timer, bracket, format, size, histogram, print, grid, peaking, clipping, depth, front
     var id: Int { rawValue }
 
     /// The camera's own ring for it; nil for a choice.
@@ -26,26 +26,26 @@ enum FilmControl: Int, CaseIterable, Identifiable {
     }
     init?(_ key: ControlKey) { guard let c = Self.allCases.first(where: { $0.key == key }) else { return nil }; self = c }
     /// Two states: a tap turns it over.
-    var isFlip: Bool { rawValue >= Self.size.rawValue }
+    var isFlip: Bool { rawValue >= Self.size.rawValue || self == .video }
 
     /// Under its icon, and in full.
     var word: String {
         switch self {
-        case .film: "Film"; case .exposure: "Exposure"; case .shutter: "Shutter"; case .aperture: "Aperture"; case .iso: "ISO"; case .focus: "Focus"; case .white: "White"
+        case .film: "Film"; case .video: "Video"; case .rate: "Frames"; case .exposure: "Exposure"; case .shutter: "Shutter"; case .aperture: "Aperture"; case .iso: "ISO"; case .focus: "Focus"; case .white: "White"
         case .tint: "Tint"; case .timer: "Timer"; case .bracket: "Bracket"; case .format: "Format"; case .size: "Size"; case .histogram: "Histogram"; case .print: "Print"
         case .grid: "Grid"; case .peaking: "Peaking"; case .clipping: "Clipping"; case .depth: "Depth"; case .front: "Front"
         }
     }
     var name: String {
         switch self {
-        case .white: "White balance"; case .timer: "Self-timer"; case .size: "Resolution"; case .print: "Live data on the film's edge"; case .grid: "Grid and level"
+        case .rate: "Frames a second"; case .white: "White balance"; case .timer: "Self-timer"; case .size: "Resolution"; case .print: "Live data on the film's edge"; case .grid: "Grid and level"
         case .peaking: "Focus peaking"; case .clipping: "Warn on lost highlights"; case .depth: "Keep depth"; case .front: "Viewfinder on the front screen"
         default: word
         }
     }
     var mark: Mark {
         switch self {
-        case .film: .film; case .exposure: .light; case .shutter: .speed; case .aperture: .iris; case .iso: .grains; case .focus: .area; case .white: .warmth; case .tint: .drop
+        case .film: .film; case .video: .video; case .rate: .frames; case .exposure: .light; case .shutter: .speed; case .aperture: .iris; case .iso: .grains; case .focus: .area; case .white: .warmth; case .tint: .drop
         case .timer: .timer; case .bracket: .bracket; case .format: .format; case .size: .size; case .histogram: .histogram; case .print: .print; case .grid: .grid
         case .peaking: .peaking; case .clipping: .zebra; case .depth: .depth; case .front: .duo
         }
@@ -89,6 +89,16 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     // MARK: What is set
 
     @ObservationIgnored var capture: CaptureModel?
+    /// Filming; nil until the camera is ready for it, or where it has none.
+    var clips: ClipModel? { controls.clips }
+    var films: Bool { clips?.isOn == true }
+    var rolls: Bool { clips?.isRolling == true }
+    /// True, having said why, for what a clip keeps as it is.
+    private func isKept(_ c: FilmControl) -> Bool {
+        guard rolls, c == .film || c == .video || c == .rate else { return false }
+        controls.refuse(ClipModel.filming)
+        return true
+    }
     /// What this lens and this phone can take.
     var abilities = StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: 48)
     var hasDepth: Bool { abilities.depthCamera }
@@ -121,7 +131,15 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     @ObservationIgnored var preview: (FilmStock) -> Void = { _ in }
     @ObservationIgnored var load: (FilmStock) -> Void = { _ in }
 
-    var items: [FilmControl] { FilmControl.allCases.filter { ($0 != .depth || hasDepth) && ($0 != .front || hasFront) } }
+    /// What is for photographs alone steps aside for video.
+    var items: [FilmControl] {
+        FilmControl.allCases.filter { c in
+            switch c {
+            case .depth: hasDepth && !films; case .front: hasFront; case .video: clips != nil; case .rate: films; case .bracket, .format, .size: !films
+            default: true
+            }
+        }
+    }
     /// The one opened last, besides exposure: it is on the Camera Control.
     private(set) var last = ControlKey.shutter
 
@@ -132,6 +150,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     func labels(_ c: FilmControl) -> [String] {
         switch c {
         case .film: FilmStock.all.map(\.name)
+        case .rate: VideoFormat.rates.map(String.init)
         case .timer: ["Off", "3 s", "10 s"]
         case .bracket: ["Off", "±1", "±2"]
         case .format: ["HEIF", "JPEG", "RAW", "RAW+J"]
@@ -141,6 +160,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     func index(_ c: FilmControl) -> Int {
         switch c {
         case .film: open == .film ? min(max(Int(at.rounded()), 0), FilmStock.all.count - 1) : filmIndex(stock)
+        case .rate: VideoFormat.rates.firstIndex(of: clips?.rate ?? 30) ?? 0
         case .timer: Self.timers.firstIndex(of: timer) ?? 0
         case .bracket: Self.brackets.firstIndex(of: bracket) ?? 0
         case .format: Self.formats.firstIndex(of: format) ?? 0
@@ -150,6 +170,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     private func put(_ c: FilmControl, _ i: Int) {
         switch c {
         case .film: preview(FilmStock.all[i])
+        case .rate: clips?.set(rate: VideoFormat.rates[i])
         case .timer: timer = Self.timers[i]; Preferences.timer = timer
         case .bracket: bracket = Self.brackets[i]; Preferences.bracket = bracket
         case .format:
@@ -166,14 +187,19 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     }
     func isOn(_ c: FilmControl) -> Bool {
         switch c {
-        case .size: size == .full && fullMegapixels > 12; case .histogram: histogram; case .print: print; case .grid: grid; case .peaking: peaking; case .clipping: clipping
+        case .video: films; case .size: size == .full && fullMegapixels > 12; case .histogram: histogram; case .print: print; case .grid: grid; case .peaking: peaking; case .clipping: clipping
         case .depth: keepDepth && noDepth == nil && lensHasDepth; case .front: front
         default: false
         }
     }
     func flip(_ c: FilmControl) {
+        guard !isKept(c) else { return }
         let on = !isOn(c)
         switch c {
+        case .video:
+            controls.cancelTimer()
+            move(Film.pull) { clips?.turn(on); along = 0 }
+            controls.announce(on ? "Video" : "Photographs")
         case .size:
             guard fullMegapixels > 12 else { return controls.refuse("This camera's largest is 12 MP.") }
             size = on ? .full : .twelve; capture?.size = size
@@ -229,7 +255,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         case .exposure, .tint: controls.dial.stop(for: c.key!).label
         case .focus, .white: controls.isAutomatic(c.key!) ? "A" : controls.face(c.key!).value.replacingOccurrences(of: "K", with: "")
         case .size: isOn(.size) ? "\(fullMegapixels)" : "12"      // what this camera really takes
-        case .timer, .bracket, .format: labels(c)[index(c)].replacingOccurrences(of: "Off", with: "–").replacingOccurrences(of: " s", with: "")
+        case .rate, .timer, .bracket, .format: labels(c)[index(c)].replacingOccurrences(of: "Off", with: "–").replacingOccurrences(of: " s", with: "")
         case .shutter, .aperture, .iso: controls.face(c.key!).value
         default: isOn(c) ? "On" : "–"
         }
@@ -237,6 +263,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     /// The value in full, for the large figure and for VoiceOver.
     func value(_ c: FilmControl) -> String {
         if let key = c.key { let v = controls.face(key).value; return key == .whiteBalance && v.hasSuffix("K") ? v.dropLast() + " K" : v }
+        if c == .rate { return "\(brief(c)) fps" }
         if c == .size { return "\(brief(c)) MP" }
         return c.isFlip ? (isOn(c) ? "On" : "Off") : labels(c)[index(c)]
     }
@@ -252,6 +279,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     func pick(_ c: FilmControl) { if c.isFlip { flip(c) } else { feel(.keyClick); unfold(c) } }
 
     func unfold(_ c: FilmControl, per: CGFloat = 6) {
+        guard !isKept(c) else { return }
         idle?.cancel()
         if open == .film, c != .film { fold() }
         if let key = c.key { controls.show(key); note(key) } else { controls.finish(); at = Double(index(c)) }
@@ -306,7 +334,10 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     }
     func furthest(_ per: CGFloat) -> CGFloat { max(0, CGFloat(items.count) - per) }
     func settle(along to: CGFloat, per: CGFloat) { move(Film.pull) { along = min(max(to.rounded(), 0), furthest(per)) } }
-    func settle(wind to: CGFloat) { move(Film.wind) { wind = min(max(to.rounded(), 0), CGFloat(frames.count)) } }
+    func settle(wind to: CGFloat) {
+        if rolls, to > 0 { return controls.refuse(ClipModel.filming) }
+        move(Film.wind) { wind = min(max(to.rounded(), 0), CGFloat(frames.count)) }
+    }
     /// Auto, and back to what was set before it.
     func toggleAuto() {
         feel(.fullStop)
@@ -329,6 +360,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
 
     @ObservationIgnored private var pushed = 0.0
     func grab(_ c: FilmControl) {
+        guard !isKept(c) else { return }
         idle?.cancel()
         held = c
         if let key = c.key {
@@ -365,7 +397,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     }
     /// A stop tapped on the scale, or chosen on the Camera Control.
     func choose(_ c: FilmControl, _ i: Int) {
-        guard labels(c).indices.contains(i) else { return }
+        guard labels(c).indices.contains(i), !isKept(c) else { return }
         if let key = c.key { if controls.lit != key || !controls.isPro { controls.show(key) }; note(key); controls.select(index: i) } else { slide(c, to: i) }
         later()
     }
@@ -385,15 +417,55 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }
         frames[i].image = image
     }
-    /// A photograph was taken: the film winds on by one frame, and it goes with it.
+    // MARK: Into the canister
+
+    /// Pictures running from the gate into the gallery's key, oldest first.
+    private(set) var flights: [Flight] = []
+    /// Counts the ones that have landed: the key takes each hit.
+    private(set) var landings = 0
+    /// A clip's last frame, on the key while it is saved; after that it is in Photos only, and the key is the last photograph's again.
+    private(set) var clipFrame: CGImage?
+    /// Turns the ring round the button on by a mark; 1 is a mark behind.
+    private(set) var advance: CGFloat = 0
+    /// What the key shows: nothing newer than what has reached it.
+    var pocket: CGImage? { flights.first.map(\.before) ?? clipFrame ?? frames.last?.image }
+
+    private func fly(_ image: CGImage, before: CGImage?, isClip: Bool) {
+        if calm() { if isClip { clipFrame = image }; return }
+        flights.append(Flight(image: image, before: before, isClip: isClip))
+    }
+    func land(_ id: UUID) {
+        guard let i = flights.firstIndex(where: { $0.id == id }) else { return }
+        let f = flights.remove(at: i)
+        clipFrame = f.isClip ? f.image : nil
+        landings += 1
+        feel(.lockBump)
+    }
+    /// A clip has ended on this picture.
+    func filmed(_ last: CGImage) { fly(last, before: newest, isClip: true) }
+    /// What the key will show once all that is on its way has landed.
+    private var newest: CGImage? { flights.last?.image ?? pocket }
+    /// Nothing more is being saved: the clip's frame has been seen on the key and makes room.
+    func clipsSaved() {
+        Task {
+            while !flights.isEmpty { try? await Task.sleep(for: .milliseconds(40)) }
+            try? await Task.sleep(for: .seconds(1.2))
+            if clips?.isSaving != true { move(Motion.slide) { clipFrame = nil } }
+        }
+    }
+
+    /// A photograph was taken: it runs into the canister, and the ring turns on by one.
     func took(_ shot: CaptureModel.Preview, number: Int, film: String) {
+        let was = newest
         frames.append(ReelFrame(id: shot.id, roll: shot.roll, number: number, film: film, image: shot.image))
         if frames.count > Self.kept { frames.removeFirst() }
-        guard !calm() else { wind = 0; return }
-        wind = 1                        // the new frame lies exactly over the live one, and moves off from there
+        fly(shot.image, before: was, isClip: false)
+        if wind > 0 { settle(wind: 0) }
+        guard !calm() else { return }
+        advance = 1
         Task {
-            try? await Task.sleep(for: .milliseconds(50))      // drawn there once first, or there is nothing to move from
-            withAnimation(Film.wind) { wind = 0 }
+            try? await Task.sleep(for: .milliseconds(50))      // drawn a mark behind once first, or there is nothing to move from
+            withAnimation(Film.wind) { advance = 0 }
         }
     }
     /// The frame in the gate while wound back.
@@ -411,11 +483,19 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     /// Counts the changes of lens, for what must start again with each.
     private(set) var lensTurns = 0
     var backs: [Lens] { Lens.sorted(camera?.lenses ?? []).filter { !$0.front } }
+    /// The widest the camera a clip is filmed with can show; nil on the front.
+    private var leastWhileRolling: Double? { camera.flatMap { c in backs.first { $0.crop == 1 && $0.device == c.runs }?.zoom } }
     var hasMacro: Bool { camera?.macro != nil }
 
     func readLens() { lens = camera?.lens; zoom = lens?.zoom ?? 1; isMacro = false; lensTurns += 1 }
     func choose(_ l: Lens) {
         guard let camera, isMacro || l != lens || zoom != l.zoom else { return }
+        // A clip is one camera's from end to end: another lens is reached by zooming in, or not at all.
+        if rolls {
+            guard !l.front, l != camera.macro, let least = leastWhileRolling, l.zoom >= least else { return controls.refuse(ClipModel.filming) }
+            feel(.fullStop)
+            return move(Film.bead) { zoom(to: l.zoom, settled: true) }
+        }
         feel(.fullStop)
         camera.choose(l)
         move(Film.bead) { isMacro = l == camera.macro; lens = l; zoom = l.zoom; lensTurns += 1 }
@@ -431,7 +511,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     /// Between two lenses; the camera that shows it best is taken when the finger lifts.
     func zoom(to z: Double, settled: Bool) {
         guard let camera, let low = backs.first?.zoom, let high = backs.last?.zoom, z.isFinite else { return }
-        var z = min(max(z, low), high)
+        var z = min(max(z, rolls ? leastWhileRolling ?? low : low), high)
         if let near = backs.first(where: { abs(log2($0.zoom / z)) < 0.045 }) { z = near.zoom }          // a lens holds it a moment
         if z != zoom, let at = backs.first(where: { $0.zoom == z || ($0.zoom - z) * ($0.zoom - zoom) < 0 }) { feel(at.zoom == z ? .fullStop : .tick) }
         isMacro = false; zoom = z

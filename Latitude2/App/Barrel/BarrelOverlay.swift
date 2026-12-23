@@ -41,6 +41,8 @@ struct PictureOverlay: View {
     var body: some View {
         let shown = figure
         ZStack {
+            // The tally: the frame is edged in red for as long as it is being filmed.
+            if deck.rolls { Rectangle().strokeBorder(Film.red, lineWidth: 3).transition(.opacity) }
             if deck.grid { GridLines(level: level).allowsHitTesting(false) }
             if model.measuresWhite { whiteTarget.transition(closing(1.5)) }
             if model.isLocked { Corners().stroke(.white, style: .init(lineWidth: 2.5, lineCap: .round)).frame(width: 92, height: 92).shadow(color: .black.opacity(0.7), radius: 2).transition(closing(1.6)) }
@@ -52,6 +54,7 @@ struct PictureOverlay: View {
                 }
                 .padding(.horizontal, 14).padding(.top, 12)
                 Spacer(minLength: 0)
+                if deck.films, shown == nil { SoundMeter(clips: deck.clips).padding(.horizontal, 14).padding(.bottom, sentence == nil ? 12 : 0).transition(.opacity) }
                 if let sentence { banner(sentence).padding(.horizontal, 16).transition(.opacity) }
                 if let shown {
                     VStack(spacing: 0) {
@@ -71,7 +74,7 @@ struct PictureOverlay: View {
         .animation(Motion.of(Film.pull, reduceMotion), value: shown == nil)
         .animation(Motion.of(Motion.slide, reduceMotion), value: sentence)
         .animation(Motion.of(Motion.key, reduceMotion), value: model.isLocked)
-        .animation(Motion.of(Motion.slide, reduceMotion), value: [model.isPro, model.bias != 0, model.showsMeter, deck.timer > 0, deck.bracket > 0, model.measuresWhite, deck.histogram])
+        .animation(Motion.of(Motion.slide, reduceMotion), value: [deck.films, deck.rolls, model.isPro, model.bias != 0, model.showsMeter, deck.timer > 0, deck.bracket > 0, model.measuresWhite, deck.histogram])
         .clipped()                      // what comes in comes over the picture's own edge
         .allowsHitTesting(false)
         .accessibilityHidden(true)      // each is said where it is raised, or read from the film's edge
@@ -96,8 +99,8 @@ struct PictureOverlay: View {
     @ViewBuilder private var states: some View {
         if !model.isPro, model.bias != 0 { PictureTag { Text(Ladder.thirds(Int((model.bias * 3).rounded()))) }.transition(.opacity) }
         if model.showsMeter, model.bias == 0 { PictureTag { Text(model.ev) }.transition(.opacity) }
-        if deck.timer > 0 { PictureTag { HStack(spacing: 5) { CameraMark(.timer, size: 16); Text("\(deck.timer)") }.accessibilityElement().accessibilityLabel("Self-timer, \(deck.timer) seconds") }.transition(.opacity) }
-        if deck.bracket > 0 { PictureTag { Text("±\(deck.bracket)") }.transition(.opacity) }
+        if deck.timer > 0, !deck.rolls { PictureTag { HStack(spacing: 5) { CameraMark(.timer, size: 16); Text("\(deck.timer)") }.accessibilityElement().accessibilityLabel("Self-timer, \(deck.timer) seconds") }.transition(.opacity) }
+        if deck.bracket > 0, !deck.films { PictureTag { Text("±\(deck.bracket)") }.transition(.opacity) }
     }
 
     private func banner(_ text: String) -> some View {
@@ -113,6 +116,32 @@ struct PictureOverlay: View {
                 .padding(.horizontal, 14).padding(.vertical, 8).background(Film.base.opacity(0.8), in: .rect(cornerRadius: 12))
         }
         .offset(y: 24)
+    }
+}
+
+/// How loud each channel is, from -60 dB to 0: white, and red for what comes too near the top to be kept clean.
+struct SoundMeter: View {
+    let clips: ClipModel?
+    var body: some View {
+        if clips?.hasSound == false { HStack { PictureTag { Text("No sound") }; Spacer(minLength: 0) } }
+        else {
+            TimelineView(.periodic(from: .now, by: 1.0 / 15)) { _ in
+                let levels = clips?.levels ?? []
+                Canvas { c, size in Self.draw(c, size, levels) }
+            }
+            .frame(maxWidth: .infinity).frame(height: 9).shadow(color: .black.opacity(0.7), radius: 2)
+        }
+    }
+    /// How far along a level stands, 0 to 1.
+    static func share(_ dB: Float) -> CGFloat { dB.isFinite ? CGFloat(min(1, max(0, (dB + 60) / 60))) : 0 }
+    static func draw(_ c: GraphicsContext, _ size: CGSize, _ levels: [Float]) {
+        let hot = share(-6) * size.width
+        for (i, level) in (levels.isEmpty ? [-.infinity, -.infinity] : levels.prefix(2)).enumerated() {
+            let y = CGFloat(i) * 6, long = share(level) * size.width
+            c.fill(Path(roundedRect: CGRect(x: 0, y: y, width: size.width, height: 3), cornerRadius: 1.5), with: .color(.white.opacity(0.28)))
+            c.fill(Path(roundedRect: CGRect(x: 0, y: y, width: min(long, hot), height: 3), cornerRadius: 1.5), with: .color(.white))
+            if long > hot { c.fill(Path(CGRect(x: hot, y: y, width: long - hot, height: 3)), with: .color(Film.red)) }
+        }
     }
 }
 

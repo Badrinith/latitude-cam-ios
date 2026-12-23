@@ -56,7 +56,19 @@ The shutter fires when you lift, not when you press.
 2. Move the phone to frame it.
 3. Lift to shoot, or slide off to let it go.
 
-The marks round the shutter count the frames on the roll.
+The marks round the shutter count the frames on the roll. A red thread runs round the Photos key until the picture is in Photos.
+
+### Film a video
+
+The same film, moving, with sound.
+
+1. Pull the film up and tap Video. The shutter shows a video camera.
+2. Tap Frames for 24, 25, 30 or 60 a second.
+3. Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.
+4. Slide on the picture for the light, or along the lenses to zoom in, while you film.
+5. Press again to stop. The clip goes to Photos, in the Film-Prograph album.
+
+Auto light and white hold still while you film, so nothing pumps or shifts.
 
 ### Self-timer and bracket
 
@@ -307,7 +319,7 @@ Open iPhone Settings, Apps, Film-Prograph. Turn on Camera and set Photos to Full
 
 ### Does it film video?
 
-No. Film-Prograph takes photographs only, and never uses the microphone.
+Yes, in your film’s look, in 4K at 24, 25, 30 or 60 frames a second, with stereo sound. Pull the film up and tap Video. Clips go straight to Photos. They can’t be edited in Film-Prograph, and the film can’t be taken off afterwards. If the microphone is off, clips have no sound: turn it on in iPhone Settings, Apps, Film-Prograph.
 
 ### What do you know about me?
 

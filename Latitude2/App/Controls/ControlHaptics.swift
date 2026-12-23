@@ -6,6 +6,8 @@ import LatitudeKit
 @MainActor final class ControlHaptics: FeelPlayer {
     static let shared = ControlHaptics()     // one engine for the whole app
     private let player = Player()
+    /// While a clip is filmed: its microphones would hear the clicks.
+    var isQuiet = false
 
     init() { prepare() }
 
@@ -13,7 +15,7 @@ import LatitudeKit
     func prepare() { player.queue.async { [player] in _ = player.ready() } }
 
     func play(_ feel: ControlFeel) {
-        guard Preferences.clicks else { return }
+        guard Preferences.clicks, !isQuiet else { return }
         player.queue.async { [player] in player.play(feel) } }
 }
 

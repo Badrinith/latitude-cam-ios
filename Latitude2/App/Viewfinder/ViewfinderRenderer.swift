@@ -22,10 +22,12 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var lastDrawAt = 0.0             // when the last frame was claimed, to tell a slow frame rate
         var heldMs = 0.0, meterMs = 0.0  // the last frame's claim to release, and the last meter read; for the stats line
         var wanted: [SnapshotRequest] = []   // snapshots the next frame drawn is to make
+        var recorder: FilmRecorder?      // the clip being filmed, which gets every frame at its full size
+        var size: CGSize?                // the newest frame's
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
 
-    private enum DrawError: Error { case textureCache(CVReturn), noCommandBuffer }
+    private enum DrawError: Error { case textureCache(CVReturn), noCommandBuffer, wrongShape }
 
     private let gpu: GPU
     private let lineariser: FrameLineariser
@@ -34,6 +36,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let cache: CVMetalTextureCache
     private let state = Mutex(State())
     private var linear: MTLTexture?        // the frame's size, reused until the size changes; owned by whoever set `busy`
+    private let spare = OSAllocatedUnfairLock<MTLTexture?>(uncheckedState: nil)   // while filming: takes `linear`'s place while a metered frame is read, so no frame waits
     private var developed: MTLTexture?     // the screen's size, for the zebra to read; owned like `linear`
     private let zebraPass: ZebraPass?      // nil if it could not compile: the picture then shows without stripes
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
@@ -54,6 +57,19 @@ final class ViewfinderRenderer: @unchecked Sendable {
     var recipe: Recipe {
         get { state.withLock { $0.recipe } }
         set { state.withLock { $0.recipe = newValue } }
+    }
+
+    /// The clip every frame goes into, from the next one drawn; nil ends it.
+    var recorder: FilmRecorder? {
+        get { state.withLock { $0.recorder } }
+        set { state.withLock { $0.recorder = newValue }; if newValue == nil { spare.withLockUnchecked { $0 = nil } } }
+    }
+    /// The newest frame's size; nil before one.
+    var frameSize: CGSize? { state.withLock { $0.size } }
+    /// Waits, on the camera's queue, for the frame before this one: while filming a frame is late rather than lost. Never past `seconds`.
+    func waitUntilFree(seconds: Double) {
+        let end = CACurrentMediaTime() + seconds
+        while isBusy, CACurrentMediaTime() < end { usleep(300) }
     }
 
     /// Red stripes over the clipped highlights, from the next frame on (the spec's Clipping state). Off to start.
@@ -97,16 +113,23 @@ final class ViewfinderRenderer: @unchecked Sendable {
     /// finished successfully; if the GPU work fails, `present` is not called and the error is logged.
     /// Returns false, having done nothing, if the last frame is still being drawn (or the work could not be set up).
     /// `target` must have the frame's aspect ratio: the render graph stretches to fill it. A frame turned the other way from
-    /// the target (as during a rotation) is dropped instead, so the last good picture stays up.
-    @discardableResult func draw(_ frame: CameraFrame, into target: MTLTexture, present: @escaping @Sendable () -> Void) -> Bool {
+    /// the target (as during a rotation), or of another shape (between photographs and video), is dropped instead, so the last good picture
+    /// stays up. While filming, a frame that cannot be shown, or has no target, still goes into the clip.
+    @discardableResult func draw(_ frame: CameraFrame, into target: MTLTexture?, present: @escaping @Sendable () -> Void) -> Bool {
         let width = CVPixelBufferGetWidth(frame.buffer), height = CVPixelBufferGetHeight(frame.buffer)
-        guard (width > height) == (target.width > target.height) else {
+        state.withLock { $0.size = frame.size }
+        let shape = Double(width) / Double(height)
+        let target = target.flatMap { (t: MTLTexture) -> MTLTexture? in
+            let ratio = Double(t.width) / Double(t.height) / shape
+            return ratio > 0.9 && ratio < 1.1 ? t : nil
+        }
+        guard target != nil || recorder != nil else {
             state.withLock { $0.dropped += 1 }
-            logError("viewfinder dropped a frame of the wrong shape: \(width)x\(height) into \(target.width)x\(target.height)")
+            logError("viewfinder dropped a frame of another shape: \(width)x\(height)")
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool, wanted: [SnapshotRequest], marks: ZebraPass.Marks, hdr: Bool)? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, wanted: [SnapshotRequest], marks: ZebraPass.Marks, hdr: Bool, film: FilmRecorder?, seed: UInt32)? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
@@ -114,19 +137,13 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // Every fourth frame is metered; when frames come slower than ten a second, every one is, or the reading would be seconds old.
             let now = CACurrentMediaTime(), slow = s.lastDrawAt > 0 && now - s.lastDrawAt > 0.1
             s.lastDrawAt = now
-            return (s.recipe, s.drawn % 4 == 0 || slow, s.wanted, s.marks, s.hdr)
+            return (s.recipe, s.drawn % 4 == 0 || slow, s.wanted, s.marks, s.hdr, s.recorder, UInt32(truncatingIfNeeded: s.drawn))
         }
         guard let claim else { return false }
 
-        #if DEBUG
-        let frameAspect = Double(width) / Double(height), targetAspect = Double(target.width) / Double(target.height)
-        if abs(targetAspect / frameAspect - 1) > 0.01, due(\.lastAspect) {
-            log.fault("viewfinder stretched: frame \(width, privacy: .public)x\(height, privacy: .public) into \(target.width, privacy: .public)x\(target.height, privacy: .public)")
-        }
-        #endif
-
         let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
         var small: [Int: MTLTexture] = [:]
+        var filmed: (buffer: CVPixelBuffer, held: CVMetalTexture)?
         var own: [ObjectIdentifier: MTLTexture] = [:]     // a snapshot asked for in a recipe of its own
         do {
             if let l = linear, l.width != width || l.height != height { linear = nil }
@@ -137,15 +154,27 @@ final class ViewfinderRenderer: @unchecked Sendable {
             guard made == kCVReturnSuccess, let cvTexture, let source = CVMetalTextureGetTexture(cvTexture) else { throw DrawError.textureCache(made) }
             guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
             try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
-            if !claim.marks.isEmpty, let zebraPass {
+            if let target, !claim.marks.isEmpty, let zebraPass {
                 if let d = developed, d.width != target.width || d.height != target.height { developed = nil }
                 let developed = try developed ?? gpu.texture(width: target.width, height: target.height)
                 self.developed = developed
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: developed, on: cb, spatial: false)
                 try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: LiveMeter.limit, marks: claim.marks, into: target,
                                      linearLight: claim.hdr, on: cb)
-            } else {
+            } else if let target {
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, display: claim.hdr ? .screen : .sdr, into: target, on: cb, spatial: false)
+            }
+            // The clip's own frame: the same light through the same film, whole, without the marks and with the grain, new for each frame.
+            if let film = claim.film, let empty = film.empty() {
+                var cvFilm: CVMetalTexture?
+                let made = CVMetalTextureCacheCreateTextureFromImage(nil, cache, empty, [kCVMetalTextureUsage: MTLTextureUsage([.shaderWrite, .shaderRead]).rawValue] as CFDictionary,
+                                                                     .bgra8Unorm, width, height, 0, &cvFilm)
+                guard made == kCVReturnSuccess, let cvFilm, let t = CVMetalTextureGetTexture(cvFilm) else { throw DrawError.textureCache(made) }
+                guard CVPixelBufferGetWidth(empty) == width, CVPixelBufferGetHeight(empty) == height else { throw DrawError.wrongShape }
+                var recipe = claim.recipe
+                recipe.film.grain = film.grain
+                try graph.encode(linear, fullSize: frame.size, recipe: recipe, into: t, on: cb, grain: film.grain > 0, seed: claim.seed, spatial: false)
+                filmed = (empty, cvFilm)
             }
             // One small render per distinct size asked for this frame in the live recipe, and one for each ask with a recipe of its own.
             for edge in Set(claim.wanted.filter { $0.recipe == nil }.map(\.longEdge)) {
@@ -170,6 +199,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let committed = CACurrentMediaTime()
         // The handler holds the frame (its pool buffer) and the cache's texture until the GPU is done; both go when it returns.
         nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
+        nonisolated(unsafe) let intoFilm = filmed
+        let shows = target != nil
         nonisolated(unsafe) let smallTextures = small
         nonisolated(unsafe) let ownTextures = own
         commandBuffer.addCompletedHandler { [self] cb in
@@ -189,20 +220,29 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 $0.wallTime = gpuTime <= 0
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
             }
+            if let intoFilm { claim.film?.add(intoFilm.buffer, at: inFlight.0.time) }
+            // While filming, the metered light is read aside, and the next frame uses the other texture at once.
+            let aside = claim.film != nil && claim.metered ? spare.withLockUnchecked { s -> Bool in
+                guard let other = s else { return false }
+                self.linear = other; s = nil
+                return true
+            } : false
             // Free before presenting, so a frame drawn as soon as this one shows is not dropped; a metered frame stays busy for the read.
-            if !claim.metered { state.withLock { $0.busy = false; $0.heldMs = (CACurrentMediaTime() - committed) * 1000 } }
-            present()
+            if !claim.metered || aside { state.withLock { $0.busy = false; $0.heldMs = (CACurrentMediaTime() - committed) * 1000 } }
+            if shows { present() }
             logStats(inFlight.0)
             guard claim.metered else { return }
-            nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set, so the next frame cannot write it before the read
+            nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set (or it was put aside), so the next frame cannot write it before the read
             meterQueue.async { [self] in
                 let start = CACurrentMediaTime()
                 let reading = meter.read(linear, limit: LiveMeter.limit)
                 let end = CACurrentMediaTime()
                 state.withLock {
-                    $0.reading = reading; $0.readingAt = committed; $0.busy = false
-                    $0.meterMs = (end - start) * 1000; $0.heldMs = (end - committed) * 1000
+                    $0.reading = reading; $0.readingAt = committed
+                    if !aside { $0.busy = false; $0.heldMs = (end - committed) * 1000 }
+                    $0.meterMs = (end - start) * 1000
                 }
+                if claim.film != nil, recorder != nil, let next = aside ? linear : try? gpu.texture(width: width, height: height) { spare.withLockUnchecked { $0 = next } }
             }
         }
         commandBuffer.commit()

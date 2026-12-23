@@ -65,8 +65,10 @@ struct ViewfinderView: UIViewRepresentable {
         nonisolated(unsafe) let drawingLayer = layer  // CAMetalLayer is not Sendable; only nextDrawable() is called off the main thread
         let renderer = renderer
         source.onFrame = { frame in
+            let films = renderer.recorder
+            if films != nil { renderer.waitUntilFree(seconds: 0.02) }
             guard !renderer.isBusy else { renderer.noteDropped(); return }   // skip before taking a drawable
-            guard let drawable = drawingLayer.nextDrawable() else { return }
+            guard let drawable = drawingLayer.nextDrawable() else { if films != nil { renderer.draw(frame, into: nil) {} }; return }
             nonisolated(unsafe) let presenting = drawable   // presented once, from the GPU completion handler
             renderer.draw(frame, into: drawable.texture) { FrontMirror.shared.copy(presenting.texture); presenting.present() }
         }

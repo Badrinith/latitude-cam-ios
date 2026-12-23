@@ -1,6 +1,6 @@
 # App Store Connect: App Privacy answers for Film-Prograph
 
-These answers come from the code at the time of writing (22 December 2026). Check them again before each submission if the app gains networking, an SDK or a new permission.
+These answers come from the code at the time of writing (23 December 2026). Check them again before each submission if the app gains networking, an SDK or a new permission.
 
 ## Privacy Policy URL and Support URL
 
@@ -23,7 +23,7 @@ Why that is true:
 | Contact info, identifiers, accounts | No account or sign-in; nothing about the user is asked for or stored. |
 | Location | Off until the user turns on Add location to photos. Core Location (when in use) then gives the place, which is written into the user's own photo and the frame's record on the device. Nothing is sent, so it is not "collected". |
 | Photos | Photographs are written to the user's Photos library (album "Film-Prograph") and read back only by their own identifiers. Nothing is sent off the device, so this is not "collection" in Apple's sense. |
-| Camera | Used on device only. No microphone, no audio, no video. |
+| Camera and microphone | Used on device only. Video and its sound are written to a file on the device and moved to Photos. Nothing is sent to us. |
 | User content | Negatives, rolls, recipes and settings live in the app's own container (Application Support/Negatives, Caches, UserDefaults) and never leave the device unless the user shares a file through the iOS share sheet. |
 | Purchases | None in code (no StoreKit). |
 

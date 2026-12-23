@@ -2,7 +2,7 @@ import CoreGraphics
 import LatitudeKit
 
 /// Where the film and the button go, for a screen and the hand. Geometry only. The film runs across the screen: its edge print, the frame
-/// (a true 4:3 or 3:4 picture, never cropped, never under a control) and the edge with the perforations, which are the controls. The
+/// (a true 4:3 or 16:9 picture, either way up, never cropped, never under a control) and the edge with the perforations, which are the controls. The
 /// button stands clear of it, below on a phone. On the open Duo held sideways the film runs down the screen instead: the perforations
 /// stand in a column beside the picture, next to the button's, all under one thumb.
 struct FilmLayout: Equatable {
@@ -57,15 +57,16 @@ struct FilmLayout: Equatable {
     }
 
     /// `fold`: the Duo's fold while it is half open.
-    static func resolve(size: CGSize, safe: Insets, wide: Bool, hand: Hand, fold: CGRect? = nil) -> FilmLayout {
-        let bottom = size.height - max(safe.bottom, 12), aspect: CGFloat = wide ? 4 / 3 : 3 / 4, right = hand == .right
+    /// `long`: the picture's long side by its short one, 4:3 for photographs, 16:9 for video.
+    static func resolve(size: CGSize, safe: Insets, wide: Bool, long: CGFloat = 4 / 3, hand: Hand, fold: CGRect? = nil) -> FilmLayout {
+        let bottom = size.height - max(safe.bottom, 12), aspect: CGFloat = wide ? long : 1 / long, right = hand == .right
         /// The film between x0 and x1 from `top`, its picture ending above `foot`, and the perforations from `band` or right under it.
         func film(_ x0: CGFloat, _ x1: CGFloat, top: CGFloat, foot: CGFloat, band: CGFloat?, scale: CGFloat, shutter: CGPoint, column: Bool) -> FilmLayout {
             let across = x1 - x0, head = column ? 22 : 28 * scale
             let w = max(0, min(across - 12, (foot - top - head) * aspect)), h = w / aspect
             let picture = CGRect(x: x0 + (across - w) / 2, y: top + head, width: w, height: h)
             return FilmLayout(print: CGRect(x: x0, y: top, width: across, height: head), picture: picture,
-                              band: CGRect(x: x0, y: band ?? picture.maxY + gap, width: across, height: 88 * scale), per: max(4, Int((across / 73).rounded())),
+                              band: CGRect(x: x0, y: band ?? picture.maxY + gap, width: across, height: 88 * scale), per: max(4, Int((across / (across > 600 ? 64 : 73)).rounded())),     // ten on the open Duo: all of them in two rows
                               shutter: shutter, scale: scale, isColumn: column, reach: min(170, across / 2 - 50))
         }
         if OrientationPolicy.isLarge(size), size.width > size.height {
@@ -78,7 +79,7 @@ struct FilmLayout: Equatable {
                             shutter: CGPoint(x: right ? size.width - columnWidth / 2 : safe.left + columnWidth / 2, y: max(306, (top + bottom) / 2)), column: true)
             let spare = max(0, (bottom - made.picture.maxY) / 2)      // the picture in the middle of its length of film
             made.print.origin.y += spare; made.picture.origin.y += spare
-            made.band = band; made.per = max(4, Int((band.height / 73).rounded())); made.turn = 90; made.flips = right
+            made.band = band; made.per = max(4, Int((band.height / 64).rounded())); made.turn = 90; made.flips = right
             return made
         }
         // A phone, the closed Duo (whose status strip takes the right edge: its safe inset) and the open Duo upright, the button at the thumb.
