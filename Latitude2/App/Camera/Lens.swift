@@ -60,6 +60,8 @@ struct Lens: Hashable, Sendable {
 @MainActor protocol LensCamera: AnyObject {
     var lenses: [Lens] { get }
     var lens: Lens? { get }
+    /// The device in use, whichever lens the zoom counts as.
+    var runs: String? { get }
     /// The ultra wide at the wide's field, focusing as near as it can; nil where it has no focus of its own. Not one of `lenses`.
     var macro: Lens? { get }
     func choose(_ lens: Lens)

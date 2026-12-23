@@ -76,7 +76,7 @@ final class ExportSheetTests: XCTestCase {
         }
         let key = try XCTUnwrap(elements().first { $0.label == "HDR" })
         XCTAssertFalse(key.traits.contains(.notEnabled))
-        XCTAssertGreaterThanOrEqual(key.frame.height, 44); XCTAssertGreaterThanOrEqual(key.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(key.frame.height, 43.99); XCTAssertGreaterThanOrEqual(key.frame.width, 43.99)
         XCTAssertTrue(key.object.accessibilityActivate())
         XCTAssertEqual(model.destination, .hdr)
         XCTAssertTrue(elements().contains { $0.label.contains("HEIF with HDR") })

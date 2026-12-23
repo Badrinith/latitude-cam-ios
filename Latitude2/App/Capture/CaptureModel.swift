@@ -80,7 +80,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private var exporter: Exporter { darkroom.exporter }
     /// Where the phone is, for the frame's record: nil unless location is on.
     @ObservationIgnored var whereabouts: @MainActor () -> Place? = { Whereabouts.shared.place }
-    @ObservationIgnored private let freeSpace: @Sendable () -> Int64
+    @ObservationIgnored let freeSpace: @Sendable () -> Int64
     @ObservationIgnored private let now: @Sendable () -> Date
     /// The share of a RAW's pixels that clipped; nil when it cannot be read.
     @ObservationIgnored private let measureLost: @Sendable (URL) async -> Double?

@@ -359,9 +359,15 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     /// A button going down under the finger: the click is felt on the way down.
     func press() { feel.play(.keyClick) }
 
+    /// Video mode, once the camera has one: the button then starts and stops a clip.
+    var clips: ClipModel?
+    @ObservationIgnored var filmGrain: () -> Double = { 0 }
+    @ObservationIgnored private var stopping = false      // the button is down to end the clip
+
     func lensRested() {
         guard !isLocked else { return }
         if countdown != nil { return cancelTimer() }          // a second press calls the self-timer off
+        if clips?.isRolling == true { stopping = true; return }       // always: a full phone must not keep a clip from ending
         guard lensIsRefusing == nil, !bracketing else { return feel.play(.refused) }
         if measuresWhite { return measureWhite() }
         play(dial.cancel())                       // a drag or coast in progress stops where it is, before the hold
@@ -439,6 +445,11 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
     }
 
     func lensLifted(fired: Bool) {
+        if stopping {
+            stopping = false
+            if fired { clips?.stop(); feel.play(.fullStop) }
+            return
+        }
         guard isLocked else { return }
         isLocked = false
         guard fired else { return unlockIfIdle() }
@@ -465,6 +476,11 @@ struct KeyFace: Equatable { var name: String; var value: String; var mark: KeyMa
 
     /// Takes the photograph, or the bracket's three.
     private func take() {
+        if let clips, clips.isOn {
+            feel.play(.shutterSnap)
+            clips.start(grain: filmGrain())      // holds the camera as the rest did, before it is let go
+            return unlockIfIdle()
+        }
         shots += 1
         feel.play(.shutterSnap)
         guard let onFire else { return unlockIfIdle() }

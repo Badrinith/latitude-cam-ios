@@ -102,6 +102,7 @@ struct CameraScreen: View {
             GeometryReader { geo in
                 let safe = Insets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing), degrees = DeviceTurn.shown(turn.degrees, locked: locked)
                 let layout = FilmLayout.resolve(size: geo.size, safe: safe, wide: pictureSize.map { $0.width > $0.height } ?? (geo.size.width > geo.size.height),
+                                                long: pictureSize.map { max($0.width, $0.height) / min($0.width, $0.height) > 1.5 } == true ? 16.0 / 9 : 4.0 / 3,
                                                 hand: hand, fold: hinge == .halfOpen ? Self.fold(geo) : nil)
                 if let tap, let deck {
                     screen(layout, tap, deck)
@@ -212,6 +213,8 @@ struct CameraScreen: View {
             if ready, let capture, let deck { Self.demoFilm(capture, deck) }
             #endif
         }
+        // A call, another app or a fault took the camera: the clip ends with what it has.
+        .onChange(of: status) { _, now in if now != .running { controls?.clips?.stop() } }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
@@ -219,10 +222,10 @@ struct CameraScreen: View {
                 if let tap { begin(tap) }
                 if let capture {
                     capture.checkSpace()
-                    Task { await capture.resume() }
+                    Task { await capture.resume(); await controls?.clips?.send() }
                 }
             case .background:
-                controls?.cancelTimer()
+                controls?.cancelTimer(); controls?.clips?.stop()
                 HomeAction.waiting.action = nil        // one that never got its turn is not kept for next time
                 tap?.stop()
                 Whereabouts.shared.camera(false)
@@ -301,6 +304,10 @@ struct CameraScreen: View {
             controls?.refuse(captureFailed ? ScreenText.cannotKeep : ScreenText.gettingReady)
             return false
         }
+        if controls?.clips?.isRolling == true {
+            controls?.refuse(ClipModel.filming)
+            return false
+        }
         if controls?.isCapturing == true {
             controls?.refuse(ScreenText.savingStill)
             return false
@@ -348,6 +355,14 @@ struct CameraScreen: View {
             controls.onFire = nil
             controls.shootingRefusal = { refusal }
             return
+        }
+        if controls.clips == nil, let camera = source as? FilmCamera {
+            let clips = ClipModel(camera: camera, renderer: renderer, library: capture.darkroom.library, freeSpace: capture.freeSpace)
+            clips.say = { [weak controls] in controls?.show($0, saying: $1) }
+            clips.refuse = { [weak controls] in controls?.refuse($0) }
+            controls.filmGrain = { FilmStock.stock(id: capture.roll?.stockID ?? CaptureModel.firstStock).grain }
+            controls.clips = clips
+            Task { await clips.send() }          // what an earlier launch could not hand over
         }
         renderer.recipe = capture.liveRecipe
         if let deck {
@@ -438,7 +453,7 @@ struct CameraScreen: View {
                 }
                 .offset(x: deck.wind * layout.travel.width, y: deck.wind * layout.travel.height)
                 .accessibilityHidden(deck.isWound)
-                WindTouch(deck: deck, layout: layout)
+                if !deck.rolls { WindTouch(deck: deck, layout: layout) }
                 if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && told != nil && told?.id == deck.shown?.id, model: gallery) }
                     .place(p.insetBy(dx: min(0, (p.width - min(444, layout.film.width)) / 2), dy: 0)) }      // a small picture's card takes the film's width
             }
@@ -492,7 +507,7 @@ struct CameraScreen: View {
     }
 
     /// LAT2_DEMO_FILM=<stock id> loads that film. LAT2_FILM then puts the screen in a state, for screenshots: open (every control laid
-    /// out), auto, back (wound back a frame), info (and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
+    /// out), video, rolling (a clip being filmed), auto, back (wound back a frame), info (and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
     private static func demoFilm(_ capture: CaptureModel, _ deck: FilmDeck) {
         let env = ProcessInfo.processInfo.environment
         guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM"] != nil else { return }
@@ -506,6 +521,8 @@ struct CameraScreen: View {
             case "back"?: deck.settle(wind: 1)
             case "info"?: deck.settle(wind: 1); deck.tells = true
             case "macro"?: deck.toggleMacro()
+            case "video"?: deck.flip(.video)
+            case "rolling"?: deck.flip(.video); try? await Task.sleep(for: .seconds(2)); deck.controls.lensRested(); deck.controls.lensLifted(fired: true)
             case "zoom"?: deck.zoom(to: 2.4, settled: true)
             case "ask"?: deck.unfold(.film); deck.choose(.film, 4); deck.fold()
             case let name?: if let c = FilmControl.allCases.first(where: { "\($0)" == name }) { deck.unfold(c); deck.stay() }

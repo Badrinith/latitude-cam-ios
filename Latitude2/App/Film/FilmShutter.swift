@@ -19,10 +19,16 @@ struct ShutterKey: View {
     @State private var showsRefusal = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var films: Bool { model.clips?.isOn == true }
+    private var rolls: Bool { model.clips?.isRolling == true }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Circle().fill(Film.button)
+                // Filming, the dish draws in to a square: press to stop.
+                RoundedRectangle(cornerRadius: rolls ? 9 : geo.size.width / 2).fill(Film.button)
+                    .padding(rolls ? geo.size.width * 0.27 : 0)
+                    .overlay { if films, !rolls, !model.measuresWhite, model.countdown == nil { CameraMark(.video, size: 28).foregroundStyle(.white).upright().transition(.opacity) } }
                     .overlay { if model.measuresWhite { CameraMark(.greyCard, size: 32).foregroundStyle(.white).upright() } }
                     .overlay { if let n = model.countdown { Text("\(n)").font(Barrel.din(34)).foregroundStyle(.white).upright() } }
                     .scaleEffect(resting && !reduceMotion ? 0.88 : 1)
@@ -31,6 +37,8 @@ struct ShutterKey: View {
                 if showsRefusal { Circle().strokeBorder(.white.opacity(0.5), style: .init(lineWidth: 3, dash: [5, 5])) }
             }
             .animation(Motion.key, value: resting)
+            .animation(Motion.of(Film.bead, reduceMotion), value: rolls)
+            .animation(Motion.of(Motion.slide, reduceMotion), value: films)
             .contentShape(.circle)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isDown) { _, down, _ in down = true }
@@ -59,7 +67,7 @@ struct ShutterKey: View {
             showsRefusal = false
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.measuresWhite ? "Measure white" : model.countdown != nil ? "Stop the self-timer" : "Take photograph")
+        .accessibilityLabel(model.measuresWhite ? "Measure white" : model.countdown != nil ? "Stop the self-timer" : rolls ? "Stop filming" : films ? "Start filming" : "Take photograph")
         .accessibilityValue(model.lensIsRefusing ?? (model.countdown.map { "\($0) seconds left" } ?? ""))
         .accessibilityHint(model.measuresWhite ? "Reads a grey card held in the centre of the picture." : "")
         .accessibilityAddTraits(.isButton)
@@ -193,7 +201,8 @@ struct FilmButton: View {
     var body: some View {
         let wound = deck.isWound, s = layout.scale, controls = deck.controls
         ZStack(alignment: .topLeading) {
-            RollRing(taken: taken, wind: deck.wind, scale: s).position(layout.shutter)
+            // Filming, the ring counts the clip's minute.
+            RollRing(taken: deck.films ? (deck.clips.map { $0.isRolling ? ($0.seconds % 60) * 36 / 60 + 1 : 0 } ?? 0) : taken, wind: deck.wind, scale: s).position(layout.shutter)
             if !wound, deck.lens?.front != true, deck.backs.count > 1 { LensRing(deck: deck, radius: layout.lensRadius).position(layout.shutter).transition(.opacity) }
             ZStack {
                 ShutterKey(model: controls).accessibilityHidden(wound)

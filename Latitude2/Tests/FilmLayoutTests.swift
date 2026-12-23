@@ -20,10 +20,10 @@ final class FilmLayoutTests: XCTestCase {
     ]
 
     func testTheRulesHoldEverywhere() {
-        for s in screens { for hand in [Hand.right, .left] { for wide in [false, true] {
-            let l = FilmLayout.resolve(size: s.size, safe: s.safe, wide: wide, hand: hand, fold: s.fold), p = l.picture
-            let what = "\(s.name) \(hand) wide \(wide): \(l)", all = CGRect(origin: .zero, size: s.size)
-            XCTAssertEqual(p.width / p.height, wide ? 4.0 / 3 : 0.75, accuracy: 0.001, what)
+        for s in screens { for hand in [Hand.right, .left] { for wide in [false, true] { for long in [4.0 / 3, 16.0 / 9] {
+            let l = FilmLayout.resolve(size: s.size, safe: s.safe, wide: wide, long: long, hand: hand, fold: s.fold), p = l.picture
+            let what = "\(s.name) \(hand) wide \(wide) long \(long): \(l)", all = CGRect(origin: .zero, size: s.size)
+            XCTAssertEqual(p.width / p.height, wide ? long : 1 / long, accuracy: 0.001, what)
             XCTAssertGreaterThan(min(p.width, p.height), 130, what)
             for r in [l.print, p, l.band] {
                 XCTAssertTrue(all.insetBy(dx: -0.01, dy: -0.01).contains(r), what)
@@ -52,12 +52,15 @@ final class FilmLayoutTests: XCTestCase {
                 for k in keys { XCTAssertGreaterThan(hypot(k.midX - bead.midX, k.midY - bead.midY), 40, "\(what) lens \(j)") }
             }
             if s.size.width > 600 { XCTAssertEqual(l.shutter.x > s.size.width / 2, hand == .right, what) }      // at the thumb on the open Duo
-        } } }
+        } } } }
     }
 
     func testTheApprovedPhone() {
         let l = FilmLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, bottom: 34), wide: false, hand: .right)
         XCTAssertEqual(l.picture.integral, CGRect(x: 6, y: 86, width: 428, height: 571)); XCTAssertEqual(l.shutter, CGPoint(x: 220, y: 862)); XCTAssertEqual(l.per, 6)
+        for (size, safe) in [(CGSize(width: 669, height: 951), Insets(top: 82, bottom: 34)), (CGSize(width: 951, height: 669), Insets(bottom: 34, right: 84))] {
+            XCTAssertEqual(FilmLayout.resolve(size: size, safe: safe, wide: false, hand: .right).per, 10)      // all nineteen in two rows on the open Duo
+        }
         XCTAssertEqual(l.band.minY, 662, accuracy: 1); XCTAssertEqual(l.band.height, 88)
     }
 }

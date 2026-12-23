@@ -348,10 +348,13 @@ private struct Coast: View {
 struct EdgePrint: View {
     let film: String, number: Int
     var data = ""
+    /// Filming: the clip's time in the number's place.
+    var time: String?
     var body: some View {
         ZStack {
             HStack { Text(film.uppercased()).lineLimit(1); Spacer(minLength: 60); Text(data).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
-            Text("▸ \(number)").monospacedDigit().contentTransition(.numericText(value: Double(number)))
+            if let time { HStack(spacing: 6) { Circle().fill(Film.red).frame(width: 7, height: 7); Text(time).monospacedDigit() } }
+            else { Text("▸ \(number)").monospacedDigit().contentTransition(.numericText(value: Double(number))) }
         }
         .font(Barrel.din(13)).foregroundStyle(Film.print).padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -361,11 +364,12 @@ struct EdgePrint: View {
 struct LiveEdge: View {
     let deck: FilmDeck, number: Int
     var body: some View {
-        EdgePrint(film: deck.stock.name, number: number, data: data)
-            .accessibilityElement().accessibilityLabel("\(deck.stock.name), frame \(number)").accessibilityValue(deck.print ? data : "")
+        EdgePrint(film: deck.stock.name, number: number, data: data, time: deck.films ? ClipModel.time(deck.rolls ? deck.clips?.seconds ?? 0 : 0) : nil)
+            .accessibilityElement().accessibilityLabel(deck.films ? "\(deck.stock.name), video" : "\(deck.stock.name), frame \(number)").accessibilityValue(deck.print || deck.films ? data : "")
     }
     /// What the perforations in sight do not say already.
     private var data: String {
+        if let clips = deck.clips, clips.isOn { return "4K \(clips.rate)" + (clips.minutesLeft.map { "   \($0) min left" } ?? "") }
         guard deck.print else { return "" }
         let c = deck.controls
         if deck.along < 1, deck.open == nil, !deck.isSlim, deck.lift < 0.5 { return "\(c.face(.whiteBalance).value)   \(deck.value(.format))" }

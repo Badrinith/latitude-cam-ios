@@ -2,7 +2,7 @@
 
 Film-Prograph, the film camera for iPhone, made by Badrinath G ("we").
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 ## In short
 
@@ -12,10 +12,12 @@ Nothing leaves your iPhone unless you send it yourself, for example by exporting
 
 ## What Film-Prograph uses
 
-- The camera, to show the viewfinder and take photographs. Film-Prograph doesn't use the microphone and doesn't record sound or video.
+- The camera, to show the viewfinder, take photographs and film video.
+- The microphone, to record sound with video. iOS asks the first time you turn on Video. The microphone is on only while Video is on and the camera is open. The sound is kept only in the clips you film.
+- Video you film: each clip is written to Film-Prograph's own storage, moved to the same album in Photos when you stop, and then removed from Film-Prograph. If it can't be added, it is kept and tried again.
 - Your Photos library, to add each photograph to an album called Film-Prograph and to update that photo when you edit it in Film-Prograph. Film-Prograph asks for full access because it reads its own photographs back, to check they are still there and to update them after an edit. It doesn't browse, read, upload or change your other photos. Limited access works too.
 - Haptics, for the clicks you feel when you turn the dial. Turn them off in Settings › Haptics and sound.
-- Your location, only if you turn on Add location to photos in Settings › Controls. It is off until you do. Film-Prograph then reads where you are while its camera is open, on a locked iPhone too, and writes it into the photographs you take. It isn't sent to us or to anyone. Turn it off there at any time; photographs already taken keep theirs, and Export can leave it out. A photograph you import keeps the place already in its file.
+- Your location, only if you turn on Add location to photos in Settings › Controls. It is off until you do. Film-Prograph then reads where you are while its camera is open, on a locked iPhone too, and writes it into the photographs and video you take. It isn't sent to us or to anyone. Turn it off there at any time; photographs already taken keep theirs, and Export can leave it out. A photograph you import keeps the place already in its file.
 
 ## What stays on your iPhone
 

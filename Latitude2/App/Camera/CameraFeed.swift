@@ -11,6 +11,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     let colour: FrameColour
     let size: CGSize
     var rotation: CGFloat? = nil            // the angle the camera turned it by, for the debug figures; nil for a synthetic frame
+    var time = CMTime.invalid               // on the clock the sound keeps too
 }
 
 @MainActor protocol FrameSource: AnyObject {
@@ -23,7 +24,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 }
 
 /// The chosen camera (the back wide until another is chosen), delivering upright BGRA frames.
-@MainActor final class CameraFeed: FrameSource, LensCamera {
+@MainActor final class CameraFeed: FrameSource, LensCamera, FilmCamera {
     private(set) var status: FeedStatus = .starting {
         didSet { if status != oldValue { onStatus?(status) } }
     }
@@ -107,16 +108,34 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
     func wantDepth(_ on: Bool) { pipeline.wantDepth(on) }
 
+    // MARK: Filming
+
+    private var isRolling = false
+    var runs: String? { running }
+    var onSound: (@Sendable (CMSampleBuffer, [Float]) -> Void)? {
+        get { pipeline.sink.withLock { $0.onSound } }
+        set { pipeline.sink.withLock { $0.onSound = newValue } }
+    }
+    func film(at rate: Int?) { pipeline.film(at: rate) }
+    func askForSound() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
+    func hold(_ on: Bool) { pipeline.order(.hold) { $0.held = on } }
+    func roll(_ on: Bool) { isRolling = on; pipeline.roll(on) }
+    var levelling: (turn: CGFloat, mirrored: Bool) {
+        let c = rotation?.coordinator
+        return (c.map { $0.videoRotationAngleForHorizonLevelCapture - $0.videoRotationAngleForHorizonLevelPreview } ?? 0, lens?.front == true)
+    }
+
     /// Changes camera in the running session, on its queue; the manual orders are given again within the new camera's limits,
     /// which are reported, so the ladders follow them. The rotation is followed again for the new camera once it runs.
     func choose(_ lens: Lens) {
-        guard lenses.contains(lens) || lens == macro else { return }
+        guard lenses.contains(lens) || lens == macro, !isRolling || lens.device == running && lens != macro else { return }
         run(lens, as: lens)
         if lens != macro { Preferences.lens = lens.id }
     }
 
     func zoom(to zoom: Double, settled: Bool) {
-        guard let at = Lens.at(zoom, in: lenses.filter { !$0.front }, running: running, settled: settled) else { return }
+        guard let at = Lens.at(zoom, in: lenses.filter { !$0.front }, running: running, settled: settled && !isRolling),
+              !isRolling || at.run.device == running else { return }
         run(at.run, as: at.counts)
         if settled { Preferences.lens = at.counts.id }
     }
@@ -246,12 +265,12 @@ enum DepthCamera {
 
 /// The capture session and its sample-buffer delegate, kept off the main actor.
 // @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
-private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
-    struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var colour = FrameColour.sRGB }
-    enum Part: Hashable, CaseIterable { case exposure, bias, focus, whiteBalance, lock, point }
+private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
+    struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var onSound: (@Sendable (CMSampleBuffer, [Float]) -> Void)?; var colour = FrameColour.sRGB }
+    enum Part: Hashable, CaseIterable { case exposure, bias, focus, whiteBalance, lock, point, hold }
     /// The last command of each kind, and the kinds given since they were last carried out.
     struct Orders: Sendable {
-        var exposure = ExposureCommand.automatic, bias = 0.0, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, point: CGPoint?
+        var exposure = ExposureCommand.automatic, bias = 0.0, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, held = false, point: CGPoint?
         var waiting: Set<Part> = []
     }
     enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
@@ -267,6 +286,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     private let sessionQueue = DispatchQueue(label: "Latitude2.camera.session")
     private let frameQueue = DispatchQueue(label: "Latitude2.camera.frames")
+    private let soundQueue = DispatchQueue(label: "Latitude2.camera.sound")
     // sessionQueue only, from here down
     private var session: AVCaptureSession?
     private var device: AVCaptureDevice?
@@ -281,7 +301,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var subjectWatch: NSObjectProtocol?   // the current camera's scene-change notification
     private var wantedLens: String?               // the unique ID of the camera to run
     private var depthWanted = false               // the next shots want depth: HEIF or JPEG, with Settings → Depth on
-    private var opened: (lens: String, depth: Bool)?   // the camera that `device` opens, and whether depth was wanted when it was opened
+    private var opened: (lens: String, depth: Bool, rate: Int?)?   // the camera that `device` opens, and what was wanted when it was opened
+    private var rate: Int?                        // filming at this many frames a second; nil is photographs
+    private var isRolling = false                 // a clip is being filmed: the frames are not turned
+    private var ears: (input: AVCaptureDeviceInput, output: AVCaptureAudioDataOutput)?   // the microphone, in the session only for video
     private var depthInUse = false                // `device` is a depth camera opening the 1× lens
     private var zoomBase: CGFloat = 1             // the zoom on `device` that shows its lens's own field
     private var wideAbilities: StillAbilities?    // the 1× lens's own RAW and size, from its last configure on the plain wide
@@ -369,19 +392,93 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
     }
 
+    /// Frames for video, or for photographs again: the lens opens again in the other shape, by the path a lens change takes.
+    func film(at rate: Int?) {
+        sessionQueue.async { [self] in
+            guard rate != self.rate else { return }
+            self.rate = rate
+            if let session { hear(in: session) }
+            reopen()
+        }
+    }
+    func roll(_ on: Bool) {
+        sessionQueue.async { [self] in
+            isRolling = on
+            if !on { orient() }
+        }
+    }
+
+    /// Session queue. The microphone in the session while filming, where it is allowed, in stereo where the phone has it; out of it otherwise,
+    /// so photographs never show the microphone in use and never stop music.
+    private func hear(in session: AVCaptureSession) {
+        let wants = rate != nil && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        guard wants != (ears != nil) else { return }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if let old = ears { session.removeOutput(old.output); session.removeInput(old.input); ears = nil; return }
+        guard let mic = AVCaptureDevice.default(for: .audio), let input = try? AVCaptureDeviceInput(device: mic), session.canAddInput(input) else {
+            return log.error("The microphone could not be added to the session")
+        }
+        // The clicks stay for everything but the clip itself (ControlHaptics is quiet while one is filmed).
+        try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
+        session.addInput(input)
+        if input.isMultichannelAudioModeSupported(.stereo) { input.multichannelAudioMode = .stereo }
+        let output = AVCaptureAudioDataOutput()
+        guard session.canAddOutput(output) else { session.removeInput(input); return log.error("The sound could not be added to the session") }
+        output.setSampleBufferDelegate(self, queue: soundQueue)
+        session.addOutput(output)
+        ears = (input, output)
+    }
+
+    /// The session's cameras, without the microphone.
+    private func cameras(in session: AVCaptureSession) -> [AVCaptureInput] { session.inputs.filter { $0 !== ears?.input } }
+
+    /// Session queue. The camera in the shape wanted: the photo preset, or for video its best 16:9 format, in wide colour, with automatic
+    /// exposure held to a half-turn shutter (1/48 at 24) or faster. Then the frame rate.
+    private func shape(_ camera: AVCaptureDevice, in session: AVCaptureSession) {
+        defer { holdRate(camera) }
+        guard let rate else { return }
+        let all = camera.formats.map { f in
+            let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription), ranges = f.videoSupportedFrameRateRanges
+            return VideoFormat(width: Int(d.width), height: Int(d.height), slowest: ranges.map(\.minFrameRate).min() ?? 0, fastest: ranges.map(\.maxFrameRate).max() ?? 0,
+                               field: Double(f.videoFieldOfView), isPlain: CMFormatDescriptionGetMediaSubType(f.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        }
+        guard let i = VideoFormat.best(of: all, rate: rate), (try? camera.lockForConfiguration()) != nil else {
+            return log.error("\(camera.localizedName, privacy: .public) has no video format for \(rate, privacy: .public) frames a second")
+        }
+        session.beginConfiguration()
+        session.automaticallyConfiguresCaptureDeviceForWideColor = false
+        session.sessionPreset = .inputPriority
+        let format = camera.formats[i]
+        camera.activeFormat = format
+        if format.supportedColorSpaces.contains(.P3_D65) { camera.activeColorSpace = .P3_D65 }
+        camera.activeMaxExposureDuration = CMTimeClampToRange(CMTime(value: 1, timescale: CMTimeScale(2 * rate)),
+                                                              range: CMTimeRange(start: format.minExposureDuration, end: format.maxExposureDuration))
+        session.commitConfiguration()
+        camera.unlockForConfiguration()
+        log.notice("Video: \(all[i].width, privacy: .public)×\(all[i].height, privacy: .public) at \(rate, privacy: .public) on \(camera.localizedName, privacy: .public)")
+    }
+
     /// Session queue. Swaps the camera for the wanted lens into the session; when the open camera already serves it, only the crop changes.
     /// The 1× lens opens on a depth camera when depth is wanted and one works; its lens id, zoom label and remembered choice stay the wide's.
     private func reopen() {
         guard let id = wantedLens else { return }
         let lens = Lens(id: id, zoom: 1)
         let own = AVCaptureDevice(uniqueID: lens.device)
-        let depth = depthWanted && DepthCamera.opens(type: own?.deviceType, position: own?.position, crop: lens.crop)
-        if let device, opened?.lens == lens.device, opened?.depth == depth { return crop(lens.crop, on: device) }   // only its crop changes
-        guard let session, let own, let new = open(own, depth: depth, in: session) else { return }   // no session yet: `configure` opens it
-        opened = (lens.device, depth)
+        let depth = rate == nil && depthWanted && DepthCamera.opens(type: own?.deviceType, position: own?.position, crop: lens.crop)
+        if let device, let opened, opened == (lens.device, depth, rate) { return crop(lens.crop, on: device) }   // only its crop changes
+        guard let session, let own else { return }   // no session yet: `configure` opens it
+        if rate == nil, session.sessionPreset != .photo {
+            session.beginConfiguration()
+            session.automaticallyConfiguresCaptureDeviceForWideColor = true
+            session.sessionPreset = .photo
+            session.commitConfiguration()
+        }
+        guard let new = open(own, depth: depth, in: session) else { return }
+        opened = (lens.device, depth, rate)
         device = new
         heldAtTap = false
-        lockThirtyFramesASecond(new)
+        shape(new, in: session)
         crop(lens.crop, on: new)
         orient()
         watch(new)
@@ -394,7 +491,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// Session queue. Puts the camera that opens the lens into the session and returns it: the first depth camera that passes call 1's
     /// checks where depth is wanted, otherwise the lens's own camera. Nil leaves the session's camera as it was.
     private func open(_ own: AVCaptureDevice, depth: Bool, in session: AVCaptureSession) -> AVCaptureDevice? {
-        let before = session.inputs, was = (depthInUse, zoomBase)
+        let before = cameras(in: session), was = (depthInUse, zoomBase)
         depthInUse = false
         zoomBase = 1
         if depth {
@@ -415,9 +512,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             log.notice("No depth camera opens the 1× lens: the wide camera is used, without depth")
         }
         if attach(own, to: session) { return own }
-        if session.inputs != before {   // a depth camera tried last is still in: the camera that was running stays
+        if cameras(in: session) != before {   // a depth camera tried last is still in: the camera that was running stays
             session.beginConfiguration()
-            session.inputs.forEach(session.removeInput)
+            cameras(in: session).forEach(session.removeInput)
             before.filter(session.canAddInput).forEach(session.addInput)
             session.commitConfiguration()
         }
@@ -435,7 +532,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
-        let old = session.inputs
+        let old = cameras(in: session)
         old.forEach(session.removeInput)
         guard session.canAddInput(input) else {
             old.filter(session.canAddInput).forEach(session.addInput)   // the camera that was running stays
@@ -518,15 +615,16 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         session.commitConfiguration()
         if !takesPhotos { log.error("The photo output could not be added: the camera will not take photographs") }
         self.photo = takesPhotos ? photo : nil   // `open` asks it about depth
-        let depth = depthWanted && DepthCamera.opens(type: camera.deviceType, position: camera.position, crop: lens?.crop ?? 1)
+        let depth = rate == nil && depthWanted && DepthCamera.opens(type: camera.deviceType, position: camera.position, crop: lens?.crop ?? 1)
         guard let opened = open(camera, depth: depth, in: session) else {
             self.photo = nil
             log.error("The camera could not be added to the session")
             emit.yield(.setupFailed)
             return nil
         }
-        self.opened = (lens?.device ?? camera.uniqueID, depth)
-        lockThirtyFramesASecond(opened)
+        self.opened = (lens?.device ?? camera.uniqueID, depth, rate)
+        hear(in: session)
+        shape(opened, in: session)
         crop(lens?.crop ?? 1, on: opened)
 
         self.session = session
@@ -588,12 +686,14 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// The front camera's frames are mirrored, as the system camera's preview is; its stills are not, as the system camera keeps them
     /// by default.
     private func orient() {
+        guard !isRolling else { return }   // a clip has one shape: the angle that came is taken when it ends
         if let connection = output?.connection(with: .video) {
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = device?.position == .front
             }
             turn(connection, to: angle)
+            if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = rate == nil ? .off : .standard }
         }
         if let connection = photo?.connection(with: .video) { turn(connection, to: angle) }
     }
@@ -609,6 +709,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// enabled here, after the output is added and before the session runs; ProRAW is off with it, since Apple gives no depth with a RAW.
     private func configurePhoto() {
         guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false, depthCamera: hasDepthCamera) } }
+        guard rate == nil else {      // no photographs while filming: nothing slow or large is kept ready, and what photographs can be stays as it was
+            photo.isDepthDataDeliveryEnabled = false; photo.isAppleProRAWEnabled = false; photo.maxPhotoQualityPrioritization = .speed
+            return
+        }
         // A RAW or depth the previous camera had may be gone: off first, so the output never holds a setting this camera cannot take.
         // Depth is not turned off and on again when it stays: each enabling is a lengthy reconfiguration of the pipeline.
         let depth = depthInUse && photo.isDepthDataDeliverySupported
@@ -641,15 +745,18 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         return StillAbilities(sensorRAW: true, proRAW: live.proRAW, fullMegapixels: largest.map { Int(($0 / 1e6).rounded()) } ?? live.fullMegapixels)
     }
 
+    /// Frames a second while the shutter allows it.
+    private var steady: Int { rate ?? 30 }
     /// The frame duration for a shutter: 1/30, or the shutter itself when longer, so the viewfinder shows the long exposure; nil is automatic.
+    /// For video always the rate chosen.
     private func frameDuration(for shutter: Double?) -> CMTime {
-        guard let shutter, shutter > 1.0 / 30 else { return CMTime(value: 1, timescale: 30) }
+        guard rate == nil, let shutter, shutter > 1.0 / 30 else { return CMTime(value: 1, timescale: CMTimeScale(steady)) }
         return CMTime(seconds: shutter, preferredTimescale: 1_000_000)
     }
 
     /// The longest frame the format can run, in seconds: no shutter can be longer than a frame.
     private func longestFrame(of format: AVCaptureDevice.Format) -> Double {
-        format.videoSupportedFrameRateRanges.map { 1 / $0.minFrameRate }.max() ?? 1.0 / 30
+        rate.map { 1 / Double($0) } ?? format.videoSupportedFrameRateRanges.map { 1 / $0.minFrameRate }.max() ?? 1.0 / 30
     }
 
     /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
@@ -661,9 +768,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         camera.unlockForConfiguration()
     }
 
-    private func lockThirtyFramesASecond(_ camera: AVCaptureDevice) {
-        guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && 30 <= $0.maxFrameRate }) else {
-            log.notice("The camera's format does not support 30 frames a second; its own rate is kept")
+    private func holdRate(_ camera: AVCaptureDevice) {
+        guard camera.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= Double(steady) && Double(steady) <= $0.maxFrameRate }) else {
+            log.notice("The camera's format does not support \(self.steady, privacy: .public) frames a second; its own rate is kept")
             return
         }
         do {
@@ -672,7 +779,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             camera.activeVideoMaxFrameDuration = frameDuration(for: nil)
             camera.unlockForConfiguration()
         } catch {
-            log.error("The camera could not be held at 30 frames a second: \(error.localizedDescription, privacy: .public)")
+            log.error("The camera could not be held at \(self.steady, privacy: .public) frames a second: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -746,7 +853,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             log.error("The camera refused a command: \(error.localizedDescription, privacy: .public)")
             return publish()   // the readback shows what it is still doing
         }
-        if parts.contains(.whiteBalance) { setWhiteBalance(o.kelvin, tint: o.tint, on: device) }
+        if !parts.isDisjoint(with: [.whiteBalance, .hold]) {
+            if o.held, o.kelvin == nil { if device.isWhiteBalanceModeSupported(.locked) { device.whiteBalanceMode = .locked } }
+            else { setWhiteBalance(o.kelvin, tint: o.tint, on: device) }
+        }
         // Before the modes: a new point of interest takes effect when a focus or exposure mode is next set.
         if parts.contains(.point) { setPoint(o.point, on: device) }
         if device.isSubjectAreaChangeMonitoringEnabled == false { device.isSubjectAreaChangeMonitoringEnabled = true }   // ends a tap's hold
@@ -758,9 +868,17 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                 if device.isFocusModeSupported(.locked) { device.focusMode = .locked }
             }
         } else {
-            if !parts.isDisjoint(with: [.exposure, .lock, .point]) { setExposure(o.exposure, on: device) }
-            if !parts.isDisjoint(with: [.focus, .lock, .point]) {
-                setFocus(o.focus, on: device, newPoint: parts.contains(.point), tapped: parts.contains(.point) && o.point != nil)
+            let tapped = parts.contains(.point) && o.point != nil, starts = parts.contains(.hold)
+            if !parts.isDisjoint(with: [.exposure, .lock, .point, .hold]) || o.held && parts.contains(.bias) {
+                if !o.held { setExposure(o.exposure, on: device) }
+                else if let kept = o.exposure.held { setExposure(kept, on: device) }
+                // Held, a tap or a slide for the light meters once more, and stays there.
+                else if !starts, tapped || parts.contains(.bias) { if device.isExposureModeSupported(.autoExpose) { device.exposureMode = .autoExpose } }
+                else if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
+            }
+            if !parts.isDisjoint(with: [.focus, .lock, .point, .hold]) {
+                if o.held, o.focus == nil, starts || !tapped { if device.isFocusModeSupported(.locked) { device.focusMode = .locked } }
+                else { setFocus(o.focus, on: device, newPoint: parts.contains(.point), tapped: tapped) }
             }
         }
         device.unlockForConfiguration()
@@ -782,7 +900,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let format = device.activeFormat
         // No longer than the format's longest frame; an automatic shutter stays within the 1/30 frame (a live value may be left over from a long shot).
         let longest = CMTimeMinimum(CMTimeMinimum(format.maxExposureDuration, CMTime(seconds: longestFrame(of: format), preferredTimescale: 1_000_000)),
-                                    shutter == .automatic ? CMTime(value: 1, timescale: 30) : .positiveInfinity)
+                                    shutter == .automatic ? CMTime(value: 1, timescale: CMTimeScale(rate.map { 2 * $0 } ?? 30)) : .positiveInfinity)
         let seconds: Double = if case let .value(s) = shutter { s } else { CMTimeGetSeconds(device.exposureDuration) }   // below iOS 27, automatic falls back to the live value
         let set = CMTimeClampToRange(CMTime(seconds: seconds, preferredTimescale: 1_000_000),
                                           range: CMTimeRange(start: format.minExposureDuration, end: longest))
@@ -857,7 +975,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     /// The scene moved away from a tapped focus: back to following it continuously, at the same point. Not while the lens rests.
     private func sceneChanged() {
-        guard heldAtTap, let device, !orders.withLock({ $0.locked }), (try? device.lockForConfiguration()) != nil else { return }
+        guard heldAtTap, let device, !orders.withLock({ $0.locked || $0.held }), (try? device.lockForConfiguration()) != nil else { return }
         heldAtTap = false
         if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
         device.unlockForConfiguration()
@@ -1057,14 +1175,20 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     // MARK: frameQueue
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output is AVCaptureAudioDataOutput {      // on the sound's own queue
+            let onSound = sink.withLock { $0.onSound }
+            onSound?(sampleBuffer, connection.audioChannels.map(\.averagePowerLevel))
+            return
+        }
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let (onFrame, colour) = sink.withLock { ($0.onFrame, $0.colour) }
         guard let onFrame else { return }
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         #if DEBUG
-        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle))   // the angle is for the stats line only
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle, time: time))   // the angle is for the stats line only
         #else
-        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size))
+        onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, time: time))
         #endif
     }
 }

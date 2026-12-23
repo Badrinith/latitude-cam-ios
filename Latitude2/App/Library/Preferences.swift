@@ -49,6 +49,11 @@ enum Preferences {
         get { defaults.string(forKey: "latitude2.format").flatMap(StillFormat.init(rawValue:)) ?? .raw }
         set { defaults.set(newValue.rawValue, forKey: "latitude2.format") }
     }
+    /// Frames a second for video: 24, 25, 30 or 60.
+    static var videoRate: Int {
+        get { let r = defaults.integer(forKey: "latitude2.videoRate"); return VideoFormat.rates.contains(r) ? r : 30 }
+        set { defaults.set(newValue, forKey: "latitude2.videoRate") }
+    }
     /// Settings → Depth: HEIF and JPEG shots on the 1× lens keep the camera's depth beside the photo. On until turned off.
     static var keepDepth: Bool {
         get { defaults.object(forKey: "latitude2.keepDepth") as? Bool ?? true }

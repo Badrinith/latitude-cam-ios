@@ -11,6 +11,8 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
     /// Adds one asset: the developed HEIF as the photo and the RAW, when given, as its alternate; into the "Film-Prograph" album.
     /// If the pair is refused, adds the two as separate assets and returns the photo's identifier.
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String
+    /// Adds a clip to the album, dated as its file is. Photos takes the file over: a copy of an hour of 4K would need its room twice.
+    func save(video: URL) async throws
     /// Which of these asset identifiers are still in the library.
     func existing(_ ids: [String]) async -> Set<String>
     /// Replaces the asset's photo in place with `photo` (a HEIF), keeping `adjustment` as its edit's data.
@@ -43,6 +45,22 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
     /// One save at a time: two overlapping saves would each find no album and create one.
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
         try await queue.run { try await self.store(photo: photo, raw: raw, shotAt: shotAt) }
+    }
+
+    func save(video: URL) async throws {
+        try await queue.run {
+            try await self.allowed()
+            let album = Self.albumIdentifier(), shotAt = ClipModel.made(video)
+            do {
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                    let request = PHAssetCreationRequest.forAsset(), options = PHAssetResourceCreationOptions()
+                    request.creationDate = shotAt
+                    options.shouldMoveFile = true
+                    request.addResource(with: .video, fileURL: video, options: options)
+                    Self.file([request], into: album)
+                }
+            } catch { throw LibraryError.couldNotSave(Self.describe(error)) }
+        }
     }
 
     func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws {
@@ -199,6 +217,13 @@ private struct Unchecked<T>: @unchecked Sendable { let value: T }
 
     func save(photo: URL, raw: URL?, shotAt: Date) async throws -> String {
         try await queue.run { try await self.store(photo: photo, raw: raw, shotAt: shotAt) }
+    }
+
+    private(set) var clips = 0
+    func save(video: URL) async throws {
+        guard access == .full || access == .limited else { throw LibraryError.refused }
+        if let failure = failNextSave { failNextSave = nil; throw failure }
+        clips += 1
     }
 
     private var forgotten: Set<String> = []
