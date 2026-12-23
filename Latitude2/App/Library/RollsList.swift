@@ -70,6 +70,9 @@ struct RollsList: View {
         .animation(Motion.of(Motion.slide, reduceMotion), value: selecting)
         .animation(Motion.of(Motion.key, reduceMotion), value: selected)
         .animation(Motion.of(Motion.slide, reduceMotion), value: model.showsClips)
+        .animation(Motion.of(Motion.slide, reduceMotion), value: model.rolls.map(\.id))
+        .animation(Motion.of(Motion.slide, reduceMotion), value: model.clips.map(\.id))
+        .animation(Motion.of(Motion.slide, reduceMotion), value: importModel.line)
         .task(id: phase) { if phase == .active { await model.loadClips() } }          // Photos may have changed meanwhile
         .overlay {
             if model.showsClips {
@@ -141,7 +144,7 @@ struct RollsList: View {
                     Button { if !selected.insert(roll.id).inserted { selected.remove(roll.id) } } label: { card(roll) }
                         .buttonStyle(PressStyle(click: .tick))
                 } else {
-                    NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }
+                    NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }.opens(roll.id)
                         .buttonStyle(PressStyle(click: .tick))
                 }
             }

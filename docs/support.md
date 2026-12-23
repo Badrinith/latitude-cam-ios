@@ -56,31 +56,7 @@ The shutter fires when you lift, not when you press.
 2. Move the phone to frame it.
 3. Lift to shoot, or slide off to let it go.
 
-The marks round the shutter count the frames on the roll. A red thread runs round the Photos key until the picture is in Photos.
-
-### Film a video
-
-The same film, moving, with sound.
-
-1. Tap the switch by the shutter, or slide its red bead to the video camera. The bead slides back for photos.
-2. Tap Frames for 24, 25, 30 or 60 a second.
-3. Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.
-4. Slide on the picture for the light, or along the lenses to zoom in, while you film.
-5. Press again to stop. The clip goes to Photos, in the Film-Prograph album.
-
-Auto light and white hold still while you film, so nothing pumps or shifts.
-
-### Watch and edit a clip
-
-Clips have a page and an editor of their own.
-
-1. In video, tap the Clips key. From Rolls, tap Clips at the top.
-2. Tap a clip to play it. Slide along the film below it to find a moment.
-3. Tap Edit. Pull the red ends of the film to cut the clip shorter.
-4. Use Speed, Sound, Light, Colour and Frame, each with a dial. Hold the picture to see it as filmed.
-5. Tap the tick to save. The clip changes in Photos too.
-
-What you filmed is kept. Open Edit again to change any of it or put it all back.
+The photo runs along the film into the Photos key. A red thread goes round the key until the photo is in Photos.
 
 ### Self-timer and bracket
 
@@ -136,6 +112,52 @@ Closed, half open or flat, the camera follows.
 
 The front screen needs iOS 27.1 or later.
 
+## Video
+
+### Photo or video
+
+One switch, right by the shutter.
+
+1. Tap the switch by the shutter. Its red bead slides over to the video camera.
+2. Or put a finger on the bead and slide it across.
+3. Tap or slide again to go back to photos.
+
+The switch steps out of the way while you film.
+
+### Film a video
+
+The same film, moving, with sound.
+
+1. In video, tap Frames for 24, 25, 30 or 60 a second.
+2. Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.
+3. Slide on the picture for the light, or along the lenses to zoom in, while you film.
+4. Press again to stop. The clip runs into the Clips key, and goes to Photos, in the Film-Prograph album.
+
+Auto light and white hold still while you film, so nothing pumps or shifts.
+
+### Watch your clips
+
+Every clip, on a page of its own.
+
+1. In video, tap the Clips key. From Rolls, tap Clips at the top.
+2. Tap a clip to open it. Tap the picture to play or pause, and swipe sideways for the next one.
+3. Slide along the film below to find a moment. You feel each picture go by.
+4. Tap Share to send it, or the bin to delete it. Photos asks before anything goes.
+
+The line above the film gives the clip’s size, frames a second and file size.
+
+### Edit a clip
+
+Cut it, pace it, colour it.
+
+1. Open a clip and tap Edit. Pull the red ends of the film to cut it shorter.
+2. Tap Speed for ¼× to 4×, or Sound for the volume and a fade in or out.
+3. Tap Light or Colour, choose a tool and turn the dial.
+4. Tap Frame for the shape, zoom, turn and mirror.
+5. Hold the picture to see it as filmed. Tap the tick to save. The clip changes in Photos too.
+
+What you filmed is kept. Open Edit again to change any of it or put it all back.
+
 ## Rolls and sharing
 
 ### Look back at your roll
@@ -148,6 +170,28 @@ Negatives are always kept, so nothing is final.
 4. In Rolls, tap Import to bring in photos you already have.
 
 Open a frame and tap Negative to see what is kept, and which films can hold its light.
+
+### How a photo was taken
+
+The settings, the place and the file, behind one key.
+
+1. Open a photo from its roll, or wind back to it at the camera, and tap the i.
+2. Read the shutter, aperture, ISO, white balance, camera, resolution and file size.
+3. Tap the i again to put the card away.
+4. To keep the place too, turn on Add location to photos in Settings, Controls.
+
+Export can leave the place out of a copy.
+
+### In and out of pages
+
+Things grow when you open them and go back where they were.
+
+1. Tap a roll, a photo or a clip. It grows to fill the screen.
+2. Swipe down, or in from the left edge, to put it back.
+3. Pinch a photo to look closer. Tap it to clear the controls away.
+4. Leave an editor with its cross or its tick. A swipe never closes one, so no work is lost.
+
+Keys and dials click under your finger. Turn that off in Settings, Haptics and sound.
 
 ### Looks
 

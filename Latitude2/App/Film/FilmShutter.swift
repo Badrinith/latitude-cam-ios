@@ -269,13 +269,13 @@ struct FilmButton: View {
                 GlassKey(name: deck.lift > 0.5 ? "Settings" : "Switch camera", action: { deck.feel(.keyClick); if deck.lift > 0.5 { openSettings() } else { deck.turnAround() } }) {
                     ZStack { if deck.lift > 0.5 { CameraMark(.settings).transition(.opacity) } else { CameraMark(.flipCamera).transition(.opacity) } }
                 }
-                .position(layout.place(.flip)).transition(.opacity)
+                .opens("settings").position(layout.place(.flip)).transition(.opacity)
                 // Not while a clip is being filmed.
                 if deck.clips != nil, !deck.rolls {
                     ModeSwitch(deck: deck, lies: layout.isColumn).place(layout.mode).transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                 }
             } else {
-                word("Edit") { if let f = deck.shown { edit(f) } }.position(layout.place(.edit)).transition(.opacity)
+                word("Edit") { if let f = deck.shown { edit(f) } }.opens("edit").position(layout.place(.edit)).transition(.opacity)
                 word("Roll") { openRoll(deck.shown) }.position(layout.place(.roll)).transition(.opacity)
                 GlassKey(name: "Info", lit: deck.tells, action: { deck.feel(.keyClick); deck.tells.toggle() }) { CameraMark(.caption) }
                     .accessibilityHint(deck.tells ? "Hides how the photo was taken." : "Shows how the photo was taken.")
@@ -295,6 +295,7 @@ struct FilmButton: View {
             .accessibilityValue(saving ? "Saving" : "")
             .accessibilityLabel(wound ? "Back to the camera" : deck.films ? "Clips" : "Photos").accessibilityHint(deck.films ? "Opens your clips." : wound || deck.frames.isEmpty ? "" : "Winds the film back to the last photo.")
             .accessibilityAction(named: "Open the gallery") { openRoll(nil) }
+            .opens("gallery")
             .contextMenu { Button(deck.films ? "All clips" : "All photos") { openRoll(nil) } }
             .position(layout.place(.last))
         }

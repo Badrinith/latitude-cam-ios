@@ -46,7 +46,7 @@ struct FilmSheet: View {
 
     private func choose(_ stock: FilmStock) {
         Task {
-            do { try await pick(stock); onClose() } catch { failure = "The film could not be changed. Try again." }
+            do { try await pick(stock); ControlHaptics.shared.play(.shutterSnap); onClose() } catch { ControlHaptics.shared.play(.refused); failure = "The film could not be changed. Try again." }
         }
     }
 

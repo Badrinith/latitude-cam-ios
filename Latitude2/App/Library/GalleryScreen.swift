@@ -15,6 +15,8 @@ struct GalleryScreen: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: () -> Void
     private let onSettings: (() -> Void)?
     @State private var path: [GalleryRoute] = []
+    @Namespace private var pages
+    @Environment(\.feel) private var feel
 
     /// `onSettings`: shows the Settings key on the rolls; it is left out without one.
     /// `start`: a place to open on top of the rolls, such as the frame just taken.
@@ -36,15 +38,17 @@ struct GalleryScreen: View {
             RollsList(model: model, images: images, darkroom: darkroom, onCamera: onClose, onSettings: onSettings)
                 .navigationDestination(for: GalleryRoute.self) { route in
                     switch route {
-                    case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back)
+                    case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back).grows(from: id)
                     case .frame(let roll, let frame):
                         FrameViewer(model: model, images: images, darkroom: darkroom, rollID: roll, start: frame)
-                    case .negative(let id): NegativeSheet(model: model, id: id)
+                    case .negative(let id): NegativeSheet(model: model, id: id).grows(from: "negative")
                     case .clip(let id): ClipViewer(model: model, start: id)
                     }
                 }
                 .background(SwipeBack())
         }
+        .environment(\.pages, pages)
+        .onChange(of: path.count) { was, now in if now < was { feel(.lockBump) } }       // a page put back, by its key or by a swipe
         .task { await model.follow() }
         #if DEBUG
         // LAT2_GALLERY=roll, frame, clips, clip or clipedit (debug builds): opens the newest roll, its fifth frame, the clips, the newest one or its editor, once the rolls are loaded, for screenshots.

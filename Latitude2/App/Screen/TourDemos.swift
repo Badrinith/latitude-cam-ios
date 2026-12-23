@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The moving examples of the tour and the guide.
 enum Demo: Hashable {
-    case film, edge, auto, focus, shutter, video, clip, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
+    case film, edge, auto, focus, shutter, mode, video, watch, clip, info, pages, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
 }
 
 /// One of them: it plays by itself while it is up, until a finger takes it over; from then on it is the finger's.
@@ -27,7 +27,11 @@ struct TourDemo: View {
         case .auto: AutoDemo(u: u)
         case .focus: FocusDemo(u: u)
         case .shutter: ShutterDemo(u: u)
+        case .mode: ModeDemo(u: u)
         case .video: VideoDemo(u: u)
+        case .watch: WatchDemo(u: u)
+        case .info: InfoDemo(u: u)
+        case .pages: PagesDemo(u: u)
         case .clip: ClipDemo(u: u)
         case .timer: TimerDemo(u: u)
         case .lens: LensDemo(u: u)

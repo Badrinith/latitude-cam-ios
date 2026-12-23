@@ -155,6 +155,7 @@ struct ClipStrip: View {
     @State private var frames: [CGImage?] = []
     @State private var hold: Hold?
     @State private var off: CGFloat = 0          // from the finger to what it holds
+    @State private var was: Double?              // where the finger last had it, 0...1
     @GestureState private var touching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.feel) private var feel
@@ -199,10 +200,13 @@ struct ClipStrip: View {
                 .updating($touching) { _, t, _ in t = true }
                 .onChanged { v in
                     if hold == nil { take(v.startLocation.x, x) }
-                    let s = Double((v.location.x + off - side) / w) * length
+                    let s = Double((v.location.x + off - side) / w) * length, now = length > 0 ? min(1, max(0, s / length)) : 0
+                    // A tick as each picture goes by, a thud at either end of the film.
+                    if let was, let f = EditorFeel.slider(from: was, to: now, origin: -1, marks: Double(max(1, frames.count))) { feel(f) }
+                    was = now
                     switch hold { case .start?: trim?.start(s); case .finish?: trim?.finish(s); case .line?: seek(s); case nil: break }
                 })
-            .onChange(of: touching) { _, t in if !t { if hold == .start || hold == .finish { trim?.end() }; hold = nil } }
+            .onChange(of: touching) { _, t in if !t { if hold == .start || hold == .finish { trim?.end() }; hold = nil; was = nil } }
             .task(id: asset.map(ObjectIdentifier.init)) {
                 guard let asset else { frames = []; return }
                 let made = await Self.pictures(of: asset, count: max(4, Int(w / 44)), longEdge: 160)

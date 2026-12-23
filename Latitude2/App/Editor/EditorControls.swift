@@ -182,7 +182,7 @@ struct RoundKey: View {
 
     var body: some View {
         Button { feel(.keyClick); action() } label: { BarGlyph.face(symbol) }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .foregroundStyle(ControlStyle.text)
             .keyMetal(in: .circle, interactive: true)
             .accessibilityLabel(label)

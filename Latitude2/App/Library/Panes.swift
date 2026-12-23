@@ -81,7 +81,7 @@ private struct PaneSheet<Sheet: View>: ViewModifier {
                 }
             }
             .animation(Motion.of(Motion.slide, reduceMotion), value: isPresented && right != nil)
-            .onChange(of: isPresented) { was, now in if was, !now, right != nil { onDismiss?() } }
+            .onChange(of: isPresented) { was, now in if was, !now { ControlHaptics.shared.play(.lockBump) }; if was, !now, right != nil { onDismiss?() } }
     }
 }
 

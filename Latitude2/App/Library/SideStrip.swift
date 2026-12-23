@@ -31,6 +31,7 @@ private struct SideStripHost: ViewModifier {
     @State private var origin: CGPoint = .zero          // the page's top-left on the screen
 
     @Environment(\.feel) private var feel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var strip: CGRect? { hinged ? cutout : nil }
 
     func body(content: Content) -> some View {
@@ -48,8 +49,10 @@ private struct SideStripHost: ViewModifier {
                                 .disabled(!k.enabled)
                                 .accessibilityLabel(k.label)
                                 .accessibilityHint(k.hint)
+                                .transition(reduceMotion ? .opacity : .offset(x: 40).combined(with: .opacity))
                         }
                     }
+                    .animation(Motion.of(Motion.slide, reduceMotion), value: keys.map(\.id))
                     .frame(width: strip.width)
                     .offset(x: strip.minX - origin.x, y: strip.maxY + 8 - origin.y)
                 }

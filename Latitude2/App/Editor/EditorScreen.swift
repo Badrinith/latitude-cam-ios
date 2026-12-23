@@ -33,7 +33,7 @@ struct EditorScreen: View {
     @State private var thumbnailsFor: Recipe?        // the recipe, film aside, they were rendered for
     @State private var hand = Preferences.hand
     @State private var spin = DialSpin()
-    @State private var arrived = false
+    @State private var still: CGImage?          // the gallery's picture, until the editor's own is developed
     @State private var line: String?                 // said over the photo for a moment
     @State private var busy = false                  // something is being worked out from the photo
     @State private var glide = Ticker()              // the photo on its way to the recipe
@@ -117,7 +117,8 @@ struct EditorScreen: View {
         .background(Color.black.ignoresSafeArea())
         .tint(.accent)
         .task(id: longEdge) { await open() }
-        .onAppear { withAnimation(Motion.of(Liquid.spring(150, 17), reduceMotion)) { arrived = true } }
+        .task { still = await images.inHand(negative.id, recipe: negative.recipe, source: Source.chosen(for: negative)) }
+        .onChange(of: asShot != nil) { _, open in if open { feel(.lockBump) } }
         .onChange(of: model.shown) { old, new in follow(old, new) }
         .onChange(of: overlaid) { show() }
         // A Subject mask added (from Area, a paste, a look) asks for the subject matte; it is found once per session.
@@ -322,7 +323,7 @@ struct EditorScreen: View {
         return ZStack(alignment: .topLeading) {
             picture(now, part, all)
                 .modifier(Leaning(spin: spin, on: tab != .frame))
-                .scaleEffect(saving ? 0.93 : arrived || reduceMotion ? 1 : 0.9).opacity(arrived ? 1 : 0)
+                .scaleEffect(saving && !reduceMotion ? 0.93 : 1)
                 .animation(Motion.of(Liquid.spring(240, 18), reduceMotion), value: saving)
                 .place(layout.picture)
             if tab != nil, ready {
@@ -341,6 +342,7 @@ struct EditorScreen: View {
                                                                                                                lit: area != nil) { go(tab == .area ? nil : .area) }, changed: changedTabs,
                       rise: Self.rise(layout), standing: layout.standing, go: go)
                 .disabled(!ready)
+                .arrives(asShot != nil, from: layout.standing ? CGSize(width: layout.bar.midX < layout.picture.midX ? -90 : 90, height: 0) : CGSize(width: 0, height: 90))
                 .place(layout.bar)
             EditorKeys(standing: layout.standing, ready: ready, saving: saving, canSave: !failed, canClose: !saving || savedInLatitude, asks: model.changed && !savedInLatitude, keeps: "The frame keeps its last saved look.",
                        canUndo: model.canUndo, canRedo: model.canRedo, undo: { spin.finish(); model.undo() }, redo: { spin.finish(); model.redo() }, close: close, done: done)
@@ -375,6 +377,7 @@ struct EditorScreen: View {
             ZStack(alignment: .topLeading) { overPicture(now, part, all) }
                 .aspectRatio(liveAspect, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(Swing(turns: model.shown.crop.quarterTurns, mirrored: model.shown.crop.flipped, aspect: liveAspect))
             pictureNotes
         }
     }
@@ -418,7 +421,7 @@ struct EditorScreen: View {
                 .multilineTextAlignment(.center).padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if asShot == nil {
-            ProgressView().tint(Color.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack { if let still { Image(decorative: still, scale: 1).resizable().scaledToFit() }; ProgressView().tint(Color.white) }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if model.comparing, asShot != nil {
             // Held: the photo says what it is showing.

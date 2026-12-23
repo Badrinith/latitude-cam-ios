@@ -161,4 +161,29 @@ import XCTest
         XCTAssertTrue(lands(0, 20, 50)); XCTAssertFalse(lands(0, 12, 20)); XCTAssertFalse(lands(1, -30, -60)); XCTAssertTrue(lands(1, -10, -14))
         XCTAssertFalse(lands(0, -30, -40)); XCTAssertTrue(lands(1, 30, 40))       // away from the other end stays
     }
+
+    /// Mirror is left to right as seen, however the clip was turned, and twice is as it was.
+    func testMirrorIsAcrossTheScreen() {
+        var e = ClipEdit(); e.turns = 1; e.across = 0.4
+        let was = e
+        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 40, height: 20)).composited(over: CIImage(color: .blue).cropped(to: CGRect(x: 0, y: 0, width: 80, height: 20)))
+        func left(_ e: ClipEdit) -> [UInt8] {      // the pixel near the top left, then the one at the top right
+            let out = e.apply(to: image), c = CIContext(); var p = [UInt8](repeating: 0, count: 8)
+            for (i, x) in [out.extent.minX + 2, out.extent.maxX - 3].enumerated() {
+                p.withUnsafeMutableBytes { c.render(out, toBitmap: $0.baseAddress! + 4 * i, rowBytes: 4, bounds: CGRect(x: x, y: out.extent.maxY - 3, width: 1, height: 1), format: .RGBA8, colorSpace: nil) }
+            }
+            return p
+        }
+        e.across = 0; let before = left(e); e.mirror(); XCTAssertEqual(left(e), before, "top stays top")
+        e = was; e.mirror(); XCTAssertEqual(e.across, -0.4); e.mirror(); XCTAssertEqual(e, was)
+    }
+
+    /// Turned a quarter, a picture starts out as large as it was: the swing neither jumps nor leaves its room.
+    func testASwingFitsItsRoom() {
+        let room = CGSize(width: 900, height: 600)
+        XCTAssertEqual(Swung.fit(16.0 / 9, turned: 0, in: room), 1, accuracy: 1e-9)
+        // Upright now, wide before: at the start its height lies along the room's width.
+        XCTAssertEqual(Swung.fit(9.0 / 16, turned: .pi / 2, in: room) * 600, 900, accuracy: 1e-6)
+        XCTAssertEqual(Swing.quarters(from: 3, to: 0), 1); XCTAssertEqual(Swing.quarters(from: 0, to: 3), -1)
+    }
 }

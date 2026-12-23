@@ -51,6 +51,7 @@ struct CameraScreen: View {
     private let capture: CaptureModel?               // nil until the store is open and started: the shutter refuses until then
     private let captureFailed: Bool                  // the store or GPU could not be opened
     private let gallery: GalleryModel?, images: FrameImages?   // nil until capture is open
+    @Namespace private var pagesSpace                // the gallery, the editor and settings grow out of the keys that open them
     @State private var cover: Cover?                 // the gallery, the editor or settings, over the camera
     @State private var tap: AmbientTap?             // made once, on first appearance
     @State private var status: FeedStatus
@@ -162,8 +163,9 @@ struct CameraScreen: View {
                     }
                 }
             }
-            .recipeNotice()
+            .recipeNotice().grows(from: c.id, held: c.id == "edit")
         }
+        .environment(\.pages, pagesSpace)
     }
 
     private var followed: some View {
@@ -238,6 +240,7 @@ struct CameraScreen: View {
     /// A page closed: the camera starts again. A delete in the gallery may have taken a shot still waiting to develop, so the queue is
     /// looked at again. Settings may have asked for the tour again.
     private func reopen() {
+        ControlHaptics.shared.play(.lockBump)
         frontScreen = Preferences.frontScreen
         hdr = Preferences.hdrOnScreen
         deck?.read(); deck?.front = frontScreen

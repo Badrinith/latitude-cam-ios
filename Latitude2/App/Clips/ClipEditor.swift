@@ -45,7 +45,7 @@ enum ClipTab: String, CaseIterable, BarGroup {
 /// One clip in the editor: the picture, its length of film to cut, and the photo editor's bar with a clip's own tools. The edit is kept
 /// in Photos over what was filmed, so it can be taken up again, or taken off.
 struct ClipEditor: View {
-    let clip: Clip, library: PhotoLibrary
+    let clip: Clip, library: PhotoLibrary, still: CGImage?
     /// True when something was saved.
     let onClose: (Bool) -> Void
     @State private var model = ClipEditModel()
@@ -63,13 +63,14 @@ struct ClipEditor: View {
     @State private var failure: String?
     @State private var broken = false
     @State private var line: String?
+    private var here: Bool { source != nil }        // the clip is open: its film, bar and keys come in
     @State private var hand = Preferences.hand
     @Environment(\.feel) private var feel
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(clip: Clip, library: PhotoLibrary, onClose: @escaping (Bool) -> Void) {
-        self.clip = clip; self.library = library; self.onClose = onClose
+    init(clip: Clip, library: PhotoLibrary, still: CGImage? = nil, onClose: @escaping (Bool) -> Void) {
+        self.still = still; self.clip = clip; self.library = library; self.onClose = onClose
         #if DEBUG
         // LAT2_EDITOR=trim, speed, … (debug builds) opens on that group.
         _tab = State(initialValue: ProcessInfo.processInfo.environment["LAT2_EDITOR"].flatMap(ClipTab.init))
@@ -123,6 +124,7 @@ struct ClipEditor: View {
             player.loops = true
             player.show(item, length: made.seconds)
             source = made
+            feel(.lockBump)
             hold()
             player.seek(model.edit.kept(of: made.seconds).lowerBound)
         } catch { if !Task.isCancelled { broken = true } }
@@ -176,9 +178,9 @@ struct ClipEditor: View {
         let i = now.map { min(words[$0.id] ?? 0, max(0, $0.parts.count - 1)) } ?? 0, part = now.flatMap { $0.parts.indices.contains(i) ? $0.parts[i] : nil }
         let film = CGRect(x: room.minX + max(12, (room.width - 640) / 2), y: room.maxY - ClipStrip.height - 6, width: min(640, room.width - 24), height: ClipStrip.height)
         return ZStack(alignment: .topLeading) {
-            picture(part, all, now).place(CGRect(x: room.minX, y: room.minY, width: room.width, height: film.minY - 14 - room.minY))
+            picture(part, all, now, in: CGSize(width: room.width, height: max(0, film.minY - 14 - room.minY))).place(CGRect(x: room.minX, y: room.minY, width: room.width, height: film.minY - 14 - room.minY))
             ClipStrip(asset: source?.asset, length: length, seconds: player.seconds, seek: { player.pause(); player.seek($0) }, trim: source != nil ? trim : nil)
-                .disabled(!ready).place(film)
+                .disabled(!ready).arrives(here, from: CGSize(width: 0, height: 60)).place(film)
             if tab != nil, source != nil {
                 ToolWords(item: now, part: i, pick: { n in if let now { words[now.id] = n } }, side: layout.standing ? (layout.words.midX < layout.strip.midX ? .trailing : .leading) : nil)
                     .disabled(!ready).place(layout.words).transition(.opacity)
@@ -192,7 +194,7 @@ struct ClipEditor: View {
                 withAnimation(Motion.of(Liquid.open, reduceMotion)) { tab = to }
                 if to == .sound, sound == nil { say("This clip has no sound.") }
             }
-            .disabled(!ready).place(layout.bar)
+            .disabled(!ready).arrives(here, from: layout.standing ? CGSize(width: layout.bar.midX < room.midX ? -90 : 90, height: 0) : CGSize(width: 0, height: 90)).place(layout.bar)
             EditorKeys(standing: layout.standing, ready: ready, saving: progress != nil, canSave: ready, canClose: true, asks: model.changed, keeps: "The clip stays as it was.",
                        canUndo: model.canUndo, canRedo: model.canRedo, undo: { spin.finish(); model.undo() }, redo: { spin.finish(); model.redo() }, close: { job?.cancel(); onClose(false) }, done: save)
                 .modifier(Quiet(spin: spin)).place(layout.keys)
@@ -202,8 +204,9 @@ struct ClipEditor: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func picture(_ part: BarPart?, _ all: [BarItem], _ now: BarItem?) -> some View {
-        let size = source.map { edit.size(of: $0.size) } ?? clip.size
+    private func picture(_ part: BarPart?, _ all: [BarItem], _ now: BarItem?, in room: CGSize) -> some View {
+        let size = source.map { edit.size(of: $0.size) } ?? clip.size, aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 1
+        let tall = min(room.width / aspect, room.height)
         return ZStack {
             if let source {
                 EditedPicture(output: output, stands: source.stands, edit: comparing ? edit.framing : edit)
@@ -213,9 +216,11 @@ struct ClipEditor: View {
                 }, tap: { _, _ in if ready { feel(.keyClick); player.toggle() } })
             } else if broken {
                 Text("This clip could not be opened. If it is in iCloud, check the connection.").font(.system(size: 15)).foregroundStyle(GalleryStyle.labelColour).multilineTextAlignment(.center).padding(20)
-            } else { ProgressView().tint(.white) }
+            } else { Poster(clip: clip, library: library, still: still); ProgressView().tint(.white) }
         }
-        .aspectRatio(size.width > 0 && size.height > 0 ? size.width / size.height : 1, contentMode: .fit)
+        .frame(width: tall * aspect, height: tall).animation(Motion.of(Liquid.frame, reduceMotion), value: edit.shape)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(Swing(turns: edit.turns, mirrored: edit.mirrored, aspect: aspect))
         .modifier(Leaning(spin: spin, on: tab != .frame))
         .scaleEffect(progress != nil && !reduceMotion ? 0.93 : 1).animation(Motion.of(Liquid.frame, reduceMotion), value: progress != nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -279,7 +284,7 @@ struct ClipEditor: View {
             return [BarItem(id: "Shape", label: "Shape", icon: .glyph(.shape, edit.shape.ratio ?? (edit.turns % 2 == 0 ? own : 1 / own)), parts: [BarPart(label: "Shape", dial: shape)], changed: edit.shape != .whole),
                     BarItem(id: "Zoom", label: "Zoom", icon: .mark(.find), parts: zoom.map { BarPart(label: $0.0, dial: $0.1, on: $0.1.changed) }, changed: edit.zoom != 1),
                     BarItem(id: "Turn", label: "Turn", icon: .mark(.rotate), changed: edit.turns % 4 != 0, value: "\(edit.turns % 4 * 90) degrees") { model.change { $0.turns = ($0.turns + 1) % 4 } },
-                    BarItem(id: "Mirror", label: "Mirror", icon: .mark(.flip), changed: edit.mirrored, value: edit.mirrored ? "On" : "Off") { model.change { $0.mirrored.toggle() } }]
+                    BarItem(id: "Mirror", label: "Mirror", icon: .mark(.flip), changed: edit.mirrored, value: edit.mirrored ? "On" : "Off") { model.change { $0.mirror() } }]
         case nil: return []
         }
     }

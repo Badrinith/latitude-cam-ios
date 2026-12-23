@@ -61,6 +61,8 @@ struct GalleryRoll: Identifiable, Equatable {
     /// The videos in the album, newest first.
     private(set) var clips: [Clip] = []
     private(set) var clipsLoaded = false
+    /// The pictures the grid has drawn, so a page can grow with one already in it.
+    @ObservationIgnored var stills: [String: CGImage] = [:]
     var library: PhotoLibrary { darkroom.library }
     func loadClips() async { clips = await library.movies(); clipsLoaded = true }
 

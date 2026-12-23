@@ -61,6 +61,9 @@ struct ClipEdit: Codable, Equatable, Sendable {
         return CGRect(x: (s.width - w) / 2 * (1 + across), y: (s.height - h) / 2 * (1 + up), width: w, height: h)
     }
 
+    /// Left to right as it is on screen: the picture is mirrored before it is turned, so the turn and the window go the other way.
+    mutating func mirror() { mirrored.toggle(); turns = (4 - turns % 4) % 4; across = -across }
+
     func apply(to image: CIImage) -> CIImage {
         let filmed = image.extent.size
         var out = keepsColour ? image : colour(image)

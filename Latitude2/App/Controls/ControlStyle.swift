@@ -106,6 +106,88 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// The space in which one page grows out of a thing on another; nil leaves the system's own slide.
+    @Entry var pages: Namespace.ID? = nil
+}
+
+extension View {
+    /// What the page named `id` grows out of, and shrinks back into.
+    func opens(_ id: some Hashable) -> some View { modifier(Opens(id: id)) }
+    /// A page that grows out of whatever `opens` it. A swipe down or from the edge takes it back, unless `held`: an editor may hold unsaved work.
+    func grows(from id: some Hashable, held: Bool = false) -> some View { modifier(Grows(id: id, held: held)) }
+    /// Comes in from `way` once its page is there.
+    func arrives(_ here: Bool, from way: CGSize) -> some View { modifier(Arrives(here: here, way: way)) }
+}
+
+private struct Opens<ID: Hashable>: ViewModifier {
+    let id: ID
+    @Environment(\.pages) private var pages
+    func body(content: Content) -> some View { if let pages { content.matchedTransitionSource(id: id, in: pages) } else { content } }
+}
+
+private struct Grows<ID: Hashable>: ViewModifier {
+    let id: ID, held: Bool
+    @Environment(\.pages) private var pages
+    func body(content: Content) -> some View {
+        if let pages { content.navigationTransition(.zoom(sourceID: id, in: pages)).interactiveDismissDisabled(held) } else { content }
+    }
+}
+
+private struct Arrives: ViewModifier {
+    let here: Bool, way: CGSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.offset(here || reduceMotion ? .zero : way).opacity(here ? 1 : 0).animation(Motion.of(Liquid.arrive, reduceMotion), value: here)
+    }
+}
+
+/// A picture that is turned or mirrored swings round to its new place instead of jumping there. For the picture centred in its whole room.
+struct Swing: ViewModifier {
+    /// Quarter turns clockwise, and whether the picture is mirrored, as on screen; `aspect` is its shape now.
+    let turns: Int, mirrored: Bool, aspect: CGFloat
+    @State private var to = Swung.Way.zero
+    @State private var at = Swung.Way.zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private struct Pose: Equatable { let turns: Int, mirrored: Bool }
+
+    func body(content: Content) -> some View {
+        content.modifier(Swung(at: at, to: to, aspect: aspect))
+            .onChange(of: Pose(turns: turns, mirrored: mirrored)) { was, now in
+                guard !reduceMotion else { return }
+                if was.mirrored != now.mirrored { to.second += 180 } else { to.first += 90 * Self.quarters(from: was.turns, to: now.turns) }
+                withAnimation(Liquid.frame) { at = to }
+            }
+    }
+    /// The short way round: one back rather than three on.
+    static func quarters(from a: Int, to b: Int) -> Double { let d = ((b - a) % 4 + 4) % 4; return Double(d == 3 ? -1 : d) }
+}
+
+/// `at` runs after `to`: what is between them is the swing still to go. On the way the picture stays as large as the room allows.
+struct Swung: GeometryEffect {
+    typealias Way = AnimatablePair<Double, Double>
+    var at: Way
+    let to: Way, aspect: CGFloat
+    var animatableData: Way { get { at } set { at = newValue } }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let turn = (at.first - to.first) * .pi / 180, flip = (at.second - to.second) * .pi / 180
+        guard abs(turn) > 0.0001 || abs(flip) > 0.0001, size.width > 0, size.height > 0, aspect > 0 else { return ProjectionTransform() }
+        let s = Self.fit(aspect, turned: turn, in: size)
+        var t = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0), lens = CATransform3DIdentity
+        lens.m34 = -1 / (3 * max(size.width, size.height))
+        t = CATransform3DConcat(CATransform3DConcat(CATransform3DMakeRotation(flip, 0, 1, 0), lens), t)
+        t = CATransform3DConcat(CATransform3DMakeRotation(turn, 0, 0, 1), t)
+        t = CATransform3DConcat(CATransform3DMakeScale(s, s, 1), t)
+        return ProjectionTransform(CATransform3DConcat(CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0), t))
+    }
+    /// The scale at which a picture of shape `aspect`, turned by `a`, just fits a room it fits unturned at scale 1.
+    static func fit(_ aspect: CGFloat, turned a: Double, in room: CGSize) -> CGFloat {
+        let c = abs(cos(a)), s = abs(sin(a))
+        return min(room.width / (aspect * c + s), room.height / (aspect * s + c)) / min(room.width / aspect, room.height)
+    }
+}
+
 extension AnyTransition {
     /// One part pushes the last along a rail: in from `edge`, out at the other. For a view whose own frame is clipped. No fade.
     static func rail(from edge: Edge) -> AnyTransition {

@@ -41,6 +41,12 @@ actor FrameImages {
         Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)\(profileKey)" }
     }
 
+    /// The largest picture of this look already in memory: something to show at once while a finer one is made.
+    func inHand(_ id: UUID, recipe: Recipe, source: Source) -> CGImage? {
+        guard let look = key(id, 0, recipe, source)?.dropFirst("\(id.uuidString)-0".count) else { return nil }
+        return memory.filter { $0.key.hasPrefix(id.uuidString) && $0.key.hasSuffix(look) }.values.max { $0.width < $1.width }
+    }
+
     /// "" for an empty list (keys stay as they were); else `tag` and the FNV-1a 64 of the list's sorted-keys JSON (never `hashValue`, which is seeded per launch).
     static func fingerprint<T: Encodable>(_ list: [T], tag: String = "-p") -> String {
         guard !list.isEmpty else { return "" }

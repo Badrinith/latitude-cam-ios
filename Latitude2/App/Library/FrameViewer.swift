@@ -53,7 +53,7 @@ struct FrameViewer: View {
     private var index: Int? { frames.firstIndex { $0.id == current } }
     private var negative: Negative? { index.map { frames[$0] } }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View { page.sideStripHost().grows(from: current ?? rollID) }
 
     @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
@@ -61,13 +61,14 @@ struct FrameViewer: View {
             TabView(selection: $current) {
                 ForEach(frames) { n in
                     FramePage(negative: n, images: images, animates: !reduceMotion) {
-                        withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
+                        ControlHaptics.shared.play(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
                     }
                     .tag(Optional(n.id))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
+            .opens("editing")
             .overlay(alignment: .bottom) {
                 PhotoInfo(negative: negative, isOut: chrome && details, model: model) { if let url = URL(string: "photos-redirect://") { openURL(url) } }
             }
@@ -98,7 +99,7 @@ struct FrameViewer: View {
         .paneSheet(isPresented: $showingNegative) { if let current { NegativeSheet(model: model, id: current).id(current) } }
         .paneSheet(item: $exporting) { e in ExportSheet(model: e.model).recipeNotice().presentationDetents([.large]) }
         .fullScreenCover(item: $editing) { n in
-            EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }.recipeNotice()
+            EditorScreen(negative: n, darkroom: darkroom, images: images) { editing = nil }.recipeNotice().grows(from: "editing", held: true)
         }
     }
 
@@ -202,6 +203,7 @@ struct FrameViewer: View {
                         .buttonStyle(PressStyle(click: .tick))
                         .keyMetal(in: .capsule, interactive: true)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                        .opens("negative")
                         .modifier(BesideBin())
                 }
             }
@@ -221,7 +223,7 @@ struct FrameViewer: View {
     private func delete(_ id: UUID?) {
         guard let id else { return }
         Task {
-            do { try await model.delete(id) }
+            do { try await model.delete(id); ControlHaptics.shared.play(.lockBump) }
             catch { ControlHaptics.shared.play(.refused); failure = "The frame could not be deleted." }
         }
     }
@@ -262,6 +264,8 @@ private struct FramePage: View {
             // The recipe's digest and the chosen source are in the key, so a saved edit or a change of source redraws the picture when the gallery reloads.
             .task(id: key) {
                 guard edge > 0 else { return }
+                // The roll's small picture first, so the page grows with the frame already in it.
+                if image == nil, let small = await images.inHand(n.id, recipe: n.recipe, source: key.source) { image = UIImage(cgImage: small) }
                 let developed = await images.image(n.id, recipe: n.recipe, source: key.source, longEdge: edge)
                 guard !Task.isCancelled else { return }
                 withAnimation(Motion.of(Motion.slide, reduceMotion)) {

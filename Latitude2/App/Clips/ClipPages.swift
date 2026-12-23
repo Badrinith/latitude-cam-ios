@@ -8,7 +8,7 @@ struct ClipsGrid: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
             ForEach(model.clips) { c in
-                NavigationLink(value: GalleryRoute.clip(c.id)) { ClipThumb(clip: c, model: model) }.buttonStyle(PressStyle(click: .tick))
+                NavigationLink(value: GalleryRoute.clip(c.id)) { ClipThumb(clip: c, model: model) }.buttonStyle(PressStyle(click: .tick)).opens(c.id)
             }
         }
     }
@@ -25,7 +25,7 @@ private struct ClipThumb: View {
                     .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.6), in: .capsule).padding(5)
             }
             .clipShape(.rect(cornerRadius: 5)).contentShape(.rect)
-            .task(id: clip) { let made = await model.library.poster(of: clip.id, longEdge: 480); withAnimation(Motion.slide) { image = made } }
+            .task(id: clip) { let made = await model.library.poster(of: clip.id, longEdge: 480); model.stills[clip.id] = made; withAnimation(Motion.slide) { image = made } }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Clip, \(FrameViewer.dateLine(clip.made))").accessibilityValue(ClipModel.time(Int(clip.seconds.rounded()))).accessibilityAddTraits(.isButton)
     }
@@ -61,7 +61,7 @@ struct ClipViewer: View {
         "\(Int(size.width)) × \(Int(size.height)), \(Int(rate)) frames a second" + (bytes.map { ", " + ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "")
     }
 
-    var body: some View { page.sideStripHost() }
+    var body: some View { page.sideStripHost().grows(from: current ?? "") }
 
     private var page: some View {
         VStack(spacing: 0) {
@@ -74,7 +74,7 @@ struct ClipViewer: View {
             TabView(selection: $current) {
                 ForEach(model.clips) { c in
                     ZStack {
-                        Poster(clip: c, model: model)
+                        Poster(clip: c, library: model.library, still: model.stills[c.id])
                         if c.id == shown { ClipPicture(player: player.player) }
                     }
                     .contentShape(.rect).onTapGesture { play() }
@@ -82,6 +82,7 @@ struct ClipViewer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .opens("editing")
             .overlay {
                 GlassKey(name: player.isPlaying ? "Pause" : "Play", action: play) { CameraMark(player.isPlaying ? .pause : .play, size: 26) }.scaleEffect(1.45)
                     .opacity(player.isPlaying || asset == nil ? 0.011 : 1).allowsHitTesting(!player.isPlaying && asset != nil)      // still there for VoiceOver
@@ -126,7 +127,7 @@ struct ClipViewer: View {
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { Button("OK", role: .cancel) {} }
         .sheet(item: $shared) { ShareSheet(urls: [$0.url]).presentationDetents([.medium, .large]) }
         .fullScreenCover(item: $editing) { c in
-            ClipEditor(clip: c, library: model.library) { saved in editing = nil; if saved { Task { await model.loadClips() } } }
+            ClipEditor(clip: c, library: model.library, still: model.stills[c.id]) { saved in editing = nil; if saved { Task { await model.loadClips() } } }.grows(from: "editing", held: true)
         }
     }
 
@@ -144,7 +145,7 @@ struct ClipViewer: View {
             if ProcessInfo.processInfo.environment["LAT2_GALLERY"] == "clipedit", !Self.jumped { Self.jumped = true; editing = clip }
             #endif
             facts = Self.facts(size: source.size, rate: source.rate, bytes: (source.asset as? AVURLAsset).flatMap { try? $0.url.resourceValues(forKeys: [.fileSizeKey]).fileSize })
-        } catch { if !Task.isCancelled { failure = "This clip could not be opened. If it is in iCloud, check the connection." } }
+        } catch { if !Task.isCancelled { ControlHaptics.shared.play(.refused); failure = "This clip could not be opened. If it is in iCloud, check the connection." } }
     }
 
     /// A copy under a plain name: the share sheet reads the file after Photos may have moved its own.
@@ -154,7 +155,7 @@ struct ClipViewer: View {
         Task {
             let to = URL.temporaryDirectory.appendingPathComponent("Film-Prograph \(FrameViewer.dateLine(clip.made).replacingOccurrences(of: ":", with: ".")).mov")
             let done = await Task.detached { try? FileManager.default.removeItem(at: to); return (try? FileManager.default.copyItem(at: from, to: to)) != nil }.value
-            if done { shared = Shared(url: to) } else { failure = "The clip could not be shared. Free some storage and try again." }
+            if done { shared = Shared(url: to) } else { ControlHaptics.shared.play(.refused); failure = "The clip could not be shared. Free some storage and try again." }
         }
     }
 
@@ -163,18 +164,18 @@ struct ClipViewer: View {
         guard let clip else { return }
         player.pause()
         Task {
-            do { if try await model.library.delete(clip: clip.id) { await model.loadClips() } }
+            do { if try await model.library.delete(clip: clip.id) { ControlHaptics.shared.play(.lockBump); await model.loadClips() } }
             catch { ControlHaptics.shared.play(.refused); failure = "The clip could not be deleted." }
         }
     }
 }
 
-private struct Poster: View {
-    let clip: Clip, model: GalleryModel
+struct Poster: View {
+    let clip: Clip, library: PhotoLibrary, still: CGImage?
     @State private var image: CGImage?
     var body: some View {
-        ZStack { Color.clear; if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() } }
-            .task(id: clip) { image = await model.library.poster(of: clip.id, longEdge: 1200) }
+        ZStack { Color.clear; if let image = image ?? still { Image(decorative: image, scale: 1).resizable().scaledToFit() } }
+            .task(id: clip) { image = await library.poster(of: clip.id, longEdge: 1200) }
             .accessibilityHidden(true)
     }
 }
