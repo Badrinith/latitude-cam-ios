@@ -95,7 +95,7 @@ struct ToolGlyph: View, Equatable {
             let r = 2.4 + 5 * v
             line("O12 12 9 " + (0..<6).map { i in let a = Double(i) * .pi / 3; return "\(i == 0 ? "M" : "L")\(f(12 + r * cos(a))) \(f(12 + r * sin(a)))" }.joined(separator: " ") + " Z")
         case .straighten: line("M2 12 L22 12", 0.45); var d = c; d.translateBy(x: 12, y: 12); d.rotate(by: .degrees(v * 45)); d.translateBy(x: -12, y: -12); d.stroke(Mark.path("R4 5.4 16 13.2 2"), with: ink, lineWidth: 1.5)
-        case .shape: let w = 16 * max(0.3, v); line("R\(f(12 - w / 2)) 4 \(f(w)) 16 1.8")      // v: width over height
+        case .shape: let w = 16 * min(1, max(0.3, v)), h = 16 / max(1, v); line("R\(f(12 - w / 2)) \(f(12 - h / 2)) \(f(w)) \(f(h)) 1.8")      // v: width over height
         case .vertical: let a = 3 * max(0, -v), b = 3 * max(0, v); line("M\(f(5 + a)) 5 L\(f(19 - a)) 5 L\(f(19 - b)) 19 L\(f(5 + b)) 19 Z"); line("M10 10.4 L12 8.4 L14 10.4 M10 13.6 L12 15.6 L14 13.6")
         case .horizontal: let a = 3 * max(0, v), b = 3 * max(0, -v); line("M5 \(f(5 + a)) L5 \(f(19 - a)) L19 \(f(19 - b)) L19 \(f(5 + b)) Z"); line("M10.4 10 L8.4 12 L10.4 14 M13.6 10 L15.6 12 L13.6 14")
         case .distortion: let k = 5 * v; line("M5 5 Q12 \(f(5 - k)) 19 5 Q\(f(19 + k)) 12 19 19 Q12 \(f(19 + k)) 5 19 Q\(f(5 - k)) 12 5 5 Z"); line("M12 5 L12 19 M5 12 L19 12", 0.5)

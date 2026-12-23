@@ -45,7 +45,7 @@ private struct NoticeCard: View {
                 Text("OK").font(.body.weight(.semibold)).foregroundStyle(ControlStyle.text)
                     .frame(minWidth: ControlStyle.keySide, minHeight: ControlStyle.keySide).contentShape(.capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle(click: .keyClick))
             .keyMetal(in: .capsule, interactive: true)
         }
         .padding(16)

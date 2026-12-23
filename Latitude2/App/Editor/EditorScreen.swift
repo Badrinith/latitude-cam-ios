@@ -27,14 +27,13 @@ struct EditorScreen: View {
     @State private var saving = false
     @State private var savedInLatitude = false       // the frame is written; only Photos is still answering
     @State private var closed = false
-    @State private var discarding = false
     @State private var filmSheet = false             // debug screenshots only (LAT2_FILMSHEET)
     @State private var notice: String?               // saved, but not in Photos: said before closing
     @State private var failure: String?
     @State private var thumbnailsFor: Recipe?        // the recipe, film aside, they were rendered for
     @State private var hand = Preferences.hand
     @State private var spin = DialSpin()
-    @State private var arrived = false
+    @State private var still: CGImage?          // the gallery's picture, until the editor's own is developed
     @State private var line: String?                 // said over the photo for a moment
     @State private var busy = false                  // something is being worked out from the photo
     @State private var glide = Ticker()              // the photo on its way to the recipe
@@ -118,7 +117,8 @@ struct EditorScreen: View {
         .background(Color.black.ignoresSafeArea())
         .tint(.accent)
         .task(id: longEdge) { await open() }
-        .onAppear { withAnimation(Motion.of(Liquid.spring(150, 17), reduceMotion)) { arrived = true } }
+        .task { still = await images.inHand(negative.id, recipe: negative.recipe, source: Source.chosen(for: negative)) }
+        .onChange(of: asShot != nil) { _, open in if open { feel(.lockBump) } }
         .onChange(of: model.shown) { old, new in follow(old, new) }
         .onChange(of: overlaid) { show() }
         // A Subject mask added (from Area, a paste, a look) asks for the subject matte; it is found once per session.
@@ -156,7 +156,7 @@ struct EditorScreen: View {
         }
     }
 
-    private static func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
+    static func reserved(_ geo: GeometryProxy) -> (CGRect?, [CGRect]) {
         if #available(iOS 27.1, *) {
             return (geo.reservedRegions(kind: .division).first?.frame, geo.reservedRegions(kind: .occlusion).map(\.frame))
         }
@@ -323,7 +323,7 @@ struct EditorScreen: View {
         return ZStack(alignment: .topLeading) {
             picture(now, part, all)
                 .modifier(Leaning(spin: spin, on: tab != .frame))
-                .scaleEffect(saving ? 0.93 : arrived || reduceMotion ? 1 : 0.9).opacity(arrived ? 1 : 0)
+                .scaleEffect(saving && !reduceMotion ? 0.93 : 1)
                 .animation(Motion.of(Liquid.spring(240, 18), reduceMotion), value: saving)
                 .place(layout.picture)
             if tab != nil, ready {
@@ -338,11 +338,15 @@ struct EditorScreen: View {
                     .place(layout.strip)
                     .transition(.asymmetric(insertion: .identity, removal: reduceMotion ? .opacity : .offset(x: -70).combined(with: .opacity)))
             }
-            LiquidBar(tab: tab, inside: folder != nil, item: now, part: part, spin: spin, area: area.map { AreaWords.symbol($0.kind) }, changed: changedTabs,
+            LiquidBar(tabs: EditorTab.docked, tab: tab, inside: folder != nil, item: now, part: part, spin: spin, side: BarSide(mark: area.map { AreaWords.symbol($0.kind) } ?? .area, name: "Area", hint: "Chooses the part of the photo the edits are for.",
+                                                                                                               lit: area != nil) { go(tab == .area ? nil : .area) }, changed: changedTabs,
                       rise: Self.rise(layout), standing: layout.standing, go: go)
                 .disabled(!ready)
+                .arrives(asShot != nil, from: layout.standing ? CGSize(width: layout.bar.midX < layout.picture.midX ? -90 : 90, height: 0) : CGSize(width: 0, height: 90))
                 .place(layout.bar)
-            keys(ready, standing: layout.standing).modifier(Quiet(spin: spin)).place(layout.keys)
+            EditorKeys(standing: layout.standing, ready: ready, saving: saving, canSave: !failed, canClose: !saving || savedInLatitude, asks: model.changed && !savedInLatitude, keeps: "The frame keeps its last saved look.",
+                       canUndo: model.canUndo, canRedo: model.canRedo, undo: { spin.finish(); model.undo() }, redo: { spin.finish(); model.redo() }, close: close, done: done)
+                .modifier(Quiet(spin: spin)).place(layout.keys)
             if let line {
                 Text(line).font(.system(size: 15, weight: .medium)).multilineTextAlignment(.center).foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -359,49 +363,9 @@ struct EditorScreen: View {
     }
 
     /// Over the tools, or on the open Duo sideways onto the photo beside them, clear of the finger.
-    private static func rise(_ l: EditorLayout) -> CGSize {
+    static func rise(_ l: EditorLayout) -> CGSize {
         if l.standing { return CGSize(width: l.bar.midX > l.words.midX ? l.words.minX - 110 - l.bar.midX : l.words.maxX + 110 - l.bar.midX, height: 0) }
         return CGSize(width: 0, height: -(l.twoPanes ? min(200, (l.bar.minY - l.keys.maxY) / 2 + 30) : 192))
-    }
-
-    private func keys(_ ready: Bool, standing: Bool) -> some View {
-        GlassEffectContainer(spacing: 6) {
-            (standing ? AnyLayout(VStackLayout(spacing: EditorLayout.keyGap)) : AnyLayout(HStackLayout(spacing: 10))) {
-                key(.close, "Close") { if model.changed && !savedInLatitude { discarding = true } else { close() } }
-                    // On the key, so the question points at the key that asked it.
-                    .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
-                        Button("Discard Edits", role: .destructive, action: close)
-                    } message: {
-                        Text("The frame keeps its last saved look.")
-                    }
-                    .disabled(saving && !savedInLatitude)
-                if standing { doneKey.disabled(saving || failed) } else { Spacer(minLength: 0) }        // standing, Save is far from the tools
-                // Undo and Redo come out of Save when there is something to take back.
-                if model.canUndo { key(.undo, "Undo") { spin.finish(); model.undo() }.disabled(!ready).transition(slid(standing)) }
-                if model.canRedo { key(.redo, "Redo") { spin.finish(); model.redo() }.disabled(!ready).transition(slid(standing)) }
-                if standing { Spacer(minLength: 0) } else { doneKey.disabled(saving || failed) }
-            }
-        }
-        .animation(Motion.of(Liquid.key, reduceMotion), value: model.canUndo).animation(Motion.of(Liquid.key, reduceMotion), value: model.canRedo)
-    }
-    private func slid(_ standing: Bool) -> AnyTransition { reduceMotion ? .opacity : .offset(x: standing ? 0 : 54, y: standing ? -50 : 0).combined(with: .opacity) }
-
-    private func key(_ m: Mark, _ label: String, _ act: @escaping () -> Void) -> some View {
-        Button { feel(.keyClick); act() } label: { CameraMark(m, size: 20).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(.circle) }
-            .buttonStyle(PressStyle())
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel(label)
-    }
-
-    /// Save, the one lit key: the edit goes to the frame (and Photos), then the editor closes.
-    private var doneKey: some View {
-        Button(action: done) {
-            Group { if saving { ProgressView().tint(Color.onAccent) } else { CameraMark(.check, size: 20) } }
-                .foregroundStyle(Color.onAccent).frame(width: 44, height: 44).contentShape(.circle)
-        }
-        .buttonStyle(PressStyle())
-        .glassEffect(.regular.tint(.accentFill).interactive(), in: .circle)
-        .accessibilityLabel(saving ? "Saving" : "Save")
     }
 
     // MARK: The photo
@@ -413,6 +377,7 @@ struct EditorScreen: View {
             ZStack(alignment: .topLeading) { overPicture(now, part, all) }
                 .aspectRatio(liveAspect, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(Swing(turns: model.shown.crop.quarterTurns, mirrored: model.shown.crop.flipped, aspect: liveAspect))
             pictureNotes
         }
     }
@@ -456,7 +421,7 @@ struct EditorScreen: View {
                 .multilineTextAlignment(.center).padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if asShot == nil {
-            ProgressView().tint(Color.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack { if let still { Image(decorative: still, scale: 1).resizable().scaledToFit() }; ProgressView().tint(Color.white) }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if model.comparing, asShot != nil {
             // Held: the photo says what it is showing.
@@ -468,9 +433,61 @@ struct EditorScreen: View {
 }
 
 /// What steps back while the dial turns, so only the photo and the figure are left.
-private struct Quiet: ViewModifier {
+struct Quiet: ViewModifier {
     let spin: DialSpin
     func body(content: Content) -> some View {
         content.opacity(spin.turning ? 0.12 : 1).animation(.easeOut(duration: 0.2), value: spin.turning)
+    }
+}
+
+/// Close at one end, Save at the other; Undo and Redo come out of Save when there is something to take back.
+struct EditorKeys: View {
+    let standing: Bool, ready: Bool, saving: Bool, canSave: Bool, canClose: Bool
+    /// Closing would lose something: it asks first, and says what `keeps`.
+    let asks: Bool, keeps: String
+    let canUndo: Bool, canRedo: Bool
+    let undo: () -> Void, redo: () -> Void, close: () -> Void, done: () -> Void
+    @State private var discarding = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.feel) private var feel
+
+    var body: some View {
+        GlassEffectContainer(spacing: 6) {
+            (standing ? AnyLayout(VStackLayout(spacing: EditorLayout.keyGap)) : AnyLayout(HStackLayout(spacing: 10))) {
+                key(.close, "Close") { if asks { discarding = true } else { close() } }
+                    // On the key, so the question points at the key that asked it.
+                    .confirmationDialog("Discard your edits?", isPresented: $discarding, titleVisibility: .visible) {
+                        Button("Discard Edits", role: .destructive, action: close)
+                    } message: {
+                        Text(keeps)
+                    }
+                    .disabled(!canClose)
+                if standing { doneKey } else { Spacer(minLength: 0) }        // standing, Save is far from the tools
+                if canUndo { key(.undo, "Undo", undo).disabled(!ready).transition(slid) }
+                if canRedo { key(.redo, "Redo", redo).disabled(!ready).transition(slid) }
+                if standing { Spacer(minLength: 0) } else { doneKey }
+            }
+        }
+        .animation(Motion.of(Liquid.key, reduceMotion), value: canUndo).animation(Motion.of(Liquid.key, reduceMotion), value: canRedo)
+    }
+    private var slid: AnyTransition { reduceMotion ? .opacity : .offset(x: standing ? 0 : 54, y: standing ? -50 : 0).combined(with: .opacity) }
+
+    private func key(_ m: Mark, _ label: String, _ act: @escaping () -> Void) -> some View {
+        Button { feel(.keyClick); act() } label: { CameraMark(m, size: 20).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(.circle) }
+            .buttonStyle(PressStyle())
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(label)
+    }
+
+    /// Save, the one lit key: the edit goes to Photos, then the editor closes.
+    private var doneKey: some View {
+        Button(action: done) {
+            Group { if saving { ProgressView().tint(Color.onAccent) } else { CameraMark(.check, size: 20) } }
+                .foregroundStyle(Color.onAccent).frame(width: 44, height: 44).contentShape(.circle)
+        }
+        .buttonStyle(PressStyle())
+        .glassEffect(.regular.tint(.accentFill).interactive(), in: .circle)
+        .accessibilityLabel(saving ? "Saving" : "Save")
+        .disabled(saving || !canSave)
     }
 }

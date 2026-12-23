@@ -163,7 +163,7 @@ struct RollView: View {
                     Button { if !selected.insert(n.id).inserted { selected.remove(n.id) } } label: { cell(n, number: i + 1) }
                         .buttonStyle(PressStyle(click: .tick))
                 } else {
-                    NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }
+                    NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }.opens(n.id)
                         .buttonStyle(PressStyle(click: .tick))
                 }
             }

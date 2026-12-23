@@ -25,6 +25,13 @@ struct Dial {
     var isList = false
     /// The colours the value runs through, in the marks.
     var tints: [Color] = []
+
+    /// A few named settings, each a stop on the dial. `home` is where a reset goes.
+    static func list(_ label: String, _ names: [String], at i: Int, home: Int = 0, begin: @escaping () -> Void, end: @escaping () -> Void, isLive: @escaping () -> Bool, go: @escaping (Int) -> Void) -> Dial {
+        let n = max(1, names.count - 1), to = { (j: Int) in go(min(names.count - 1, max(0, j))) }
+        return Dial(label: label, readout: names[i], position: Double(i) / Double(n), origin: Double(home) / Double(n), begin: begin, move: { to(Int(($0 * Double(n)).rounded())) }, end: end,
+                    reset: { end(); to(home) }, adjust: { to(i + $0) }, changed: i != home, isLive: isLive, run: 74 * CGFloat(n), marks: n, every: 1, isList: true)
+    }
 }
 
 /// Calls `step` with the seconds since the last frame until it returns false.

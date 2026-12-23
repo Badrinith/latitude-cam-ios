@@ -16,6 +16,9 @@ struct RollsList: View {
     @State private var exporting: ExportModel?
     @State private var importModel: ImportModel
     @State private var picking = false
+    @Namespace private var names
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var openURL
 
     init(model: GalleryModel, images: FrameImages, darkroom: Darkroom, onCamera: @escaping () -> Void, onSettings: (() -> Void)? = nil) {
         self.model = model; self.images = images; self.darkroom = darkroom; self.onCamera = onCamera; self.onSettings = onSettings
@@ -40,7 +43,8 @@ struct RollsList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header.padding(.bottom, 14)
-                if !model.rolls.isEmpty { grid }
+                if model.showsClips { ClipsGrid(model: model, columns: GalleryScreen.columns(width: width)).transition(page(.trailing)) }
+                else if !model.rolls.isEmpty { grid.transition(page(.leading)) }
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
@@ -65,8 +69,15 @@ struct RollsList: View {
         .safeAreaInset(edge: .bottom) { if selecting { exportBar.transition(reduceMotion ? .opacity : .move(edge: .bottom)) } }
         .animation(Motion.of(Motion.slide, reduceMotion), value: selecting)
         .animation(Motion.of(Motion.key, reduceMotion), value: selected)
+        .animation(Motion.of(Motion.slide, reduceMotion), value: model.showsClips)
+        .animation(Motion.of(Motion.slide, reduceMotion), value: model.rolls.map(\.id))
+        .animation(Motion.of(Motion.slide, reduceMotion), value: model.clips.map(\.id))
+        .animation(Motion.of(Motion.slide, reduceMotion), value: importModel.line)
+        .task(id: phase) { if phase == .active { await model.loadClips() } }          // Photos may have changed meanwhile
         .overlay {
-            if model.loaded, model.rolls.isEmpty {
+            if model.showsClips {
+                if model.clipsLoaded, model.clips.isEmpty { noClips }
+            } else if model.loaded, model.rolls.isEmpty {
                 EmptyState(symbol: .film, title: "No rolls yet", message: "Take a picture and it lands here, with its negative.",
                            action: "Open camera", perform: onCamera,
                            second: ("Import photos", { if !importModel.busy { picking = true } }))
@@ -84,9 +95,11 @@ struct RollsList: View {
         HStack(spacing: 8) {
             BarGlyph(symbol: .camera, label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
-            BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }
-                .disabled(importModel.busy)
-            if !model.rolls.isEmpty {
+            if !model.showsClips {
+                BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }
+                    .disabled(importModel.busy)
+            }
+            if !model.showsClips, !model.rolls.isEmpty {
                 SelectKey(selecting: selecting, hint: "Choose rolls to export.") { selecting.toggle(); selected = [] }
             }
             if let onSettings { BarGlyph(symbol: .settings, label: "Settings", action: onSettings) }
@@ -96,9 +109,30 @@ struct RollsList: View {
 
     private var header: some View {
         HStack(alignment: .lastTextBaseline) {
-            Text("Rolls").font(GalleryStyle.title).foregroundStyle(ControlStyle.text).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 20) { word("Rolls", clips: false); word("Clips", clips: true) }.padding(.vertical, -6)
             Spacer(minLength: 8)
             if selecting { SelectedCount(n: selected.count) }
+        }
+    }
+
+    /// A page's name: the one shown is white, with the red line that slides between them.
+    private func word(_ name: String, clips: Bool) -> some View {
+        let on = model.showsClips == clips
+        return Button { feel(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion)) { model.showsClips = clips; selecting = false; selected = [] } } label: {
+            Text(name).font(GalleryStyle.title).foregroundStyle(on ? ControlStyle.text : ControlStyle.muted).frame(minHeight: 44)
+                .overlay(alignment: .bottom) { if on { Capsule().fill(Color.accent).frame(height: 2).matchedGeometryEffect(id: "page", in: names) } }
+                .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? [.isHeader, .isSelected] : .isHeader)
+    }
+    private func page(_ edge: Edge) -> AnyTransition { reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity) }
+
+    @ViewBuilder private var noClips: some View {
+        if model.photosAccess == .refused, let settings = URL(string: UIApplication.openSettingsURLString) {
+            EmptyState(symbol: .video, title: "Clips are in Photos", message: "Film-Prograph keeps clips in your Photos library, and needs access to show them.", action: "Open Settings") { openURL(settings) }
+        } else {
+            EmptyState(symbol: .video, title: "No clips yet", message: "Switch the camera to video and film one. It lands here.", action: "Open camera", perform: onCamera)
         }
     }
 
@@ -110,7 +144,7 @@ struct RollsList: View {
                     Button { if !selected.insert(roll.id).inserted { selected.remove(roll.id) } } label: { card(roll) }
                         .buttonStyle(PressStyle(click: .tick))
                 } else {
-                    NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }
+                    NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }.opens(roll.id)
                         .buttonStyle(PressStyle(click: .tick))
                 }
             }

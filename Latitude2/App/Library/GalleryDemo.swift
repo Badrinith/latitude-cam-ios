@@ -62,6 +62,8 @@ struct GalleryDemo: View {
             try await darkroom.store.add(n, files: [.processed: card], moving: true)
             first = first ?? n
         }
+        // LAT2_CLIPS=/a.mov:/b.mov on this Mac become the clips, the first the oldest.
+        for path in (ProcessInfo.processInfo.environment["LAT2_CLIPS"] ?? "").split(separator: ":") { try? await library.save(video: URL(filePath: String(path))) }
         guard let first else { throw CocoaError(.fileNoSuchFile) }
         // A few recipes for the recipes sheet; the first is the frame's own look, so it shows as applied.
         // The last two as if sent by someone, for the Shared chip.

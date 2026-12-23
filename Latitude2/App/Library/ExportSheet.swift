@@ -82,6 +82,10 @@ struct ExportSheet: View {
         }
         .smokedSheet()
         .task { await model.loadSize() }
+        .onChange(of: busy) { _, on in
+            guard !on else { return }
+            switch model.state { case .finished: ControlHaptics.shared.play(.shutterSnap); case .failed: ControlHaptics.shared.play(.refused); default: break }
+        }
         .onDisappear { model.cancel() }
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
             if let shared { ShareSheet(urls: shared).recipeNotice().presentationDetents([.medium, .large]).ignoresSafeArea() }
@@ -123,19 +127,22 @@ struct ExportSheet: View {
         .animation(Motion.of(Motion.slide, reduceMotion), value: busy)
     }
 
+    /// A choice from a menu: felt, and the row's words change over to it.
+    private func pick(_ set: () -> Void) { ControlHaptics.shared.play(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion), set) }
+
     private var options: some View {
         VStack(spacing: 0) {
             Menu {
                 ForEach(model.destination.formats, id: \.self) { f in
-                    Button(Self.formatLine(model.destination, f)) { model.options.format = f }
+                    Button(Self.formatLine(model.destination, f)) { pick { model.options.format = f } }
                 }
             } label: { row("Format", Self.formatLine(model.destination, model.options.format), menu: true) }
                 .disabled(busy)
             hairline
             if model.destination == .web {
                 Menu {
-                    Button(Self.sizeText(longEdge: 2048, megapixels: nil)) { model.options.longEdge = 2048 }
-                    Button(Self.sizeText(longEdge: nil, megapixels: model.megapixels)) { model.options.longEdge = nil }
+                    Button(Self.sizeText(longEdge: 2048, megapixels: nil)) { pick { model.options.longEdge = 2048 } }
+                    Button(Self.sizeText(longEdge: nil, megapixels: model.megapixels)) { pick { model.options.longEdge = nil } }
                 } label: { row("Size", Self.sizeText(longEdge: model.options.longEdge, megapixels: model.megapixels), menu: true) }
                     .disabled(busy)
             } else {
@@ -143,15 +150,15 @@ struct ExportSheet: View {
             }
             hairline
             Menu {
-                Button("Keep hue") { model.options.fit = .keepHue }
-                Button("Clip") { model.options.fit = .clip }
+                Button("Keep hue") { pick { model.options.fit = .keepHue } }
+                Button("Clip") { pick { model.options.fit = .clip } }
             } label: { row("Fit colours", model.options.fit == .keepHue ? "Keep hue" : "Clip", menu: true) }
                 .disabled(busy)
             if model.hasPlace {
                 hairline
                 Menu {
-                    Button("Included") { model.options.place = true }
-                    Button("Left out") { model.options.place = false }
+                    Button("Included") { pick { model.options.place = true } }
+                    Button("Left out") { pick { model.options.place = false } }
                 } label: { row("Location", model.options.place ? "Included" : "Left out", menu: true) }
                     .disabled(busy)
             }

@@ -227,7 +227,7 @@ struct NegativeSheet: View {
                     .keyMetal(in: .capsule)
             }
             Menu {
-                Picker("Develop from", selection: Binding(get: { chosen }, set: { if $0 != chosen { develop($0) } })) {
+                Picker("Develop from", selection: Binding(get: { chosen }, set: { if $0 != chosen { ControlHaptics.shared.play(.fullStop); develop($0) } })) {
                     ForEach(sources, id: \.self) { Text(Self.name($0)).tag($0) }
                 }
             } label: {
@@ -254,7 +254,7 @@ struct NegativeSheet: View {
             if p.present && p.layer != nil {
                 // A kept layer is on; switching it off asks first. A layer that can't go stays lit, as the board draws it,
                 // but takes no touch (a disabled toggle would grey the red); its line says why.
-                Toggle(p.title, isOn: Binding(get: { doomed?.id != p.id }, set: { if !$0, p.canSwitchOff { doomed = p } }))
+                Toggle(p.title, isOn: Binding(get: { doomed?.id != p.id }, set: { if !$0, p.canSwitchOff { ControlHaptics.shared.play(.tick); doomed = p } }))
                     .labelsHidden().tint(.accent)
                     .allowsHitTesting(p.canSwitchOff)
                     .accessibilityHint(p.canSwitchOff ? "" : "This layer can't be removed.")

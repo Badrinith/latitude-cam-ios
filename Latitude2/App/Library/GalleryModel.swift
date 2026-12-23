@@ -54,6 +54,20 @@ struct GalleryRoll: Identifiable, Equatable {
         yearDates.dateFormat = "d MMM yyyy"; yearDates.locale = locale; yearDates.timeZone = timeZone
     }
 
+    // MARK: Clips
+
+    /// The page the gallery is on: the clips, or the rolls.
+    var showsClips = false
+    /// The videos in the album, newest first.
+    private(set) var clips: [Clip] = []
+    private(set) var clipsLoaded = false
+    /// The pictures the grid has drawn, so a page can grow with one already in it.
+    @ObservationIgnored var stills: [String: CGImage] = [:]
+    var library: PhotoLibrary { darkroom.library }
+    func loadClips() async { clips = await library.movies(); clipsLoaded = true }
+
+    // MARK: Rolls
+
     func load() async {
         generation += 1
         let mine = generation
@@ -143,9 +157,11 @@ struct GalleryRoll: Identifiable, Equatable {
         return url
     }
 
-    func delete(_ id: UUID) async throws {
+    /// `gone` runs once it is deleted, before the roll shows it.
+    func delete(_ id: UUID, gone: () async -> Void = {}) async throws {
         try await darkroom.store.delete(id)
         await images.forget(id)
+        await gone()
         await load()
     }
 

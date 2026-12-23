@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The moving examples of the tour and the guide.
 enum Demo: Hashable {
-    case film, edge, auto, focus, shutter, video, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
+    case film, edge, auto, focus, shutter, mode, video, watch, clip, info, pages, timer, lens, helpers, button, duo, roll, look, export, ask, mark, edit(Lesson)
 }
 
 /// One of them: it plays by itself while it is up, until a finger takes it over; from then on it is the finger's.
@@ -27,7 +27,12 @@ struct TourDemo: View {
         case .auto: AutoDemo(u: u)
         case .focus: FocusDemo(u: u)
         case .shutter: ShutterDemo(u: u)
+        case .mode: ModeDemo(u: u)
         case .video: VideoDemo(u: u)
+        case .watch: WatchDemo(u: u)
+        case .info: InfoDemo(u: u)
+        case .pages: PagesDemo(u: u)
+        case .clip: ClipDemo(u: u)
         case .timer: TimerDemo(u: u)
         case .lens: LensDemo(u: u)
         case .helpers: HelpersDemo(u: u)
@@ -415,6 +420,35 @@ private struct MarkDemo: View {
 // MARK: Video
 
 /// A clip being filmed: the dish draws in to a square, the frame is edged in red and its time runs. A tap starts and stops it.
+/// A clip being cut: the red ends of its film close in, and the picture and the time follow.
+private struct ClipDemo: View {
+    let u: CGFloat
+    @State private var cut = false
+    @State private var taken = false
+    @Environment(\.feel) private var feel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let wide = 272 * u, from = cut ? 0.22 : 0, to = cut ? 0.7 : 1
+        VStack(spacing: 18 * u) {
+            Shot(film: "ember-400", radius: 6).frame(width: 256 * u, height: 144 * u)
+                .overlay(alignment: .bottom) { Text(cut ? "0:06" : "0:12").font(.system(size: 14 * u, weight: .semibold)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(.white).padding(8 * u) }
+            Button { taken = true; pull(); feel(.tick) } label: {
+                HStack(spacing: 0) { ForEach(0..<6, id: \.self) { _ in Shot(film: "ember-400", radius: 0).frame(width: wide / 6, height: 48 * u).clipped() } }
+                    .overlay { HStack(spacing: 0) { Color.black.opacity(0.65).frame(width: wide * from); Spacer(minLength: 0); Color.black.opacity(0.65).frame(width: wide * (1 - to)) } }
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 6 * u).strokeBorder(Film.red, lineWidth: 4 * u).frame(width: wide * (to - from)).offset(x: wide * from)
+                    }
+                    .clipShape(.rect(cornerRadius: 6 * u)).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel(cut ? "Whole clip" : "Cut the clip")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .plays(!taken, every: 2.4) { pull() }
+    }
+    private func pull() { withAnimation(Motion.of(Motion.slide, reduceMotion)) { cut.toggle() } }
+}
+
 private struct VideoDemo: View {
     let u: CGFloat
     @State private var rolls = false

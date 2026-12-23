@@ -40,15 +40,17 @@ final class FilmLayoutTests: XCTestCase {
             // Nothing round the button lies on the film, on another key, or off the screen: a finger on the film never finds the shutter.
             func round(_ c: CGPoint, _ d: CGFloat) -> CGRect { CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d) }
             let shutter = round(l.shutter, 82 * l.scale), keys = [FilmLayout.Key.auto, .all, .last, .flip].map { round(l.place($0), 44) }
-            for (i, k) in (keys + [shutter]).enumerated() {
+            XCTAssertGreaterThanOrEqual(min(l.mode.width, l.mode.height), 44, what); XCTAssertGreaterThanOrEqual(max(l.mode.width, l.mode.height), 88, what)
+            for (i, k) in (keys + [shutter, l.mode]).enumerated() {
                 XCTAssertTrue(all.contains(k), "\(what) key \(i) \(k)"); XCTAssertFalse(k.intersects(l.band), "\(what) key \(i)"); XCTAssertFalse(k.intersects(p), what)
                 XCTAssertLessThanOrEqual(k.maxY, s.size.height - s.safe.bottom, "\(what) key \(i)")
                 for b in s.blocked { XCTAssertFalse(k.intersects(b), "\(what) key \(i)") }
-                for other in (keys + [shutter]).dropFirst(i + 1) { XCTAssertFalse(k.intersects(other), "\(what) key \(i)") }
+                for other in (keys + [shutter, l.mode]).dropFirst(i + 1) { XCTAssertFalse(k.intersects(other), "\(what) key \(i)") }
             }
             for j in 0..<6 {     // the bead on every lens
                 let a = LensRing.angle(Double(j), of: 6) * .pi / 180, bead = round(CGPoint(x: l.shutter.x + l.lensRadius * sin(a), y: l.shutter.y - l.lensRadius * cos(a)), 40)
                 XCTAssertFalse(bead.intersects(l.band), "\(what) lens \(j)"); XCTAssertTrue(all.contains(bead), "\(what) lens \(j)")
+                XCTAssertFalse(bead.intersects(l.mode), "\(what) lens \(j)")
                 for k in keys { XCTAssertGreaterThan(hypot(k.midX - bead.midX, k.midY - bead.midY), 40, "\(what) lens \(j)") }
             }
             if s.size.width > 600 { XCTAssertEqual(l.shutter.x > s.size.width / 2, hand == .right, what) }      // at the thumb on the open Duo

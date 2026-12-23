@@ -51,6 +51,7 @@ struct CameraScreen: View {
     private let capture: CaptureModel?               // nil until the store is open and started: the shutter refuses until then
     private let captureFailed: Bool                  // the store or GPU could not be opened
     private let gallery: GalleryModel?, images: FrameImages?   // nil until capture is open
+    @Namespace private var pagesSpace                // the gallery, the editor and settings grow out of the keys that open them
     @State private var cover: Cover?                 // the gallery, the editor or settings, over the camera
     @State private var tap: AmbientTap?             // made once, on first appearance
     @State private var status: FeedStatus
@@ -162,8 +163,9 @@ struct CameraScreen: View {
                     }
                 }
             }
-            .recipeNotice()
+            .recipeNotice().grows(from: c.id, held: c.id == "edit")
         }
+        .environment(\.pages, pagesSpace)
     }
 
     private var followed: some View {
@@ -238,6 +240,7 @@ struct CameraScreen: View {
     /// A page closed: the camera starts again. A delete in the gallery may have taken a shot still waiting to develop, so the queue is
     /// looked at again. Settings may have asked for the tour again.
     private func reopen() {
+        ControlHaptics.shared.play(.lockBump)
         frontScreen = Preferences.frontScreen
         hdr = Preferences.hdrOnScreen
         deck?.read(); deck?.front = frontScreen
@@ -246,7 +249,7 @@ struct CameraScreen: View {
         guard !firstRun, UIApplication.shared.applicationState == .active else { return }   // coming back to the app, or the tour's end, starts it instead
         if let tap { begin(tap) }
         if let capture { Task { await capture.resume() } }
-        Task { await fillReel() }
+        Task { await fillReel(); await deck?.findClip(again: true) }
         runHomeAction()
     }
 
@@ -321,7 +324,7 @@ struct CameraScreen: View {
         guard isFree(), let capture else { return }
         Task {
             if let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == shot.id }) { open(.edit(n)) }
-            else { open(.gallery(start: .roll(shot.roll))) }
+            else { gallery?.showsClips = false; open(.gallery(start: .roll(shot.roll))) }
         }
     }
 
@@ -369,6 +372,10 @@ struct CameraScreen: View {
         if let deck {
             deck.capture = capture; deck.stock = loadedStock; deck.load = load
             deck.preview = { [renderer] in renderer.recipe = CaptureModel.liveRecipe($0) }
+            deck.newestClip = { [library = capture.darkroom.library] in
+                guard let clip = await library.movies().first else { return nil }
+                return await library.poster(of: clip.id, longEdge: 256)
+            }
             deck.setFront = { frontScreen = $0; Preferences.frontScreen = $0 }
         }
         capture.bins = { [renderer] in renderer.reading.bins }
@@ -466,7 +473,7 @@ struct CameraScreen: View {
                 FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: slim ? layout.drop : 0), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
             }
             FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, edit: edit,
-                       openRoll: { frame in open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
+                       openRoll: { frame in gallery?.showsClips = deck.films; open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(CameraControlButton(deck: deck, feed: source as? CameraFeed))

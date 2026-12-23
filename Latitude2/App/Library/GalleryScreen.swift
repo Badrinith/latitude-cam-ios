@@ -7,6 +7,7 @@ enum GalleryRoute: Hashable {
     case roll(UUID)
     case frame(roll: UUID, frame: UUID)
     case negative(UUID)
+    case clip(String)
 }
 
 /// The gallery: every roll as a card, a roll as a contact sheet, one frame full size, and that frame's negative.
@@ -14,6 +15,8 @@ struct GalleryScreen: View {
     private let model: GalleryModel, images: FrameImages, darkroom: Darkroom, onClose: () -> Void
     private let onSettings: (() -> Void)?
     @State private var path: [GalleryRoute] = []
+    @Namespace private var pages
+    @Environment(\.feel) private var feel
 
     /// `onSettings`: shows the Settings key on the rolls; it is left out without one.
     /// `start`: a place to open on top of the rolls, such as the frame just taken.
@@ -35,19 +38,24 @@ struct GalleryScreen: View {
             RollsList(model: model, images: images, darkroom: darkroom, onCamera: onClose, onSettings: onSettings)
                 .navigationDestination(for: GalleryRoute.self) { route in
                     switch route {
-                    case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back)
+                    case .roll(let id): RollView(model: model, images: images, darkroom: darkroom, rollID: id, onBack: back).grows(from: id)
                     case .frame(let roll, let frame):
                         FrameViewer(model: model, images: images, darkroom: darkroom, rollID: roll, start: frame)
-                    case .negative(let id): NegativeSheet(model: model, id: id)
+                    case .negative(let id): NegativeSheet(model: model, id: id).grows(from: "negative")
+                    case .clip(let id): ClipViewer(model: model, start: id)
                     }
                 }
                 .background(SwipeBack())
         }
+        .environment(\.pages, pages)
+        .onChange(of: path.count) { was, now in if now < was { feel(.lockBump) } }       // a page put back, by its key or by a swipe
         .task { await model.follow() }
         #if DEBUG
-        // LAT2_GALLERY=roll or frame (debug builds): opens the newest roll, or its fifth frame, once the rolls are loaded, for screenshots.
+        // LAT2_GALLERY=roll, frame, clips, clip or clipedit (debug builds): opens the newest roll, its fifth frame, the clips, the newest one or its editor, once the rolls are loaded, for screenshots.
         .task(id: model.rolls.first?.id) {
             guard path.isEmpty, let roll = model.rolls.first, let to = ProcessInfo.processInfo.environment["LAT2_GALLERY"] else { return }
+            if to == "clips" { model.showsClips = true }
+            if to == "clip" || to == "clipedit" { model.showsClips = true; await model.loadClips(); if let c = model.clips.first { path = [.clip(c.id)] } }
             if to == "roll" { path = [.roll(roll.id)] }
             if to == "frame" { path = Self.path(to: .frame(roll: roll.id, frame: roll.frames[min(4, roll.frames.count - 1)].id)) }
         }
@@ -107,6 +115,7 @@ struct BarGlyph: View {
     static let inset: CGFloat = 10, margin = 16 - inset
     let symbol: Mark, label: String
     var hint = ""
+    var bin: BinRun?        // the bin that deleted pictures run into
     let action: () -> Void
     @Environment(\.sideStrip) private var strip
     @Environment(\.isEnabled) private var enabled
@@ -116,14 +125,14 @@ struct BarGlyph: View {
         // On the Duo the key goes to the side strip (SideStripHost); here it leaves nothing.
         if strip {
             Color.clear.frame(width: 0, height: 0)
-                .preference(key: StripKeys.self, value: [StripKey(id: symbol.rawValue + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
+                .preference(key: StripKeys.self, value: [StripKey(id: symbol.rawValue + label, symbol: symbol, label: label, hint: hint, enabled: enabled, bin: bin, action: action)])
         } else {
             key
         }
     }
 
     private var key: some View {
-        Button(action: action) { Self.face(symbol) }
+        Button(action: action) { Self.face(symbol, bin: bin) }
         .buttonStyle(PressStyle(onPress: { feel(.keyClick) }))
         .frame(width: Self.size, height: Self.size)
         .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
@@ -132,8 +141,8 @@ struct BarGlyph: View {
     }
 
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
-    static func face(_ symbol: Mark) -> some View {
-        CameraMark(symbol).frame(width: size, height: size).contentShape(.circle)
+    static func face(_ symbol: Mark, bin: BinRun? = nil) -> some View {
+        Group { if let bin { BinFace(run: bin) } else { CameraMark(symbol) } }.frame(width: size, height: size).contentShape(.circle)
     }
 }
 

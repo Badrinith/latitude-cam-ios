@@ -382,10 +382,7 @@ extension EditorScreen {
 
     /// A few named settings, each a stop on the dial.
     private func list<T: Equatable>(_ label: String, _ all: [T], _ now: @escaping () -> T, _ name: KeyPath<T, String>, _ set: @escaping (T) -> Void) -> Dial {
-        let n = max(1, all.count - 1), i = all.firstIndex(of: now()) ?? 0
-        func go(_ j: Int) { let j = min(n, max(0, j)); if j < all.count, all[j] != now() { set(all[j]) } }
-        return Dial(label: label, readout: all[i][keyPath: name], position: Double(i) / Double(n), origin: 0, begin: model.beginGesture, move: { go(Int(($0 * Double(n)).rounded())) }, end: model.endGesture,
-                    reset: { model.endGesture(); go(0) }, adjust: { go(i + $0) }, changed: i != 0, isLive: { model.gesturing }, run: 74 * CGFloat(n), marks: n, every: 1, isList: true)
+        Dial.list(label, all.map { $0[keyPath: name] }, at: all.firstIndex(of: now()) ?? 0, begin: model.beginGesture, end: model.endGesture, isLive: { model.gesturing }) { j in if all[j] != now() { set(all[j]) } }
     }
 
     /// Absolute Kelvin; with none set the frame is as shot, which is also where the marks start and where a reset returns.

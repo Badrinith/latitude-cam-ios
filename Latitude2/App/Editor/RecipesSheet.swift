@@ -12,6 +12,7 @@ struct RecipesSheet: View {
     var ready = false                    // the frame is open, so `preview` can draw it
     var preview: (@MainActor ([Recipe]) async -> [CGImage?])? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.closePane) private var closePane     // set when it is shown in the open Duo's right pane
 
     private func close() { if let closePane { closePane() } else { dismiss() } }
@@ -122,6 +123,7 @@ struct RecipesSheet: View {
             .padding(.horizontal, 16).padding(.vertical, 16)
         }
         .foregroundStyle(ControlStyle.text)
+        .animation(Motion.of(Motion.slide, reduceMotion), value: listed.map(\.id))
         .presentationDetents([.fraction(0.72), .large])
         .smokedSheet()
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType("com.latitude.cam.two.recipe") ?? .data]) { result in
@@ -174,7 +176,7 @@ struct RecipesSheet: View {
                 .frame(minHeight: 64)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle(click: .keyClick))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(r.name)
             .accessibilityValue(Self.summary(r.recipe))
@@ -206,14 +208,14 @@ struct RecipesSheet: View {
     }
 
     private func delete(_ n: String) {
-        do { try shelf.remove(n) } catch { failure = "The recipe could not be deleted." }
+        do { try shelf.remove(n); ControlHaptics.shared.play(.lockBump) } catch { ControlHaptics.shared.play(.refused); failure = "The recipe could not be deleted." }
     }
 
     private func save(_ n: String) {
-        do { try shelf.save(n, model.recipe) } catch ShelfError.noName {
-            failure = "A recipe needs a name."
+        do { try shelf.save(n, model.recipe); ControlHaptics.shared.play(.shutterSnap) } catch ShelfError.noName {
+            ControlHaptics.shared.play(.refused); failure = "A recipe needs a name."
         } catch {
-            failure = "The recipe could not be saved."
+            ControlHaptics.shared.play(.refused); failure = "The recipe could not be saved."
         }
     }
 }

@@ -45,6 +45,23 @@ import XCTest
         d.land(last); d.land(last); XCTAssertIdentical(d.pocket, clip); XCTAssertEqual(d.landings, 3); XCTAssertEqual(felt(), [.lockBump, .lockBump, .lockBump])
         take(d, a); XCTAssertIdentical(d.pocket, clip); d.land(d.flights[0].id); XCTAssertIdentical(d.pocket, a)
     }
+    func testADeletedPictureRunsIntoTheBinAndThePageWaitsForTheLastOne() async {
+        let run = BinRun(); var felt: [ControlFeel] = []; run.feel = { felt.append($0) }
+        await run.take(image(0.2), of: "a", isLast: true, calm: false)
+        XCTAssertNil(run.flight, "no bin on the page yet: nothing to wait for"); XCTAssertEqual(felt, [.lockBump])
+        run.room = CGRect(x: 0, y: 60, width: 400, height: 600); run.mark = CGRect(x: 20, y: 800, width: 22, height: 22)
+        XCTAssertFalse(run.isSideways); XCTAssertEqual(run.way, CGVector(dx: 0, dy: 1))
+        await run.take(image(0.2), of: "a", isLast: true, calm: true); XCTAssertNil(run.flight, "Reduce Motion")
+        await run.take(image(0.2), of: "a", isLast: false, calm: false)
+        XCTAssertNotNil(run.flight); XCTAssertEqual(run.leaving, "a")
+        run.land(UUID()); XCTAssertNotNil(run.flight, "another one's landing")
+        run.land(run.flight!.id); XCTAssertNil(run.flight); XCTAssertEqual(run.landings, 1); XCTAssertEqual(felt, [.lockBump, .lockBump, .tick, .lockBump])
+        var over = false
+        let last = Task { await run.take(image(0.5), of: "b", isLast: true, calm: false); over = true }
+        try? await Task.sleep(for: .milliseconds(80)); XCTAssertFalse(over, "the page stays until it is in")
+        run.land(run.flight!.id); await last.value; XCTAssertTrue(over)
+        run.mark = CGRect(x: 1230, y: 300, width: 22, height: 22); XCTAssertTrue(run.isSideways); XCTAssertEqual(run.way.dx, 1)      // the Duo's side strip
+    }
     func testUnderReduceMotionNothingFlies() {
         let (d, felt) = deck(calm: true), a = image(0.2)
         take(d, a); XCTAssertTrue(d.flights.isEmpty); XCTAssertIdentical(d.pocket, a); XCTAssertEqual(d.wind, 0); XCTAssertEqual(felt(), [])

@@ -127,6 +127,18 @@ final class FrameImagesTests: XCTestCase {
         let a = await fi.image(UUID(), recipe: .neutral, longEdge: 128), b = await fi.image(bad, recipe: .neutral, longEdge: 128), c = await fi.image(good, recipe: .neutral, longEdge: 128)
         XCTAssertNil(a); XCTAssertNil(b); XCTAssertNotNil(c)
     }
+    /// A page opens on the largest picture in memory, and only one of the same frame and look.
+    func testThePictureInHandIsTheLargestOfItsLook() async throws {
+        let id = try await add(try grey(119)), fi = images()
+        let none = await fi.inHand(id, recipe: .neutral, source: .processed); XCTAssertNil(none)
+        _ = await fi.image(id, recipe: .neutral, source: .processed, longEdge: 64)
+        _ = await fi.image(id, recipe: .neutral, source: .processed, longEdge: 128)
+        let hand = await fi.inHand(id, recipe: .neutral, source: .processed); XCTAssertEqual(hand?.width, 128)
+        var other = Recipe.neutral; other.film.fade = 20
+        let edited = await fi.inHand(id, recipe: other, source: .processed); XCTAssertNil(edited)
+        let another = await fi.inHand(UUID(), recipe: .neutral, source: .processed); XCTAssertNil(another)
+    }
+
     func testForgetRemovesTheDiskFile() async throws {
         let id = try await add(try grey(60)), fi = images()
         _ = await fi.image(id, recipe: .neutral, longEdge: 128)
