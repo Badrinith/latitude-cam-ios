@@ -71,6 +71,21 @@ enum ButtonMode: String, CaseIterable {
     }()
 }
 
+/// What a picker on the Camera Control stands on, so that only a value it did not say itself is pushed to it.
+struct ButtonEcho {
+    var shows: Int                       // the stop it last reported or was given
+    private var said: [Int] = []         // what it has reported and the model has not passed yet
+    init(shows: Int) { self.shows = shows }
+    mutating func heard(_ index: Int) { shows = index; said.append(index) }
+    /// Whether the model's stop must be pushed to the picker.
+    mutating func pushes(_ index: Int) -> Bool {
+        if let i = said.firstIndex(of: index) { said.removeFirst(i); return false }
+        guard index != shows else { return false }
+        shows = index; said = []
+        return true
+    }
+}
+
 extension FilmDeck {
     /// The Camera Control's, in the order chosen.
     var buttonLadders: [ButtonLadder] {

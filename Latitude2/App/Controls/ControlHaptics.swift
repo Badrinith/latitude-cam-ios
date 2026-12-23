@@ -19,6 +19,19 @@ import LatitudeKit
         player.queue.async { [player] in player.play(feel) } }
 }
 
+/// Detents coming fast (a coast, a quick turn of the shutter's 40 stops) are thinned out and play softer, by 6 ÷ stops a second: closer than
+/// 70 ms the motor runs them into one buzz. Never below 0.6, so each that plays is still a click under the finger.
+struct Detents {
+    private var last = -Double.infinity          // uptime of the last one played
+    /// How strongly to play one now; nil not to.
+    mutating func strength(at now: Double) -> Float? {
+        let gap = now - last
+        guard gap >= 0.07 else { return nil }
+        last = now
+        return Float(max(0.6, min(1, 6 * gap)))
+    }
+}
+
 // @unchecked: every stored property except `queue` is touched only on `queue`.
 private final class Player: @unchecked Sendable {
     let queue = DispatchQueue(label: "Latitude2.haptics", qos: .userInteractive)
@@ -26,24 +39,22 @@ private final class Player: @unchecked Sendable {
     private var engine: CHHapticEngine?
     private var running = false
     private var patterns: [ControlFeel: CHHapticPattern] = [:]
-    private var lastDetent = 0.0                 // uptime of the last tick or stop played
+    private var detents = Detents()
 
     func play(_ feel: ControlFeel) {
+        var strength: Float = 1
+        if feel == .tick || feel == .fullStop {
+            guard let s = detents.strength(at: ProcessInfo.processInfo.systemUptime) else { return }
+            strength = s
+        }
         guard let engine = ready() else { return }
         do {
             let pattern = try patterns[feel] ?? ControlHaptics.pattern(for: feel)
             patterns[feel] = pattern
             let player = try engine.makePlayer(with: pattern)
-            // Detents coming fast (a coast, a quick turn) play softer, by 6 ÷ stops a second, so a run is felt as a run, not a buzz;
-            // never below 0.6, so each stop of a fast run is still a click under the finger.
-            if feel == .tick || feel == .fullStop || feel == .autoStop {
-                let now = ProcessInfo.processInfo.systemUptime, gap = now - lastDetent
-                lastDetent = now
-                let scale = Float(max(0.6, min(1, 6 * max(gap, 0))))
-                if scale < 1 {
-                    try player.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: scale, relativeTime: 0)],
-                                              atTime: CHHapticTimeImmediate)
-                }
+            if strength < 1 {
+                try player.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: strength, relativeTime: 0)],
+                                          atTime: CHHapticTimeImmediate)
             }
             try player.start(atTime: CHHapticTimeImmediate)
         } catch {

@@ -319,9 +319,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var heldAtTap = false       // a tap focused once and holds there until the scene changes
     private var angle: CGFloat = 90     // the coordinator's angle once it reports; 90 is upright for a portrait phone
     private var button: (ladders: [ButtonLadder], onSelect: @MainActor @Sendable (Int, Int) -> Void)?   // what the Camera Control should offer
-    /// A picker it offers now, for ladder `slot`: `shows` the stop it last reported or was given, `said` the one it last reported itself,
-    /// which is never pushed back to it.
-    private struct Picker { let slot: Int, control: AVCaptureIndexPicker; var shows: Int, said: Int? }
+    /// A picker it offers now, for ladder `slot`.
+    private struct Picker { let slot: Int, control: AVCaptureIndexPicker; var echo: ButtonEcho }
     private var pickers: [Picker] = []
     private var offered: [[String]] = []   // the names the pickers were made for, whether or not the session took them all
     private var isNear = false             // Macro: focus stays close
@@ -666,7 +665,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             // Once the model has moved away from what a picker said, that echo is spent: a return to it must be pushed.
             for i in pickers.indices {
                 let index = stop(all[pickers[i].slot])
-                if index != pickers[i].said, index != pickers[i].shows { pickers[i].control.selectedIndex = index; pickers[i].shows = index; pickers[i].said = nil }
+                if pickers[i].echo.pushes(index) { pickers[i].control.selectedIndex = index }
             }
             return
         }
@@ -679,13 +678,13 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             let control = AVCaptureIndexPicker(ladder.title, symbolName: ladder.symbol, numberOfIndexes: ladder.labels.count,
                                                localizedTitleTransform: { ladder.pickerTitle($0) })
             control.setActionQueue(sessionQueue) { [weak self] index in
-                if let self, let i = pickers.firstIndex(where: { $0.slot == slot }) { pickers[i].shows = index; pickers[i].said = index }   // on the session queue
+                if let self, let i = pickers.firstIndex(where: { $0.slot == slot }) { pickers[i].echo.heard(index) }   // on the session queue
                 Task { @MainActor in onSelect(slot, index) }
             }
             control.selectedIndex = stop(ladder)
             guard session.canAddControl(control) else { log.notice("The Camera Control refused \(ladder.title, privacy: .public)"); continue }
             session.addControl(control)
-            pickers.append(Picker(slot: slot, control: control, shows: stop(ladder), said: nil))
+            pickers.append(Picker(slot: slot, control: control, echo: ButtonEcho(shows: stop(ladder))))
         }
     }
 

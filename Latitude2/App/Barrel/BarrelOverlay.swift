@@ -192,10 +192,23 @@ struct LiveHistogram: View {
     }
 }
 
+/// When the level clicks: once each time the phone comes to rest on level. A hand is never still, so it has to have leaned clearly away before it clicks again.
+struct LevelClick {
+    private var since: Double?, felt = false
+    mutating func clicks(_ lean: Double?, at t: Double) -> Bool {
+        guard let lean, abs(lean) < 1.5 else { since = nil; felt = false; return false }
+        if since == nil, abs(lean) < 0.6 { since = t }
+        guard !felt, let since, t - since >= 0.25 else { return false }
+        felt = true
+        return true
+    }
+}
+
 /// Thirds, and a level line that turns red, with one firm click, when the camera is straight.
 private struct GridLines: View {
     let level: LevelSource
     @Environment(\.feel) private var feel
+    @State private var click = LevelClick()
 
     var body: some View {
         let lean = level.lean, straight = lean.map { abs($0) < 0.6 } ?? false
@@ -214,6 +227,6 @@ private struct GridLines: View {
                     .rotationEffect(.degrees(straight ? 0 : lean)).shadow(color: .black.opacity(0.6), radius: 2)
             }
         }
-        .onChange(of: straight) { _, now in if now { feel(.fullStop) } }
+        .onChange(of: lean) { _, now in if click.clicks(now, at: ProcessInfo.processInfo.systemUptime) { feel(.fullStop) } }
     }
 }
