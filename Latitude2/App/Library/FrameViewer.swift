@@ -8,6 +8,7 @@ struct FrameViewer: View {
     @State private var current: UUID?
     @State private var chrome = true
     @State private var exporting: ExportRequest?
+    @State private var going: UUID?            // the frame Photos is asked about, or on its way out
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var bin = BinRun()
     @State private var pager = 0               // Reduce Motion: a new pager after a delete, or the system's slides to the next page
@@ -31,10 +32,10 @@ struct FrameViewer: View {
     }
 
     static func deleteTitle(frame number: Int) -> String { "Delete Frame \(String(format: "%02d", number))?" }
-    static func deleteMessage(inPhotos: Bool, imported: Bool = false) -> String {
-        if imported { return "Film-Prograph's copy is removed. " + (inPhotos ? "The photo in Apple Photos stays." : SettingsScreen.originalStays) }
-        return inPhotos ? "Film-Prograph's copy of the RAW is removed. The photo in Apple Photos stays."
-                 : "This frame is not in Photos. Deleting it removes it for good."
+    /// Said when Photos has no copy to ask about, or can't be reached.
+    static func deleteMessage(photosOff: Bool = false, imported: Bool = false) -> String {
+        if photosOff { return "Photos access is off, so the copy there stays. The negative here is removed for good." }
+        return imported ? "Film-Prograph's copy is removed. " + SettingsScreen.originalStays : "This frame is not in Photos. Deleting it removes it for good."
     }
 
     static func position(_ number: Int, of count: Int) -> String { "\(number) of \(count)" }
@@ -62,7 +63,7 @@ struct FrameViewer: View {
             if chrome { topBar.transition(reduceMotion ? .opacity : .offset(y: -160)) }
             TabView(selection: $current) {
                 ForEach(frames) { n in
-                    FramePage(negative: n, images: images, animates: !reduceMotion, isWhole: n.id == doomed) {
+                    FramePage(negative: n, images: images, animates: !reduceMotion, isWhole: n.id == doomed || n.id == going) {
                         ControlHaptics.shared.play(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
                     }
                     .opacity(n.id.uuidString == bin.leaving ? 0 : 1)
@@ -193,13 +194,13 @@ struct FrameViewer: View {
     /// The bottom rail acts: delete and the negative (a captioned key, like Edit) on the left, Edit lit on the right.
     private var bottomBar: some View {
         HStack(spacing: 0) {
-            BarGlyph(symbol: .bin, label: "Delete", bin: bin) { doomed = current }.padding(.leading, -BarGlyph.inset)
+            BarGlyph(symbol: .bin, label: "Delete", bin: bin) { delete(current) }.padding(.leading, -BarGlyph.inset)
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {
-                    Button("Delete Frame", role: .destructive) { [doomed] in delete(doomed) }
+                    Button("Delete Frame", role: .destructive) { [doomed] in delete(doomed, confirmed: true) }
                 } message: {
-                    Text(Self.deleteMessage(inPhotos: frames.first { $0.id == doomed }.map(model.inPhotos) ?? false,
+                    Text(Self.deleteMessage(photosOff: frames.first { $0.id == doomed }.map(model.isOutOfReach) ?? false,
                                             imported: frames.first { $0.id == doomed }?.imported != nil))
                 }
             if let current {
@@ -227,12 +228,18 @@ struct FrameViewer: View {
         exporting = ExportRequest(model: ExportModel(darkroom: darkroom, rollTitle: title, frames: [.init(negative: n, number: index + 1)]))
     }
 
-    private func delete(_ id: UUID?) {
+    /// Photos asks when it has a copy; else the app does.
+    private func delete(_ id: UUID?, confirmed: Bool = false) {
         guard let id, let n = frames.first(where: { $0.id == id }) else { return }
         Task {
             let image = await images.inHand(id, recipe: n.recipe, source: Source.chosen(for: n)), isLast = frames.count == 1
-            do { try await model.delete(id) { await bin.take(image, of: id.uuidString, isLast: isLast, calm: reduceMotion) } }
+            going = id
+            do {
+                let result = try await model.delete(id, confirmed: confirmed) { await bin.take(image, of: id.uuidString, isLast: isLast, calm: reduceMotion) }
+                if result == .unasked { doomed = id }
+            }
             catch { ControlHaptics.shared.play(.refused); failure = "The frame could not be deleted." }
+            if going == id { going = nil }
         }
     }
 }

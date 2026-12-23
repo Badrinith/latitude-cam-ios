@@ -32,8 +32,8 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
     func replace(clip: String, movie: URL, edit: Data) async throws
     /// Back to what was filmed.
     func revert(clip: String) async throws
-    /// False when the person, asked by Photos, keeps it.
-    func delete(clip: String) async throws -> Bool
+    /// A photo or a clip. False when the person, asked by Photos, keeps it.
+    func delete(_ assetID: String) async throws -> Bool
 }
 
 /// A video in the album.
@@ -157,8 +157,8 @@ struct Clip: Identifiable, Hashable, Sendable {
         }
     }
 
-    func delete(clip: String) async throws -> Bool {
-        let asset = try Self.asset(clip)
+    func delete(_ assetID: String) async throws -> Bool {
+        let asset = try Self.asset(assetID)
         do { try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets([asset] as NSArray) } }
         catch let error as PHPhotosError where error.code == .userCancelled { return false }
         return true
@@ -356,7 +356,13 @@ private struct Unchecked<T>: @unchecked Sendable { let value: T }
         filmed[i].now = kept; filmed[i].edit = edit; filmed[i].clip.changed = .now
     }
     func revert(clip: String) async throws { let i = try at(clip); filmed[i].now = filmed[i].original; filmed[i].edit = nil; filmed[i].clip.changed = .now }
-    func delete(clip: String) async throws -> Bool { filmed.remove(at: try at(clip)); return true }
+    /// The next delete is answered with Don't Allow.
+    var keepNextDelete = false
+    func delete(_ assetID: String) async throws -> Bool {
+        if keepNextDelete { keepNextDelete = false; return false }
+        if saved.contains(where: { $0.id == assetID }) { forgotten.insert(assetID) } else { filmed.remove(at: try at(assetID)) }
+        return true
+    }
 
     private var forgotten: Set<String> = []
     /// Test hook: the asset is gone from Photos.

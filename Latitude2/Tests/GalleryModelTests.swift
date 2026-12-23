@@ -112,10 +112,26 @@ import LatitudeKit
         let a = try await shoot(d, roll: roll.id, at: day, in: root)
         let b = try await shoot(d, roll: roll.id, at: day.addingTimeInterval(1), in: root)
         await m.load()
-        try await m.delete(a.id)
+        try await m.delete(a.id, confirmed: true)
         XCTAssertEqual(m.rolls[0].frames.map(\.id), [b.id])
-        try await m.delete(b.id)
+        try await m.delete(b.id, confirmed: true)
         XCTAssertTrue(m.rolls.isEmpty)
+    }
+
+    /// Photos asks about its own copy, and both go or both stay; with none there the app has to ask; an edit on its way lands first.
+    func testDeleteTakesThePhotosCopyToo() async throws {
+        let (m, d, lib, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let id = try await lib.save(photo: try ProcessedHEIF.grey(50, in: root), raw: nil, shotAt: day)
+        let a = try await shoot(d, roll: roll.id, at: day, asset: id, in: root), b = try await shoot(d, roll: roll.id, at: day, in: root)
+        lib.keepNextDelete = true
+        let kept = try await m.delete(a.id) { XCTFail("it stays") }; XCTAssertEqual(kept, .kept)
+        var there = await lib.existing([id]); XCTAssertEqual(there, [id]); XCTAssertEqual(m.rolls[0].frames.count, 2)
+        d.updatePhotos(a.id)
+        let gone = try await m.delete(a.id); XCTAssertEqual(gone, .gone)
+        there = await lib.existing(lib.saved.map(\.id)); XCTAssertTrue(there.isEmpty); XCTAssertEqual(m.rolls[0].frames.map(\.id), [b.id])
+        let asks = try await m.delete(b.id) { XCTFail("not asked yet") }; XCTAssertEqual(asks, .unasked); XCTAssertEqual(m.rolls[0].frames.count, 1)
+        let sure = try await m.delete(b.id, confirmed: true); XCTAssertEqual(sure, .gone); XCTAssertTrue(m.rolls.isEmpty)
     }
 
     func testTheLastFramesRollStaysUntilItsPictureHasLanded() async throws {
@@ -124,7 +140,7 @@ import LatitudeKit
         let a = try await shoot(d, roll: roll.id, at: day, in: root)
         let task = Task { await m.follow() }; defer { task.cancel() }
         try await eventually("loaded") { m.loaded }
-        try await m.delete(a.id) {
+        try await m.delete(a.id, confirmed: true) {
             try? await Task.sleep(for: .milliseconds(300))      // time for the store's own change to be followed
             XCTAssertEqual(m.rolls.first?.frames.map(\.id), [a.id])
         }

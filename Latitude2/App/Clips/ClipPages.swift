@@ -182,7 +182,7 @@ struct ClipViewer: View {
         Task {
             let image = await Self.picture(of: asset, at: player.player.currentTime()) ?? model.stills[clip.id], isLast = model.clips.count == 1
             do {
-                guard try await model.library.delete(clip: clip.id) else { return }
+                guard try await model.library.delete(clip.id) else { return }
                 await bin.take(image, of: clip.id, isLast: isLast, calm: reduceMotion)
                 await model.loadClips()
             }

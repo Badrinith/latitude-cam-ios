@@ -171,7 +171,7 @@ import XCTest
         let (original, kept) = try await library.original(c.id), whole = try await ClipSource(original).seconds
         XCTAssertEqual(whole, 2, accuracy: 0.1); XCTAssertEqual(try JSONDecoder().decode(ClipEdit.self, from: XCTUnwrap(kept)), e)
         try await library.revert(clip: c.id); let back = try await ClipSource(library.movie(c.id)).seconds; XCTAssertEqual(back, 2, accuracy: 0.1)
-        let gone = try await library.delete(clip: c.id), left = await library.movies(); XCTAssertTrue(gone); XCTAssertTrue(left.isEmpty)
+        let gone = try await library.delete(c.id), left = await library.movies(); XCTAssertTrue(gone); XCTAssertTrue(left.isEmpty)
         library.access = .refused; do { try await library.save(video: clip); XCTFail("saved without access") } catch { XCTAssertEqual(error as? LibraryError, .refused) }
     }
 

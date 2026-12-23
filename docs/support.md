@@ -169,7 +169,7 @@ Negatives are always kept, so nothing is final.
 2. Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
-5. Tap the bin on a photo, at the camera or in its roll, to delete it here. Its copy in Apple Photos stays.
+5. Tap the bin on a photo, at the camera or in its roll. Photos asks, then its copy there goes too.
 
 Open a frame and tap Negative to see what is kept, and which films can hold its light.
 
@@ -322,7 +322,7 @@ A roll has one film. Load another partway through and it goes on a new roll; the
 
 ### Where are my photos?
 
-In two places. Film-Prograph keeps the negative in its own rolls, and adds the developed photo to Apple Photos, in an album called Film-Prograph. If Photos access is off, the frame is still kept here and shows as not in Photos.
+In two places. Film-Prograph keeps the negative in its own rolls, and adds the developed photo to Apple Photos, in an album called Film-Prograph. If Photos access is off, the frame is still kept here and shows as not in Photos. The bin on a photo deletes both: Photos asks first, then keeps its copy in Recently Deleted for up to 30 days.
 
 ### Does editing change the original?
 

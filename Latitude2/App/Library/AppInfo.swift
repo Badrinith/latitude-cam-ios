@@ -76,7 +76,7 @@ enum AppInfo {
         Section(title: "Why did a new roll start?",
                 body: "A roll has one film. Load another partway through and it goes on a new roll; the app asks first. To change photos you already took, open the roll and tap Develop roll, or open one frame and tap Edit."),
         Section(title: "Where are my photos?",
-                body: "In two places. Film-Prograph keeps the negative in its own rolls, and adds the developed photo to Apple Photos, in an album called Film-Prograph. If Photos access is off, the frame is still kept here and shows as not in Photos."),
+                body: "In two places. Film-Prograph keeps the negative in its own rolls, and adds the developed photo to Apple Photos, in an album called Film-Prograph. If Photos access is off, the frame is still kept here and shows as not in Photos. The bin on a photo deletes both: Photos asks first, then keeps its copy in Recently Deleted for up to 30 days."),
         Section(title: "Does editing change the original?",
                 body: "No. The negative is never changed, and Start over takes every edit off. When you save, the copy in Photos is updated to match."),
         Section(title: "RAW, HEIF or JPEG?",
