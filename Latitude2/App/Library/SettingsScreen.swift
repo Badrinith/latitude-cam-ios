@@ -588,7 +588,7 @@ struct SettingsScreen: View {
                     sectionLabel("Rolls")
                     SettingsGroup {
                         if gallery.rolls.isEmpty {
-                            Text("No rolls yet.").foregroundStyle(GalleryStyle.labelColour).frame(minHeight: ControlStyle.rowHeight)
+                            Text("No rolls yet.").foregroundStyle(GalleryStyle.labelColour).frame(maxWidth: .infinity, minHeight: ControlStyle.rowHeight, alignment: .leading)
                         }
                         ForEach(gallery.rolls) { roll in rollRow(roll) }
                     }

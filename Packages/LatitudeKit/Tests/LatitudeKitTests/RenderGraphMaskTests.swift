@@ -9,8 +9,8 @@ import UniformTypeIdentifiers
 /// Masks by brightness, colour and brush in the render graph (plan 7A, Task 3).
 final class RenderGraphMaskTests: XCTestCase {
     private let day = StampDate(StampDate.gregorian.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 12))!)!
-    /// FNV-1a 64 of the float bytes of `everyPixelTool` on `pattern`, seed 3, stamped `day`, as rendered at ec25c85.
-    private let everyToolHash: UInt64 = 0x3037_8797_730f_358d
+    /// FNV-1a 64 of the float bytes of `everyPixelTool` on `pattern`, seed 3, stamped `day`, as stored when bright hues were first held.
+    private let everyToolHash: UInt64 = 0x4f327da47e883bcd
 
     func testNeutralMasksAreBitExact() async throws {
         let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu), img = try image(300, 200, pattern)

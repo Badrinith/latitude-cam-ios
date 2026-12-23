@@ -61,8 +61,7 @@ private struct DevelopParams {
     var modelStrength: Float = 0
     var S = matrix_identity_float3x3, C = matrix_identity_float3x3   // sensitivity and dye
     var gamma: Float = 1          // the green curve's slope at mid grey
-    var mixOn: UInt32 = 0         // 1: the stock's dye crosstalk runs before the balance
-    var mix = matrix_identity_float3x3
+    var huesOn: UInt32 = 0        // 1: the stock's own hues move
     var brightness: Float = 0     // the mid tones, -1...1
     var grainRoughness: Float = 0
 }
@@ -212,7 +211,7 @@ public struct RenderGraph: Sendable {
             exposure: Float(pow(2, min(max(recipe.exposure, -8), 8) + push)),
             contrast: Float((1 + (stock.contrast - 1) * strength) * (1 + push * 0.08)),
             // At least 0.6: below that the S-curve's constant k is not positive.
-            white: Float(max(stock.shoulder * 0.18 * pow(2, -Double(tool(recipe.whites))), 0.6)),
+            white: Float(max(stock.shoulder(at: strength) * 0.18 * pow(2, -Double(tool(recipe.whites))), 0.6)),
             grainAmount: grain ? Float(grainAmount * 0.08 * (1 + max(0, push) * 0.3)) : 0,
             grainFrequency: Float(48 + 400 * (1 - grainSize)),
             longEdge: Float(max(fullSize.width, fullSize.height)),
@@ -292,9 +291,6 @@ public struct RenderGraph: Sendable {
         params.showMask = Int32(shown.flatMap { s in active.firstIndex { $0.index == s } } ?? -1)
         params.toSource = g?.homography ?? matrix_identity_float3x3
         params.sourceSize = SIMD2(Float(sourceSize.width), Float(sourceSize.height))
-        if strength > 0, let mix = stock.mix {
-            params.mixOn = 1; params.mix = matrix_identity_float3x3 * Float(1 - strength) + mix * Float(strength)
-        }
         // At strength 0 the model is off, so a modelled stock at 0 is Neutral bit for bit, as every other stock is.
         let model = strength > 0 ? stock.model : nil
         // 768 floats, 3 KB: setBytes below, as the curve. No model is skipped by the shader, so one unread entry is bound.
@@ -309,6 +305,10 @@ public struct RenderGraph: Sendable {
             params.S = matrix(model.sensitivity); params.C = matrix(model.dye)
             params.gamma = Float(FilmModel.gamma(curves.map(Double.init)))
         }
+
+        // A model has its own colours. No hues are skipped by the shader, so one unread entry is bound.
+        var filmBands = strength > 0 && model == nil ? stock.bands(strength: strength) : []
+        if filmBands.isEmpty { filmBands = [.zero] } else { params.huesOn = 1 }
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
@@ -325,6 +325,7 @@ public struct RenderGraph: Sendable {
         }
         encoder.setBytes(&bands, length: bands.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
         encoder.setBytes(&curves, length: curves.count * MemoryLayout<Float>.stride, index: 5)
+        encoder.setBytes(&filmBands, length: filmBands.count * MemoryLayout<SIMD4<Float>>.stride, index: 6)
         encoder.setTextures(variants, range: 2..<(2 + Mask.limit))
         if masks.isEmpty {
             // Skipped by the shader, so one unread entry each, as the curve.

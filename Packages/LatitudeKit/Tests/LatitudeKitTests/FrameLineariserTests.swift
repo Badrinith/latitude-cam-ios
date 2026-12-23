@@ -28,13 +28,15 @@ final class FrameLineariserTests: XCTestCase {
     func testANeutralDevelopShowsTheCameraFrameAsItCame() throws {
         let gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu)
         var neutral = Recipe.neutral; neutral.film.grain = 0
-        for v in [8, 40, 119, 200, 250] as [UInt8] {
-            let src = try bgra(v, v, v), linear = try gpu.texture(width: src.width, height: src.height)
+        let colours: [SIMD3<UInt8>] = [8, 40, 119, 200, 250].map { SIMD3(repeating: $0) }
+            + [SIMD3(250, 190, 120), SIMD3(255, 224, 180), SIMD3(120, 190, 250), SIMD3(230, 30, 20), SIMD3(20, 60, 230), SIMD3(255, 255, 0), SIMD3(70, 45, 35)]
+        for v in colours {
+            let src = try bgra(v.z, v.y, v.x), linear = try gpu.texture(width: src.width, height: src.height)
             let cb = try XCTUnwrap(gpu.queue.makeCommandBuffer())
             try FrameLineariser(gpu: gpu).encode(src, colour: .displayP3, into: linear, on: cb)
             cb.commit(); cb.waitUntilCompleted()
             let shown = gpu.read(try graph.render(LinearImage(texture: linear, fullSize: CGSize(width: 16, height: 16)), recipe: neutral))
-            XCTAssertEqual(shown[0], Float(v) / 255, accuracy: 0.006, "frame value \(v)")
+            for i in 0..<3 { XCTAssertEqual(shown[i], Float(v[i]) / 255, accuracy: 0.006, "frame colour \(v) channel \(i)") }
         }
     }
     func testItRisesWithTheInput() throws {

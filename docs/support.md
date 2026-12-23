@@ -188,7 +188,7 @@ Export can leave the place out of a copy.
 Things grow when you open them and go back where they were.
 
 1. Tap a roll, a photo or a clip. It grows to fill the screen.
-2. Swipe down, or in from the left edge, to put it back.
+2. Tap the arrow, or swipe down or in from the left, to go back a page. Tap the camera to go all the way.
 3. Pinch a photo to look closer. Tap it to clear the controls away.
 4. Leave an editor with its cross or its tick. A swipe never closes one, so no work is lost.
 
@@ -306,6 +306,10 @@ Dust, crumbs and small regrets.
 A photo keeps up to 100 repairs, and each can be taken off again.
 
 ## Questions
+
+### Which film should I pick?
+
+For people, Petal 160 or Blush 400. For landscapes, Canyon 50 or Prism 100. For the street, Courier 200 or Boulevard 160. For true colour, Fjord 100 or Atlas 100. At night, Neon 500. In black and white, Slate 400 for soft greys or Grit 400 for punch.
 
 ### Are these real films?
 

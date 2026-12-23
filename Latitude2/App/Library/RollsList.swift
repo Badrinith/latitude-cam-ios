@@ -90,10 +90,10 @@ struct RollsList: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    /// Camera on the left; Select (a lit Cancel while choosing) and Settings on the right. On the Duo the side strip takes them.
+    /// Back to the camera on the left; Select (a lit Cancel while choosing) and Settings on the right. On the Duo the side strip takes them.
     private var rail: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: .camera, label: "Camera", hint: "Back to the camera.", action: onCamera)
+            BarGlyph(symbol: .back, label: "Camera", hint: "Back to the camera.", action: onCamera)
             Spacer(minLength: 0)
             if !model.showsClips {
                 BarGlyph(symbol: ImportModel.symbol, label: ImportModel.label, hint: ImportModel.hint) { picking = true }

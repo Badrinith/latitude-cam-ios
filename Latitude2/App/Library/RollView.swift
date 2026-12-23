@@ -88,7 +88,7 @@ struct RollView: View {
     private func rail(_ roll: GalleryRoll) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                BarGlyph(symbol: .back, label: "Rolls", action: onBack)
+                BackKeys(label: "Rolls", back: onBack)
                 Spacer(minLength: 0)
                 if !roll.frames.isEmpty {
                     SelectKey(selecting: selecting, hint: "Choose frames to export.") { selecting.toggle(); selected = [] }

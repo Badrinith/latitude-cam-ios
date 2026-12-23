@@ -22,7 +22,7 @@ extension FilmStock {
         let s = min(max(strength, 0), 1), push = min(max(push, -2), 2), whites = min(max(whites, -1), 1)
         let gains = (1 - s) + self.gains * s
         let contrast = (1 + (self.contrast - 1) * s) * (1 + push * 0.08), pivot = 0.18 * pow(2, push)
-        let curve = displayCurve(white: max(shoulder * 0.18 * pow(2, -whites), 0.6))
+        let curve = displayCurve(white: max(shoulder(at: s) * 0.18 * pow(2, -whites), 0.6))
         let luma = SIMD3(0.2290, 0.6917, 0.0793)
         // A modelled stock develops through its model instead of the gains and power curve, as the kernel does; off at strength 0.
         let film = s > 0 ? model.map { m in let t = m.table().map(Double.init); return (m, t, FilmModel.gamma(t)) } : nil   // once per call
