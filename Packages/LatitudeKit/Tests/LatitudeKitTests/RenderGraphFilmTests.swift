@@ -8,8 +8,8 @@ final class RenderGraphFilmTests: XCTestCase {
     /// Greys from black to well over white, then colours.
     private let ramp: [SIMD3<Float>] = [0, 1e-4, 0.01, 0.045, 0.09, 0.18, 0.36, 0.72, 1.44, 8].map { SIMD3(repeating: $0) }
         + [SIMD3(0.3, 0.1, 0.05), SIMD3(0.05, 0.2, 0.1), SIMD3(0.04, 0.08, 0.4), SIMD3(2, 1.5, 0.2), SIMD3(0.9, 0.02, 0.6), SIMD3(0.12, 0.18, 0.2)]
-    /// Recipe.neutral on `ramp` with grain on and seed 7, as plan 3A rendered it: half-float bit patterns, RGBA.
-    private let neutralBefore: [UInt16] = [0x1574, 0x1574, 0x1574, 0x3c00, 0x0000, 0x0000, 0x0000, 0x3c00, 0x28a3, 0x28a3, 0x28a3, 0x3c00, 0x317a, 0x317a, 0x317a, 0x3c00, 0x34bd, 0x34bd, 0x34bd, 0x3c00, 0x3771, 0x3771, 0x3771, 0x3c00, 0x395e, 0x395e, 0x395e, 0x3c00, 0x3af3, 0x3af3, 0x3af3, 0x3c00, 0x3c00, 0x3c00, 0x3c00, 0x3c00, 0x3bfa, 0x3bfa, 0x3bfa, 0x3c00, 0x38e9, 0x3514, 0x3220, 0x3c00, 0x3208, 0x37d5, 0x3508, 0x3c00, 0x30ef, 0x3440, 0x3991, 0x3c00, 0x3c00, 0x3c00, 0x37db, 0x3c00, 0x3b4b, 0x2d08, 0x3a81, 0x3c00, 0x35d0, 0x377c, 0x37f4, 0x3c00]
+    /// Recipe.neutral on `ramp` with grain on and seed 7, as stored when bright hues were first held (its greys are plan 3A's): half-float bit patterns, RGBA.
+    private let neutralBefore: [UInt16] = [0x1574, 0x1574, 0x1574, 0x3c00, 0x0000, 0x0000, 0x0000, 0x3c00, 0x28a3, 0x28a3, 0x28a3, 0x3c00, 0x317a, 0x317a, 0x317a, 0x3c00, 0x34bd, 0x34bd, 0x34bd, 0x3c00, 0x3771, 0x3771, 0x3771, 0x3c00, 0x395e, 0x395e, 0x395e, 0x3c00, 0x3af3, 0x3af3, 0x3af3, 0x3c00, 0x3c00, 0x3c00, 0x3c00, 0x3c00, 0x3bfa, 0x3bfa, 0x3bfa, 0x3c00, 0x38e9, 0x3533, 0x3220, 0x3c00, 0x3208, 0x37d5, 0x350f, 0x3c00, 0x30ee, 0x347b, 0x3991, 0x3c00, 0x3c00, 0x3b6e, 0x37db, 0x3c00, 0x3b4c, 0x2d08, 0x3a34, 0x3c00, 0x35d0, 0x377c, 0x37f4, 0x3c00]
 
     private func image(_ colours: [SIMD3<Float>]) throws -> LinearImage {
         let gpu = try GPU.shared(), w = colours.count, t = try gpu.texture(width: w, height: 1)
@@ -40,6 +40,31 @@ final class RenderGraphFilmTests: XCTestCase {
         for s in FilmStock.all {
             XCTAssertEqual(try bits(ramp, film(s.id) { $0.film.strength = 0 }), neutral, s.id)
         }
+    }
+    private func hue(_ e: SIMD3<Float>) -> Float {
+        func decode(_ x: Float) -> Float { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        return OKLab.lch(SIMD3(decode(e.x), decode(e.y), decode(e.z))).z
+    }
+    /// A sunset, a lit face and a sky two stops over keep their hue. The curve alone turned them 28 to 46 degrees.
+    func testBrightColoursHoldTheirHueOnEveryFilm() throws {
+        for degrees in [50.0, 60, 240] {
+            let a = Float(degrees * .pi / 180), c = OKLab.p3(SIMD3(0.62, 0.12 * cos(a), 0.12 * sin(a)))
+            for s in FilmStock.all where s.mono == nil {
+                let px = try develop([c, c * 4], film(s.id)), turn = abs(hue(px[0]) - hue(px[1]))
+                XCTAssertLessThan(min(turn, 360 - turn), 20, "\(s.id) at \(degrees)")
+            }
+        }
+    }
+    /// The swatches' copy of a film's hues is the shader's: turning the light first and rendering without them gives the same picture.
+    func testTheCPUTurnsHuesAsTheShaderDoes() throws {
+        let hues = FilmStock.stock(id: "crimson-64").hues, gpu = try GPU.shared(), graph = try RenderGraph(gpu: gpu)
+        let turning = FilmStock(id: "t", name: "t", contrast: 1, shoulder: 8, gains: [1, 1, 1], hues: hues)
+        let colours = MixerBand.allCases.map { b -> SIMD3<Float> in
+            let a = Float((b.hue + 9) * .pi / 180); return OKLab.p3(SIMD3(0.6, 0.08 * cos(a), 0.08 * sin(a)))
+        }
+        let shader = gpu.read(try graph.render(try image(colours), recipe: .neutral, stock: turning, grain: false))
+        let cpu = gpu.read(try graph.render(try image(colours.map(turning.turned)), recipe: .neutral, stock: .neutral200, grain: false))
+        for (a, b) in zip(shader, cpu) { XCTAssertEqual(a, b, accuracy: 0.004) }
     }
     func testBlackAndWhiteStaysGreyWithSaturationAndVibranceUp() throws {
         for px in try develop(ramp, film("grit-400") { $0.saturation = 1; $0.vibrance = 1 }) {

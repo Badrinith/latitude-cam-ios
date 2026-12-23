@@ -48,25 +48,31 @@ final class FilmModelRenderTests: XCTestCase {
     /// The kernel's encoded output for linear `rgb` through stage 6 on Neutral 200 with every later stage neutral.
     private func display(_ rgb: SIMD3<Double>) -> SIMD3<Double> {
         let curve = displayCurve(white: max(FilmStock.neutral200.shoulder * 0.18, 0.6))
-        return SIMD3((0..<3).map { srgbEncode(curve(rgb[$0])) })
+        // The kernel's hue hold: the middle channel goes most of the way back to its scene place between the other two.
+        var d = SIMD3((0..<3).map { curve(rgb[$0]) }); let hi = rgb.max(), lo = rgb.min(), top = d.max(), low = d.min()
+        if hi > lo {
+            let t = min(max((top - 0.1) / 0.4, 0), 1), hold = 0.7 * t * t * (3 - 2 * t)
+            d += (low + (rgb - lo) / (hi - lo) * (top - low) - d) * hold
+        }
+        return SIMD3((0..<3).map { srgbEncode(d[$0]) })
     }
     /// What the GPU actually read: the swatch rounded to half.
     private func asRead(_ c: SIMD3<Float>) -> SIMD3<Double> { SIMD3(Double(Float(Float16(c.x))), Double(Float(Float16(c.y))), Double(Float(Float16(c.z)))) }
 
-    // MARK: - Stored before the change (HEAD 3a18fab), so nothing here is compared against itself.
+    // MARK: - Stored when the films last changed (each hue on its own, bright hues held), so a change made by accident shows.
 
     /// Every stock at strength 1, grain on with seed 7, on `swatches + greys`: FNV-1a of the half bits, in `FilmStock.all` order.
-    private let digestsBefore: [UInt64] = [0x236df0f91379b623, 0x258bd44a0a018dcb, 0x2a21629d25850b0c, 0xf88142fb90352d40, 0x04391117f4161a93,
-        0x78f7b522892060a2, 0x202987630fe8b25b, 0xcba14c3f5a0c8cdf, 0x7e84f3550955dc2c, 0x80a7be5d1c26e4f5, 0x257a69d48f424060,
-        0x868888775a06f917, 0xb9023b35d5cc80ed, 0x8a5d5333674f8524, 0x945171c3b22d01a9, 0x6e46b7981d0b447e, 0xc200731c67f8fbdb,
-        0xa22fe38d40910e34, 0x1eb873ce70fb66ea, 0xe5d343b7558e1ddb, 0xe83d4989984cdd9b]
+    private let digestsBefore: [UInt64] = [0xf570ad7c47ece130, 0x80da067a5713643b, 0xa1282fa3f575e331, 0x18d5572d5359fcd4, 0xf9667b3ac1b3f669, 0x4cffbbe0143582af,
+        0x5f75a677ec661142, 0xb686a24823d9b8cf, 0x8d6e167063b84334, 0xb0d16f7bd27a29a1, 0x2881386c41f118f6, 0x8e716be213a78f43,
+        0x31005eabcedb09f4, 0x722c139b50bc1909, 0xbdb8b0b5eaeaa575, 0x98be7271cea4eba6, 0x6d9c189b60974d32, 0x69878594a9680465,
+        0xa3ca3008f3f76f8d, 0x2e5ae7945685b01b, 0x2c6983d4213d6867, 0x205e6330c919ed08, 0xc569258f9d96c95e, 0xecbe53b14439d105]
     /// `latitude()` then `latitude(strength: 0.5, push: 1, whites: 0.5)` per stock, in `FilmStock.all` order: lower, upper each.
-    private let latitudeBefore: [[Double]] = [[-4.6875, 2.75, -5.25, 1.25], [-5.375, 2.9375, -5.5625, 1.25], [-4.75, 2.6875, -5.25, 1.1875],
-        [-4.5, 2.625, -5.125, 1.1875], [-4.3125, 2.5, -5.0, 1.1875], [-4.375, 2.5625, -5.0625, 1.1875], [-5.5, 3.0, -5.625, 1.25],
-        [-4.0625, 2.4375, -4.875, 1.1875], [-5.1875, 2.9375, -5.5, 1.25], [-4.5, 2.6875, -5.125, 1.25], [-3.6875, 2.25, -4.625, 1.125],
-        [-4.1875, 2.5, -4.9375, 1.1875], [-4.25, 2.5, -5.0, 1.1875], [-3.75, 2.375, -4.6875, 1.1875], [-3.875, 2.25, -4.6875, 1.125],
-        [-4.625, 2.75, -5.1875, 1.25], [-4.25, 2.5, -5.0, 1.25], [-4.0625, 2.375, -4.875, 1.25], [-4.5, 2.6875, -5.125, 1.25],
-        [-5.25, 3.0625, -5.5625, 1.3125], [-5.125, 3.0, -5.5, 1.25]]
+    private let latitudeBefore: [[Double]] = [[-4.6875, 2.75, -5.25, 1.25], [-5.375, 3.625, -5.625, 1.625], [-4.8125, 3.125, -5.3125, 1.4375], [-4.5, 2.75, -5.125, 1.25],
+        [-4.3125, 2.5, -5.0, 1.1875], [-4.375, 2.5625, -5.0625, 1.1875], [-5.5, 3.6875, -5.6875, 1.625], [-4.0625, 2.4375, -4.875, 1.1875],
+        [-4.5, 3.0625, -5.125, 1.5], [-5.1875, 3.4375, -5.5, 1.5625], [-4.5, 3.125, -5.125, 1.5], [-3.6875, 2.0, -4.625, 1.0],
+        [-4.1875, 2.375, -4.9375, 1.125], [-4.25, 2.5, -5.0, 1.1875], [-3.75, 2.25, -4.6875, 1.125], [-4.125, 2.75, -4.875, 1.375],
+        [-4.0625, 2.125, -4.875, 1.0], [-3.8125, 2.125, -4.6875, 1.0625], [-4.625, 3.0625, -5.1875, 1.4375], [-4.25, 2.625, -5.0, 1.25],
+        [-4.0625, 2.25, -4.875, 1.1875], [-4.5, 2.9375, -5.125, 1.375], [-5.25, 3.0625, -5.5625, 1.3125], [-5.125, 3.0, -5.5, 1.25]]
 
     func testNoModelChangesNothing() throws {
         XCTAssertTrue(FilmStock.all.allSatisfy { $0.model == nil })

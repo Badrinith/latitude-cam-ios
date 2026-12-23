@@ -69,6 +69,8 @@ enum AppInfo {
 
     /// The questions people ask, answered short, under the help guide in Settings. Written in docs/support.md too.
     static let support: [Section] = [
+        Section(title: "Which film should I pick?",
+                body: "For people, Petal 160 or Blush 400. For landscapes, Canyon 50 or Prism 100. For the street, Courier 200 or Boulevard 160. For true colour, Fjord 100 or Atlas 100. At night, Neon 500. In black and white, Slate 400 for soft greys or Grit 400 for punch."),
         Section(title: "Are these real films?",
                 body: "\(filmStyle(FilmStock.all)) Each has its own colour, contrast and grain."),
         Section(title: "Why did a new roll start?",

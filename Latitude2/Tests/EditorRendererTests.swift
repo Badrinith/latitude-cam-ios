@@ -216,9 +216,9 @@ final class EditorRendererTests: XCTestCase {
         let recipes = FilmStock.all.map { s -> Recipe in var x = Recipe.neutral; x.film = .picking(s); x.film.grain = 0; return x }
         let thumbs = await r.thumbnails(recipes, longEdge: 96)
         XCTAssertEqual(RawDecoder.filesOpened.withLock { $0 } - opened, 0)
-        XCTAssertEqual(thumbs.count, 21)
+        XCTAssertEqual(thumbs.count, FilmStock.all.count)
         XCTAssertTrue(thumbs.allSatisfy { $0 != nil })
-        XCTAssertEqual(thumbs.compactMap { $0.map { max($0.width, $0.height) } }, Array(repeating: 96, count: 21))
+        XCTAssertEqual(thumbs.compactMap { $0.map { max($0.width, $0.height) } }, Array(repeating: 96, count: FilmStock.all.count))
     }
 
     func testThumbnailsBeforeOpenAreNil() async throws {
@@ -254,7 +254,7 @@ final class EditorRendererTests: XCTestCase {
         // The second frame opens after the thumbnails are rendered and before they are handed back: the race, made certain.
         r.thumbnailsRendered = { await r.open(second, source: .processed, longEdge: 256) }
         let thumbs = await r.thumbnails(recipes, longEdge: 96)
-        XCTAssertEqual(thumbs.count, 21)
+        XCTAssertEqual(thumbs.count, FilmStock.all.count)
         XCTAssertTrue(thumbs.allSatisfy { $0 == nil })
     }
 }

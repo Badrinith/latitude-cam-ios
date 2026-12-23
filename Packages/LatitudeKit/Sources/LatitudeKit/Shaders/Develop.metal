@@ -63,9 +63,7 @@ struct DevelopParams {
     float3x3 S;            // sensitivity: layer exposure from linear P3
     float3x3 C;            // dye: the density each dye layer prints from the three layers
     float gamma;           // the green curve's slope at mid grey, >= 0.1 for a valid model
-    // Film dye crosstalk, already mixed by strength; rows sum to 1, so greys stay grey. 0 skips it, so no bit changes.
-    uint mixOn;
-    float3x3 mix;
+    uint huesOn;           // 1: the film moves each hue on its own (filmBands). 0 skips it, so no bit changes.
     float brightness;      // the mid tones, -1...1
     float grainRoughness;  // 0...1, 0 skips it
 };
@@ -157,6 +155,7 @@ static float stampText(float2 q, int4 date, float h) {
     return d;
 }
 
+constant float HOLD = 0.7;                               // how much of a bright colour's hue is kept; must match DisplayCurve.metal
 constant float3 luma = float3(0.2290, 0.6917, 0.0793);   // Display P3 luminance weights
 
 // Same size: read the pixel itself, so the result is exact. Otherwise sample smoothly at the target pixel's centre.
@@ -181,9 +180,20 @@ static float3 filmModel(constant DevelopParams& p, constant float* film, float3 
     return mix(rgb, 0.18 * exp10((d - g) / p.gamma), p.modelStrength);
 }
 
+// Hue, chroma and lightness shifts for a hue in radians from eight bands (x: centre, ascending): a smoothstep between the two
+// nearest band centres round the circle.
+static float3 bandShift(constant float4* bands, float hue) {
+    float c0 = bands[0].x, h = hue < c0 ? hue + 2.0 * M_PI_F : hue;   // c0 is the lowest centre
+    for (uint i = 0; i < 8; i++) {
+        float lo = bands[i].x, hi = i == 7 ? c0 + 2.0 * M_PI_F : bands[i + 1].x;
+        if (h >= lo && h < hi) return mix(bands[i].yzw, bands[(i + 1) & 7].yzw, smoothstep(0.0, 1.0, (h - lo) / (hi - lo)));
+    }
+    return 0.0;
+}
+
 // One development of a pixel, stage 3 to the Curve: the base with its own tone, and each mask's variant with the mask's.
 static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, constant float4* curve, constant float4* bands,
-                          constant float* film, float2 framePos, thread float& gain) {
+                          constant float4* filmBands, constant float* film, float2 framePos, thread float& gain) {
     // Stages in the order of spec section 8. Stages 1 and 2 (RAW to linear colour in the working space) are the decoder's work.
 
     // Stage 3. White balance, a chromatic adaptation from the as-shot white. Infinite light is capped first: inf * 0 is NaN.
@@ -208,8 +218,7 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         // already in the exposure, so it shifts the light the model sees. The model reads the capped light: inf * 0 is NaN.
         rgb = filmModel(p, film, scene);
     } else {
-        if (p.mixOn != 0) rgb = p.mix * scene;   // the capped light: inf * 0 is NaN
-        rgb = max(rgb * p.gains.rgb, 0.0);
+        rgb = scene * p.gains.rgb;   // the capped light: inf * 0 is NaN
         rgb = p.pivot * pow(rgb / p.pivot, p.contrast);
     }
 
@@ -224,6 +233,17 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
             fs = 1.0 + (fs - 1.0) * (1.0 - chroma * chroma);
         }
         rgb = max(y + (rgb - y) * fs, 0.0);
+    }
+
+    // The film's own hues, a copy of FilmStock.turned: each hue turns, deepens and darkens by itself.
+    // The stronger the colour the more it darkens, as dye does, so a sky that passes through grey shows no band.
+    if (p.huesOn != 0) {
+        float3 lab = toOKLab(p, rgb);
+        float C = length(lab.yz), h = atan2(lab.z, lab.y);
+        float3 shift = bandShift(filmBands, h);
+        float depth = smoothstep(0.0, 0.18, C);
+        h += shift.x; C *= 1.0 + shift.y;
+        rgb = fromOKLab(p, float3(lab.x * (1.0 + shift.z * depth), C * cos(h), C * sin(h)));
     }
 
     // Stage 5, Light: global per-pixel tone moves in stops, by the pixel's distance from mid grey in stops.
@@ -254,15 +274,7 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
         // only brightness moves it, which makes the Mixer a black-and-white colour filter. Colour stocks (w = 0) are as before.
         float2 ab = p.mono.w != 0.0 ? mix(lab.yz, toOKLab(p, scene).yz, p.mono.w) : lab.yz;
         float hb = atan2(ab.y, ab.x);
-        float c0 = bands[0].x, hh = hb < c0 ? hb + 2.0 * M_PI_F : hb;   // c0 is the lowest centre
-        float3 shift = 0.0;
-        for (uint i = 0; i < 8; i++) {
-            float lo = bands[i].x, hi = i == 7 ? c0 + 2.0 * M_PI_F : bands[i + 1].x;
-            if (hh >= lo && hh < hi) {
-                float w = smoothstep(0.0, 1.0, (hh - lo) / (hi - lo));
-                shift = (1.0 - w) * bands[i].yzw + w * bands[(i + 1) & 7].yzw;
-            }
-        }
+        float3 shift = bandShift(bands, hb);
         float g = smoothstep(0.0, 0.04, length(ab));
         h += g * shift.x * (30.0 * M_PI_F / 180.0);
         C *= max(0.0, 1.0 + g * shift.y);
@@ -300,6 +312,14 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
     float3 xc = pow(rgb, c);
     float3 d = xc / (xc + k) * ((b + k) / b);
     d = clamp(d, 0.0, 1.0);
+    // The curve runs on each channel, so on its own it turns bright oranges and skin yellow and bright skies cyan. The middle
+    // channel goes most of the way back to where the scene had it between the other two, which holds the hue. Shadows keep
+    // the curve's own warmth, and greys are untouched.
+    float hi = max3(rgb.r, rgb.g, rgb.b), lo = min3(rgb.r, rgb.g, rgb.b);
+    if (hi > lo) {
+        float top = max3(d.r, d.g, d.b), low = min3(d.r, d.g, d.b);
+        d = mix(d, low + (rgb - lo) / (hi - lo) * (top - low), HOLD * smoothstep(0.1, 0.5, top));
+    }
     // Print stage on display values: shadow and highlight tints, then a fade that lifts black and lowers white.
     if (any(p.shadowTint.rgb != 0.0) || any(p.highlightTint.rgb != 0.0)) {
         float l = dot(d, luma);
@@ -409,6 +429,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     constant MaskParams* masks [[buffer(3)]],
                     constant float4* maskCurves [[buffer(4)]],   // 256 rows per mask
                     constant float* film [[buffer(5)]],          // the film model's curves, 3 x 256 densities; unread with modelOn 0
+                    constant float4* filmBands [[buffer(6)]],    // the film's hues: x centre in radians; y turn, z chroma, w lightness; unread with huesOn 0
                     uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) return;
     uint2 size = uint2(target.get_width(), target.get_height());
@@ -417,7 +438,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     LocalTone baseTone = { p.whiteBalance, p.exposure, p.white, p.toneContrast, p.highlights, p.shadows, p.blacks, p.saturation,
                            p.vibrance, p.curveOn, p.brightness };
     float gain;
-    float3 encoded = developCore(px, p, baseTone, curve, bands, film, framePos, gain);
+    float3 encoded = developCore(px, p, baseTone, curve, bands, filmBands, film, framePos, gain);
 
     // Masks add: each moves the base towards its own development by its weight. A mask's core runs only where it selects.
     float shown = 0.0;
@@ -429,7 +450,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             if (int(i) == p.showMask) shown = selected;
             if (masks[i].apply == 0 || w <= 0.0) continue;
             float maskGain;
-            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, film, framePos, maskGain) - base);
+            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, filmBands, film, framePos, maskGain) - base);
             accGain += w * (maskGain - baseGain);
         }
         encoded = saturate(base + acc);

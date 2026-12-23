@@ -307,6 +307,10 @@ A photo keeps up to 100 repairs, and each can be taken off again.
 
 ## Questions
 
+### Which film should I pick?
+
+For people, Petal 160 or Blush 400. For landscapes, Canyon 50 or Prism 100. For the street, Courier 200 or Boulevard 160. For true colour, Fjord 100 or Atlas 100. At night, Neon 500. In black and white, Slate 400 for soft greys or Grit 400 for punch.
+
 ### Are these real films?
 
 The films are in the style of classic stocks, not exact copies. Each has its own colour, contrast and grain.

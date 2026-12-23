@@ -16,6 +16,9 @@ import XCTest
         return (d, m, cam)
     }
 
+    func testEveryFilmHasItsOwnLabelColour() {
+        XCTAssertEqual(Set(FilmStock.all.map { Barrel.film($0.id) }).count, FilmStock.all.count)
+    }
     /// Auto lets go of everything set by hand, and the same key brings it back.
     func testAutoKeepsTheSettingsAndGivesThemBack() async throws {
         let (d, m, cam) = try await deck(); defer { cam.stop() }

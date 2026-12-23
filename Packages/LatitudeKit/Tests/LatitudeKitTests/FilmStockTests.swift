@@ -1,13 +1,13 @@
 import XCTest
 @testable import LatitudeKit
 
-/// The 21 stocks of plan 3B, as parameter sets.
+/// The 24 stocks, as parameter sets.
 final class FilmStockTests: XCTestCase {
-    func testThereAre21StocksInFiveFamilies() {
-        XCTAssertEqual(FilmStock.all.count, 21)
-        XCTAssertEqual(FilmFamily.allCases.map { f in FilmStock.all.filter { $0.family == f }.count }, [8, 2, 4, 5, 2])
-        XCTAssertEqual(Set(FilmStock.all.map(\.id)).count, 21)
-        XCTAssertEqual(Set(FilmStock.all.map(\.name)).count, 21)
+    func testThereAre24StocksInFiveFamilies() {
+        XCTAssertEqual(FilmStock.all.count, 24)
+        XCTAssertEqual(FilmFamily.allCases.map { f in FilmStock.all.filter { $0.family == f }.count }, [9, 2, 6, 5, 2])
+        XCTAssertEqual(Set(FilmStock.all.map(\.id)).count, 24)
+        XCTAssertEqual(Set(FilmStock.all.map(\.name)).count, 24)
         for s in FilmStock.all { XCTAssertEqual(s.id, s.name.lowercased().replacingOccurrences(of: " ", with: "-")) }
         XCTAssertTrue(FilmStock.all.contains { $0.id == "petal-160" })
     }
@@ -17,6 +17,9 @@ final class FilmStockTests: XCTestCase {
         XCTAssertEqual(n.shadowTint, .zero); XCTAssertEqual(n.highlightTint, .zero); XCTAssertEqual(n.fade, 0)
         XCTAssertNil(n.mono); XCTAssertEqual(n.grain, 0.18)
         XCTAssertEqual(FilmStock.all.first, n)
+    }
+    func testEveryColourFilmButNeutralMovesAllEightHues() {
+        for s in FilmStock.all { XCTAssertEqual(s.hues.count, s.mono == nil && s != .neutral200 ? MixerBand.allCases.count : 0, s.id) }
     }
     func testBlackAndWhiteStocksAreMonoAndOnlyThey() {
         for s in FilmStock.all { XCTAssertEqual(s.mono != nil, s.family == .blackAndWhite, s.id) }
