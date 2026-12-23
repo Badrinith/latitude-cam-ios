@@ -66,8 +66,9 @@ struct ViewfinderView: UIViewRepresentable {
         let renderer = renderer
         source.onFrame = { frame in
             let films = renderer.recorder
-            if films != nil { renderer.waitUntilFree(seconds: 0.02) }
-            guard !renderer.isBusy else { renderer.noteDropped(); return }   // skip before taking a drawable
+            let clean = films?.kind.isLog == true         // its frames need no drawing, so none is waited for
+            if films != nil, !clean { renderer.waitUntilFree(seconds: 0.02) }
+            guard !renderer.isBusy else { if clean { renderer.draw(frame, into: nil) {} } else { renderer.noteDropped() }; return }   // skip before taking a drawable
             guard let drawable = drawingLayer.nextDrawable() else { if films != nil { renderer.draw(frame, into: nil) {} }; return }
             nonisolated(unsafe) let presenting = drawable   // presented once, from the GPU completion handler
             renderer.draw(frame, into: drawable.texture) { FrontMirror.shared.copy(presenting.texture); presenting.present() }

@@ -7,7 +7,7 @@ import Synchronization
 /// One upright camera frame. The pixel buffer is kept alive by this value.
 /// Frames come from the capture pool: keep them no longer than it takes to draw, or the camera drops frames.
 struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; the buffer is never written after capture
-    let buffer: CVPixelBuffer               // 32BGRA
+    let buffer: CVPixelBuffer               // 32BGRA; in Log 10-bit Y′CbCr, 4:2:2 or 4:2:0
     let colour: FrameColour
     let size: CGSize
     var rotation: CGFloat? = nil            // the angle the camera turned it by, for the debug figures; nil for a synthetic frame
@@ -116,7 +116,13 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         get { pipeline.sink.withLock { $0.onSound } }
         set { pipeline.sink.withLock { $0.onSound = newValue } }
     }
-    func film(at rate: Int?) { pipeline.film(at: rate) }
+    func film(at rate: Int?, log: Bool) { pipeline.film(at: rate, inLog: log) }
+    private var formats: (lens: String, all: [VideoFormat])?      // the running camera's, read once: a zoom asks at every step
+    func kinds(at rate: Int) -> [ClipKind] {
+        guard let id = running else { return [.hevc] }
+        if formats?.lens != id { formats = (id, AVCaptureDevice(uniqueID: id)?.formats.map(VideoFormat.init) ?? []) }
+        return VideoFormat.kinds(of: formats?.all ?? [], rate: rate)
+    }
     func askForSound() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
     func hold(_ on: Bool) { pipeline.order(.hold) { $0.held = on } }
     func roll(_ on: Bool) { isRolling = on; pipeline.roll(on) }
@@ -301,8 +307,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var subjectWatch: NSObjectProtocol?   // the current camera's scene-change notification
     private var wantedLens: String?               // the unique ID of the camera to run
     private var depthWanted = false               // the next shots want depth: HEIF or JPEG, with Settings → Depth on
-    private var opened: (lens: String, depth: Bool, rate: Int?)?   // the camera that `device` opens, and what was wanted when it was opened
+    private var opened: (lens: String, depth: Bool, rate: Int?, inLog: Bool)?   // the camera that `device` opens, and what was wanted when it was opened
     private var rate: Int?                        // filming at this many frames a second; nil is photographs
+    private var inLog = false                     // and in Apple Log, where the camera has it
     private var isRolling = false                 // a clip is being filmed: the frames are not turned
     private var ears: (input: AVCaptureDeviceInput, output: AVCaptureAudioDataOutput)?   // the microphone, in the session only for video
     private var depthInUse = false                // `device` is a depth camera opening the 1× lens
@@ -393,10 +400,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// Frames for video, or for photographs again: the lens opens again in the other shape, by the path a lens change takes.
-    func film(at rate: Int?) {
+    func film(at rate: Int?, inLog: Bool) {
         sessionQueue.async { [self] in
-            guard rate != self.rate else { return }
-            self.rate = rate
+            guard rate != self.rate || inLog != self.inLog else { return }
+            self.rate = rate; self.inLog = inLog
             if let session { hear(in: session) }
             reopen()
         }
@@ -437,13 +444,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     /// exposure held to a half-turn shutter (1/48 at 24) or faster. Then the frame rate.
     private func shape(_ camera: AVCaptureDevice, in session: AVCaptureSession) {
         defer { holdRate(camera) }
-        guard let rate else { return }
-        let all = camera.formats.map { f in
-            let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription), ranges = f.videoSupportedFrameRateRanges
-            return VideoFormat(width: Int(d.width), height: Int(d.height), slowest: ranges.map(\.minFrameRate).min() ?? 0, fastest: ranges.map(\.maxFrameRate).max() ?? 0,
-                               field: Double(f.videoFieldOfView), isPlain: CMFormatDescriptionGetMediaSubType(f.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
-        }
-        guard let i = VideoFormat.best(of: all, rate: rate), (try? camera.lockForConfiguration()) != nil else {
+        guard let rate else { return deliver(nil, in: session) }
+        let all = camera.formats.map(VideoFormat.init), log2 = inLog ? VideoFormat.best(of: all, rate: rate, log: true) : nil
+        guard let i = log2 ?? VideoFormat.best(of: all, rate: rate), (try? camera.lockForConfiguration()) != nil else {
             return log.error("\(camera.localizedName, privacy: .public) has no video format for \(rate, privacy: .public) frames a second")
         }
         session.beginConfiguration()
@@ -451,12 +454,23 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         session.sessionPreset = .inputPriority
         let format = camera.formats[i]
         camera.activeFormat = format
-        if format.supportedColorSpaces.contains(.P3_D65) { camera.activeColorSpace = .P3_D65 }
+        if let space = (log2 == nil ? [.P3_D65] : [AVCaptureColorSpace.appleLog2, .appleLog]).first(where: format.supportedColorSpaces.contains) { camera.activeColorSpace = space }
         camera.activeMaxExposureDuration = CMTimeClampToRange(CMTime(value: 1, timescale: CMTimeScale(2 * rate)),
                                                               range: CMTimeRange(start: format.minExposureDuration, end: format.maxExposureDuration))
         session.commitConfiguration()
         camera.unlockForConfiguration()
-        log.notice("Video: \(all[i].width, privacy: .public)×\(all[i].height, privacy: .public) at \(rate, privacy: .public) on \(camera.localizedName, privacy: .public)")
+        // After the commit: what the output can deliver follows the format in force.
+        deliver(log2 == nil ? nil : CMFormatDescriptionGetMediaSubType(format.formatDescription), in: session)
+        log.notice("Video\(log2 == nil ? "" : " in Log", privacy: .public): \(all[i].width, privacy: .public)×\(all[i].height, privacy: .public) at \(rate, privacy: .public) on \(camera.localizedName, privacy: .public)")
+    }
+
+    /// Session queue. The frames as the camera's own `native` pixels, which a Log clip keeps as they are; nil is BGRA, for everything else.
+    private func deliver(_ native: OSType?, in session: AVCaptureSession) {
+        guard let output = session.outputs.lazy.compactMap({ $0 as? AVCaptureVideoDataOutput }).first else { return }
+        let kind = native.flatMap { output.availableVideoPixelFormatTypes.contains($0) ? $0 : nil } ?? kCVPixelFormatType_32BGRA
+        if native != nil, kind != native { log.error("The camera's Log frames cannot be had as they are") }
+        let key = kCVPixelBufferPixelFormatTypeKey as String
+        if output.videoSettings[key] as? OSType != kind { output.videoSettings = [key: kind] }
     }
 
     /// Session queue. Swaps the camera for the wanted lens into the session; when the open camera already serves it, only the crop changes.
@@ -466,7 +480,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let lens = Lens(id: id, zoom: 1)
         let own = AVCaptureDevice(uniqueID: lens.device)
         let depth = rate == nil && depthWanted && DepthCamera.opens(type: own?.deviceType, position: own?.position, crop: lens.crop)
-        if let device, let opened, opened == (lens.device, depth, rate) { return crop(lens.crop, on: device) }   // only its crop changes
+        if let device, let opened, opened == (lens.device, depth, rate, inLog) { return crop(lens.crop, on: device) }   // only its crop changes
         guard let session, let own else { return }   // no session yet: `configure` opens it
         if rate == nil, session.sessionPreset != .photo {
             session.beginConfiguration()
@@ -475,7 +489,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             session.commitConfiguration()
         }
         guard let new = open(own, depth: depth, in: session) else { return }
-        opened = (lens.device, depth, rate)
+        opened = (lens.device, depth, rate, inLog)
         device = new
         heldAtTap = false
         shape(new, in: session)
@@ -622,7 +636,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             emit.yield(.setupFailed)
             return nil
         }
-        self.opened = (lens?.device ?? camera.uniqueID, depth, rate)
+        self.opened = (lens?.device ?? camera.uniqueID, depth, rate, inLog)
         hear(in: session)
         shape(opened, in: session)
         crop(lens?.crop ?? 1, on: opened)
@@ -784,7 +798,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     private func readColour() {
-        let colour: FrameColour = device?.activeColorSpace == .P3_D65 ? .displayP3 : .sRGB
+        // Frames brought to BGRA are not Log's own any more.
+        let native = output?.videoSettings[kCVPixelBufferPixelFormatTypeKey as String] as? OSType != kCVPixelFormatType_32BGRA
+        let colour: FrameColour = switch device?.activeColorSpace { case .P3_D65: .displayP3; case .appleLog where native: .appleLog; case .appleLog2 where native: .appleLog2; default: .sRGB }
         sink.withLock { $0.colour = colour }
     }
 
@@ -1183,7 +1199,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let (onFrame, colour) = sink.withLock { ($0.onFrame, $0.colour) }
-        guard let onFrame else { return }
+        // While the camera changes over, a frame may not yet be what its colour says.
+        guard let onFrame, colour.isLog == (CVPixelBufferGetPixelFormatType(buffer) != kCVPixelFormatType_32BGRA) else { return }
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         #if DEBUG
         onFrame(CameraFrame(buffer: buffer, colour: colour, size: size, rotation: connection.videoRotationAngle, time: time))   // the angle is for the stats line only
@@ -1283,5 +1300,15 @@ extension AVCaptureDevice.WhiteBalanceGains {
     func clamped(max: Float) -> Self {
         func clamp(_ v: Float) -> Float { v.isFinite ? Swift.min(Swift.max(v, 1), Swift.max(1, max)) : 1 }   // NaN would pass min/max
         return .init(redGain: clamp(redGain), greenGain: clamp(greenGain), blueGain: clamp(blueGain))
+    }
+}
+
+extension VideoFormat {
+    init(_ f: AVCaptureDevice.Format) {
+        let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription), ranges = f.videoSupportedFrameRateRanges, pixels = CMFormatDescriptionGetMediaSubType(f.formatDescription)
+        let rich = pixels == kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange
+        self.init(width: Int(d.width), height: Int(d.height), slowest: ranges.map(\.minFrameRate).min() ?? 0, fastest: ranges.map(\.maxFrameRate).max() ?? 0,
+                  field: Double(f.videoFieldOfView), isPlain: pixels == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                  isLog: (rich || pixels == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange) && f.supportedColorSpaces.contains { $0 == .appleLog || $0 == .appleLog2 }, isRich: rich)
     }
 }

@@ -119,10 +119,12 @@ struct ClipSource: @unchecked Sendable {       // an asset is only read, which A
     let asset: AVAsset, seconds: Double, size: CGSize, rate: Double
     /// How the track's frames stand in the finished picture.
     let stands: CGImagePropertyOrientation
+    let kind: ClipKind
 
     @MainActor init(_ asset: AVAsset) async throws {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
-        let (natural, turn, rate) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        let (natural, turn, rate, formats) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate, .formatDescriptions)
+        kind = formats.first.map(ClipKind.init) ?? .hevc
         self.asset = asset; seconds = try await asset.load(.duration).seconds
         size = CGRect(origin: .zero, size: natural).applying(turn).size
         stands = turn.b > 0.5 ? .right : turn.b < -0.5 ? .left : turn.a < 0 ? .down : .up
@@ -155,7 +157,7 @@ struct ClipSource: @unchecked Sendable {       // an asset is only read, which A
 
         // Only shortened: the frames are copied as they are, with nothing lost.
         let plain = edit.keepsPicture && edit.keepsSound && edit.speed == 1
-        guard let session = AVAssetExportSession(asset: made, presetName: plain ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality) else { throw CocoaError(.fileWriteUnknown) }
+        guard let session = AVAssetExportSession(asset: made, presetName: plain ? AVAssetExportPresetPassthrough : kind.isProRes ? AVAssetExportPresetAppleProRes422LPCM : AVAssetExportPresetHEVCHighestQuality) else { throw CocoaError(.fileWriteUnknown) }
         if !edit.keepsPicture || edit.speed != 1 { session.videoComposition = try await pictures(of: made, through: edit) }
         session.audioMix = edit.mix(try await made.loadTracks(withMediaType: .audio).first, over: 0...long, rate: 1)
         session.audioTimePitchAlgorithm = .spectral

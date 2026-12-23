@@ -111,11 +111,19 @@ import Synchronization
     func askForSound() async -> Bool { true }
     func hold(_ on: Bool) {}
     func roll(_ on: Bool) {}
-    func film(at rate: Int?) {
+    /// HEVC alone, as on most phones; LAT2_PRO=1 (debug builds) films as an 18 Pro does, its Log in greys.
+    var offers: [ClipKind] = {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LAT2_PRO"] == "1" { return ClipKind.allCases }
+        #endif
+        return [.hevc]
+    }()
+    func kinds(at rate: Int) -> [ClipKind] { offers }
+    func film(at rate: Int?, log: Bool) {
         isFilming = rate != nil
         interval = rate.map { .nanoseconds(1_000_000_000 / $0) } ?? still.interval
         let size = rate == nil ? still.size : CGSize(width: 1080, height: 1920)
-        painter.sink.withLock { $0.size = size }
+        painter.sink.withLock { $0.size = size; $0.inLog = log && rate != nil }
         if timer != nil { stop(); start() }
     }
 
@@ -265,6 +273,7 @@ private final class Painter: @unchecked Sendable {
         var wide: Bool? = false
         var stops = 0.0     // the exposure's difference from the meter
         var warmth = 0.0    // -1 (2800 K, blue) ... 0 (5500 K) ... 1 (8400 K, amber)
+        var inLog = false      // 10-bit Apple Log frames
         var mirrored = false   // the front camera: the patches run the other way
     }
 
@@ -292,9 +301,32 @@ private final class Painter: @unchecked Sendable {
 
     func paint() {
         let (onFrame, wide) = sink.withLock { ($0.onFrame, $0.wide) }
-        guard let onFrame, let wide, let buffer = draw(wide: wide) else { return }
-        onFrame(CameraFrame(buffer: buffer, colour: .sRGB, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)),
+        guard let onFrame, let wide, var buffer = draw(wide: wide) else { return }
+        let log = sink.withLock { $0.inLog } ? Self.log(buffer) : nil
+        if let log { buffer = log }
+        onFrame(CameraFrame(buffer: buffer, colour: log == nil ? .sRGB : .appleLog, size: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)),
                             time: CMClockGetTime(CMClockGetHostTimeClock())))
+    }
+
+    /// The picture's greys as a phone's Log frame: 10-bit 4:2:2, labelled as the camera labels its own.
+    private static func log(_ bgra: CVPixelBuffer) -> CVPixelBuffer? {
+        let w = CVPixelBufferGetWidth(bgra), h = CVPixelBufferGetHeight(bgra)
+        guard let made = SyntheticFeed.logFrame(w, h) else { return nil }
+        CVPixelBufferLockBaseAddress(bgra, .readOnly); CVPixelBufferLockBaseAddress(made, [])
+        defer { CVPixelBufferUnlockBaseAddress(made, []); CVPixelBufferUnlockBaseAddress(bgra, .readOnly) }
+        guard let from = CVPixelBufferGetBaseAddress(bgra), let to = CVPixelBufferGetBaseAddressOfPlane(made, 0) else { return nil }
+        let row = CVPixelBufferGetBytesPerRow(bgra), line = CVPixelBufferGetBytesPerRowOfPlane(made, 0)
+        logCodes.withUnsafeBufferPointer { codes in
+            for y in 0..<h {
+                let p = (from + y * row).assumingMemoryBound(to: UInt8.self), q = (to + y * line).assumingMemoryBound(to: UInt16.self)
+                for x in 0..<w { q[x] = codes[Int(p[x * 4 + 1])] }
+            }
+        }
+        return made
+    }
+    private static let logCodes: [UInt16] = (0..<256).map { i in
+        let v = Double(i) / 255, light = v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        return UInt16((64 + 876 * (light < 0.01 ? 47.28711236 * pow(light + 0.05641088, 2) : 0.08550479 * log2(light + 0.00964052) + 0.69336945)).rounded()) << 6
     }
 
     /// A twentieth of a second of a 220 Hz tone, stereo, the left a little louder.
@@ -446,6 +478,22 @@ private final class Painter: @unchecked Sendable {
     }
 }
 extension SyntheticFeed {
+    /// An Apple Log frame of the grey whose ten-bit code is `luma`, without colour.
+    nonisolated static func logFrame(_ w: Int, _ h: Int, luma: UInt16 = 64) -> CVPixelBuffer? {
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary, &made)
+        guard let made else { return nil }
+        CVPixelBufferLockBaseAddress(made, []); defer { CVPixelBufferUnlockBaseAddress(made, []) }
+        for (i, code) in [luma, 512].enumerated() {
+            var pattern = UInt32(code << 6) << 16 | UInt32(code << 6)
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(made, i) else { return nil }
+            memset_pattern4(base, &pattern, CVPixelBufferGetBytesPerRowOfPlane(made, i) * CVPixelBufferGetHeightOfPlane(made, i))
+        }
+        CVBufferSetAttachment(made, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
+        CVBufferSetAttachment(made, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
+        CVBufferSetAttachment(made, kCVImageBufferLogTransferFunctionKey, kCVImageBufferLogTransferFunction_AppleLog, .shouldPropagate)
+        return made
+    }
     /// 16-bit stereo, 48 kHz, 220 Hz, the right channel softer.
     nonisolated static func tone(from start: Int, frames: Int, loud: Double, at time: CMTime) -> CMSampleBuffer? {
         var kind = AudioStreamBasicDescription(mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,

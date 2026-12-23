@@ -6,6 +6,8 @@ enum LiveMeter {
     /// 8-bit preview frames clip at +2.47 stops: the limit until a RAW shot has measured the sensor's own.
     static let fallbackLimit = 2.4
     static var limit: Double { Preferences.meterLimit ?? fallbackLimit }
+    /// shortcut: Log's curve ends at +6 stops and the camera's highlights a little under it, taken as half a stop until clips from a phone tell.
+    static let logLimit = 5.5
 }
 
 /// The scene against the film: how far the scene's range runs past the film's latitude at each end, in stops (0 when inside).

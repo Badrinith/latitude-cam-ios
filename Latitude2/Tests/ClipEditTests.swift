@@ -67,6 +67,26 @@ import XCTest
         let s = try await ClipSource(AVURLAsset(url: to)); return (to, s.seconds, s.size, s.rate)
     }
 
+    /// Cutting a Log clip leaves it Log; an edited ProRes clip is ProRes still.
+    func testProResAndLogStayWhatTheyAre() async throws {
+        var all = [(ClipKind.log, false)]
+        #if !targetEnvironment(simulator)      // which has no ProRes encoder
+        all += [(.proResLog, false), (.proRes, true)]
+        #endif
+        for (kind, change) in all {
+            let from = file(), r = try FilmRecorder(to: from, size: CGSize(width: 640, height: 360), rate: 30, kind: kind, hasSound: false)
+            for i in 0..<30 {
+                let frame = kind.isLog ? SyntheticFeed.logFrame(640, 360, luma: 491) : r.empty()
+                r.add(try XCTUnwrap(frame), at: CMTime(value: CMTimeValue(i), timescale: 30)); try await Task.sleep(for: .milliseconds(30))
+            }
+            _ = try await r.finish()
+            var e = ClipEdit(); e.start = 0.2; e.end = 0.7; if change { e.exposure = 0.5 }
+            let to = file(); try await ClipSource(AVURLAsset(url: from)).write(e, to: to) { _ in }
+            let made = try await ClipSource(AVURLAsset(url: to)); XCTAssertEqual(made.kind, kind); XCTAssertEqual(made.seconds, 0.5, accuracy: 0.1)
+        }
+        XCTAssertEqual(ClipViewer.facts(size: CGSize(width: 3840, height: 2160), rate: 24, kind: .proResLog, bytes: nil), "3840 × 2160, 24 frames a second, ProRes Log")
+    }
+
     func testAnEditWritesWhatItSays() async throws {
         let clip = try await film(), before = (try await colour(clip, at: 0.2), try await colour(clip, at: 0.8))
         XCTAssertGreaterThan(before.0[0], before.0[2] + 60); XCTAssertGreaterThan(before.1[2], before.1[0] + 60)

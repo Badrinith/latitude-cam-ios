@@ -11,7 +11,7 @@ enum Mark: String, CaseIterable, Sendable {
     // Places
     case camera, menu, settings, slide, caption, photo
     // Shooting
-    case film, negative, size, flipCamera, timer, bracket, peaking, grid, zebra, depth, duo, lock, greyCard, video, frames
+    case film, negative, size, flipCamera, timer, bracket, peaking, grid, zebra, depth, duo, lock, greyCard, video, frames, clapper
     case speed, grains, warmth, format, histogram, print, flower, sheet
     // Editing
     case light, colour, crop, area, heal, clone, curve, mixer, grade, turn, rotate, flip, drop, brush, subject, erase, clear, invert, eye
@@ -69,6 +69,7 @@ enum Mark: String, CaseIterable, Sendable {
         case .duo: ("R2.5 4.5 19 15 2.6 M12 4.5 L12 19.5", "")
         case .video: ("R2.5 6.5 13 11 2.6 M15.5 10.6 L21.5 7.4 L21.5 16.6 L15.5 13.4", "")
         case .frames: ("R8.6 5.5 12.6 13 2.4 M5.7 7.6 L5.7 16.4 M2.8 9.6 L2.8 14.4", "")
+        case .clapper: ("R3.5 9.8 17 10.8 2 M3.5 9.8 L3.5 7.2 L19.6 3.2 L20.4 6 L5.2 9.8 M8.2 6.1 L10.4 8.5 M13.4 4.8 L15.6 7.2", "")
         case .lock: ("R4.8 10.6 14.4 10.4 2.6 M7.8 10.6 L7.8 8 C7.8 2.4 16.2 2.4 16.2 8 L16.2 10.6", "")
         case .greyCard: ("R3 5 18 14 2.4", "M12 5 L18.6 5 C20 5 21 6 21 7.4 L21 16.6 C21 18 20 19 18.6 19 L12 19 Z")
 

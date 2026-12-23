@@ -129,9 +129,10 @@ The switch steps out of the way while you film.
 The same film, moving, with sound.
 
 1. In video, tap Frames for 24, 25, 30 or 60 a second.
-2. Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.
-3. Slide on the picture for the light, or along the lenses to zoom in, while you film.
-4. Press again to stop. The clip runs into the Clips key, and goes to Photos, in the Film-Prograph album.
+2. If your iPhone has them, tap Format for ProRes or Log.
+3. Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.
+4. Slide on the picture for the light, or along the lenses to zoom in, while you film.
+5. Press again to stop. The clip runs into the Clips key, and goes to Photos, in the Film-Prograph album.
 
 Auto light and white hold still while you film, so nothing pumps or shifts.
 
@@ -380,7 +381,11 @@ Open iPhone Settings, Apps, Film-Prograph. Turn on Camera and set Photos to Full
 
 ### Does it film video?
 
-Yes, in your film’s look, in 4K at 24, 25, 30 or 60 frames a second, with stereo sound. Slide the switch by the shutter to the video camera. Clips go straight to Photos, and Clips in the gallery plays and edits them. The film can’t be taken off afterwards. If the microphone is off, clips have no sound: turn it on in iPhone Settings, Apps, Film-Prograph.
+Yes, in your film’s look, in 4K at 24, 25, 30 or 60 frames a second, with stereo sound. Slide the switch by the shutter to the video camera. Clips go straight to Photos, and Clips in the gallery plays and edits them. The film can’t be taken off afterwards, except by filming in Log. If the microphone is off, clips have no sound: turn it on in iPhone Settings, Apps, Film-Prograph.
+
+### What are ProRes and Log?
+
+For colouring on a computer. ProRes keeps your film’s look in a very large, very clean file. Log shows the film on screen but saves the camera’s own flat picture; here it can only be trimmed. Only cameras that can film them offer Format. Plug in a drive and ProRes and Log clips go straight to it, not to Photos or Clips. ProRes at 60 needs one. ProRes takes about 6 GB a minute in 4K at 30.
 
 ### What do you know about me?
 

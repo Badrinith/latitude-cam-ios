@@ -124,6 +124,7 @@ struct ClipEditor: View {
             player.loops = true
             player.show(item, length: made.seconds)
             source = made
+            if made.kind.isLog { tab = .trim; say("Log is kept as filmed: trim it here, colour it on your computer.") }
             feel(.lockBump)
             hold()
             player.seek(model.edit.kept(of: made.seconds).lowerBound)
@@ -188,7 +189,8 @@ struct ClipEditor: View {
                     .id(tab).modifier(Quiet(spin: spin)).disabled(!ready).place(layout.strip)
                     .transition(.asymmetric(insertion: .identity, removal: reduceMotion ? .opacity : .offset(x: -70).combined(with: .opacity)))
             }
-            LiquidBar(tabs: ClipTab.allCases, tab: tab, inside: false, item: now, part: part, spin: spin,
+            // iOS shows Log flat and exports it lighter than that: only a cut, which copies the frames, leaves it as it was.
+            LiquidBar(tabs: source?.kind.isLog == true ? [.trim] : ClipTab.allCases, tab: tab, inside: false, item: now, part: part, spin: spin,
                       side: BarSide(mark: player.isPlaying ? .pause : .play, name: player.isPlaying ? "Pause" : "Play", hint: "Plays what is kept.", lit: player.isPlaying) { player.toggle() },
                       changed: Set(ClipTab.allCases.filter(isChanged)), rise: EditorScreen.rise(layout), standing: layout.standing) { to in
                 withAnimation(Motion.of(Liquid.open, reduceMotion)) { tab = to }
