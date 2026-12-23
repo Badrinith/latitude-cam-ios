@@ -115,6 +115,7 @@ struct BarGlyph: View {
     static let inset: CGFloat = 10, margin = 16 - inset
     let symbol: Mark, label: String
     var hint = ""
+    var bin: BinRun?        // the bin that deleted pictures run into
     let action: () -> Void
     @Environment(\.sideStrip) private var strip
     @Environment(\.isEnabled) private var enabled
@@ -124,14 +125,14 @@ struct BarGlyph: View {
         // On the Duo the key goes to the side strip (SideStripHost); here it leaves nothing.
         if strip {
             Color.clear.frame(width: 0, height: 0)
-                .preference(key: StripKeys.self, value: [StripKey(id: symbol.rawValue + label, symbol: symbol, label: label, hint: hint, enabled: enabled, action: action)])
+                .preference(key: StripKeys.self, value: [StripKey(id: symbol.rawValue + label, symbol: symbol, label: label, hint: hint, enabled: enabled, bin: bin, action: action)])
         } else {
             key
         }
     }
 
     private var key: some View {
-        Button(action: action) { Self.face(symbol) }
+        Button(action: action) { Self.face(symbol, bin: bin) }
         .buttonStyle(PressStyle(onPress: { feel(.keyClick) }))
         .frame(width: Self.size, height: Self.size)
         .opacity(enabled ? 1 : 0.38)     // as the side strip draws a key that can't be used now
@@ -140,8 +141,8 @@ struct BarGlyph: View {
     }
 
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
-    static func face(_ symbol: Mark) -> some View {
-        CameraMark(symbol).frame(width: size, height: size).contentShape(.circle)
+    static func face(_ symbol: Mark, bin: BinRun? = nil) -> some View {
+        Group { if let bin { BinFace(run: bin) } else { CameraMark(symbol) } }.frame(width: size, height: size).contentShape(.circle)
     }
 }
 

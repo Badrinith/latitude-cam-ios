@@ -5,7 +5,7 @@ import SwiftUI
 /// (a phone, the Duo turned so the strip is not on the right) nothing changes.
 struct StripKey: Identifiable {
     let id: String
-    let symbol: Mark, label: String, hint: String, enabled: Bool
+    let symbol: Mark, label: String, hint: String, enabled: Bool, bin: BinRun?
     let action: () -> Void
     var inSheet = false        // from a sheet in the right pane: while one is up, only its keys show
 }
@@ -42,7 +42,7 @@ private struct SideStripHost: ViewModifier {
                 if let strip, !keys.isEmpty {
                     VStack(spacing: 8) {          // the camera's tool pitch: 52 + 8
                         ForEach(keys) { k in
-                            Button(action: k.action) { BarGlyph.face(k.symbol) }
+                            Button(action: k.action) { BarGlyph.face(k.symbol, bin: k.bin) }
                                 .buttonStyle(BarrelKeyStyle(onPress: { feel(.keyClick) }))
                                 .frame(width: BarGlyph.size, height: BarGlyph.size)
                                 .opacity(k.enabled ? 1 : 0.38)

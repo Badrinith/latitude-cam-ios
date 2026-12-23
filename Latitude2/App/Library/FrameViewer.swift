@@ -9,6 +9,7 @@ struct FrameViewer: View {
     @State private var chrome = true
     @State private var exporting: ExportRequest?
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
+    @State private var bin = BinRun()
     @State private var editing: Negative?
     @State private var failure: String?
     @State private var right: CGFloat?          // where the open Duo's right pane starts
@@ -53,7 +54,7 @@ struct FrameViewer: View {
     private var index: Int? { frames.firstIndex { $0.id == current } }
     private var negative: Negative? { index.map { frames[$0] } }
 
-    var body: some View { page.sideStripHost().grows(from: current ?? rollID) }
+    var body: some View { page.sideStripHost().runsIntoBin(bin).grows(from: current ?? rollID) }
 
     @ViewBuilder private var page: some View {
         VStack(spacing: 0) {
@@ -63,11 +64,13 @@ struct FrameViewer: View {
                     FramePage(negative: n, images: images, animates: !reduceMotion) {
                         ControlHaptics.shared.play(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
                     }
+                    .opacity(n.id.uuidString == bin.leaving ? 0 : 1)
                     .tag(Optional(n.id))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
+            .roomOf(bin)
             .opens("editing")
             .overlay(alignment: .bottom) {
                 PhotoInfo(negative: negative, isOut: chrome && details, model: model) { if let url = URL(string: "photos-redirect://") { openURL(url) } }
@@ -170,6 +173,7 @@ struct FrameViewer: View {
                     }
                 }
                 .frame(height: 34)
+                .animation(Motion.of(Motion.slide, reduceMotion), value: frames.map(\.id))      // the others close up
             }
             .scrollIndicators(.hidden)
             // Outside the scroll view, so the strip stops at the same edges as the title and Edit, clear of the Duo's side strip.
@@ -186,7 +190,7 @@ struct FrameViewer: View {
     /// The bottom rail acts: delete and the negative (a captioned key, like Edit) on the left, Edit lit on the right.
     private var bottomBar: some View {
         HStack(spacing: 0) {
-            BarGlyph(symbol: .bin, label: "Delete") { doomed = current }.padding(.leading, -BarGlyph.inset)
+            BarGlyph(symbol: .bin, label: "Delete", bin: bin) { doomed = current }.padding(.leading, -BarGlyph.inset)
                 .confirmationDialog(Self.deleteTitle(frame: (frames.firstIndex { $0.id == doomed } ?? 0) + 1),
                                     isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                                     titleVisibility: .visible) {
@@ -221,9 +225,10 @@ struct FrameViewer: View {
     }
 
     private func delete(_ id: UUID?) {
-        guard let id else { return }
+        guard let id, let n = frames.first(where: { $0.id == id }) else { return }
         Task {
-            do { try await model.delete(id); ControlHaptics.shared.play(.lockBump) }
+            let image = await images.inHand(id, recipe: n.recipe, source: Source.chosen(for: n)), isLast = frames.count == 1
+            do { try await model.delete(id) { await bin.take(image, of: id.uuidString, isLast: isLast, calm: reduceMotion) } }
             catch { ControlHaptics.shared.play(.refused); failure = "The frame could not be deleted." }
         }
     }

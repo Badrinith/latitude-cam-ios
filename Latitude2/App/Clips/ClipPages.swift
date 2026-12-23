@@ -39,6 +39,7 @@ struct ClipViewer: View {
     @State private var asset: AVAsset?
     @State private var shown: String?                 // the clip the player holds
     @State private var facts = ""
+    @State private var bin = BinRun()
     @State private var editing: Clip?
     @State private var shared: Shared?
     @State private var failure: String?
@@ -61,7 +62,7 @@ struct ClipViewer: View {
         "\(Int(size.width)) × \(Int(size.height)), \(Int(rate)) frames a second" + (bytes.map { ", " + ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "")
     }
 
-    var body: some View { page.sideStripHost().grows(from: current ?? "") }
+    var body: some View { page.sideStripHost().runsIntoBin(bin).grows(from: current ?? "") }
 
     private var page: some View {
         VStack(spacing: 0) {
@@ -77,15 +78,17 @@ struct ClipViewer: View {
                         Poster(clip: c, library: model.library, still: model.stills[c.id])
                         if c.id == shown { ClipPicture(player: player.player) }
                     }
+                    .opacity(c.id == bin.leaving ? 0 : 1)
                     .contentShape(.rect).onTapGesture { play() }
                     .tag(Optional(c.id))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .roomOf(bin)
             .opens("editing")
             .overlay {
                 GlassKey(name: player.isPlaying ? "Pause" : "Play", action: play) { CameraMark(player.isPlaying ? .pause : .play, size: 26) }.scaleEffect(1.45)
-                    .opacity(player.isPlaying || asset == nil ? 0.011 : 1).allowsHitTesting(!player.isPlaying && asset != nil)      // still there for VoiceOver
+                    .opacity(player.isPlaying || asset == nil || current == bin.leaving ? 0.011 : 1).allowsHitTesting(!player.isPlaying && asset != nil)      // still there for VoiceOver
                     .animation(Motion.of(Motion.key, reduceMotion), value: player.isPlaying)
             }
             VStack(spacing: 0) {
@@ -102,7 +105,7 @@ struct ClipViewer: View {
                 }
                 ClipStrip(asset: asset, length: player.length, seconds: player.seconds, seek: { player.pause(); player.seek($0) }).padding(.vertical, 14)
                 HStack(spacing: 0) {
-                    BarGlyph(symbol: .bin, label: "Delete", action: delete).padding(.leading, -BarGlyph.inset)
+                    BarGlyph(symbol: .bin, label: "Delete", bin: bin, action: delete).padding(.leading, -BarGlyph.inset)
                     Spacer(minLength: 8)
                     CapsuleKey(title: "Edit", symbol: .edit, lit: true) { player.pause(); editing = clip }.disabled(asset == nil)
                 }
@@ -159,12 +162,27 @@ struct ClipViewer: View {
         }
     }
 
+    /// The picture at `time`, upright.
+    private static func picture(of asset: AVAsset?, at time: CMTime) async -> CGImage? {
+        guard let asset else { return nil }
+        let maker = AVAssetImageGenerator(asset: asset)
+        maker.appliesPreferredTrackTransform = true; maker.maximumSize = CGSize(width: 1600, height: 1600)
+        maker.requestedTimeToleranceBefore = .zero; maker.requestedTimeToleranceAfter = .zero
+        for await made in maker.images(for: [time]) { return try? made.image }
+        return nil
+    }
+
     /// Photos asks before it deletes.
     private func delete() {
         guard let clip else { return }
         player.pause()
         Task {
-            do { if try await model.library.delete(clip: clip.id) { ControlHaptics.shared.play(.lockBump); await model.loadClips() } }
+            let image = await Self.picture(of: asset, at: player.player.currentTime()) ?? model.stills[clip.id], isLast = model.clips.count == 1
+            do {
+                guard try await model.library.delete(clip: clip.id) else { return }
+                await bin.take(image, of: clip.id, isLast: isLast, calm: reduceMotion)
+                await model.loadClips()
+            }
             catch { ControlHaptics.shared.play(.refused); failure = "The clip could not be deleted." }
         }
     }

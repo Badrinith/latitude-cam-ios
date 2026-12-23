@@ -109,7 +109,7 @@ import XCTest
                 }
                 LiquidBar(tabs: EditorTab.docked, tab: tab, inside: tab == .colour, item: tab == nil ? nil : item, part: tab == nil ? nil : item.parts[0], spin: DialSpin(), side: BarSide(mark: .area, name: "Area", hint: "", act: {}), rise: CGSize(width: 0, height: -100), go: { _ in }).frame(height: EditorLayout.barHeight)
             }.frame(width: 335))
-            window.makeKeyAndVisible(); window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(1))
+            window.makeKeyAndVisible(); window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(2.5))      // the keys spring in: measured at rest
             var found: [(label: String, frame: CGRect)] = [], seen = Set<ObjectIdentifier>()
             func walk(_ o: NSObject) {
                 guard seen.insert(ObjectIdentifier(o)).inserted, seen.count < 500 else { return }

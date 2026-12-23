@@ -39,12 +39,14 @@ struct Canister: Equatable {
 /// Draws one picture running in, and says when it has landed.
 struct FlightView: View {
     let flight: Flight, picture: CGRect, key: CGPoint, sideways: Bool
+    /// Half the mouth's width.
+    var half: CGFloat = 17
     let landed: () -> Void
 
     var body: some View {
         // Only as much of the screen as it crosses.
         let area = picture.union(CGRect(x: key.x - 24, y: key.y - 24, width: 48, height: 48)).insetBy(dx: -24, dy: 0)
-        FlightSurface(image: flight.image, picture: picture.offsetBy(dx: -area.minX, dy: -area.minY), key: CGPoint(x: key.x - area.minX, y: key.y - area.minY), sideways: sideways)
+        FlightSurface(image: flight.image, picture: picture.offsetBy(dx: -area.minX, dy: -area.minY), key: CGPoint(x: key.x - area.minX, y: key.y - area.minY), sideways: sideways, half: half)
             .place(area)
             .allowsHitTesting(false).accessibilityHidden(true)
             .task {
@@ -55,15 +57,15 @@ struct FlightView: View {
     }
 }
 private struct FlightSurface: UIViewRepresentable {
-    let image: CGImage, picture: CGRect, key: CGPoint, sideways: Bool
+    let image: CGImage, picture: CGRect, key: CGPoint, sideways: Bool, half: CGFloat
     func makeUIView(context: Context) -> CanisterLayer { CanisterLayer(image) }
-    func updateUIView(_ v: CanisterLayer, context: Context) { v.picture = picture; v.key = key; v.sideways = sideways }
+    func updateUIView(_ v: CanisterLayer, context: Context) { v.picture = picture; v.key = key; v.sideways = sideways; v.half = half }
 }
 
 /// The surface it is drawn on, at the display's own pace.
 final class CanisterLayer: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
-    var picture = CGRect.zero, key = CGPoint.zero, sideways = false
+    var picture = CGRect.zero, key = CGPoint.zero, sideways = false, half: CGFloat = 17
     private let texture: MTLTexture?
     private var link: CADisplayLink?, start: CFTimeInterval?
 
@@ -108,7 +110,7 @@ final class CanisterLayer: UIView {
         let c = Canister(at: Self.held ?? link.targetTimestamp - start!, from: from, mouth: sign * (sideways ? key.x : key.y))
         var values: [SIMD4<Float>] = [
             .init(Float(c.far), Float(c.length), Float(c.narrows), Float(c.mouth)),
-            .init(Float(sideways ? picture.midY : picture.midX), Float((sideways ? picture.height : picture.width) / 2), Float(sideways ? key.y : key.x), 17),
+            .init(Float(sideways ? picture.midY : picture.midX), Float((sideways ? picture.height : picture.width) / 2), Float(sideways ? key.y : key.x), Float(half)),
             .init(sideways ? 1 : 0, Float(sign), Float(c.bend), Float(c.near)), .init(Float(contentScaleFactor), 0, 0, 0),
         ]
         let pass = MTLRenderPassDescriptor()

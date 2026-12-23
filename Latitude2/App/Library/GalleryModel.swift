@@ -157,9 +157,11 @@ struct GalleryRoll: Identifiable, Equatable {
         return url
     }
 
-    func delete(_ id: UUID) async throws {
+    /// `gone` runs once it is deleted, before the roll shows it.
+    func delete(_ id: UUID, gone: () async -> Void = {}) async throws {
         try await darkroom.store.delete(id)
         await images.forget(id)
+        await gone()
         await load()
     }
 

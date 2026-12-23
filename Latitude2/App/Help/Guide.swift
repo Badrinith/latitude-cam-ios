@@ -51,7 +51,7 @@ enum Guide {
                   steps: ["In video, tap Frames for 24, 25, 30 or 60 a second.", "Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.", "Slide on the picture for the light, or along the lenses to zoom in, while you film.", "Press again to stop. The clip runs into the Clips key, and goes to Photos, in the Film-Prograph album."],
                   tip: "Auto light and white hold still while you film, so nothing pumps or shifts.", demo: .video),
             Topic(title: "Watch your clips", mark: .play, line: "Every clip, on a page of its own.",
-                  steps: ["In video, tap the Clips key. From Rolls, tap Clips at the top.", "Tap a clip to open it. Tap the picture to play or pause, and swipe sideways for the next one.", "Slide along the film below to find a moment. You feel each picture go by.", "Tap Share to send it, or the bin to delete it. Photos asks before anything goes."],
+                  steps: ["In video, tap the Clips key. From Rolls, tap Clips at the top.", "Tap a clip to open it. Tap the picture to play or pause, and swipe sideways for the next one.", "Slide along the film below to find a moment. You feel each picture go by.", "Tap Share to send it, or the bin to delete it: it runs into the bin like film. Photos asks before anything goes."],
                   tip: "The line above the film gives the clip’s size, frames a second and file size.", demo: .watch),
             Topic(title: "Edit a clip", mark: .trim, line: "Cut it, pace it, colour it.",
                   steps: ["Open a clip and tap Edit. Pull the red ends of the film to cut it shorter.", "Tap Speed for ¼× to 4×, or Sound for the volume and a fade in or out.", "Tap Light or Colour, choose a tool and turn the dial.", "Tap Frame for the shape, zoom, turn and mirror.", "Hold the picture to see it as filmed. Tap the tick to save. The clip changes in Photos too."],
@@ -59,7 +59,7 @@ enum Guide {
         ]),
         ("Rolls and sharing", [
             Topic(title: "Look back at your roll", mark: .reel, line: "Negatives are always kept, so nothing is final.",
-                  steps: ["Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.", "Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.", "Tap Develop roll to put another film on every frame.", "In Rolls, tap Import to bring in photos you already have."],
+                  steps: ["Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.", "Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.", "Tap Develop roll to put another film on every frame.", "In Rolls, tap Import to bring in photos you already have.", "Open a photo and tap the bin to delete it here. Its copy in Apple Photos stays."],
                   tip: "Open a frame and tap Negative to see what is kept, and which films can hold its light.", demo: .roll),
             Topic(title: "How a photo was taken", mark: .caption, line: "The settings, the place and the file, behind one key.",
                   steps: ["Open a photo from its roll, or wind back to it at the camera, and tap the i.", "Read the shutter, aperture, ISO, white balance, camera, resolution and file size.", "Tap the i again to put the card away.", "To keep the place too, turn on Add location to photos in Settings, Controls."],

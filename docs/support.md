@@ -142,7 +142,7 @@ Every clip, on a page of its own.
 1. In video, tap the Clips key. From Rolls, tap Clips at the top.
 2. Tap a clip to open it. Tap the picture to play or pause, and swipe sideways for the next one.
 3. Slide along the film below to find a moment. You feel each picture go by.
-4. Tap Share to send it, or the bin to delete it. Photos asks before anything goes.
+4. Tap Share to send it, or the bin to delete it: it runs into the bin like film. Photos asks before anything goes.
 
 The line above the film gives the clip’s size, frames a second and file size.
 
@@ -168,6 +168,7 @@ Negatives are always kept, so nothing is final.
 2. Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
+5. Open a photo and tap the bin to delete it here. Its copy in Apple Photos stays.
 
 Open a frame and tap Negative to see what is kept, and which films can hold its light.
 

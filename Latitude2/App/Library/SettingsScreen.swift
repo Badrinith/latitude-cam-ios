@@ -592,6 +592,7 @@ struct SettingsScreen: View {
                         }
                         ForEach(gallery.rolls) { roll in rollRow(roll) }
                     }
+                    .animation(Motion.of(Motion.slide, reduceMotion), value: gallery.rolls.map(\.id))      // the rows below close up
                 }
             }
         }
@@ -635,7 +636,7 @@ struct SettingsScreen: View {
 
     private func delete(_ roll: GalleryRoll) {
         Task {
-            do { try await gallery.deleteRAWs(roll.frames.map(\.id)) } catch { ControlHaptics.shared.play(.refused); failure = "The RAWs could not be deleted." }
+            do { try await gallery.deleteRAWs(roll.frames.map(\.id)); ControlHaptics.shared.play(.lockBump) } catch { ControlHaptics.shared.play(.refused); failure = "The RAWs could not be deleted." }
         }
     }
 
