@@ -47,6 +47,10 @@ final class FilmLayoutTests: XCTestCase {
                 for b in s.blocked { XCTAssertFalse(k.intersects(b), "\(what) key \(i)") }
                 for other in (keys + [shutter, l.mode]).dropFirst(i + 1) { XCTAssertFalse(k.intersects(other), "\(what) key \(i)") }
             }
+            // Looking back at a photograph: the way back is on its corner, or in the column at the thumb, clear of the words there.
+            let back = round(l.place(.back), 44), words = [FilmLayout.Key.edit, .roll].map { CGRect(x: l.place($0).x - 32, y: l.place($0).y - 22, width: 64, height: 44) }
+            XCTAssertTrue(all.contains(back), what); XCTAssertEqual(p.contains(back), !l.isColumn, what)
+            for b in s.blocked + words + [shutter, l.band] { XCTAssertFalse(back.intersects(b), "\(what) back") }
             for j in 0..<6 {     // the bead on every lens
                 let a = LensRing.angle(Double(j), of: 6) * .pi / 180, bead = round(CGPoint(x: l.shutter.x + l.lensRadius * sin(a), y: l.shutter.y - l.lensRadius * cos(a)), 40)
                 XCTAssertFalse(bead.intersects(l.band), "\(what) lens \(j)"); XCTAssertTrue(all.contains(bead), "\(what) lens \(j)")

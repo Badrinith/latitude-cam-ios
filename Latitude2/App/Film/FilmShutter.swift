@@ -275,6 +275,8 @@ struct FilmButton: View {
                     ModeSwitch(deck: deck, lies: layout.isColumn).place(layout.mode).transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                 }
             } else {
+                GlassKey(name: "Back", action: { deck.feel(.keyClick); deck.settle(wind: 0) }) { CameraMark(.back) }.accessibilityHint("Goes back to the camera.")
+                    .position(layout.place(.back)).offset(y: deck.isSlim ? layout.drop : 0).transition(.opacity)
                 word("Edit") { if let f = deck.shown { edit(f) } }.opens("edit").position(layout.place(.edit)).transition(.opacity)
                 word("Roll") { openRoll(deck.shown) }.position(layout.place(.roll)).transition(.opacity)
                 GlassKey(name: "Info", lit: deck.tells, action: { deck.feel(.keyClick); deck.tells.toggle() }) { CameraMark(.caption) }
