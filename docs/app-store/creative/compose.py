@@ -1,9 +1,9 @@
-import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-D='/private/tmp/claude-501/s/634330531195/scratchpad/duo/'
-R='/Users/badrinathgovindan/latitude-cam-ios/.claude/worktrees/jovial-ritchie-232c2e/docs/app-store/'
-OUT='/private/tmp/claude-501/s/634330531195/scratchpad/art/'
-AMBER=(255,176,87); WHITE=(245,242,236); GREY=(170,165,158)
+# Draws the two promo images from the screenshots beside it: python3 docs/app-store/creative/compose.py
+from pathlib import Path
+OUT=Path(__file__).parent; R=OUT.parent
+DUO=R/'screenshots-duo/01-viewfinder.jpg'; PHONE=R/'screenshots/03-controls.jpg'
+RED=(240,52,44); WHITE=(245,242,236); GREY=(170,165,158)
 def font(size, w='Bold', mono=False):
     f=ImageFont.truetype('/System/Library/Fonts/'+('SFNSMono.ttf' if mono else 'SFNS.ttf'), size)
     try: f.set_variation_by_name(w)
@@ -28,23 +28,23 @@ def centered(d, y, text, f, fill, W, track=0):
     else:
         tw=d.textlength(text,font=f); d.text(((W-tw)/2,y),text,font=f,fill=fill)
 def make(W,H,name,top_frac,dev_frac):
-    bg=Image.open(D+'open-harbour.png').convert('RGB')
+    bg=Image.open(DUO).convert('RGB')
     scale=max(W/bg.width,H/bg.height); bg=bg.resize((round(bg.width*scale)+2,round(bg.height*scale)+2))
     bg=bg.crop((0,0,W,H)).filter(ImageFilter.GaussianBlur(W//60))
     c=Image.blend(bg, Image.new('RGB',(W,H),(14,12,11)), 0.78).convert('RGBA')
     d=ImageDraw.Draw(c); u=H/1646
     eyebrow=font(round(54*u),'Semibold',mono=True); title=font(round(150*u),'Bold'); sub=font(round(58*u),'Regular')
     y=round(H*top_frac)
-    centered(d,y,'MADE FOR IPHONE DUO',eyebrow,AMBER,W,track=round(10*u))
+    centered(d,y,'MADE FOR IPHONE DUO',eyebrow,RED,W,track=round(10*u))
     t='Film-Prograph'; tw=d.textlength(t,font=title); x=(W-tw)/2; ty=y+round(90*u)
-    for part,col in (('Film',WHITE),('-',AMBER),('Prograph',WHITE)):
+    for part,col in (('Film',WHITE),('-',RED),('Prograph',WHITE)):
         d.text((x,ty),part,font=title,fill=col); x+=d.textlength(part,font=title)
-    centered(d,ty+round(190*u),'Open it wide: 21 film looks, live in the viewfinder.',sub,GREY,W)
-    dh=round(H*dev_frac); duo=device(Image.open(D+'open-harbour.png').convert('RGB'), dh, round(dh*0.035), round(dh*0.02))
-    ph=round(dh*1.02); phone=device(Image.open(R+'screenshots/03-viewfinder-lake-glacier100.png').convert('RGB'), ph, round(ph*0.085), round(ph*0.015))
-    dx=(W-duo.width)//2 - round(phone.width*0.25); dy=H-duo.height-round(H*0.06)
+    centered(d,ty+round(190*u),'24 films, live in the viewfinder, for photos and video.',sub,GREY,W)
+    dh=round(H*dev_frac); duo=device(Image.open(DUO).convert('RGB'), dh, round(dh*0.035), round(dh*0.02))
+    ph=round(dh*1.02); phone=device(Image.open(PHONE).convert('RGB'), ph, round(ph*0.085), round(ph*0.015))
+    gap=round(50*u); dx=(W-duo.width-gap-phone.width)//2; dy=H-duo.height-round(H*0.06)
     shadow(c,duo,(dx,dy),round(40*u))
-    shadow(c,phone,(dx+duo.width-round(phone.width*0.45), H-phone.height-round(H*0.04)),round(40*u))
-    c.convert('RGB').save(OUT+name); print(name, c.size)
+    shadow(c,phone,(dx+duo.width+gap, dy+(duo.height-phone.height)//2),round(40*u))
+    c.convert('RGB').save(OUT/name); print(name, c.size)
 make(3840,1646,'header-3840x1646.png',0.06,0.52)
 make(3840,2560,'search-3840x2560.png',0.07,0.60)

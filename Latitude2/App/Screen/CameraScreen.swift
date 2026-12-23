@@ -526,7 +526,7 @@ struct CameraScreen: View {
     }
 
     /// LAT2_DEMO_FILM=<stock id> loads that film. LAT2_FILM then puts the screen in a state, for screenshots: open (every control laid
-    /// out), video, rolling (a clip being filmed), shot and clip (one taken; with LAT2_FLIGHT held on its way into the key), auto, back (wound back a frame), info (and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
+    /// out), video, rolling (a clip being filmed), shot and clip (one taken; with LAT2_FLIGHT held on its way into the key), auto, back (wound back a frame), info (one taken, wound back to, and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
     private static func demoFilm(_ capture: CaptureModel, _ deck: FilmDeck) {
         let env = ProcessInfo.processInfo.environment
         guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM"] != nil else { return }
@@ -538,7 +538,7 @@ struct CameraScreen: View {
             case "open"?: deck.layOut(true)
             case "auto"?: deck.toggleAuto()
             case "back"?: deck.settle(wind: 1)
-            case "info"?: deck.settle(wind: 1); deck.tells = true
+            case "info"?: deck.controls.lensRested(); deck.controls.lensLifted(fired: true); try? await Task.sleep(for: .seconds(4)); deck.settle(wind: 1); deck.tells = true
             case "macro"?: deck.toggleMacro()
             case "video"?: deck.flip(.video)
             case "rolling"?: deck.flip(.video); try? await Task.sleep(for: .seconds(2)); deck.controls.lensRested(); deck.controls.lensLifted(fired: true)
