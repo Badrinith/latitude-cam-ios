@@ -62,13 +62,25 @@ The marks round the shutter count the frames on the roll. A red thread runs roun
 
 The same film, moving, with sound.
 
-1. Pull the film up and tap Video. The shutter shows a video camera.
+1. Tap the switch by the shutter, or slide its red bead to the video camera. The bead slides back for photos.
 2. Tap Frames for 24, 25, 30 or 60 a second.
 3. Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.
 4. Slide on the picture for the light, or along the lenses to zoom in, while you film.
 5. Press again to stop. The clip goes to Photos, in the Film-Prograph album.
 
 Auto light and white hold still while you film, so nothing pumps or shifts.
+
+### Watch and edit a clip
+
+Clips have a page and an editor of their own.
+
+1. In video, tap the Clips key. From Rolls, tap Clips at the top.
+2. Tap a clip to play it. Slide along the film below it to find a moment.
+3. Tap Edit. Pull the red ends of the film to cut the clip shorter.
+4. Use Speed, Sound, Light, Colour and Frame, each with a dial. Hold the picture to see it as filmed.
+5. Tap the tick to save. The clip changes in Photos too.
+
+What you filmed is kept. Open Edit again to change any of it or put it all back.
 
 ### Self-timer and bracket
 
@@ -319,7 +331,7 @@ Open iPhone Settings, Apps, Film-Prograph. Turn on Camera and set Photos to Full
 
 ### Does it film video?
 
-Yes, in your film’s look, in 4K at 24, 25, 30 or 60 frames a second, with stereo sound. Pull the film up and tap Video. Clips go straight to Photos. They can’t be edited in Film-Prograph, and the film can’t be taken off afterwards. If the microphone is off, clips have no sound: turn it on in iPhone Settings, Apps, Film-Prograph.
+Yes, in your film’s look, in 4K at 24, 25, 30 or 60 frames a second, with stereo sound. Slide the switch by the shutter to the video camera. Clips go straight to Photos, and Clips in the gallery plays and edits them. The film can’t be taken off afterwards. If the microphone is off, clips have no sound: turn it on in iPhone Settings, Apps, Film-Prograph.
 
 ### What do you know about me?
 

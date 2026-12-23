@@ -16,6 +16,8 @@ enum Mark: String, CaseIterable, Sendable {
     // Editing
     case light, colour, crop, area, heal, clone, curve, mixer, grade, turn, rotate, flip, drop, brush, subject, erase, clear, invert, eye
     case detail, gradient, oval, auto, picker, level, find
+    // Clips
+    case play, pause, pace, trim, cutStart, cutEnd, sound, fadeIn, fadeOut
     // Settings
     case shutter, button, screen, haptics, reel, speech, iris, contact, about, star, postcard
     // The maker's other apps
@@ -106,6 +108,16 @@ enum Mark: String, CaseIterable, Sendable {
         case .picker: ("M3.6 20.4 L4.6 16.8 L12.6 8.8 L15.2 11.4 L7.2 19.4 Z M10.8 7 L17 13.2 M13.6 7.8 L16.4 5 C18.2 3.2 20.8 5.8 19 7.6 L16.2 10.4", "")
         case .level: ("M3 12 L7.4 12 M16.6 12 L21 12 A12 12 9 200 340 A12 12 9 20 160", "O12 12 2")
         case .find: ("O10.4 10.4 6.8 M15.4 15.4 L20.8 20.8", "O8.6 9 1.1 O12 11.8 1.1")
+
+        case .play: ("M6.5 3.8 L19.5 12 L6.5 20.2 Z", "")
+        case .pause: ("M8 4 L8 20 M16 4 L16 20", "")
+        case .pace: ("A12 14.5 9 -205 25 M12 14.5 L16.6 8.6", "")
+        case .trim: ("M8 4 L4.5 4 L4.5 20 L8 20 M16 4 L19.5 4 L19.5 20 L16 20 M12 7.5 L12 16.5", "")
+        case .cutStart: ("M8.5 4 L4 4 L4 20 L8.5 20 M20 12 L9 12 M13 8 L9 12 L13 16", "")
+        case .cutEnd: ("M15.5 4 L20 4 L20 20 L15.5 20 M4 12 L15 12 M11 8 L15 12 L11 16", "")
+        case .sound: ("M3 9.2 L6.6 9.2 L11.6 4.8 L11.6 19.2 L6.6 14.8 L3 14.8 Z A11.6 12 4 -42 42 A11.6 12 8.6 -42 42", "")
+        case .fadeIn: ("M3.5 19 L20.5 19 L20.5 5 Z", "")
+        case .fadeOut: ("M3.5 5 L3.5 19 L20.5 19 Z", "")
 
         case .shutter: ("O12 12 9 O12 12 5.6", "")
         case .button: ("R5 2.8 12.4 18.4 2.8", "R18.7 11.4 1.6 6 0.8")

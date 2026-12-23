@@ -1,8 +1,11 @@
 import LatitudeKit
 import SwiftUI
 
+/// A group of tools on a bar.
+protocol BarGroup: Hashable { var title: String { get }; var symbol: Mark { get } }
+
 /// The six groups on the bar, and the part of the photo the edits are for.
-enum EditorTab: String, CaseIterable {
+enum EditorTab: String, CaseIterable, BarGroup {
     case film, light, colour, detail, frame, repair, area
 
     static let docked = allCases.filter { $0 != .area }
@@ -62,29 +65,35 @@ enum Liquid {
 
 // MARK: The bar
 
+/// What the drop at the bar's right end does.
+struct BarSide { let mark: Mark, name: String, hint: String; var lit = false; let act: () -> Void }
+
 /// One piece of glass. Closed, it holds the six groups. A tap on one and the glass parts: its icon becomes a drop at the left that leads
-/// back, and the rest is the dial. The drop at the right is always the part of the photo being edited.
-struct LiquidBar: View {
-    let tab: EditorTab?
+/// back, and the rest is the dial. The drop at the right is always there: the part of the photo being edited, or play for a clip.
+struct LiquidBar<Tab: BarGroup>: View {
+    let tabs: [Tab]
+    let tab: Tab?
     /// The left drop goes back a step inside the group rather than closing it.
     let inside: Bool
     let item: BarItem?
     let part: BarPart?
     let spin: DialSpin
-    /// The area being edited, or nil for the whole photo.
-    let area: Mark?
-    var changed: Set<EditorTab> = []
+    let side: BarSide
+    var changed: Set<Tab> = []
     /// Where the figure goes while the dial turns.
     let rise: CGSize
     /// It runs down the screen, its left end at the top.
     var standing = false
-    let go: (EditorTab?) -> Void
+    let go: (Tab?) -> Void
 
     @State private var arrived = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.feel) private var feel
 
-    private static let h = EditorLayout.barHeight, drop: CGFloat = 72
+    private static var h: CGFloat { EditorLayout.barHeight }
+    private static var drop: CGFloat { 72 }
+    /// The right drop's own group is open.
+    private var aside: Bool { tab.map { !tabs.contains($0) } ?? false }
     /// A length along the bar and one across it, as a size; a place along it, as an offset.
     private func size(_ along: CGFloat, _ across: CGFloat = h) -> CGSize { standing ? CGSize(width: across, height: along) : CGSize(width: along, height: across) }
     private func at(_ along: CGFloat) -> CGSize { size(along, 0) }
@@ -92,7 +101,7 @@ struct LiquidBar: View {
     var body: some View {
         GeometryReader { g in
             let w = standing ? g.size.height : g.size.width, open = tab != nil, slot = (w - 73) / 6
-            let mineAt = CGFloat(EditorTab.docked.firstIndex { $0 == (tab ?? last) } ?? 0)
+            let mineAt = CGFloat(tabs.firstIndex { $0 == (tab ?? last) } ?? 0)
             let dialWidth = open ? w - 2 * Self.drop : w - 73, start: Alignment = standing ? .top : .leading, whole = size(w)
             ZStack(alignment: start) {
                 GlassEffectContainer(spacing: 10) {
@@ -112,7 +121,7 @@ struct LiquidBar: View {
                         .frame(width: size(dialWidth).width, height: size(dialWidth).height).offset(at(Self.drop))
                         .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.08)), removal: .opacity.animation(.easeOut(duration: 0.1))))
                 }
-                ForEach(Array(EditorTab.docked.enumerated()), id: \.element) { i, t in
+                ForEach(Array(tabs.enumerated()), id: \.element) { i, t in
                     let mine = t == tab
                     Button { feel(.keyClick); go(open ? nil : t) } label: {
                         icon(mine && inside ? .back : t.symbol, dot: changed.contains(t) && !open)
@@ -129,22 +138,22 @@ struct LiquidBar: View {
                     .accessibilityHint(mine ? "Leaves \(t.title)." : "")
                     .accessibilityHidden(open && !mine)       // last: a label set after it shows it again
                 }
-                if tab == .area {
+                if aside {
                     Button { feel(.keyClick); go(nil) } label: { icon(.back, dot: false).frame(width: Self.h, height: Self.h).contentShape(.circle) }
                         .buttonStyle(PressStyle())
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.3).combined(with: .opacity))
-                        .accessibilityLabel("Back").accessibilityHint("Leaves Area.")
+                        .accessibilityLabel("Back").accessibilityHint("Leaves \(tab?.title ?? "").")
                 }
-                Button { feel(.keyClick); go(tab == .area ? nil : .area) } label: {
-                    icon(area ?? .area, dot: false)
-                        .foregroundStyle(area != nil ? Color.accentText : .white)
+                Button { feel(.keyClick); side.act() } label: {
+                    icon(side.mark, dot: false)
+                        .foregroundStyle(side.lit ? Color.accentText : .white)
                         .frame(width: Self.h, height: Self.h).contentShape(.circle)
                 }
                 .buttonStyle(PressStyle())
                 .offset(at(w - Self.h))
-                .accessibilityLabel("Area")
-                .accessibilityHint("Chooses the part of the photo the edits are for.")
-                .accessibilityHidden(tab == .area)          // the left drop does the same
+                .accessibilityLabel(side.name)
+                .accessibilityHint(side.hint)
+                .accessibilityHidden(aside)          // the left drop does the same
             }
             .frame(width: whole.width, height: whole.height, alignment: start)
             .animation(Motion.of(Liquid.open, reduceMotion), value: tab)
@@ -156,7 +165,7 @@ struct LiquidBar: View {
         .accessibilityLabel("Tools")
     }
     /// The group just closed, so its drop runs back to where it came from.
-    @State private var last = EditorTab.film
+    @State private var last: Tab?
 
     private func icon(_ m: Mark, dot: Bool) -> some View {
         CameraMark(m, size: 24).contentTransition(.opacity)

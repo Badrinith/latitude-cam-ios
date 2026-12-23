@@ -246,7 +246,7 @@ struct CameraScreen: View {
         guard !firstRun, UIApplication.shared.applicationState == .active else { return }   // coming back to the app, or the tour's end, starts it instead
         if let tap { begin(tap) }
         if let capture { Task { await capture.resume() } }
-        Task { await fillReel() }
+        Task { await fillReel(); await deck?.findClip(again: true) }
         runHomeAction()
     }
 
@@ -321,7 +321,7 @@ struct CameraScreen: View {
         guard isFree(), let capture else { return }
         Task {
             if let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == shot.id }) { open(.edit(n)) }
-            else { open(.gallery(start: .roll(shot.roll))) }
+            else { gallery?.showsClips = false; open(.gallery(start: .roll(shot.roll))) }
         }
     }
 
@@ -369,6 +369,10 @@ struct CameraScreen: View {
         if let deck {
             deck.capture = capture; deck.stock = loadedStock; deck.load = load
             deck.preview = { [renderer] in renderer.recipe = CaptureModel.liveRecipe($0) }
+            deck.newestClip = { [library = capture.darkroom.library] in
+                guard let clip = await library.movies().first else { return nil }
+                return await library.poster(of: clip.id, longEdge: 256)
+            }
             deck.setFront = { frontScreen = $0; Preferences.frontScreen = $0 }
         }
         capture.bins = { [renderer] in renderer.reading.bins }
@@ -466,7 +470,7 @@ struct CameraScreen: View {
                 FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: slim ? layout.drop : 0), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
             }
             FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, edit: edit,
-                       openRoll: { frame in open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
+                       openRoll: { frame in gallery?.showsClips = deck.films; open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(CameraControlButton(deck: deck, feed: source as? CameraFeed))

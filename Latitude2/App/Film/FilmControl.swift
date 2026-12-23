@@ -131,11 +131,11 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     @ObservationIgnored var preview: (FilmStock) -> Void = { _ in }
     @ObservationIgnored var load: (FilmStock) -> Void = { _ in }
 
-    /// What is for photographs alone steps aside for video.
+    /// What is for photographs alone steps aside for video. Video itself is the switch by the button.
     var items: [FilmControl] {
         FilmControl.allCases.filter { c in
             switch c {
-            case .depth: hasDepth && !films; case .front: hasFront; case .video: clips != nil; case .rate: films; case .bracket, .format, .size: !films
+            case .depth: hasDepth && !films; case .front: hasFront; case .video: false; case .rate: films; case .bracket, .format, .size: !films
             default: true
             }
         }
@@ -198,7 +198,9 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         switch c {
         case .video:
             controls.cancelTimer()
-            move(Film.pull) { clips?.turn(on); along = 0 }
+            if isWound { settle(wind: 0) }
+            move(Film.pull) { clips?.turn(on); along = 0; clipFrame = nil }
+            Task { await findClip() }
             controls.announce(on ? "Video" : "Photographs")
         case .size:
             guard fullMegapixels > 12 else { return controls.refuse("This camera's largest is 12 MP.") }
@@ -423,12 +425,21 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     private(set) var flights: [Flight] = []
     /// Counts the ones that have landed: the key takes each hit.
     private(set) var landings = 0
-    /// A clip's last frame, on the key while it is saved; after that it is in Photos only, and the key is the last photograph's again.
+    /// The last clip's picture, on the key while filming is on; otherwise the key is the last photograph's.
     private(set) var clipFrame: CGImage?
     /// Turns the ring round the button on by a mark; 1 is a mark behind.
     private(set) var advance: CGFloat = 0
     /// What the key shows: nothing newer than what has reached it.
-    var pocket: CGImage? { flights.first.map(\.before) ?? clipFrame ?? frames.last?.image }
+    var pocket: CGImage? { flights.first.map(\.before) ?? clipFrame ?? (films ? nil : frames.last?.image) }
+    /// The newest clip in Photos, for the key.
+    @ObservationIgnored var newestClip: () async -> CGImage? = { nil }
+    /// `again`: the gallery may have deleted or changed it.
+    func findClip(again: Bool = false) async {
+        guard films, again || clipFrame == nil, clips?.isSaving != true else { return }
+        let found = await newestClip()
+        guard films, again || clipFrame == nil, flights.isEmpty, clips?.isSaving != true else { return }
+        move(Motion.slide) { clipFrame = found }
+    }
 
     private func fly(_ image: CGImage, before: CGImage?, isClip: Bool) {
         if calm() { if isClip { clipFrame = image }; return }
@@ -445,12 +456,12 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
     func filmed(_ last: CGImage) { fly(last, before: newest, isClip: true) }
     /// What the key will show once all that is on its way has landed.
     private var newest: CGImage? { flights.last?.image ?? pocket }
-    /// Nothing more is being saved: the clip's frame has been seen on the key and makes room.
+    /// Nothing more is being saved: back at photographs, the clip's frame has been seen on the key and makes room.
     func clipsSaved() {
         Task {
             while !flights.isEmpty { try? await Task.sleep(for: .milliseconds(40)) }
             try? await Task.sleep(for: .seconds(1.2))
-            if clips?.isSaving != true { move(Motion.slide) { clipFrame = nil } }
+            if clips?.isSaving != true, !films { move(Motion.slide) { clipFrame = nil } }
         }
     }
 

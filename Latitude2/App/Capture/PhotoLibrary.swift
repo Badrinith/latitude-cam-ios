@@ -1,5 +1,6 @@
-import Foundation
+import AVFoundation
 import Photos
+import UIKit
 import os
 
 enum LibraryAccess: Sendable, Equatable { case full, limited, refused, notAsked }
@@ -18,6 +19,28 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
     /// Replaces the asset's photo in place with `photo` (a HEIF), keeping `adjustment` as its edit's data.
     /// Throws `assetGone` when the asset is no longer in the library.
     func replace(_ assetID: String, photo: URL, adjustment: Data, version: String) async throws
+
+    // Clips live in Photos alone: these read them from the album and keep an edit there, over the clip as it was filmed.
+    /// The album's videos, newest first; none without access.
+    func movies() async -> [Clip]
+    func poster(of clip: String, longEdge: Int) async -> CGImage?
+    /// The clip as it is now, its edit in it.
+    func movie(_ clip: String) async throws -> AVAsset
+    /// What an edit starts from: the clip as filmed with this app's last edit of it, or as another app left it.
+    func original(_ clip: String) async throws -> (asset: AVAsset, edit: Data?)
+    /// Puts the edited movie in the clip's place; Photos keeps what was filmed. The file is moved.
+    func replace(clip: String, movie: URL, edit: Data) async throws
+    /// Back to what was filmed.
+    func revert(clip: String) async throws
+    /// False when the person, asked by Photos, keeps it.
+    func delete(clip: String) async throws -> Bool
+}
+
+/// A video in the album.
+struct Clip: Identifiable, Hashable, Sendable {
+    let id: String, made: Date, seconds: Double, size: CGSize
+    /// A saved edit changes it, so a picture of the clip is asked for again.
+    var changed: Date?
 }
 
 /// Apple Photos. Files are read, never moved or deleted: the caller owns them.
@@ -67,6 +90,86 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
         try await queue.run { try await self.edit(assetID, photo: photo, adjustment: adjustment, version: version) }
     }
 
+    nonisolated static let clipFormat = "com.latitude.cam.two.clip"
+
+    func movies() async -> [Clip] {
+        guard access == .full || access == .limited, let id = Self.albumIdentifier(),
+              let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject else { return [] }
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.video.rawValue)
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        let found = PHAsset.fetchAssets(in: album, options: options)
+        return (0..<found.count).map { i in
+            let a = found.object(at: i)
+            return Clip(id: a.localIdentifier, made: a.creationDate ?? .distantPast, seconds: a.duration, size: CGSize(width: a.pixelWidth, height: a.pixelHeight), changed: a.modificationDate)
+        }
+    }
+
+    func poster(of clip: String, longEdge: Int) async -> CGImage? {
+        guard let asset = try? Self.asset(clip) else { return nil }
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .highQualityFormat         // one answer, not a blurred one first
+        options.isNetworkAccessAllowed = true
+        return await withCheckedContinuation { done in
+            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: longEdge, height: longEdge), contentMode: .aspectFit, options: options) { @Sendable image, _ in
+                done.resume(returning: image?.cgImage)
+            }
+        }
+    }
+
+    func movie(_ clip: String) async throws -> AVAsset {
+        let asset = try Self.asset(clip), options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        return try await withCheckedThrowingContinuation { (done: CheckedContinuation<Unchecked<AVAsset>, Error>) in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { @Sendable movie, _, info in
+                if let movie { return done.resume(returning: Unchecked(value: movie)) }
+                done.resume(throwing: info?[PHImageErrorKey] as? Error ?? LibraryError.couldNotSave("Photos gave no video"))
+            }
+        }.value
+    }
+
+    func original(_ clip: String) async throws -> (asset: AVAsset, edit: Data?) {
+        let input = try await Self.editingInput(try Self.asset(clip), knows: Self.clipFormat)
+        guard let movie = input.audiovisualAsset else { throw LibraryError.couldNotSave("Photos gave no video to edit") }
+        return (movie, input.adjustmentData.flatMap { Self.isOurs($0) ? $0.data : nil })
+    }
+
+    func replace(clip: String, movie: URL, edit: Data) async throws {
+        try await queue.run {
+            try await self.allowed()
+            let asset = try Self.asset(clip)
+            do {
+                nonisolated(unsafe) let output = PHContentEditingOutput(contentEditingInput: try await Self.editingInput(asset, knows: Self.clipFormat))
+                output.adjustmentData = PHAdjustmentData(formatIdentifier: Self.clipFormat, formatVersion: ClipEdit.version, data: edit)
+                try FileManager.default.moveItem(at: movie, to: try output.renderedContentURL(for: .quickTimeMovie))
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest(for: asset).contentEditingOutput = output }
+            } catch { throw LibraryError.couldNotSave(Self.describe(error)) }
+        }
+    }
+
+    func revert(clip: String) async throws {
+        try await queue.run {
+            try await self.allowed()
+            let asset = try Self.asset(clip)
+            do { try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest(for: asset).revertAssetContentToOriginal() } }
+            catch { throw LibraryError.couldNotSave(Self.describe(error)) }
+        }
+    }
+
+    func delete(clip: String) async throws -> Bool {
+        let asset = try Self.asset(clip)
+        do { try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets([asset] as NSArray) } }
+        catch let error as PHPhotosError where error.code == .userCancelled { return false }
+        return true
+    }
+
+    private nonisolated static func asset(_ id: String) throws -> PHAsset {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { throw LibraryError.assetGone }
+        return asset
+    }
+    private nonisolated static func isOurs(_ a: PHAdjustmentData) -> Bool { a.formatIdentifier == clipFormat && a.formatVersion == ClipEdit.version }
+
     private func allowed() async throws {
         var granted = access
         if granted == .notAsked { granted = await requestAccess() }
@@ -89,9 +192,11 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
         }
     }
 
-    private nonisolated static func editingInput(_ asset: PHAsset) async throws -> PHContentEditingInput {
+    /// `knows`: an edit in this format can be taken up again, so Photos gives what is under it instead of its result.
+    private nonisolated static func editingInput(_ asset: PHAsset, knows format: String? = nil) async throws -> PHContentEditingInput {
         let options = PHContentEditingInputRequestOptions()
         options.isNetworkAccessAllowed = true
+        if format != nil { options.canHandleAdjustmentData = { @Sendable in isOurs($0) } }
         return try await withCheckedThrowingContinuation { (done: CheckedContinuation<Unchecked<PHContentEditingInput>, Error>) in
             asset.requestContentEditingInput(with: options) { @Sendable input, info in
                 if let input { return done.resume(returning: Unchecked(value: input)) }
@@ -224,7 +329,34 @@ private struct Unchecked<T>: @unchecked Sendable { let value: T }
         guard access == .full || access == .limited else { throw LibraryError.refused }
         if let failure = failNextSave { failNextSave = nil; throw failure }
         clips += 1
+        let asset = AVURLAsset(url: video)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first, let long = try? await asset.load(.duration).seconds, let (size, turn) = try? await track.load(.naturalSize, .preferredTransform) else { return }
+        let copy = URL.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString).mov"), s = CGRect(origin: .zero, size: size).applying(turn).size
+        try FileManager.default.copyItem(at: video, to: copy)
+        let clip = Clip(id: UUID().uuidString, made: ClipModel.made(video), seconds: long, size: s)
+        filmed.insert((clip, copy, copy, nil), at: 0)
     }
+
+    private var filmed: [(clip: Clip, original: URL, now: URL, edit: Data?)] = []
+    private func at(_ id: String) throws -> Int {
+        guard let i = filmed.firstIndex(where: { $0.clip.id == id }) else { throw LibraryError.assetGone }
+        return i
+    }
+    func movies() async -> [Clip] { access == .full || access == .limited ? filmed.map(\.clip) : [] }
+    func poster(of clip: String, longEdge: Int) async -> CGImage? {
+        guard let i = try? at(clip) else { return nil }
+        return await ClipStrip.pictures(of: AVURLAsset(url: filmed[i].now), count: 1, longEdge: longEdge).first ?? nil
+    }
+    func movie(_ clip: String) async throws -> AVAsset { AVURLAsset(url: filmed[try at(clip)].now) }
+    func original(_ clip: String) async throws -> (asset: AVAsset, edit: Data?) { let f = filmed[try at(clip)]; return (AVURLAsset(url: f.original), f.edit) }
+    func replace(clip: String, movie: URL, edit: Data) async throws {
+        if let failure = failNextSave { failNextSave = nil; throw failure }
+        let i = try at(clip), kept = URL.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString).mov")
+        try FileManager.default.moveItem(at: movie, to: kept)
+        filmed[i].now = kept; filmed[i].edit = edit; filmed[i].clip.changed = .now
+    }
+    func revert(clip: String) async throws { let i = try at(clip); filmed[i].now = filmed[i].original; filmed[i].edit = nil; filmed[i].clip.changed = .now }
+    func delete(clip: String) async throws -> Bool { filmed.remove(at: try at(clip)); return true }
 
     private var forgotten: Set<String> = []
     /// Test hook: the asset is gone from Photos.

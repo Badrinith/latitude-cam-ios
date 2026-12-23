@@ -54,6 +54,18 @@ struct GalleryRoll: Identifiable, Equatable {
         yearDates.dateFormat = "d MMM yyyy"; yearDates.locale = locale; yearDates.timeZone = timeZone
     }
 
+    // MARK: Clips
+
+    /// The page the gallery is on: the clips, or the rolls.
+    var showsClips = false
+    /// The videos in the album, newest first.
+    private(set) var clips: [Clip] = []
+    private(set) var clipsLoaded = false
+    var library: PhotoLibrary { darkroom.library }
+    func loadClips() async { clips = await library.movies(); clipsLoaded = true }
+
+    // MARK: Rolls
+
     func load() async {
         generation += 1
         let mine = generation

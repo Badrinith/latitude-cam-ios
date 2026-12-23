@@ -7,6 +7,7 @@ enum GalleryRoute: Hashable {
     case roll(UUID)
     case frame(roll: UUID, frame: UUID)
     case negative(UUID)
+    case clip(String)
 }
 
 /// The gallery: every roll as a card, a roll as a contact sheet, one frame full size, and that frame's negative.
@@ -39,15 +40,18 @@ struct GalleryScreen: View {
                     case .frame(let roll, let frame):
                         FrameViewer(model: model, images: images, darkroom: darkroom, rollID: roll, start: frame)
                     case .negative(let id): NegativeSheet(model: model, id: id)
+                    case .clip(let id): ClipViewer(model: model, start: id)
                     }
                 }
                 .background(SwipeBack())
         }
         .task { await model.follow() }
         #if DEBUG
-        // LAT2_GALLERY=roll or frame (debug builds): opens the newest roll, or its fifth frame, once the rolls are loaded, for screenshots.
+        // LAT2_GALLERY=roll, frame, clips, clip or clipedit (debug builds): opens the newest roll, its fifth frame, the clips, the newest one or its editor, once the rolls are loaded, for screenshots.
         .task(id: model.rolls.first?.id) {
             guard path.isEmpty, let roll = model.rolls.first, let to = ProcessInfo.processInfo.environment["LAT2_GALLERY"] else { return }
+            if to == "clips" { model.showsClips = true }
+            if to == "clip" || to == "clipedit" { model.showsClips = true; await model.loadClips(); if let c = model.clips.first { path = [.clip(c.id)] } }
             if to == "roll" { path = [.roll(roll.id)] }
             if to == "frame" { path = Self.path(to: .frame(roll: roll.id, frame: roll.frames[min(4, roll.frames.count - 1)].id)) }
         }

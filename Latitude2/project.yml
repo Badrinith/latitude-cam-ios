@@ -44,7 +44,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "Film-Prograph uses the camera to take photographs and film video."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Film-Prograph records sound with the video you film."
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Film-Prograph adds where you are to the photographs and video you take, as you chose in its settings."
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Film-Prograph saves your photographs and video to your library and shows the photographs it took."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Film-Prograph saves your photographs and video to your library, and shows and edits what it took."
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
   # The camera on a locked phone. iOS offers the app for the Camera Control only with this extension in it.
   LockedCamera:

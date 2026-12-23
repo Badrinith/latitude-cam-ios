@@ -13,6 +13,8 @@ struct FilmLayout: Equatable {
     var shutter: CGPoint, scale: CGFloat
     /// The keys stand in a column over and under the button, instead of at its sides.
     var isColumn: Bool, reach: CGFloat
+    /// The button's middle to the edge of the film above it, on a phone: the three rows of keys at its sides share that height.
+    var above: CGFloat = 112
     /// How the perforations' edge is turned, clockwise: 0 lying under the picture, 90 standing beside it, its first control at the top.
     var turn = 0.0
     /// The picture is on the lying edge's lower side: standing at the picture's right.
@@ -44,16 +46,25 @@ struct FilmLayout: Equatable {
         let out: CGPoint
         if isColumn {
             out = switch key {
-            case .auto: CGPoint(x: -49, y: -140); case .all: CGPoint(x: 49, y: -140); case .last: CGPoint(x: -49, y: 138); case .flip: CGPoint(x: 49, y: 138)
+            case .auto: CGPoint(x: -49, y: -140); case .all: CGPoint(x: 49, y: -140); case .last: CGPoint(x: -49, y: 148); case .flip: CGPoint(x: 49, y: 148)
             case .edit: CGPoint(x: 0, y: -100); case .roll: CGPoint(x: 0, y: 92)
             }
         } else {
             out = switch key {
-            case .auto: CGPoint(x: -reach, y: -max(56, 62 * scale)); case .all: CGPoint(x: reach, y: -max(56, 62 * scale)); case .last: CGPoint(x: -reach, y: 2); case .flip: CGPoint(x: reach, y: 2)
+            case .auto: CGPoint(x: reach, y: foot - 2 * row); case .all: CGPoint(x: reach, y: foot - row); case .last: CGPoint(x: -reach, y: foot); case .flip: CGPoint(x: reach, y: foot)
             case .edit: CGPoint(x: -64, y: -88 * scale); case .roll: CGPoint(x: 64, y: -88 * scale)
             }
         }
         return CGPoint(x: shutter.x + out.x, y: shutter.y + out.y)
+    }
+
+    /// The lowest row's middle under the button's, and from one row to the next.
+    private var foot: CGFloat { 60 * scale - 28 }
+    private var row: CGFloat { min(56, (foot + above - 24) / 2) }
+    /// The switch between photographs and video: over the gallery's key, two rows tall; in a column, lying right under the button.
+    var mode: CGRect {
+        isColumn ? CGRect(x: shutter.x - 71, y: shutter.y + 68, width: 142, height: 44)
+            : CGRect(x: shutter.x - reach - 22, y: shutter.y + foot - 2 * row - 22, width: 44, height: 44 + row)
     }
 
     /// `fold`: the Duo's fold while it is half open.
@@ -85,10 +96,10 @@ struct FilmLayout: Equatable {
         // A phone, the closed Duo (whose status strip takes the right edge: its safe inset) and the open Duo upright, the button at the thumb.
         let x0 = safe.left, x1 = size.width - safe.right, top = max(4, safe.top - 4), scale = min(1, max(0.74, (bottom - top) / 864))
         let folded = fold.flatMap { $0.width > $0.height ? $0 : nil }, middle = OrientationPolicy.isLarge(size) ? (right ? x1 - 220 : x0 + 220) : (x0 + x1) / 2
-        let clear = max(172 * scale, (60 + 89) * scale + 22)       // the button's group: the bead on the topmost lens never shrinks
+        let clear = max(172 * scale, (60 + 89) * scale + 22, 60 * scale + 104)       // the button's group: the bead on the topmost lens never shrinks
         let foot = min(bottom - 88 * scale - clear - gap, (folded?.minY ?? .infinity) - 4)
         var made = film(x0, x1, top: top, foot: foot, band: folded.map { $0.maxY + 6 }, scale: scale, shutter: CGPoint(x: middle, y: bottom - 60 * scale), column: false)
-        made.reach = min(170, min(440, x1 - x0) / 2 - 50)
+        made.reach = min(170, min(440, x1 - x0) / 2 - 50); made.above = clear - 60 * scale
         return made
     }
 }

@@ -94,7 +94,7 @@ import XCTest
 
     func testTheButtonFilmsAndTheClipGoesToPhotos() async throws {
         let library = MemoryPhotoLibrary(), (clips, deck, model, feed, words) = try await filming(library); defer { feed.stop() }
-        XCTAssertTrue(deck.items.contains(.rate)); XCTAssertFalse(deck.items.contains(.format)); XCTAssertFalse(deck.items.contains(.bracket)); XCTAssertTrue(deck.isSet(.video))
+        XCTAssertTrue(deck.items.contains(.rate)); XCTAssertFalse(deck.items.contains(.format)); XCTAssertFalse(deck.items.contains(.bracket)); XCTAssertTrue(deck.films)
         model.lensRested(); model.lensLifted(fired: true)
         XCTAssertTrue(clips.isRolling, "\(words())"); XCTAssertFalse(model.isLocked)
 
