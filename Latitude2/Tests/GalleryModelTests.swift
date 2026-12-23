@@ -118,6 +118,19 @@ import LatitudeKit
         XCTAssertTrue(m.rolls.isEmpty)
     }
 
+    func testTheLastFramesRollStaysUntilItsPictureHasLanded() async throws {
+        let (m, d, _, root) = try make()
+        let roll = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)
+        let a = try await shoot(d, roll: roll.id, at: day, in: root)
+        let task = Task { await m.follow() }; defer { task.cancel() }
+        try await eventually("loaded") { m.loaded }
+        try await m.delete(a.id) {
+            try? await Task.sleep(for: .milliseconds(300))      // time for the store's own change to be followed
+            XCTAssertEqual(m.rolls.first?.frames.map(\.id), [a.id])
+        }
+        XCTAssertTrue(m.rolls.isEmpty)
+    }
+
     func testDeleteRAWsEmptiesOnlyThatRoll() async throws {
         let (m, d, _, root) = try make()
         let one = try await d.rolls.startNew(stockID: "neutral-200", length: nil, at: day)

@@ -44,6 +44,8 @@ struct GalleryRoll: Identifiable, Equatable {
     private let timeZone: TimeZone
     private var inPhotosIDs: Set<String> = []
     private var generation = 0
+    /// Deletes under way, their pictures perhaps still running into the bin: the rolls stay as they are until the last is over.
+    private var leaving = 0
     /// The camera profiles the colour figures read; the shipped list unless a test injects one.
     private let profiles: [CameraProfile]
 
@@ -98,7 +100,7 @@ struct GalleryRoll: Identifiable, Equatable {
         }
         let linked = negatives.compactMap(\.photosAssetID)
         let present = await darkroom.library.existing(linked)
-        guard mine == generation else { return }     // a newer load is under way and wins
+        guard mine == generation, leaving == 0 else { return }     // a newer load is under way, or one follows the landing, and wins
         rolls = built.reversed()
         inCamera = known.last { !$0.imported }?.id
         inPhotosIDs = present
@@ -159,19 +161,29 @@ struct GalleryRoll: Identifiable, Equatable {
 
     /// `gone` runs once it is deleted, before the roll shows it.
     func delete(_ id: UUID, gone: () async -> Void = {}) async throws {
-        try await darkroom.store.delete(id)
-        await images.forget(id)
-        await gone()
+        try await inOneGo {
+            try await darkroom.store.delete(id)
+            await images.forget(id)
+            await gone()
+        }
+    }
+
+    /// The rolls change once `work` is over, not as each frame goes.
+    private func inOneGo(_ work: () async throws -> Void) async throws {
+        leaving += 1
+        do { try await work() } catch { leaving -= 1; await load(); throw error }
+        leaving -= 1
         await load()
     }
 
     /// Removes Latitude's copy of the negatives the owner confirmed. Apple Photos is not touched.
     func deleteRAWs(_ ids: [UUID]) async throws {
-        for id in ids {
-            try await darkroom.store.delete(id)
-            await images.forget(id)
+        try await inOneGo {
+            for id in ids {
+                try await darkroom.store.delete(id)
+                await images.forget(id)
+            }
         }
-        await load()
     }
 
     /// Drops one layer; the frame stays, and a chosen source that was this layer is cleared by the store.

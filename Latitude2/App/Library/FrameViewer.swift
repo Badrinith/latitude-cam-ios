@@ -61,7 +61,7 @@ struct FrameViewer: View {
             if chrome { topBar.transition(reduceMotion ? .opacity : .offset(y: -160)) }
             TabView(selection: $current) {
                 ForEach(frames) { n in
-                    FramePage(negative: n, images: images, animates: !reduceMotion) {
+                    FramePage(negative: n, images: images, animates: !reduceMotion, isWhole: n.id == doomed) {
                         ControlHaptics.shared.play(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
                     }
                     .opacity(n.id.uuidString == bin.leaving ? 0 : 1)
@@ -109,7 +109,7 @@ struct FrameViewer: View {
     /// The top rail navigates: back on the left, info and share on the right. On the Duo back and share go to the side strip.
     private var topBar: some View {
         HStack(spacing: 8) {
-            BarGlyph(symbol: .back, label: "Roll", action: { dismiss() })
+            BackKeys(label: "Roll") { dismiss() }
             Spacer(minLength: 0)
             if negative != nil {
                 BarGlyph(symbol: .caption, label: "Info", hint: details ? "Hides how the photo was taken." : "Shows how the photo was taken.") {
@@ -242,6 +242,8 @@ private struct ExportRequest: Identifiable {
 /// One frame developed for the screen, zoomable.
 private struct FramePage: View {
     let negative: Negative, images: FrameImages, animates: Bool
+    /// About to be deleted: all of it is seen, and it runs into the bin from there.
+    let isWhole: Bool
     let onTap: () -> Void
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -257,7 +259,7 @@ private struct FramePage: View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
         let n = negative, key = Key(id: negative.id, edge: edge, look: FrameImages.digest(negative.recipe), source: Source.chosen(for: negative))
         ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true },
-                     onShallow: { if deep || sharp != nil { deep = false; sharp = nil } })
+                     onShallow: { if deep || sharp != nil { deep = false; sharp = nil } }, isWhole: isWhole)
             .overlay {
                 if failed {
                     CameraMark(.photo, size: 34).foregroundStyle(GalleryStyle.quietColour)
@@ -300,11 +302,13 @@ struct ZoomingImage: UIViewRepresentable {
     let image: UIImage?, animates: Bool
     let onTap: () -> Void, onDeep: () -> Void, onShallow: () -> Void
     var onClose: (Bool) -> Void = { _ in }      // closer than its own size, or two fingers on the way there
+    var isWhole = false
 
     func makeUIView(context: Context) -> ZoomScroll { ZoomScroll() }
     func updateUIView(_ view: ZoomScroll, context: Context) {
         view.animates = animates; view.onTap = onTap; view.onDeep = onDeep; view.onShallow = onShallow; view.onClose = onClose
         view.show(image)
+        if isWhole, view.zoomScale > 1 { view.setZoomScale(1, animated: animates) }
     }
 }
 

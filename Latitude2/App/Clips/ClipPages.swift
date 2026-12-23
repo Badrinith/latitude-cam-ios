@@ -67,7 +67,7 @@ struct ClipViewer: View {
     private var page: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                BarGlyph(symbol: .back, label: "Clips", action: { dismiss() })
+                BackKeys(label: "Clips") { dismiss() }
                 Spacer(minLength: 0)
                 BarGlyph(symbol: .share, label: "Share", action: share).disabled(asset == nil)
             }

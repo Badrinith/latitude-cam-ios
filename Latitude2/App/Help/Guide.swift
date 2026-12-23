@@ -65,7 +65,7 @@ enum Guide {
                   steps: ["Open a photo from its roll, or wind back to it at the camera, and tap the i.", "Read the shutter, aperture, ISO, white balance, camera, resolution and file size.", "Tap the i again to put the card away.", "To keep the place too, turn on Add location to photos in Settings, Controls."],
                   tip: "Export can leave the place out of a copy.", demo: .info),
             Topic(title: "In and out of pages", mark: .outside, line: "Things grow when you open them and go back where they were.",
-                  steps: ["Tap a roll, a photo or a clip. It grows to fill the screen.", "Swipe down, or in from the left edge, to put it back.", "Pinch a photo to look closer. Tap it to clear the controls away.", "Leave an editor with its cross or its tick. A swipe never closes one, so no work is lost."],
+                  steps: ["Tap a roll, a photo or a clip. It grows to fill the screen.", "Tap the arrow, or swipe down or in from the left, to go back a page. Tap the camera to go all the way.", "Pinch a photo to look closer. Tap it to clear the controls away.", "Leave an editor with its cross or its tick. A swipe never closes one, so no work is lost."],
                   tip: "Keys and dials click under your finger. Turn that off in Settings, Haptics and sound.", demo: .pages),
             Topic(title: "Looks", mark: .recipe, line: "Save an edit once, use it for ever.",
                   steps: ["In the editor, open Film, tap Looks, then All looks.", "Tap Save this look and name it.", "On another photo, open All looks and tap it.", "To send one, open a roll and tap Share recipe."],

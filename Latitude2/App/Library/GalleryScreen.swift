@@ -47,7 +47,7 @@ struct GalleryScreen: View {
                 }
                 .background(SwipeBack())
         }
-        .environment(\.pages, pages)
+        .environment(\.pages, pages).environment(\.toCamera, onClose)
         .onChange(of: path.count) { was, now in if now < was { feel(.lockBump) } }       // a page put back, by its key or by a swipe
         .task { await model.follow() }
         #if DEBUG
@@ -143,6 +143,22 @@ struct BarGlyph: View {
     /// The glyph in its circle, for a key that is not a plain button (a menu, a hold); give it the glass itself.
     static func face(_ symbol: Mark, bin: BinRun? = nil) -> some View {
         Group { if let bin { BinFace(run: bin) } else { CameraMark(symbol) } }.frame(width: size, height: size).contentShape(.circle)
+    }
+}
+
+extension EnvironmentValues {
+    /// Straight to the camera, from however deep in the gallery.
+    @Entry var toCamera: (() -> Void)? = nil
+}
+
+/// A gallery page's way out: the arrow goes back one page, the camera beside it all the way.
+struct BackKeys: View {
+    let label: String, back: () -> Void
+    @Environment(\.toCamera) private var toCamera
+
+    var body: some View {
+        BarGlyph(symbol: .back, label: label, action: back)
+        if let toCamera { BarGlyph(symbol: .camera, label: "Camera", hint: "Leaves the gallery.", action: toCamera) }
     }
 }
 
