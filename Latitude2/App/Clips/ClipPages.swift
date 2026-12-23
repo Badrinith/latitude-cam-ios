@@ -40,6 +40,7 @@ struct ClipViewer: View {
     @State private var shown: String?                 // the clip the player holds
     @State private var facts = ""
     @State private var bin = BinRun()
+    @State private var pager = 0                      // as in FrameViewer
     @State private var editing: Clip?
     @State private var shared: Shared?
     @State private var failure: String?
@@ -84,6 +85,7 @@ struct ClipViewer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .id(pager).transition(.asymmetric(insertion: .opacity, removal: .identity))
             .roomOf(bin)
             .opens("editing")
             .overlay {
@@ -125,6 +127,7 @@ struct ClipViewer: View {
             guard let current, !new.contains(current) else { return }
             guard let next = FrameViewer.clamp(old.firstIndex(of: current) ?? 0, count: new.count) else { return dismiss() }
             self.current = new[next]
+            if reduceMotion { withAnimation(Motion.of(Motion.slide, true)) { pager += 1 } }
         }
         .onChange(of: current) { ControlHaptics.shared.play(.fullStop) }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { Button("OK", role: .cancel) {} }

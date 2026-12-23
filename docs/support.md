@@ -165,11 +165,11 @@ What you filmed is kept. Open Edit again to change any of it or put it all back.
 
 Negatives are always kept, so nothing is final.
 
-1. Pull the film’s printed top edge to the right to wind back. Pinch a photo to look closer.
-2. Tap Roll for the contact sheet, or Edit to change the frame. Tap the i to see how it was taken.
+1. Tap the last photo beside the button, or pull the film’s printed top edge to the right. The arrow goes back.
+2. Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
-5. Open a photo and tap the bin to delete it here. Its copy in Apple Photos stays.
+5. Tap the bin on a photo, at the camera or in its roll, to delete it here. Its copy in Apple Photos stays.
 
 Open a frame and tap Negative to see what is kept, and which films can hold its light.
 

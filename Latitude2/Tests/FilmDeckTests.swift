@@ -131,6 +131,11 @@ import XCTest
         d.fill((1...3).map { ReelFrame(id: UUID(), roll: UUID(), number: $0, film: "Blush 400") })
         d.settle(wind: 1); XCTAssertTrue(d.isWound); XCTAssertEqual(d.shown?.number, 3)
         d.settle(wind: 9); XCTAssertEqual(d.wind, 3); XCTAssertEqual(d.shown?.number, 1)
+        // A deleted frame: the one before it is in the gate, the newer ones count one less, and with none before it the next one is.
+        let reel = d.frames; d.settle(wind: 2); d.drop(reel[1].id); XCTAssertEqual(d.shown?.id, reel[0].id); XCTAssertEqual(d.frames.map(\.number), [1, 3])
+        d.drop(reel[0].id); XCTAssertEqual(d.shown?.id, reel[2].id); d.drop(reel[2].id); XCTAssertFalse(d.isWound)
+        let same = UUID(); d.fill((1...3).map { ReelFrame(id: UUID(), roll: same, number: $0, film: "Blush 400") }); d.settle(wind: 3)
+        d.drop(d.frames[2].id); XCTAssertEqual(d.shown?.number, 1); d.drop(d.frames[0].id); XCTAssertEqual(d.frames.map(\.number), [1])
         d.fill([]); XCTAssertEqual(d.wind, 0); XCTAssertNil(d.shown)
         XCTAssertEqual(FilmSheetRows.aside(0, row: 1), 1); XCTAssertEqual(FilmSheetRows.aside(1, row: 3), 0)
     }

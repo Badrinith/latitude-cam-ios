@@ -10,6 +10,7 @@ struct FrameViewer: View {
     @State private var exporting: ExportRequest?
     @State private var doomed: UUID?           // the frame the owner asked to delete, fixed when they asked
     @State private var bin = BinRun()
+    @State private var pager = 0               // Reduce Motion: a new pager after a delete, or the system's slides to the next page
     @State private var editing: Negative?
     @State private var failure: String?
     @State private var right: CGFloat?          // where the open Duo's right pane starts
@@ -69,6 +70,7 @@ struct FrameViewer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .id(pager).transition(.asymmetric(insertion: .opacity, removal: .identity))
             .frame(maxHeight: .infinity)
             .roomOf(bin)
             .opens("editing")
@@ -95,6 +97,7 @@ struct FrameViewer: View {
             guard let current, !new.contains(current) else { return }
             guard let next = Self.clamp(old.firstIndex(of: current) ?? 0, count: new.count) else { return dismiss() }
             self.current = new[next]
+            if reduceMotion { withAnimation(Motion.of(Motion.slide, true)) { pager += 1 } }
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}

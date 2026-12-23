@@ -41,18 +41,20 @@ struct FilmLayout: Equatable {
     /// How far the film drops towards the button when its edge closes up in Auto.
     var drop: CGFloat { isColumn ? 0 : (breadth - Self.slim) * 0.42 }
 
-    enum Key: CaseIterable { case auto, all, last, flip, edit, roll }
+    enum Key: CaseIterable { case auto, all, last, flip, edit, roll, back, bin }
     func place(_ key: Key) -> CGPoint {
+        // On the photograph's corner, or at the thumb in the button's column.
+        if key == .back, !isColumn { return CGPoint(x: picture.minX + 34, y: picture.minY + 34) }
         let out: CGPoint
         if isColumn {
             out = switch key {
             case .auto: CGPoint(x: -49, y: -140); case .all: CGPoint(x: 49, y: -140); case .last: CGPoint(x: -49, y: 148); case .flip: CGPoint(x: 49, y: 148)
-            case .edit: CGPoint(x: 0, y: -100); case .roll: CGPoint(x: 0, y: 92)
+            case .edit: CGPoint(x: 0, y: -100); case .roll: CGPoint(x: 0, y: 92); case .back: CGPoint(x: -49, y: -150); case .bin: CGPoint(x: 49, y: -150)
             }
         } else {
             out = switch key {
             case .auto: CGPoint(x: reach, y: foot - 2 * row); case .all: CGPoint(x: reach, y: foot - row); case .last: CGPoint(x: -reach, y: foot); case .flip: CGPoint(x: reach, y: foot)
-            case .edit: CGPoint(x: -64, y: -88 * scale); case .roll: CGPoint(x: 64, y: -88 * scale)
+            case .edit: CGPoint(x: -64, y: -88 * scale); case .roll: CGPoint(x: 64, y: -88 * scale); case .back: .zero; case .bin: CGPoint(x: reach, y: foot - row)
             }
         }
         return CGPoint(x: shutter.x + out.x, y: shutter.y + out.y)
