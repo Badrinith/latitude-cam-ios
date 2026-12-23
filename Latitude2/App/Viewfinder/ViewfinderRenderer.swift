@@ -24,6 +24,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var wanted: [SnapshotRequest] = []   // snapshots the next frame drawn is to make
         var recorder: FilmRecorder?      // the clip being filmed, which gets every frame at its full size
         var size: CGSize?                // the newest frame's
+        var inLog = false                // and whether it is Log
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
     }
 
@@ -66,6 +67,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     }
     /// The newest frame's size; nil before one.
     var frameSize: CGSize? { state.withLock { $0.size } }
+    var isLog: Bool { state.withLock { $0.inLog } }
     /// Waits, on the camera's queue, for the frame before this one: while filming a frame is late rather than lost. Never past `seconds`.
     func waitUntilFree(seconds: Double) {
         let end = CACurrentMediaTime() + seconds
@@ -117,7 +119,12 @@ final class ViewfinderRenderer: @unchecked Sendable {
     /// stays up. While filming, a frame that cannot be shown, or has no target, still goes into the clip.
     @discardableResult func draw(_ frame: CameraFrame, into target: MTLTexture?, present: @escaping @Sendable () -> Void) -> Bool {
         let width = CVPixelBufferGetWidth(frame.buffer), height = CVPixelBufferGetHeight(frame.buffer)
-        state.withLock { $0.size = frame.size }
+        let clean = state.withLock { $0.size = frame.size; $0.inLog = frame.colour.isLog; return $0.recorder.flatMap { $0.kind.isLog ? $0 : nil } }
+        // A Log clip keeps the camera's frame as it is, whether or not it can be shown.
+        if let clean {
+            if frame.colour.isLog { clean.add(frame.buffer, at: frame.time) }
+            guard target != nil else { return true }
+        }
         let shape = Double(width) / Double(height)
         let target = target.flatMap { (t: MTLTexture) -> MTLTexture? in
             let ratio = Double(t.width) / Double(t.height) / shape
@@ -141,7 +148,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
         }
         guard let claim else { return false }
 
-        let commandBuffer: MTLCommandBuffer, held: (CVMetalTexture, MTLTexture)
+        let commandBuffer: MTLCommandBuffer, held: ([CVMetalTexture], MTLTexture)
+        let limit = frame.colour.isLog ? LiveMeter.logLimit : LiveMeter.limit
         var small: [Int: MTLTexture] = [:]
         var filmed: (buffer: CVPixelBuffer, held: CVMetalTexture)?
         var own: [ObjectIdentifier: MTLTexture] = [:]     // a snapshot asked for in a recipe of its own
@@ -149,26 +157,36 @@ final class ViewfinderRenderer: @unchecked Sendable {
             if let l = linear, l.width != width || l.height != height { linear = nil }
             let linear = try linear ?? gpu.texture(width: width, height: height)
             self.linear = linear
-            var cvTexture: CVMetalTexture?
-            let made = CVMetalTextureCacheCreateTextureFromImage(nil, cache, frame.buffer, nil, .bgra8Unorm, width, height, 0, &cvTexture)
-            guard made == kCVReturnSuccess, let cvTexture, let source = CVMetalTextureGetTexture(cvTexture) else { throw DrawError.textureCache(made) }
             guard let cb = gpu.queue.makeCommandBuffer() else { throw DrawError.noCommandBuffer }
-            try lineariser.encode(source, colour: frame.colour, into: linear, on: cb)
+            var planes: [CVMetalTexture] = []
+            func plane(_ i: Int, _ format: MTLPixelFormat, _ w: Int, _ h: Int) throws -> MTLTexture {
+                var cv: CVMetalTexture?
+                let made = CVMetalTextureCacheCreateTextureFromImage(nil, cache, frame.buffer, nil, format, w, h, i, &cv)
+                guard made == kCVReturnSuccess, let cv, let t = CVMetalTextureGetTexture(cv) else { throw DrawError.textureCache(made) }
+                planes.append(cv)
+                return t
+            }
+            if frame.colour.isLog {
+                let b = frame.buffer, luma = try plane(0, .r16Unorm, width, height), chroma = try plane(1, .rg16Unorm, CVPixelBufferGetWidthOfPlane(b, 1), CVPixelBufferGetHeightOfPlane(b, 1))
+                try lineariser.encodeLog(luma: luma, chroma: chroma, colour: frame.colour, into: linear, on: cb)
+            } else {
+                try lineariser.encode(plane(0, .bgra8Unorm, width, height), colour: frame.colour, into: linear, on: cb)
+            }
             if let target, !claim.marks.isEmpty, let zebraPass {
                 if let d = developed, d.width != target.width || d.height != target.height { developed = nil }
                 let developed = try developed ?? gpu.texture(width: target.width, height: target.height)
                 self.developed = developed
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, into: developed, on: cb, spatial: false)
-                try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: LiveMeter.limit, marks: claim.marks, into: target,
+                try zebraPass.encode(developed, linear: linear, band: claim.recipe.latitude, sensor: limit, marks: claim.marks, into: target,
                                      linearLight: claim.hdr, on: cb)
             } else if let target {
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, display: claim.hdr ? .screen : .sdr, into: target, on: cb, spatial: false)
             }
             // The clip's own frame: the same light through the same film, whole, without the marks and with the grain, new for each frame.
-            if let film = claim.film, let empty = film.empty() {
+            if let film = claim.film, !film.kind.isLog, let empty = film.empty() {
                 var cvFilm: CVMetalTexture?
                 let made = CVMetalTextureCacheCreateTextureFromImage(nil, cache, empty, [kCVMetalTextureUsage: MTLTextureUsage([.shaderWrite, .shaderRead]).rawValue] as CFDictionary,
-                                                                     .bgra8Unorm, width, height, 0, &cvFilm)
+                                                                     film.kind.isProRes ? .bgr10a2Unorm : .bgra8Unorm, width, height, 0, &cvFilm)
                 guard made == kCVReturnSuccess, let cvFilm, let t = CVMetalTextureGetTexture(cvFilm) else { throw DrawError.textureCache(made) }
                 guard CVPixelBufferGetWidth(empty) == width, CVPixelBufferGetHeight(empty) == height else { throw DrawError.wrongShape }
                 var recipe = claim.recipe
@@ -188,7 +206,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 own[ObjectIdentifier(request)] = t
             }
             commandBuffer = cb
-            held = (cvTexture, linear)
+            held = (planes, linear)
         } catch {
             claim.wanted.forEach { $0.fulfil(nil) }
             state.withLock { $0.busy = false; $0.drawn -= 1; $0.dropped += 1 }   // could not draw: count it as dropped
@@ -235,7 +253,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             nonisolated(unsafe) let linear = inFlight.1.1   // `busy` stays set (or it was put aside), so the next frame cannot write it before the read
             meterQueue.async { [self] in
                 let start = CACurrentMediaTime()
-                let reading = meter.read(linear, limit: LiveMeter.limit)
+                let reading = meter.read(linear, limit: limit)
                 let end = CACurrentMediaTime()
                 state.withLock {
                     $0.reading = reading; $0.readingAt = committed

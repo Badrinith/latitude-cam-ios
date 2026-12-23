@@ -54,6 +54,11 @@ enum Preferences {
         get { let r = defaults.integer(forKey: "latitude2.videoRate"); return VideoFormat.rates.contains(r) ? r : 30 }
         set { defaults.set(newValue, forKey: "latitude2.videoRate") }
     }
+    /// What a clip is filmed as, where the camera can; HEVC until changed.
+    static var videoKind: ClipKind {
+        get { defaults.string(forKey: "latitude2.videoKind").flatMap(ClipKind.init(rawValue:)) ?? .hevc }
+        set { defaults.set(newValue.rawValue, forKey: "latitude2.videoKind") }
+    }
     /// Settings → Depth: HEIF and JPEG shots on the 1× lens keep the camera's depth beside the photo. On until turned off.
     static var keepDepth: Bool {
         get { defaults.object(forKey: "latitude2.keepDepth") as? Bool ?? true }

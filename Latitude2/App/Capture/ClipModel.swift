@@ -13,10 +13,16 @@ import UIKit
 
     private(set) var isOn = false
     private(set) var rate = Preferences.videoRate
+    /// What the camera now running can film, and the one chosen; HEVC while this camera does not have it.
+    private(set) var kinds = [ClipKind.hevc]
+    private var chosen = Preferences.videoKind
+    var kind: ClipKind { kinds.contains(chosen) ? chosen : .hevc }
+    /// The drive plugged in, when the clip goes there: ProRes and Log do, as both are for a computer.
+    private(set) var driveName: String?
     private(set) var isRolling = false
     /// Whole seconds of the clip so far.
     private(set) var seconds = 0
-    /// Minutes the phone still has room for; nil until known.
+    /// Minutes the phone, or the drive, still has room for; nil until known.
     private(set) var minutesLeft: Int?
     private(set) var hasSound = true
     /// A clip is being closed or handed to Photos.
@@ -33,6 +39,8 @@ import UIKit
     @ObservationIgnored private let library: PhotoLibrary
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let freeSpace: @Sendable () -> Int64
+    @ObservationIgnored private let plugged: @Sendable () -> Drive?
+    @ObservationIgnored private var plugs: NSKeyValueObservation?
     @ObservationIgnored private var recorder: FilmRecorder?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var sending = false
@@ -44,7 +52,9 @@ import UIKit
     /// Each channel in dB, 0 the loudest; empty without sound.
     var levels: [Float] { ears.state.withLock { $0.levels } }
 
-    init(camera: FilmCamera, renderer: ViewfinderRenderer, library: PhotoLibrary, folder: URL = ClipModel.folder, freeSpace: @escaping @Sendable () -> Int64) {
+    init(camera: FilmCamera, renderer: ViewfinderRenderer, library: PhotoLibrary, folder: URL = ClipModel.folder, freeSpace: @escaping @Sendable () -> Int64,
+         drive: @escaping @Sendable () -> Drive? = { Drive.current }) {
+        plugged = drive
         self.camera = camera; self.renderer = renderer; self.library = library; self.folder = folder; self.freeSpace = freeSpace
         camera.onSound = { [ears] buffer, levels in
             ears.state.withLock { $0.levels = levels; return $0.recorder }?.add(sound: buffer)
@@ -57,24 +67,43 @@ import UIKit
         guard on != isOn, !isRolling else { return }
         isOn = on
         ears.state.withLock { $0.levels = [] }
-        guard on else { return camera.film(at: nil) }
+        guard on else { return camera.film(at: nil, log: false) }
         minutesLeft = nil
+        kinds = camera.kinds(at: rate)
+        if plugs == nil, kinds.count > 1 {
+            plugs = AVExternalStorageDeviceDiscoverySession.shared?.observe(\.externalStorageDevices) { [weak self] _, _ in Task { @MainActor in await self?.readSpace() } }
+        }
         Task {
             await readSpace()
             hasSound = await camera.askForSound()
             guard isOn else { return }                  // turned off again while iOS asked
             if !hasSound { refuse("No sound: the microphone is off for Film-Prograph in Settings.") }
-            camera.film(at: rate)
+            camera.film(at: rate, log: kind.isLog)
         }
     }
     func set(rate: Int) {
         guard rate != self.rate, !isRolling else { return }
         self.rate = rate
         Preferences.videoRate = rate
-        guard isOn else { return }
-        camera.film(at: rate)
-        Task { await readSpace() }
+        change()
     }
+    func set(kind: ClipKind) {
+        guard kind != self.kind, kinds.contains(kind), !isRolling else { return }
+        chosen = kind
+        Preferences.videoKind = kind
+        change()
+    }
+    /// Another camera, which may film as something else.
+    func look() { if isOn, !isRolling, camera.kinds(at: rate) != kinds { change() } }
+    private func change() {
+        kinds = camera.kinds(at: rate)
+        guard isOn else { return }
+        camera.film(at: rate, log: kind.isLog)
+        Task { await readSpace(); if needsDrive { refuse(Self.wantsDrive) } }
+    }
+    /// ProRes past 30 frames a second comes faster than Apple has an iPhone's own storage take it.
+    private var needsDrive: Bool { kind.isProRes && rate > 30 && driveName == nil }
+    nonisolated static let wantsDrive = "ProRes at 60 needs a drive plugged in."
 
     // MARK: A clip
 
@@ -82,22 +111,32 @@ import UIKit
     func start(grain: Double) {
         guard isOn, !isRolling else { return }
         // The frames may still be a photograph's while the camera changes over.
-        guard let size = renderer.frameSize, abs(max(size.width, size.height) / min(size.width, size.height) - 16.0 / 9) < 0.02 else { return refuse(ScreenText.gettingReady) }
+        guard let size = renderer.frameSize, abs(max(size.width, size.height) / min(size.width, size.height) - 16.0 / 9) < 0.02,
+              renderer.isLog == kind.isLog else { return refuse(ScreenText.gettingReady) }
+        let drive = kind == .hevc ? nil : plugged()
+        driveName = drive?.name
+        guard !needsDrive else { return refuse(Self.wantsDrive) }
         let (turn, mirrored) = camera.levelling
         let made: FilmRecorder
+        var there: URL?                             // on the drive: iOS lends the way to it until it is given back
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            made = try FilmRecorder(to: folder.appendingPathComponent(UUID().uuidString + ".mov"), size: size, rate: rate, turn: turn, mirrored: mirrored,
+            there = try drive?.next()
+            _ = there?.startAccessingSecurityScopedResource()
+            made = try FilmRecorder(to: there ?? folder.appendingPathComponent(UUID().uuidString + ".mov"), size: size, rate: rate, kind: kind, turn: turn, mirrored: mirrored,
                                     hasSound: hasSound, grain: grain, place: Whereabouts.shared.place?.iso6709)
         } catch {
+            there?.stopAccessingSecurityScopedResource()
             Self.log.error("a clip could not start: \(error, privacy: .public)")
-            return refuse("The clip could not be started.")
+            return refuse(drive == nil ? "The clip could not be started." : "The drive could not be written to.")
         }
         recorder = made; open.insert(made.file.lastPathComponent)
         camera.roll(true); camera.hold(true)
         ears.state.withLock { $0.recorder = made }
         renderer.recorder = made
         isRolling = true; seconds = 0
+        minutesLeft = nil                                // it may have been the other storage's
+        Task { await readSpace() }
         ControlHaptics.shared.isQuiet = true             // a click would be heard in the clip
         UIApplication.shared.isIdleTimerDisabled = true
         clock = Task { [weak self] in
@@ -125,6 +164,7 @@ import UIKit
         ControlHaptics.shared.isQuiet = false
         UIApplication.shared.isIdleTimerDisabled = false
         if let why { refuse(why) }
+        let drive = made.file.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL ? nil : driveName ?? "the drive"
         // Time to close the file when the app goes to the background.
         let time = UIApplication.shared.beginBackgroundTask(withName: "clip")
         Task {
@@ -132,7 +172,16 @@ import UIKit
                 let clip = try await made.finish()
                 Self.log.notice("clip: \(clip.seconds, privacy: .public) s, \(clip.lost, privacy: .public) frames lost")
                 lost = clip.lost
-            } catch { Self.log.error("a clip did not end well: \(error, privacy: .public)") }     // what is in its file is still looked at below
+                if let drive {
+                    delivered += 1
+                    say(lost > 0 ? "Saved, \(lost) frames lost" : "Clip saved", lost > 0 ? "Clip saved to \(drive). \(lost) frames are missing." : "Clip saved to \(drive).")
+                    lost = 0
+                }
+            } catch {
+                Self.log.error("a clip did not end well: \(error, privacy: .public)")
+                if let drive { say("Cut short", "The clip on \(drive) did not end well. It may still play up to its last seconds.") }
+            }
+            if drive != nil { made.file.stopAccessingSecurityScopedResource() }     // of a clip in the app's own folder, what is in its file is still looked at below
             open.remove(made.file.lastPathComponent)
             await send()
             isSaving = !open.isEmpty
@@ -181,19 +230,47 @@ import UIKit
 
     /// Off the main thread: iOS can take 0.4 s to say.
     private func readSpace() async {
-        let free = await Task.detached { [freeSpace] in freeSpace() }.value
-        minutesLeft = Self.minutes(free: free, size: CGSize(width: 3840, height: 2160), rate: rate)
+        let onDrive = isRolling ? driveName != nil : kind != .hevc       // a clip stays where it began, whatever is plugged in meanwhile
+        if onDrive { await Drive.ask() }
+        let (free, name) = await Task.detached { [freeSpace, plugged] in
+            let drive = onDrive ? plugged() : nil
+            return (drive.map { $0.free() } ?? freeSpace(), drive?.name)
+        }.value
+        if !isRolling { driveName = name }
+        minutesLeft = free < 0 ? nil : Self.minutes(free: free, size: CGSize(width: 3840, height: 2160), rate: rate, kind: kind)      // below 0: the drive does not say
     }
     /// Whole minutes of video that fit above what photographs need; 0 is the end of the clip.
-    nonisolated static func minutes(free: Int64, size: CGSize, rate: Int) -> Int {
+    nonisolated static func minutes(free: Int64, size: CGSize, rate: Int, kind: ClipKind = .hevc) -> Int {
         let spare = Double(free - CaptureModel.leastFreeSpace)
-        return spare <= 0 ? 0 : max(1, Int(spare / ((FilmRecorder.bitsPerSecond(size, rate: rate) + 192_000) / 8 * 60)))
+        return spare <= 0 ? 0 : max(1, Int(spare / ((FilmRecorder.bitsPerSecond(size, rate: rate, kind: kind) + 192_000) / 8 * 60)))
     }
     /// "0:07", "12:40", "1:02:03".
     nonisolated static func time(_ s: Int) -> String {
         s < 3600 ? String(format: "%d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
     private static let log = Logger(subsystem: "com.latitude.cam.two", category: "clips")
+}
+
+/// A drive in the phone's USB-C port, where clips too large for the phone go, straight as they are filmed.
+struct Drive: Sendable {
+    let name: String
+    /// Bytes; below 0 when it does not say.
+    let free: @Sendable () -> Int64
+    /// Where the next clip goes: a new file, numbered as cameras do.
+    let next: @Sendable () throws -> URL
+
+    private static var device: AVExternalStorageDevice? { AVExternalStorageDeviceDiscoverySession.shared?.externalStorageDevices.first(where: \.isConnected) }
+    /// The one plugged in, once its use is allowed.
+    static var current: Drive? {
+        guard AVExternalStorageDevice.authorizationStatus == .authorized, let device else { return nil }
+        nonisolated(unsafe) let d = device          // only asked, which may be done from any thread
+        return Drive(name: d.displayName ?? "the drive", free: { Int64(d.freeSize) }, next: {
+            guard let url = try d.nextAvailableURLs(withPathExtensions: ["mov"]).first else { throw CocoaError(.fileWriteUnknown) }
+            return url
+        })
+    }
+    /// Asks to use it, the first time one is there.
+    static func ask() async { if device != nil, AVExternalStorageDevice.authorizationStatus == .notDetermined { _ = await AVExternalStorageDevice.requestAccess() } }
 }
 
 extension Place {

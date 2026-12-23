@@ -369,7 +369,7 @@ struct LiveEdge: View {
     }
     /// What the perforations in sight do not say already.
     private var data: String {
-        if let clips = deck.clips, clips.isOn { return "4K \(clips.rate)" + (clips.minutesLeft.map { "   \($0) min left" } ?? "") }
+        if let clips = deck.clips, clips.isOn { return "4K \(clips.rate)" + (clips.kind == .hevc ? "" : "  \(clips.kind.title)") + (clips.minutesLeft.map { "   \($0) min \(clips.driveName == nil ? "left" : "on drive")" } ?? "") }
         guard deck.print else { return "" }
         let c = deck.controls
         if deck.along < 1, deck.open == nil, !deck.isSlim, deck.lift < 0.5 { return "\(c.face(.whiteBalance).value)   \(deck.value(.format))" }

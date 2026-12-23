@@ -1,5 +1,6 @@
 import AVFoundation
 import LatitudeKit
+import Synchronization
 import XCTest
 @testable import Latitude2
 
@@ -70,13 +71,65 @@ import XCTest
         for i in 0..<3 { XCTAssertEqual(middle[i], Int(shown[i]), accuracy: 6, "channel \(i): the file \(middle), the screen \(shown)") }
     }
 
-    private func filming(_ library: MemoryPhotoLibrary) async throws -> (clips: ClipModel, deck: FilmDeck, model: ControlsModel, feed: SyntheticFeed, words: () -> [String]) {
+    /// Films `frame` a third of a second long and gives back the file's format, its middle pixel in `pixels`, and what the screen showed.
+    private func film(_ kind: ClipKind, _ frame: (CMTime) throws -> CameraFrame, pixels: OSType) async throws -> (is: ClipKind, sound: AudioFormatID?, file: CVPixelBuffer, screen: [UInt8]) {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), w = 640, h = 360, file = folder.appendingPathComponent("\(kind).mov")
+        r.recipe = CaptureModel.liveRecipe(.stock(id: "ember-400"))
+        let recorder = try FilmRecorder(to: file, size: CGSize(width: w, height: h), rate: 30, kind: kind, hasSound: true); r.recorder = recorder
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false); d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .shared
+        let screen = try XCTUnwrap(gpu.device.makeTexture(descriptor: d))
+        for i in 0..<10 {
+            let at = CMTime(value: CMTimeValue(i), timescale: 30)
+            if i % 3 == 0, let tone = SyntheticFeed.tone(from: i * 1600, frames: 4800, loud: 0.5, at: at) { recorder.add(sound: tone) }
+            r.waitUntilFree(seconds: 5); XCTAssertTrue(r.draw(try frame(at), into: screen) {}); try await Task.sleep(for: .milliseconds(80))
+        }
+        r.waitUntilFree(seconds: 5); r.recorder = nil
+        let clip = try await recorder.finish(); XCTAssertEqual(clip.lost, 0)
+        let asset = AVURLAsset(url: file), pictures = try await asset.loadTracks(withMediaType: .video), sounds = try await asset.loadTracks(withMediaType: .audio), track = try XCTUnwrap(pictures.first)
+        let format = try await track.load(.formatDescriptions).first, heard = try await sounds.first?.load(.formatDescriptions).first
+        let reader = try AVAssetReader(asset: asset), out = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: pixels]); reader.add(out); reader.startReading()
+        let first = try XCTUnwrap(out.copyNextSampleBuffer().flatMap(CMSampleBufferGetImageBuffer))
+        var shown = [UInt8](repeating: 0, count: 4); screen.getBytes(&shown, bytesPerRow: w * 4, from: MTLRegionMake2D(w / 2, h / 2, 1, 1), mipmapLevel: 0)
+        return (ClipKind(try XCTUnwrap(format)), heard.map(CMFormatDescriptionGetMediaSubType), first, shown)
+    }
+
+    #if targetEnvironment(simulator)
+    private static let logs = [ClipKind.log]
+    #else
+    private static let logs = [ClipKind.log, .proResLog]
+    #endif
+    /// The camera's own ten bits are in the file, labelled Log, while the screen shows the film on the same light.
+    func testALogClipIsTheCamerasOwnAndTheScreenShowsTheFilm() async throws {
+        let plain = try await film(.hevc, { try self.grey(118, 640, 360, at: $0) }, pixels: kCVPixelFormatType_32BGRA)
+        XCTAssertEqual(plain.is, .hevc); XCTAssertEqual(plain.sound, kAudioFormatMPEG4AAC)
+        for kind in Self.logs {
+            let made = try await film(kind, { CameraFrame(buffer: try XCTUnwrap(SyntheticFeed.logFrame(640, 360, luma: 491)), colour: .appleLog, size: CGSize(width: 640, height: 360), time: $0) }, pixels: kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange)
+            XCTAssertEqual(made.is, kind)
+            CVPixelBufferLockBaseAddress(made.file, .readOnly); defer { CVPixelBufferUnlockBaseAddress(made.file, .readOnly) }
+            for (i, want) in [491, 512].enumerated() { XCTAssertEqual(Int(try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(made.file, i)).assumingMemoryBound(to: UInt16.self)[300] >> 6), want, accuracy: 2, "\(kind), plane \(i)") }
+            for i in 0..<3 { XCTAssertEqual(Int(made.screen[i]), Int(plain.screen[i]), accuracy: 4, "\(kind) shows \(made.screen), the film \(plain.screen)") }
+        }
+    }
+    /// The simulator has no ProRes encoder: this one, and ProRes Log, run on a phone.
+    func testAProResClipHasTheFilmInIt() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("no ProRes encoder here")
+        #endif
+        let made = try await film(.proRes, { try self.grey(140, 640, 360, at: $0) }, pixels: kCVPixelFormatType_32BGRA)
+        XCTAssertEqual(made.is, .proRes); XCTAssertEqual(made.sound, kAudioFormatLinearPCM)
+        CVPixelBufferLockBaseAddress(made.file, .readOnly); defer { CVPixelBufferUnlockBaseAddress(made.file, .readOnly) }
+        let p = try XCTUnwrap(CVPixelBufferGetBaseAddress(made.file)).assumingMemoryBound(to: UInt8.self) + 180 * CVPixelBufferGetBytesPerRow(made.file) + 320 * 4
+        for i in 0..<3 { XCTAssertEqual(Int(p[i]), Int(made.screen[i]), accuracy: 4, "channel \(i)") }
+    }
+
+    private func filming(_ library: MemoryPhotoLibrary, offers: [ClipKind] = [.hevc], drive: @escaping @Sendable () -> Drive? = { nil }) async throws -> (clips: ClipModel, deck: FilmDeck, model: ControlsModel, feed: SyntheticFeed, words: () -> [String]) {
         let feed = SyntheticFeed(), r = try ViewfinderRenderer(gpu: GPU.shared())
+        feed.offers = offers
         r.recipe = CaptureModel.liveRecipe(.stock(id: "ember-400"))
         feed.onFrame = { frame in r.waitUntilFree(seconds: 0.02); if !r.isBusy { r.draw(frame, into: nil) {} } }
         let m = ControlsModel(camera: feed, feel: FilmDeckTests.Quiet(), reduceMotion: { false }), d = FilmDeck(controls: m)
         d.feel = { _ in }; d.camera = feed; d.readLens()
-        let c = ClipModel(camera: feed, renderer: r, library: library, folder: folder, freeSpace: { 40_000_000_000 })
+        let c = ClipModel(camera: feed, renderer: r, library: library, folder: folder, freeSpace: { 40_000_000_000 }, drive: drive)
         final class Said { var words: [String] = [] }
         let said = Said()
         c.say = { word, _ in said.words.append(word) }; c.refuse = { said.words.append($0) }
@@ -127,6 +180,41 @@ import XCTest
         XCTAssertEqual(library.clips, 1); XCTAssertEqual(files, [])
     }
 
+    /// The format is offered only where the camera has it, a Log clip reaches Photos as Log, and ProRes goes to a drive, which 60 needs.
+    func testTheFormatAndTheDrive() async throws {
+        let library = MemoryPhotoLibrary(), away = folder.appendingPathComponent("drive", isDirectory: true), plugged = Mutex(false)
+        try FileManager.default.createDirectory(at: away, withIntermediateDirectories: true)
+        let (clips, deck, model, feed, words) = try await filming(library, offers: ClipKind.allCases, drive: {
+            plugged.withLock { $0 } ? Drive(name: "T7", free: { 900_000_000_000 }, next: { away.appendingPathComponent("IMG_0001.mov") }) : nil
+        }); defer { feed.stop() }
+        XCTAssertTrue(deck.items.contains(.kind)); XCTAssertEqual(deck.labels(.kind), ["HEVC", "ProRes", "HEVC Log", "ProRes Log"]); XCTAssertEqual(clips.kind, .hevc)
+        func press() { model.lensRested(); model.lensLifted(fired: true) }
+
+        deck.choose(.kind, 2); XCTAssertEqual(clips.kind, .log); XCTAssertEqual(Preferences.videoKind, .log); XCTAssertEqual(deck.brief(.kind), "Log"); XCTAssertEqual(deck.value(.kind), "HEVC Log")
+        for _ in 0..<100 where !clips.isRolling { press(); try await Task.sleep(for: .milliseconds(100)) }       // refused until the frames are Log
+        XCTAssertTrue(clips.isRolling, "\(words())")
+        deck.choose(.kind, 0); XCTAssertEqual(clips.kind, .log, "a clip keeps its format")
+        try await until("a second") { clips.seconds >= 1 }
+        plugged.withLock { $0 = true }
+        try await until("three seconds") { clips.seconds >= 4 }
+        XCTAssertNil(clips.driveName, "a clip stays where it began"); XCTAssertLessThan(clips.minutesLeft ?? 0, 100)
+        press(); try await until("in Photos") { library.clips == 1 && !clips.isSaving }
+
+        press(); XCTAssertTrue(clips.isRolling, "\(words())"); XCTAssertEqual(clips.driveName, "T7")
+        try await until("room on the drive") { clips.minutesLeft ?? 0 > 500 }
+        try await until("a second") { clips.seconds >= 1 }
+        press(); try await until("on the drive") { !clips.isSaving }
+        XCTAssertEqual(library.clips, 1); XCTAssertTrue(FileManager.default.fileExists(atPath: away.appendingPathComponent("IMG_0001.mov").path)); XCTAssertEqual(clips.delivered, 2)
+
+        plugged.withLock { $0 = false }
+        deck.choose(.kind, 1); deck.choose(.rate, 3); try await until("told") { words().contains(ClipModel.wantsDrive) }
+        try await until("plain frames") { model.lensIsRefusing == nil }
+        press(); XCTAssertFalse(clips.isRolling)
+
+        // A camera without them films HEVC, and the choice waits.
+        feed.offers = [.hevc]; clips.look(); XCTAssertEqual(clips.kind, .hevc); XCTAssertFalse(deck.items.contains(.kind)); XCTAssertEqual(Preferences.videoKind, .proRes)
+    }
+
     func testLevelTurnsTheFramesTheRightWay() {
         let s = CGSize(width: 90, height: 160)
         for (turn, corner) in [(0, CGPoint(x: 0, y: 0)), (90, CGPoint(x: 160, y: 0)), (-90, CGPoint(x: 0, y: 90)), (180, CGPoint(x: 90, y: 160))] {
@@ -142,6 +230,12 @@ import XCTest
         XCTAssertEqual(VideoFormat.best(of: all, rate: 24), 1); XCTAssertEqual(VideoFormat.best(of: all, rate: 60), 2)
         XCTAssertEqual(VideoFormat.best(of: Array(all.prefix(2)), rate: 60), 0, "no 4K at 60: the most there is")
         XCTAssertNil(VideoFormat.best(of: [f(4032, 3024, to: 60)], rate: 30))
+        // Log only where the camera says so, at the rates it says, in its fullest colour; ProRes only from a camera made for it.
+        func log(_ fast: Double, rich: Bool) -> VideoFormat { VideoFormat(width: 3840, height: 2160, slowest: 1, fastest: fast, field: 70, isPlain: false, isLog: true, isRich: rich) }
+        let pro = all + [log(30, rich: false), log(30, rich: true)]
+        XCTAssertEqual(VideoFormat.best(of: pro, rate: 30, log: true), 7); XCTAssertEqual(VideoFormat.best(of: pro, rate: 30), 1); XCTAssertNil(VideoFormat.best(of: pro, rate: 60, log: true))
+        XCTAssertEqual(VideoFormat.kinds(of: all, rate: 30), [.hevc]); XCTAssertEqual(VideoFormat.kinds(of: pro, rate: 30), ClipKind.allCases); XCTAssertEqual(VideoFormat.kinds(of: pro, rate: 60), [.hevc, .proRes])
+        XCTAssertEqual(VideoFormat.kinds(of: all + [log(60, rich: false)], rate: 60), [.hevc, .log])
     }
 
     func testWhatIsLeftToTheCameraIsHeldAndTheRestStays() {
@@ -154,6 +248,7 @@ import XCTest
         let uhd = CGSize(width: 3840, height: 2160)
         XCTAssertEqual(ClipModel.minutes(free: 400_000_000, size: uhd, rate: 30), 0); XCTAssertEqual(ClipModel.minutes(free: 410_000_000, size: uhd, rate: 30), 1)
         XCTAssertEqual(ClipModel.minutes(free: 38_000_000_000, size: uhd, rate: 30), 100, accuracy: 3)
+        XCTAssertEqual(ClipModel.minutes(free: 38_000_000_000, size: uhd, rate: 30, kind: .proRes), 5)       // about 6.6 GB a minute
         XCTAssertEqual(SoundMeter.share(-.infinity), 0); XCTAssertEqual(SoundMeter.share(-30), 0.5); XCTAssertEqual(SoundMeter.share(4), 1)
     }
 }

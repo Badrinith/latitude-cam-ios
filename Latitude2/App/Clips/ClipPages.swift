@@ -58,8 +58,8 @@ struct ClipViewer: View {
     private var clip: Clip? { index.map { model.clips[$0] } }
 
     /// "3840 × 2160, 30 frames a second, 84 MB".
-    static func facts(size: CGSize, rate: Double, bytes: Int?) -> String {
-        "\(Int(size.width)) × \(Int(size.height)), \(Int(rate)) frames a second" + (bytes.map { ", " + ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "")
+    static func facts(size: CGSize, rate: Double, kind: ClipKind = .hevc, bytes: Int?) -> String {
+        "\(Int(size.width)) × \(Int(size.height)), \(Int(rate)) frames a second" + (kind == .hevc ? "" : ", \(kind.title)") + (bytes.map { ", " + ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "")
     }
 
     var body: some View { page.sideStripHost().runsIntoBin(bin).grows(from: current ?? "") }
@@ -147,7 +147,7 @@ struct ClipViewer: View {
             #if DEBUG
             if ProcessInfo.processInfo.environment["LAT2_GALLERY"] == "clipedit", !Self.jumped { Self.jumped = true; editing = clip }
             #endif
-            facts = Self.facts(size: source.size, rate: source.rate, bytes: (source.asset as? AVURLAsset).flatMap { try? $0.url.resourceValues(forKeys: [.fileSizeKey]).fileSize })
+            facts = Self.facts(size: source.size, rate: source.rate, kind: source.kind, bytes: (source.asset as? AVURLAsset).flatMap { try? $0.url.resourceValues(forKeys: [.fileSizeKey]).fileSize })
         } catch { if !Task.isCancelled { ControlHaptics.shared.play(.refused); failure = "This clip could not be opened. If it is in iCloud, check the connection." } }
     }
 

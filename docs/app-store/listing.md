@@ -33,7 +33,7 @@ REAL MANUAL CONTROLS
 Shutter, ISO, focus, white balance and exposure, with a click for every step, and aperture on iPhones that have one to change. Add a histogram, a level, focus peaking and clipping stripes. Shoot HEIF, JPEG or RAW, at up to 48 MP where your iPhone supports it. Bracket, self-timer and macro are there too, and Camera Control works from the Lock Screen.
 
 FILM IN MOTION
-Film video through the same 24 films, in 4K at 24, 25, 30 or 60 frames a second where your iPhone supports it. Trim a clip, change its speed, set the sound and adjust its colour. What you filmed is kept, so you can always go back.
+Film video through the same 24 films, in 4K at 24, 25, 30 or 60 frames a second where your iPhone supports it. Pro iPhones can film in ProRes, or in Apple Log with the film shown live, straight to a drive if you like. Trim a clip, change its speed, set the sound and adjust its colour. What you filmed is kept, so you can always go back.
 
 SHOOT IN ROLLS
 Every photo lands on a roll and is kept as a negative. The developed copy goes to Apple Photos, in an album called Film-Prograph. Put another film on a whole roll whenever you like.

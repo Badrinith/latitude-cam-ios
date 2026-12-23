@@ -1,7 +1,8 @@
 import AVFoundation
 import Synchronization
+import VideoToolbox
 
-/// One clip being written: HEVC with the film in it, and AAC sound. The file is closed off every few seconds as it grows, so a clip cut
+/// One clip being written: with the film in it, or in Log the camera's own frames as they came; and its sound. The file is closed off every few seconds as it grows, so a clip cut
 /// short by a crash still plays up to there.
 // @unchecked: the writer and its inputs are touched only on `queue` after `init`; the pool is thread-safe; the rest is in a Mutex.
 final class FilmRecorder: @unchecked Sendable {
@@ -9,23 +10,29 @@ final class FilmRecorder: @unchecked Sendable {
     struct Clip: Sendable, Equatable { var file: URL, seconds: Double, lost: Int }
     enum Failure: Error { case couldNotStart(String), empty, stopped(String) }
 
-    /// Generous for HEVC, as grain is detail that a tighter rate would smear: about 50 Mb a second for 4K at 30.
-    static func bitsPerSecond(_ size: CGSize, rate: Int) -> Double { size.width * size.height * Double(rate) * 0.2 }
+    /// Generous for HEVC, as grain is detail that a tighter rate would smear: about 50 Mb a second for 4K at 30. Log gets twice that, as
+    /// colouring brings out what was squeezed. ProRes 422 HQ sets its own: Apple's figure is 884 Mb a second for 4K at 30.
+    static func bitsPerSecond(_ size: CGSize, rate: Int, kind: ClipKind = .hevc) -> Double {
+        size.width * size.height * Double(rate) * (kind.isProRes ? 3.56 : kind.isLog ? 0.4 : 0.2)
+    }
 
     let file: URL
+    let kind: ClipKind
     let grain: Double                        // the film's own, which the viewfinder leaves out
     private let writer: AVAssetWriter, picture: AVAssetWriterInput, sound: AVAssetWriterInput?
-    private let adaptor: AVAssetWriterInputPixelBufferAdaptor, pool: CVPixelBufferPool
+    private let adaptor: AVAssetWriterInputPixelBufferAdaptor, pool: CVPixelBufferPool?
     private let frame: CMTime
     private let queue = DispatchQueue(label: "Latitude2.recorder", qos: .userInitiated)
     private var first: CMTime?, last = CMTime.invalid, written = 0, over = false
-    private var waiting: [(buffer: CVPixelBuffer, time: CMTime)] = []     // drawn while the encoder paused; the pool's limit in `empty` bounds them
+    private var waiting: [(buffer: CVPixelBuffer, time: CMTime)] = []     // drawn while the encoder paused; never more than `most`
     private var early: [CMSampleBuffer] = []     // sound comes ahead of its picture: kept until the first frame says where the clip starts
     private let failed = Mutex(false)
 
+    private static let most = 8
+
     /// `turn`: degrees clockwise the frames must be turned to be level; `mirrored`: they come mirrored, as the front camera's do.
-    init(to file: URL, size: CGSize, rate: Int, turn: CGFloat = 0, mirrored: Bool = false, hasSound: Bool, grain: Double = 0, place: String? = nil) throws {
-        self.file = file; self.grain = grain
+    init(to file: URL, size: CGSize, rate: Int, kind: ClipKind = .hevc, turn: CGFloat = 0, mirrored: Bool = false, hasSound: Bool, grain: Double = 0, place: String? = nil) throws {
+        self.file = file; self.kind = kind; self.grain = grain
         frame = CMTime(value: 1, timescale: CMTimeScale(rate))
         writer = try AVAssetWriter(outputURL: file, fileType: .mov)
         writer.movieFragmentInterval = CMTime(value: 5, timescale: 1)
@@ -36,29 +43,38 @@ final class FilmRecorder: @unchecked Sendable {
             writer.metadata = [item]
         }
         let w = Int(size.width), h = Int(size.height)
-        // The develop pass writes Display P3 with the sRGB curve, and the file says so.
-        picture = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: w, AVVideoHeightKey: h,
-            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_P3_D65, AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB,
-                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Self.bitsPerSecond(size, rate: rate), AVVideoExpectedSourceFrameRateKey: rate,
-                                              AVVideoMaxKeyFrameIntervalDurationKey: 1],
-        ])
+        var settings: [String: Any] = [AVVideoCodecKey: kind.isProRes ? AVVideoCodecType.proRes422HQ : .hevc, AVVideoWidthKey: w, AVVideoHeightKey: h]
+        // The develop pass writes Display P3 with the sRGB curve, and the file says so. Log frames bring their own labels, which go into the file.
+        if !kind.isLog {
+            settings[AVVideoColorPropertiesKey] = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_P3_D65, AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB,
+                                                   AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
+        }
+        if !kind.isProRes {
+            var squeeze: [String: Any] = [AVVideoAverageBitRateKey: Self.bitsPerSecond(size, rate: rate, kind: kind), AVVideoExpectedSourceFrameRateKey: rate, AVVideoMaxKeyFrameIntervalDurationKey: 1]
+            if kind.isLog { squeeze[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main10_AutoLevel }
+            settings[AVVideoCompressionPropertiesKey] = squeeze
+        }
+        picture = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         picture.expectsMediaDataInRealTime = true
         picture.transform = Self.level(size, turn: turn, mirrored: mirrored)
-        adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: picture, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h,
+        adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: picture, sourcePixelBufferAttributes: kind.isLog ? nil : [
+            // ProRes keeps ten bits, so it is drawn in ten.
+            kCVPixelBufferPixelFormatTypeKey as String: kind.isProRes ? kCVPixelFormatType_ARGB2101010LEPacked : kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h,
             kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
         ])
-        sound = hasSound ? AVAssetWriterInput(mediaType: .audio, outputSettings: [
+        sound = hasSound ? AVAssetWriterInput(mediaType: .audio, outputSettings: kind.isProRes ? [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: 2, AVSampleRateKey: 48_000, AVLinearPCMBitDepthKey: 24,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ] : [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 2, AVSampleRateKey: 48_000, AVEncoderBitRateKey: 192_000,
         ]) : nil
         sound?.expectsMediaDataInRealTime = true
         guard writer.canAdd(picture) else { throw Failure.couldNotStart("no picture") }
         writer.add(picture)
         if let sound { guard writer.canAdd(sound) else { throw Failure.couldNotStart("no sound") }; writer.add(sound) }
-        guard writer.startWriting(), let pool = adaptor.pixelBufferPool else { throw writer.error ?? Failure.couldNotStart("the writer did not start") }
-        self.pool = pool
+        let started = writer.startWriting()
+        pool = kind.isLog ? nil : adaptor.pixelBufferPool
+        guard started, kind.isLog || pool != nil else { throw writer.error ?? Failure.couldNotStart("the writer did not start") }
     }
 
     /// The transform that shows the frames level and the right way round, with the result's corner at zero.
@@ -75,7 +91,8 @@ final class FilmRecorder: @unchecked Sendable {
     /// An empty frame to draw into; nil when the encoder is that far behind.
     func empty() -> CVPixelBuffer? {
         var made: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, [kCVPixelBufferPoolAllocationThresholdKey: 8] as CFDictionary, &made)
+        guard let pool else { return nil }
+        CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, [kCVPixelBufferPoolAllocationThresholdKey: Self.most] as CFDictionary, &made)
         guard let made else { return nil }
         CVBufferSetAttachment(made, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_P3_D65, .shouldPropagate)
         CVBufferSetAttachment(made, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, .shouldPropagate)
@@ -84,7 +101,7 @@ final class FilmRecorder: @unchecked Sendable {
     }
 
     func add(_ buffer: CVPixelBuffer, at time: CMTime) {
-        nonisolated(unsafe) let buffer = buffer      // drawn, and never written again
+        nonisolated(unsafe) let buffer = buffer      // drawn or filmed, and never written again
         queue.async { [self] in
             guard !over, writer.status == .writing, time.isNumeric, time > (waiting.last?.time ?? (last.isNumeric ? last : .negativeInfinity)) else { return check() }
             if first == nil {
@@ -92,6 +109,7 @@ final class FilmRecorder: @unchecked Sendable {
                 writer.startSession(atSourceTime: time)
                 early.forEach(write); early = []
             }
+            guard waiting.count < Self.most else { return drain() }      // the camera's own frames are few: held any longer, it would run out
             waiting.append((buffer, time)); drain()
         }
     }
