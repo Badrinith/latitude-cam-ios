@@ -50,7 +50,7 @@ targets:
   LockedCamera:
     type: extensionkit-extension
     platform: iOS
-    sources: [LockedCamera, Shared]
+    sources: [LockedCamera, Shared, App/PrivacyInfo.xcprivacy]   # Apple reads each extension's own manifest
     dependencies:
       - package: LatitudeKit
         product: LatitudeKit

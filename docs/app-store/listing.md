@@ -6,7 +6,7 @@ Every limit below is the App Store Connect limit. Character counts include space
 Film-Prograph                  (13)
 
 ## Subtitle (30 max)
-21 film looks, live in view    (27)
+24 films for photo and video   (28)
 
 ## Category
 Primary: Photo & Video. Secondary: none.
@@ -15,43 +15,49 @@ Primary: Photo & Video. Secondary: none.
 4+. Every questionnaire answer is None or No: there is no web access, no user-generated content shared with others, and no purchases.
 
 ## Price
-Free, with no in-app purchases (the code has no StoreKit).
+Free, with no in-app purchases (the code uses StoreKit only to ask for a rating).
 
 ## Promotional text (170 max, can change without a new build)
-Choose a film and see it on the scene before you shoot. Twenty-one looks in the style of classic stocks, a real shutter dial, and nothing leaves your iPhone.
+Load a film and see it on the scene before you shoot, in photos and in 4K video. Twenty-four looks of our own, real manual controls, and nothing leaves your iPhone.
 
 ## Description (4000 max)
-Film-Prograph is a film camera for your iPhone. Pick a film, see its look on the live scene, and shoot with a dial you can feel.
+Film-Prograph is a film camera for your iPhone. Load a film, see it live on the scene, and shoot photos or video with controls you can feel.
 
-SEE THE FILM BEFORE YOU SHOOT
-Twenty-one film looks in four families: colour negative, cinema, slide, and black and white. Swipe along the film rail and the viewfinder changes as you go. Open the film sheet and every film shows your own scene, live, so you choose by looking rather than guessing. The looks are in the style of classic stocks, not copies of them.
+THE FILM IS THE CAMERA
+The picture sits on a strip of film, and the holes along its edge are the controls. Tap one to open its scale, or hold it and slide. Pull the film for more, or tap A and the camera sets everything.
 
-A CAMERA WITH CONTROLS
-Turn Pro on for a shutter-speed dial with detents you can feel, plus keys for aperture, ISO, focus and white balance. Leave it off and Film-Prograph sets the exposure for you. The readout always shows what the camera is doing.
+24 FILMS, LIVE IN THE VIEWFINDER
+Colour negative, cinema, slide, black and white, and instant. Each film treats reds, skin, greens and skies in its own way, and bright skies and sunsets keep their colour. The looks are our own, in the style of classic films, not copies of them.
+
+REAL MANUAL CONTROLS
+Shutter, ISO, focus, white balance and exposure, with a click for every step, and aperture on iPhones that have one to change. Add a histogram, a level, focus peaking and clipping stripes. Shoot HEIF, JPEG or RAW, at up to 48 MP where your iPhone supports it. Bracket, self-timer and macro are there too, and Camera Control works from the Lock Screen.
+
+FILM IN MOTION
+Film video through the same 24 films, in 4K at 24, 25, 30 or 60 frames a second where your iPhone supports it. Trim a clip, change its speed, set the sound and adjust its colour. What you filmed is kept, so you can always go back.
 
 SHOOT IN ROLLS
-Every shot lands on a roll, like film. Each frame is kept as a negative in Film-Prograph and added to Apple Photos in an album called Film-Prograph. Shoot HEIF, JPEG or RAW, at 12 or 48 MP where your iPhone supports it.
+Every photo lands on a roll and is kept as a negative. The developed copy goes to Apple Photos, in an album called Film-Prograph. Put another film on a whole roll whenever you like.
 
-DEVELOP AFTERWARDS
-Change the film after the fact, or work on light, curve, colour, mixer, grade, detail, optics and crop. The negative is never changed. Save what you like as a recipe and copy it to other frames or share it with a friend.
+ONE BAR, ONE DIAL
+Pick a tool, turn the dial. Light, curves, colour, grading, detail, crop, halation, light leaks and dust repair. Edit one part of a photo: a subject, a gradient, one colour, or whatever you paint. Save an edit as a look and send it to a friend.
 
-MADE FOR THE IPHONE DUO
-Closed, half open or open, Film-Prograph lays itself out for the screen you are holding: the picture fills the open screen, the controls keep clear of the fold, and the front screen can show the viewfinder to the person you are photographing.
+MADE FOR IPHONE DUO
+Stand it half open like a laptop, or open it flat for a bigger picture. Held sideways, the controls stand in a column at your thumb. The front screen can show people how they look.
 
 PRIVATE BY DESIGN
-No account, no ads, no analytics, no tracking, and no internet connection. Your photographs stay on your iPhone and in your Photos library.
+No account, no ads, no analytics, no tracking, and no internet connection. Adding your location is off until you turn it on. Your photos and video stay on your iPhone and in Apple Photos.
 
 ## Keywords (100 max, comma separated, no spaces)
-film,analog,35mm,grain,retro,vintage,manual,raw,shutter,dial,darkroom,preset,recipe,negative,photo   (98)
+analog,35mm,grain,retro,vintage,manual,raw,shutter,darkroom,preset,recipe,negative,editor,macro,4k   (98)
 
-Leave out film-maker brand names: they are other companies' trademarks and a common reason for rejection.
+"Film", "photo", "video" and "camera" are left out: the name, subtitle and category already cover them. Leave out film-maker brand names: they are other companies' trademarks and a common reason for rejection.
 
 ## What's New (version 1.0.0)
 First release.
 
 ## URLs
-- Privacy Policy URL: needed. Host `docs/privacy.html`.
-- Support URL: needed. Host `docs/support.html`.
+- Privacy Policy URL: https://badrinith.github.io/latitude-cam-ios/privacy.html
+- Support URL: https://badrinith.github.io/latitude-cam-ios/support.html
 - Marketing URL: optional.
 
 ## Copyright

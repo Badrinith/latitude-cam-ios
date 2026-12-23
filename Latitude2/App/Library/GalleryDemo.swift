@@ -49,14 +49,19 @@ struct GalleryDemo: View {
         let images = FrameImages(developer: darkroom.developer, store: darkroom.store, cacheFolder: root.appendingPathComponent("cache"), matteMaker: darkroom.matteMaker)
         let now = Date()
         var first: Negative?
-        let older = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-86_400 * 9))
-        let newer = try await darkroom.rolls.startNew(stockID: "neutral-200", length: nil, at: now.addingTimeInterval(-3_600))
-        for i in 0..<14 {
+        // LAT2_DEMO_STOCKS=older:newer are the two rolls' films.
+        let stocks = (ProcessInfo.processInfo.environment["LAT2_DEMO_STOCKS"] ?? "neutral-200:neutral-200").split(separator: ":").map(String.init)
+        let older = try await darkroom.rolls.startNew(stockID: stocks[0], length: nil, at: now.addingTimeInterval(-86_400 * 9))
+        let newer = try await darkroom.rolls.startNew(stockID: stocks[1], length: nil, at: now.addingTimeInterval(-3_600))
+        // LAT2_DEMO_PHOTOS=/a.jpg:/b.jpg on this Mac are the pictures in place of the drawn cards, for App Store screenshots.
+        let photos = (ProcessInfo.processInfo.environment["LAT2_DEMO_PHOTOS"] ?? "").split(separator: ":").map { URL(filePath: String($0)) }
+        for i in 0..<(photos.isEmpty ? 14 : 16) {
             let roll = i < 4 ? older : newer
             let shotAt = roll.startedAt.addingTimeInterval(Double(i) * 60)
-            let card = try testCard(i, landscape: i == 9, in: URL.temporaryDirectory)
-            let asset = i % 5 == 3 ? nil : try await library.save(photo: card, raw: nil, shotAt: shotAt)
-            var n = Negative(id: UUID(), rollID: roll.id, shotAt: shotAt, recipe: .neutral, layers: [.processed],
+            let card = try testCard(i, landscape: i == 9, photo: photos.isEmpty ? nil : photos[i % photos.count], in: URL.temporaryDirectory)
+            let asset = photos.isEmpty && i % 5 == 3 ? nil : try await library.save(photo: card, raw: nil, shotAt: shotAt)
+            var look = Recipe.neutral; look.film.stockID = roll.stockID
+            var n = Negative(id: UUID(), rollID: roll.id, shotAt: shotAt, recipe: look, layers: [.processed],
                              processed: true, photosAssetID: asset)
             n.place = Place(latitude: 51.47788, longitude: -0.00147, at: shotAt)
             try await darkroom.store.add(n, files: [.processed: card], moving: true)
@@ -76,7 +81,7 @@ struct GalleryDemo: View {
     }
 
     /// A gradient sky over a darker ground with a sun, its hue turned by `i`, so each frame is told apart at a glance.
-    private static func testCard(_ i: Int, landscape: Bool, in dir: URL) throws -> URL {
+    private static func testCard(_ i: Int, landscape: Bool, photo: URL?, in dir: URL) throws -> URL {
         let (w, h) = landscape ? (800, 600) : (600, 800)
         let cs = CGColorSpace(name: CGColorSpace.displayP3)!
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
@@ -98,7 +103,8 @@ struct GalleryDemo: View {
         let r = CGFloat(min(w, h)) * 0.11
         ctx.fillEllipse(in: CGRect(x: CGFloat(w) * (0.2 + 0.06 * CGFloat(i % 10)) - r, y: horizon + CGFloat(h) * 0.18, width: r * 2, height: r * 2))
         let url = dir.appendingPathComponent("card-\(i)-\(UUID().uuidString).heic")
-        guard let image = ctx.makeImage(),
+        let picture = photo.flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        guard let image = picture ?? ctx.makeImage(),
               let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
