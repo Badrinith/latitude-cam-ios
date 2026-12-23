@@ -19,6 +19,10 @@ import UIKit
     /// Minutes the phone still has room for; nil until known.
     private(set) var minutesLeft: Int?
     private(set) var hasSound = true
+    /// A clip is being closed or handed to Photos.
+    private(set) var isSaving = false
+    /// Clips that have reached Photos since launch.
+    private(set) var delivered = 0
 
     /// The word and the sentence for what became of a clip, and why something was refused.
     @ObservationIgnored var say: (String, String) -> Void = { _, _ in }
@@ -113,7 +117,7 @@ import UIKit
     /// Ends the clip on the last frame drawn, and hands it to Photos. `why`: it was not the button.
     func stop(why: String? = nil) {
         guard isRolling, let made = recorder else { return }
-        isRolling = false; recorder = nil
+        isRolling = false; recorder = nil; isSaving = true
         clock?.cancel()
         renderer.recorder = nil
         ears.state.withLock { $0.recorder = nil }
@@ -131,6 +135,7 @@ import UIKit
             } catch { Self.log.error("a clip did not end well: \(error, privacy: .public)") }     // what is in its file is still looked at below
             open.remove(made.file.lastPathComponent)
             await send()
+            isSaving = !open.isEmpty
             UIApplication.shared.endBackgroundTask(time)
         }
     }
@@ -156,6 +161,7 @@ import UIKit
             do {
                 try await library.save(video: file)
                 try? FileManager.default.removeItem(at: file)
+                delivered += 1
                 say(lost > 0 ? "Saved, \(lost) frames lost" : "Clip saved", lost > 0 ? "Clip saved to Photos. \(lost) frames are missing." : "Clip saved to Photos.")
             } catch LibraryError.refused {
                 return say("Photos access is off", "The clip is kept. It goes to Photos once you allow access in Settings.")

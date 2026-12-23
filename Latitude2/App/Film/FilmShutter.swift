@@ -194,15 +194,16 @@ struct GlassKey<Label: View>: View {
 /// The button and what stands round it. Wound back, the lenses give way to Edit and Roll, and the button returns to the camera.
 struct FilmButton: View {
     let deck: FilmDeck, layout: FilmLayout
-    let taken: Int, lastShot: CGImage?
+    let taken: Int
     let edit: (ReelFrame) -> Void, openRoll: (ReelFrame?) -> Void, openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let wound = deck.isWound, s = layout.scale, controls = deck.controls
+        let saving = (deck.capture?.developing ?? 0) > 0 || deck.clips?.isSaving == true
         ZStack(alignment: .topLeading) {
             // Filming, the ring counts the clip's minute.
-            RollRing(taken: deck.films ? (deck.clips.map { $0.isRolling ? ($0.seconds % 60) * 36 / 60 + 1 : 0 } ?? 0) : taken, wind: deck.wind, scale: s).position(layout.shutter)
+            RollRing(taken: deck.films ? (deck.clips.map { $0.isRolling ? ($0.seconds % 60) * 36 / 60 + 1 : 0 } ?? 0) : taken, wind: max(deck.wind, deck.advance), scale: s).position(layout.shutter)
             if !wound, deck.lens?.front != true, deck.backs.count > 1 { LensRing(deck: deck, radius: layout.lensRadius).position(layout.shutter).transition(.opacity) }
             ZStack {
                 ShutterKey(model: controls).accessibilityHidden(wound)
@@ -232,12 +233,15 @@ struct FilmButton: View {
             Button { deck.feel(.keyClick); if deck.frames.isEmpty { openRoll(nil) } else { deck.settle(wind: wound ? 0 : 1) } } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10).fill(Film.base)
-                    if let lastShot { Image(decorative: lastShot, scale: 1).resizable().scaledToFill().frame(width: 38, height: 38).clipShape(.rect(cornerRadius: 7)).upright() }
+                    if let lastShot = deck.pocket { Image(decorative: lastShot, scale: 1).resizable().scaledToFill().frame(width: 38, height: 38).clipShape(.rect(cornerRadius: 7)).upright() }
                     else { CameraMark(.photo, size: CameraMark.cell).foregroundStyle(.white.opacity(0.7)).upright() }
                 }
                 .frame(width: 44, height: 44)
             }
             .buttonStyle(PressStyle())
+            .overlay { SaveThread(saving: saving && deck.flights.isEmpty, kept: (deck.capture?.delivered ?? 0) + (deck.clips?.delivered ?? 0), isFlying: { !deck.flights.isEmpty }) }
+            .modifier(Catch(landings: deck.landings, way: layout.turn == 0 ? CGVector(dx: 0, dy: 1) : CGVector(dx: layout.flips ? 1 : -1, dy: 0)))
+            .accessibilityValue(saving ? "Saving" : "")
             .accessibilityLabel(wound ? "Back to the camera" : "Photos").accessibilityHint(wound || deck.frames.isEmpty ? "" : "Winds the film back to the last photo.")
             .accessibilityAction(named: "Open the gallery") { openRoll(nil) }
             .contextMenu { Button("All photos") { openRoll(nil) } }

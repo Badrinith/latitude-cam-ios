@@ -26,7 +26,7 @@ enum Guide {
                   tip: "Turn on Peaking to keep the red edges on all the time.", demo: .focus),
             Topic(title: "Take the picture", mark: .shutter, line: "The shutter fires when you lift, not when you press.",
                   steps: ["Rest a finger on the shutter. Light and focus lock.", "Move the phone to frame it.", "Lift to shoot, or slide off to let it go."],
-                  tip: "The marks round the shutter count the frames on the roll.", demo: .shutter),
+                  tip: "The marks round the shutter count the frames on the roll. A red thread runs round the Photos key until the picture is in Photos.", demo: .shutter),
             Topic(title: "Film a video", mark: .video, line: "The same film, moving, with sound.",
                   steps: ["Pull the film up and tap Video. The shutter shows a video camera.", "Tap Frames for 24, 25, 30 or 60 a second.", "Press the shutter to start. The frame turns red and the clip’s time runs on the film’s edge.", "Slide on the picture for the light, or along the lenses to zoom in, while you film.", "Press again to stop. The clip goes to Photos, in the Film-Prograph album."],
                   tip: "Auto light and white hold still while you film, so nothing pumps or shifts.", demo: .video),

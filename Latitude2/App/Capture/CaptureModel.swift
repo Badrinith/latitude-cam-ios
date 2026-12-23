@@ -39,6 +39,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     private(set) var roll: Roll?
     private(set) var frame = 0
     private(set) var developing = 0
+    /// Photographs that have reached Photos since launch.
+    private(set) var delivered = 0
     /// Photographs taken in from the locked camera this launch, for what shows the newest ones.
     private(set) var takenIn = 0
     /// A shot is between the shutter and the store: the roll must not change under it.
@@ -418,6 +420,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             let why = whyNotInPhotos(error)
             return why == Self.photosOff ? reportPhotosOff(frame: frame) : report(.savedNotInPhotos(frame: frame, why: why))
         }
+        delivered += 1
         // If this write fails the asset is in Photos but the record does not say so: the next launch saves it again (a duplicate).
         do { try await store.setPhotosAssetID(asset, for: n.id); try await store.setPhotosRecipeDigest(FrameImages.sentDigest(n), for: n.id) }
         catch { log.error("the Photos link of \(n.id, privacy: .public) was not written: \(error, privacy: .public)") }

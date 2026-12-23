@@ -417,15 +417,55 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID, number: Int, film: St
         guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }
         frames[i].image = image
     }
-    /// A photograph was taken: the film winds on by one frame, and it goes with it.
+    // MARK: Into the canister
+
+    /// Pictures running from the gate into the gallery's key, oldest first.
+    private(set) var flights: [Flight] = []
+    /// Counts the ones that have landed: the key takes each hit.
+    private(set) var landings = 0
+    /// A clip's last frame, on the key while it is saved; after that it is in Photos only, and the key is the last photograph's again.
+    private(set) var clipFrame: CGImage?
+    /// Turns the ring round the button on by a mark; 1 is a mark behind.
+    private(set) var advance: CGFloat = 0
+    /// What the key shows: nothing newer than what has reached it.
+    var pocket: CGImage? { flights.first.map(\.before) ?? clipFrame ?? frames.last?.image }
+
+    private func fly(_ image: CGImage, before: CGImage?, isClip: Bool) {
+        if calm() { if isClip { clipFrame = image }; return }
+        flights.append(Flight(image: image, before: before, isClip: isClip))
+    }
+    func land(_ id: UUID) {
+        guard let i = flights.firstIndex(where: { $0.id == id }) else { return }
+        let f = flights.remove(at: i)
+        clipFrame = f.isClip ? f.image : nil
+        landings += 1
+        feel(.lockBump)
+    }
+    /// A clip has ended on this picture.
+    func filmed(_ last: CGImage) { fly(last, before: newest, isClip: true) }
+    /// What the key will show once all that is on its way has landed.
+    private var newest: CGImage? { flights.last?.image ?? pocket }
+    /// Nothing more is being saved: the clip's frame has been seen on the key and makes room.
+    func clipsSaved() {
+        Task {
+            while !flights.isEmpty { try? await Task.sleep(for: .milliseconds(40)) }
+            try? await Task.sleep(for: .seconds(1.2))
+            if clips?.isSaving != true { move(Motion.slide) { clipFrame = nil } }
+        }
+    }
+
+    /// A photograph was taken: it runs into the canister, and the ring turns on by one.
     func took(_ shot: CaptureModel.Preview, number: Int, film: String) {
+        let was = newest
         frames.append(ReelFrame(id: shot.id, roll: shot.roll, number: number, film: film, image: shot.image))
         if frames.count > Self.kept { frames.removeFirst() }
-        guard !calm() else { wind = 0; return }
-        wind = 1                        // the new frame lies exactly over the live one, and moves off from there
+        fly(shot.image, before: was, isClip: false)
+        if wind > 0 { settle(wind: 0) }
+        guard !calm() else { return }
+        advance = 1
         Task {
-            try? await Task.sleep(for: .milliseconds(50))      // drawn there once first, or there is nothing to move from
-            withAnimation(Film.wind) { wind = 0 }
+            try? await Task.sleep(for: .milliseconds(50))      // drawn a mark behind once first, or there is nothing to move from
+            withAnimation(Film.wind) { advance = 0 }
         }
     }
     /// The frame in the gate while wound back.

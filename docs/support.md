@@ -56,7 +56,7 @@ The shutter fires when you lift, not when you press.
 2. Move the phone to frame it.
 3. Lift to shoot, or slide off to let it go.
 
-The marks round the shutter count the frames on the roll.
+The marks round the shutter count the frames on the roll. A red thread runs round the Photos key until the picture is in Photos.
 
 ### Film a video
 
