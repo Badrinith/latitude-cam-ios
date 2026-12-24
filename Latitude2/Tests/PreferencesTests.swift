@@ -36,8 +36,9 @@ final class PreferencesTests: XCTestCase {
     }
     func testFirstRunDefaultsToNotDone() {
         XCTAssertFalse(Preferences.firstRunDone)
+        Preferences.defaults.set(true, forKey: "latitude2.firstRun"); XCTAssertFalse(Preferences.firstRunDone, "version 1's tour is not this one")
         Preferences.firstRunDone = true; XCTAssertTrue(Preferences.firstRunDone)
-        XCTAssertTrue(Preferences.defaults.bool(forKey: "latitude2.firstRun"))
+        XCTAssertTrue(Preferences.defaults.bool(forKey: "latitude2.tour2"))
     }
     func testUnknownHandReadsRight() {
         Preferences.defaults.set("sideways", forKey: "latitude2.hand")
