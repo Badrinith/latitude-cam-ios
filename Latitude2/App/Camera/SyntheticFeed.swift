@@ -344,7 +344,7 @@ private final class Painter: @unchecked Sendable {
         try await withCheckedThrowingContinuation { done in
             queue.async { [self] in
                 done.resume(with: Result {
-                    guard let buffer = draw(wide: sink.withLock { $0.wide } ?? false) else { throw StillError.failed("The camera could not take the photograph.") }
+                    guard let buffer = draw(wide: sink.withLock { $0.wide } ?? false, isStill: true) else { throw StillError.failed("The camera could not take the photograph.") }
                     let colour = CGColorSpace(name: CGColorSpace.sRGB)!   // a named system space: always there
                     var file: URL?
                     do {
@@ -386,8 +386,9 @@ private final class Painter: @unchecked Sendable {
         return buffer
     }
 
-    private func draw(wide: Bool) -> CVPixelBuffer? {
-        let (stops, warmth, mirrored, size) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored, $0.size) }
+    /// A still is never mirrored, as the real front camera's is not.
+    private func draw(wide: Bool, isStill: Bool = false) -> CVPixelBuffer? {
+        let (stops, warmth, mirrored, size) = sink.withLock { ($0.stops, $0.warmth, $0.mirrored && !isStill, $0.size) }
         let (w, h) = wide ? (Int(size.height), Int(size.width)) : (Int(size.width), Int(size.height))
         guard let buffer = makeBuffer(w, h) else { return nil }
         if let scene { return paint(scene, into: buffer, w: w, h: h, stops: stops, mirrored: mirrored) }

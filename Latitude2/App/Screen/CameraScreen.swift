@@ -181,6 +181,15 @@ struct CameraScreen: View {
             if let capture, capture.quick != nil,
                AppReview.photoKept(saving: capture.firing || capture.developing > 0 || controls?.isCapturing == true) { requestReview() }
         }
+        // What was just shot is developed once the shooting pauses, so the gallery opens on it at once; the next press calls it off.
+        .task(id: capture?.quick?.id) {
+            guard capture?.quick != nil, let images, let deck else { return }
+            try? await Task.sleep(for: .seconds(2))
+            for f in deck.frames.suffix(6).reversed() where !Task.isCancelled && !deck.films {
+                await images.prepare(f.id)
+                if f.isQuick { await deck.see(f.id) }
+            }
+        }
         // The camera stops while a page is over it, and the page turns with the phone.
         .onChange(of: cover != nil) { _, up in
             OrientationPolicy.pageIsUp = up
@@ -324,7 +333,7 @@ struct CameraScreen: View {
         for n in kept {
             numbers[n.rollID, default: 0] += 1
             let was = deck.frames.first { $0.id == n.id && $0.recipe == n.recipe }
-            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image, small: was?.small))
+            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image, small: was?.small, isQuick: was?.isQuick ?? false))
         }
         deck.develop = { frame, edge in
             guard let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == frame.id }) else { return nil }
@@ -443,14 +452,19 @@ struct CameraScreen: View {
         }
         capture.bins = { [renderer] in renderer.reading.bins }
         // The wait follows the held shutter: at 1" the viewfinder draws once a second.
+        // The front camera's viewfinder is a mirror and its photograph is not, unless Settings says so: the picture shown for it is turned as the photograph is.
+        let isSelfie: @MainActor () -> Bool = { [source] in (source as? FilmCamera)?.levelling.mirrored == true }
+        capture.isSelfie = isSelfie
         capture.snapshot = { [renderer, weak controls] in
+            let mirrored = isSelfie() && !Preferences.mirrorSelfies
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0))
-            return { await request.value() }
+            return { await request.value().flatMap { mirrored ? $0.unmirrored : $0 } }
         }
         // The new frame on the film, wound past as it is taken.
         capture.previewSnapshot = { [renderer, weak controls] in
+            let mirrored = isSelfie() && !Preferences.mirrorSelfies
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0), longEdge: 1400)
-            return { await request.value() }
+            return { await request.value().flatMap { mirrored ? $0.unmirrored : $0 } }
         }
         controls.onFire = { await capture.fire() }
         capture.white = { [weak controls] in controls?.capturedWhite }

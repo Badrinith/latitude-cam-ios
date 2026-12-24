@@ -52,8 +52,17 @@ analog,35mm,grain,retro,vintage,manual,raw,shutter,darkroom,preset,recipe,negati
 
 "Film", "photo", "video" and "camera" are left out: the name, subtitle and category already cover them. Leave out film-maker brand names: they are other companies' trademarks and a common reason for rejection.
 
-## What's New (version 1.0.0)
-First release.
+## What's New (version 2.0, 4000 max)
+A new camera, drawn from scratch.
+
+- The film is the camera: tap a hole along its edge to open a control, or tap A and the camera sets everything.
+- Video: film in 4K through the same films, then trim it, change its speed and adjust its colour. Pro iPhones can film in ProRes and Apple Log.
+- A new editor with one bar and one dial, and edits for just one part of a photo.
+- Look back at your last 36 photos without leaving the camera.
+- Tap to focus, a histogram, and Camera Control from the Lock Screen.
+- A tour and a full help guide, both in the app.
+
+Your photos stay on your iPhone, as before.
 
 ## URLs
 - Privacy Policy URL: https://badrinith.github.io/latitude-cam-ios/privacy.html

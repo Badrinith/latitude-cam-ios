@@ -65,6 +65,11 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.keepDepth") }
         set { defaults.set(newValue, forKey: "latitude2.keepDepth") }
     }
+    /// New selfies are kept as the viewfinder shows them, mirrored. Off until turned on: they are kept as others see you.
+    static var mirrorSelfies: Bool {
+        get { defaults.bool(forKey: "latitude2.mirrorSelfies") }
+        set { defaults.set(newValue, forKey: "latitude2.mirrorSelfies") }
+    }
     /// New shots remember where they were taken. Off until turned on.
     static var location: Bool {
         get { defaults.bool(forKey: "latitude2.location") }
@@ -80,10 +85,10 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.meterLimit") as? Double }
         set { defaults.set(newValue, forKey: "latitude2.meterLimit") }
     }
-    /// The first-run screen has been shown, or was not needed.
+    /// The tour has been seen. Version 1's tour was kept as latitude2.firstRun: whoever updates from it sees the new design's once.
     static var firstRunDone: Bool {
-        get { defaults.bool(forKey: "latitude2.firstRun") }
-        set { defaults.set(newValue, forKey: "latitude2.firstRun") }
+        get { defaults.bool(forKey: "latitude2.tour2") }
+        set { defaults.set(newValue, forKey: "latitude2.tour2") }
     }
     /// Seconds the self-timer waits before the photograph; 0 is off.
     static var timer: Int {

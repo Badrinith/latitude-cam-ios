@@ -171,7 +171,12 @@ public struct RawDecoder: Sendable {
         return CGRect(x: region.minX, y: full.height - region.maxY, width: region.width, height: region.height)
     }
 
-    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets a fixed +0.7. Its `upright` image renders any number of regions.
+    /// The stops a Bayer RAW is developed over its bare decode, measured on iPhone files against the viewfinder at the shutter.
+    /// Back cameras: +0.7, whatever the file's BaselineExposure (0 to 3.9 measured). The front camera is exposed 2 to 3 stops under and
+    /// says so there: its viewfinder showed that less 0.4, within half a stop on six selfies.
+    static func bayerExposure(baseline: Float, isFront: Bool) -> Float { isFront ? max(0.7, baseline - 0.4) : 0.7 }
+
+    /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets `bayerExposure`. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
         Self.lastLensCorrection.withLock { $0 = options.lensCorrection }
@@ -185,11 +190,12 @@ public struct RawDecoder: Sendable {
         // Boost stays off: it is the camera's global tone curve, and the develop pass draws its own.
         // A ProRAW (it has a local tone map) carries the camera's rendering intent: its baselineExposure is the gain applied past
         // the sensor (several stops in dim light) and its tone map lifts the mid tones. The viewfinder showed both, so both stay;
-        // the map is per pixel, so tiles agree. A Bayer RAW carries no such intent (its baselineExposure is near zero), so it
-        // gets the +0.7 stop measured on iPhone Bayer RAWs instead.
+        // the map is per pixel, so tiles agree. A Bayer RAW has no such map and gets a measured exposure in its place.
         if !f.isLocalToneMapSupported {
+            let exif = f.properties[kCGImagePropertyExifDictionary as String] as? [AnyHashable: Any]
+            let lens = (exif?[kCGImagePropertyExifLensModel as String] ?? exif?[kCGImagePropertyExifLensModel]) as? String
+            f.exposure = Self.bayerExposure(baseline: f.baselineExposure, isFront: lens?.localizedCaseInsensitiveContains("front") == true)
             f.baselineExposure = 0
-            f.exposure = 0.7
         }
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }
         if options.classicDecoder {

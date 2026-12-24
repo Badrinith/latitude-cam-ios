@@ -55,6 +55,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// The manual white a shot is taken with, asked for as it fires; nil for automatic. Set by the screen.
     @ObservationIgnored var white: (@MainActor () -> CapturedWhite?)?
+    /// Whether the front camera is taking it, asked for as it fires; set by the screen.
+    @ObservationIgnored var isSelfie: (@MainActor () -> Bool)?
     /// The live meter's bins (quarter stops from `MeterReading.lowestStop`), asked for as it fires, to learn the meter's limit from; set by the screen.
     @ObservationIgnored var bins: (@MainActor () -> [Float])?
     /// The viewfinder as it is at the shutter, taken as it fires, to compare with the developed still; set by the screen.
@@ -186,6 +188,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         taking += 1
         defer { taking -= 1 }
         let white = self.white?()
+        let isMirrored = isSelfie?() == true && Preferences.mirrorSelfies
         let liveBins = bins?()
         // One request, waited on by the match and the preview alike: a request keeps only one waiter.
         let asked = snapshot?()
@@ -204,6 +207,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             let roll = try await currentRoll()
             var recipe = Recipe.neutral
             recipe.film = .picking(FilmStock.stock(id: roll.stockID))
+            recipe.crop.flipped = isMirrored      // the editor's own Flip, so the file is untouched and it can be undone
             var made = Negative(id: UUID(), rollID: roll.id, shotAt: still.metadata.shotAt, recipe: recipe, layers: Set(still.files.keys),
                          processed: Set(still.files.keys).isDisjoint(with: [.sensorRAW, .proRAW]), photosAssetID: nil)
             made.white = white

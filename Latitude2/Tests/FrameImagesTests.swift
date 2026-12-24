@@ -139,6 +139,55 @@ final class FrameImagesTests: XCTestCase {
         let another = await fi.inHand(UUID(), recipe: .neutral, source: .processed); XCTAssertNil(another)
     }
 
+    /// Every place shows a photo at its own size: a smaller one is made from the larger, not developed again.
+    func testASmallerPictureIsMadeFromALargerOneOfItsLook() async throws {
+        let id = try await add(try grey(119)), first = images()
+        _ = await first.image(id, recipe: .neutral, longEdge: 512)
+        let fi = images()                                                       // as after a relaunch: only the disk has it
+        let hand = await fi.inHand(id, recipe: .neutral, source: .processed); XCTAssertEqual(hand?.width, 512)
+        let got = await fi.image(id, recipe: .neutral, longEdge: 128), small = try XCTUnwrap(got)
+        XCTAssertEqual(max(small.width, small.height), 128)
+        XCTAssertEqual(small.colorSpace?.name as String?, CGColorSpace.displayP3 as String)
+        var runs = await fi.developsRun; XCTAssertEqual(runs, 0)
+        _ = await fi.image(id, recipe: .neutral, longEdge: 640)                 // a larger one is not made from a smaller
+        runs = await fi.developsRun; XCTAssertEqual(runs, 1)
+        var other = Recipe.neutral; other.film.fade = 20
+        _ = await fi.image(id, recipe: other, longEdge: 64)                     // nor one look from another
+        runs = await fi.developsRun; XCTAssertEqual(runs, 2)
+    }
+    /// A ProRAW is slow at any size: its small picture leaves the page behind for the next one.
+    func testAProRAWIsDevelopedOnceForEverySize() async throws {
+        let n = Negative(id: UUID(), rollID: roll, shotAt: Date(), recipe: .neutral, layers: [.proRAW], processed: false, photosAssetID: nil)
+        try await store.add(n, files: [.proRAW: try grey(80)])
+        let fi = images()
+        let small = await fi.image(n.id, recipe: .neutral, longEdge: 128); XCTAssertEqual(small.map { max($0.width, $0.height) }, 128)
+        let other = await fi.image(n.id, recipe: .neutral, longEdge: 448); XCTAssertEqual(other.map { max($0.width, $0.height) }, 448)
+        let page = await fi.image(n.id, recipe: .neutral, longEdge: 2112); XCTAssertNotNil(page)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 1)
+    }
+    /// What was just shot is ready before the gallery is opened, and is made ready only once.
+    func testAPreparedPhotoOpensWithoutADevelop() async throws {
+        let id = try await add(try grey(119)), fi = images()
+        await fi.prepare(id); await fi.prepare(id)
+        _ = await fi.image(id, recipe: .neutral, longEdge: 448); _ = await fi.image(id, recipe: .neutral, longEdge: 2112)
+        let runs = await fi.developsRun; XCTAssertEqual(runs, 1)
+        let held = await fi.memoryCount; XCTAssertEqual(held, 2)
+    }
+    /// The photo just opened does not wait for the small ones asked for before it.
+    func testTheLargestPictureGoesFirst() async throws {
+        let fi = images(), page = try await add(try grey(200))
+        var small: [Task<Void, Never>] = []
+        for i in 0..<12 {
+            let id = try await add(try grey(UInt8(40 + i * 10)))
+            small.append(Task { _ = await fi.image(id, recipe: .neutral, longEdge: 128) })
+        }
+        _ = await fi.image(page, recipe: .neutral, longEdge: 640)
+        let runs = await fi.developsRun
+        for t in small { await t.value }
+        let all = await fi.developsRun; XCTAssertEqual(all, 13)
+        XCTAssertLessThan(runs, 13)
+    }
+
     func testForgetRemovesTheDiskFile() async throws {
         let id = try await add(try grey(60)), fi = images()
         _ = await fi.image(id, recipe: .neutral, longEdge: 128)

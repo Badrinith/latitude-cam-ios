@@ -243,8 +243,11 @@ public actor NegativeStore {
         })
     }
 
-    public func bytes(inRoll rollID: UUID) -> Int64 {
-        negatives(inRoll: rollID).reduce(0) { sum, n in
+    public func bytes(inRoll rollID: UUID) -> Int64 { bytes(of: negatives(inRoll: rollID)) }
+
+    /// For negatives already read: `bytes(inRoll:)` reads every record of the store again.
+    public func bytes(of negatives: [Negative]) -> Int64 {
+        negatives.reduce(0) { sum, n in
             sum + n.layers.reduce(0) { s, l in
                 let size = (try? fm.attributesOfItem(atPath: fileURL(l, n.id).path)[.size] as? NSNumber)?.int64Value ?? 0
                 return s + size
