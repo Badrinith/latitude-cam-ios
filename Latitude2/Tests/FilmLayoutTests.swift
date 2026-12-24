@@ -54,6 +54,9 @@ final class FilmLayoutTests: XCTestCase {
             XCTAssertTrue(all.contains(away), what); XCTAssertFalse(back.intersects(away), what); XCTAssertFalse(away.intersects(keys[3]) || away.intersects(p), what)
             // Both are round, and so are the words' ends.
             for w in words { for k in [back, away] { let x = min(max(k.midX, w.minX + 22), w.maxX - 22); XCTAssertGreaterThan(hypot(k.midX - x, k.midY - w.midY), 48, what) } }
+            let mirror = round(l.mirror, 44)      // over the button for a selfie
+            XCTAssertTrue(all.contains(mirror), "\(what) mirror")
+            for b in s.blocked + keys + [shutter, l.mode, l.band, p] { XCTAssertFalse(mirror.intersects(b), "\(what) mirror \(mirror) \(b)") }
             for j in 0..<6 {     // the bead on every lens
                 let a = LensRing.angle(Double(j), of: 6) * .pi / 180, bead = round(CGPoint(x: l.shutter.x + l.lensRadius * sin(a), y: l.shutter.y - l.lensRadius * cos(a)), 40)
                 XCTAssertFalse(bead.intersects(l.band), "\(what) lens \(j)"); XCTAssertTrue(all.contains(bead), "\(what) lens \(j)")

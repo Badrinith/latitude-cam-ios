@@ -76,7 +76,7 @@ Every lens stands round the shutter.
 2. Slide along them for anything in between.
 3. Tap the flower for Macro, a few centimetres away.
 4. Tap the two arrows for the front camera, and again to come back.
-5. To keep selfies as you see them, turn on Mirror selfies in Settings, under Controls.
+5. For a selfie, tap Mirror over the shutter. Red keeps it as you see it, clear keeps it as others see you.
 
 Where a zoom has no RAW, the processed photo is kept instead.
 

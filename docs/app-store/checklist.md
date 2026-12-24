@@ -25,4 +25,5 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] Film names are original words (Harvest, Glacier, Crimson, Slate…), none echoing a real film stock or brand; only the ISO numbers are kept
 - [x] Upload 2.0 (5): done 24 December 2026, not submitted. 2.0 (4) was uploaded that day too and is not to be submitted. Any archive from before 23 December 2026 is the old design. Every upload of the same version needs a higher `CURRENT_PROJECT_VERSION`, and every update a higher `MARKETING_VERSION`, in all three targets of `Latitude2/project.yml`
 - [x] Update from 1.0.0 to 2.0: photos, edits and Photos links kept (24 December 2026, in a simulator, HEIF only, with build 4)
-- [ ] Pick build 5 (not 4: slow gallery, dark selfies) under version 2.0, paste `review-notes.md`, then submit for review
+- [ ] Upload 2.0 (6): adds the Mirror key over the shutter for selfies
+- [ ] Pick build 6 (not 4: slow gallery, dark selfies; not 5: Mirror selfies is only in Settings) under version 2.0, paste `review-notes.md`, then submit for review
