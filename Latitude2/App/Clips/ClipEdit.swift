@@ -161,6 +161,7 @@ struct ClipSource: @unchecked Sendable {       // an asset is only read, which A
         if !edit.keepsPicture || edit.speed != 1 { session.videoComposition = try await pictures(of: made, through: edit) }
         session.audioMix = edit.mix(try await made.loadTracks(withMediaType: .audio).first, over: 0...long, rate: 1)
         session.audioTimePitchAlgorithm = .spectral
+        if edit.speed != 1 { session.timeRange = CMTimeRange(start: .zero, duration: at(long)) }      // stretched sound runs on past the last picture
         session.metadata = try await asset.load(.metadata)
         nonisolated(unsafe) let writing = session          // its states are made to be read while it exports
         let watch = Task { for await case .exporting(let p) in writing.states(updateInterval: 0.1) { await progress(p.fractionCompleted) } }

@@ -15,7 +15,7 @@ Nothing leaves your iPhone unless you send it yourself, for example by exporting
 - The camera, to show the viewfinder, take photographs and film video.
 - The microphone, to record sound with video. iOS asks the first time you turn on Video. The microphone is on only while Video is on and the camera is open. The sound is kept only in the clips you film.
 - Video you film: each clip is written to Film-Prograph's own storage, moved to the same album in Photos when you stop, and then removed from Film-Prograph. If it can't be added, it is kept and tried again. If you film in ProRes or Log with a drive plugged in, the clip goes to that drive instead, and iOS asks you first.
-- Your Photos library, to add each photograph and clip to an album called Film-Prograph and to update it when you edit it in Film-Prograph. Film-Prograph asks for full access because it reads its own photographs and the clips in that album back, to show them, to check they are still there and to update them after an edit. A clip is deleted from Photos only when you delete it, and iOS asks you first. It doesn't browse, read, upload or change your other photos. Limited access works too.
+- Your Photos library, to add each photograph and clip to an album called Film-Prograph and to update it when you edit it in Film-Prograph. Film-Prograph asks for full access because it reads its own photographs and the clips in that album back, to show them, to check they are still there and to update them after an edit. A photograph or clip is deleted from Photos only when you delete it, and iOS asks you first. It doesn't browse, read, upload or change your other photos. Limited access works too.
 - Haptics, for the clicks you feel when you turn the dial. Turn them off in Settings › Haptics and sound.
 - Your location, only if you turn on Add location to photos in Settings › Controls. It is off until you do. Film-Prograph then reads where you are while its camera is open, on a locked iPhone too, and writes it into the photographs and video you take. It isn't sent to us or to anyone. Turn it off there at any time; photographs already taken keep theirs, and Export can leave it out. A photograph you import keeps the place already in its file.
 
@@ -49,7 +49,7 @@ Without the camera, Film-Prograph can't take photographs. Without Photos, Film-P
 
 ## Deleting your data
 
-- One frame: open it and tap Delete. If it is in Photos, the photo there stays.
+- One frame: open it and tap Delete. If it is in Photos, the photo there goes too: iOS asks you first, and Photos keeps it in Recently Deleted for up to 30 days. Without access to Photos, the photo there stays.
 - A roll: Settings › Storage › Delete RAWs. Film-Prograph tells you first if any of its frames are not in Photos, because those will be gone for good.
 - Everything: delete the app. That removes everything Film-Prograph keeps. Photographs already in Photos stay; delete them in Photos, in the Film-Prograph album.
 

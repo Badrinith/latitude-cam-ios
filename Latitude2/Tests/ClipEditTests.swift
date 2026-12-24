@@ -96,7 +96,7 @@ import XCTest
         let cut = try await write(e, clip); XCTAssertEqual(cut.seconds, 1, accuracy: 0.08); XCTAssertEqual(cut.size, size)
         // Slower, and turned: the colour is the clip's own.
         e.speed = 0.5; e.turns = 1
-        let slow = try await write(e, clip); XCTAssertEqual(slow.seconds, 2, accuracy: 0.1); XCTAssertEqual(slow.size, CGSize(width: 180, height: 320)); XCTAssertEqual(slow.rate, 30, accuracy: 1)
+        let slow = try await write(e, clip); XCTAssertEqual(slow.seconds, 2, accuracy: 0.02); XCTAssertEqual(slow.size, CGSize(width: 180, height: 320)); XCTAssertEqual(slow.rate, 30, accuracy: 1)
         e = ClipEdit(); e.mirrored = true
         let mirror = try await write(e, clip), left = try await colour(mirror.url, at: 0.2)
         for i in 0..<3 { XCTAssertEqual(left[i], before.1[i], accuracy: 7, "\(left) is the right side's \(before.1), unchanged") }

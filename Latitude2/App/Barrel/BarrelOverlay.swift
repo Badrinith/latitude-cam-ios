@@ -209,9 +209,10 @@ private struct GridLines: View {
     let level: LevelSource
     @Environment(\.feel) private var feel
     @State private var click = LevelClick()
+    @State private var straight = false
 
     var body: some View {
-        let lean = level.lean, straight = lean.map { abs($0) < 0.6 } ?? false
+        let lean = level.lean
         ZStack {
             Canvas { c, size in
                 var p = Path()
@@ -227,6 +228,9 @@ private struct GridLines: View {
                     .rotationEffect(.degrees(straight ? 0 : lean)).shadow(color: .black.opacity(0.6), radius: 2)
             }
         }
-        .onChange(of: lean) { _, now in if click.clicks(now, at: ProcessInfo.processInfo.systemUptime) { feel(.fullStop) } }
+        .onChange(of: lean) { _, now in
+            straight = now.map { abs($0) < (straight ? 0.9 : 0.6) } ?? false       // it lets go later than it takes, so a trembling hand does not flicker it
+            if click.clicks(now, at: ProcessInfo.processInfo.systemUptime) { feel(.fullStop) }
+        }
     }
 }
