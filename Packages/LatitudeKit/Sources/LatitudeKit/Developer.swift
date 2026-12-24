@@ -80,8 +80,8 @@ public struct Developer: Sendable {
     public func open(_ id: UUID, source: Source, longEdge: Int, lensCorrection: Bool = true) async throws -> OpenNegative {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
         let url = try await store.url(for: source.layer, of: id)
-        let stamp = StampDate(try await store.negative(id).shotAt)
-        let options = RawDecoder.Options(longEdge: longEdge, lensCorrection: lensCorrection, kind: source)
+        let negative = try await store.negative(id), stamp = StampDate(negative.shotAt)
+        let options = RawDecoder.Options(longEdge: longEdge, lensCorrection: lensCorrection, kind: source, light: negative.light ?? 0)
         // Core Image leaves ~27 MB per RAW until an autorelease pool drains, and async tasks never drain one.
         return try autoreleasepool {
             if let image = try decoder.processed(url) {
@@ -144,13 +144,13 @@ public struct Developer: Sendable {
     func session(_ id: UUID, recipe: Recipe? = nil, source: Source = .sensorRAW, checkWholeFrame: Bool = false,
                  mattes: MaskMattes = .none, display: Display = .sdr) async throws -> DevelopSession {
         let (url, recipe) = try await file(id, recipe, source)
-        let stamp = StampDate(try await store.negative(id).shotAt)
+        let negative = try await store.negative(id), stamp = StampDate(negative.shotAt)
         return try autoreleasepool {
             if let image = try decoder.processed(url) {
                 if checkWholeFrame { _ = try decoder.decode(image, .init(longEdge: 256)) }
                 return DevelopSession(image: image, recipe: recipe, asShot: .d65, seed: Self.seed(for: id), stamp: stamp, mattes: mattes, display: display, decoder: decoder, graph: graph)
             }
-            let f = try decoder.open(url, .init(lensCorrection: recipe.optics.lensCorrection))
+            let f = try decoder.open(url, .init(lensCorrection: recipe.optics.lensCorrection, light: negative.light ?? 0))
             if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256, kind: source)) }
             return DevelopSession(image: try decoder.upright(f, kind: source), recipe: recipe, asShot: decoder.asShot(f), seed: Self.seed(for: id),
                                   stamp: stamp, mattes: mattes, display: display, decoder: decoder, graph: graph)

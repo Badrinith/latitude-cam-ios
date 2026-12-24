@@ -44,6 +44,9 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
     public var lost: Double?
     /// The mean ΔE 2000 between the viewfinder at the shutter and the developed still; nil until measured, and on older records.
     public var match: Double?
+    /// The stops its sensor RAW is developed over `RawDecoder.bayerExposure`, to come out as bright as the viewfinder was at the shutter;
+    /// nil when not known, and on older records.
+    public var light: Double?
     /// The layer this frame develops from; nil to take the best one, and on older records.
     public var source: Source?
     /// Set for a frame imported from Photos; nil for a camera frame and on older records.
@@ -71,7 +74,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         init?(stringValue: String) { self.init(stringValue) }
         init?(intValue: Int) { nil }
     }
-    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "source", "imported", "place"]
+    private static let known: Set<String> = ["schema", "id", "rollID", "shotAt", "recipe", "layers", "processed", "photosAssetID", "photosRecipeDigest", "white", "lost", "match", "light", "source", "imported", "place"]
 
     /// A missing optional field takes its default; a present field of the wrong type fails the whole record,
     /// so it is reported damaged rather than silently replaced (and then overwritten on the next save).
@@ -88,6 +91,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         white = try c.decodeIfPresent(CapturedWhite.self, forKey: Key("white"))
         lost = try c.decodeIfPresent(Double.self, forKey: Key("lost"))
         match = try c.decodeIfPresent(Double.self, forKey: Key("match"))
+        light = try c.decodeIfPresent(Double.self, forKey: Key("light"))
         source = try c.decodeIfPresent(Source.self, forKey: Key("source"))
         imported = try c.decodeIfPresent(ImportedFrom.self, forKey: Key("imported"))
         place = try c.decodeIfPresent(Place.self, forKey: Key("place"))
@@ -115,6 +119,7 @@ public struct Negative: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(white, forKey: Key("white"))
         try c.encodeIfPresent(lost, forKey: Key("lost"))
         try c.encodeIfPresent(match, forKey: Key("match"))
+        try c.encodeIfPresent(light, forKey: Key("light"))
         try c.encodeIfPresent(source, forKey: Key("source"))
         try c.encodeIfPresent(imported, forKey: Key("imported"))
         try c.encodeIfPresent(place, forKey: Key("place"))

@@ -209,6 +209,23 @@ enum ProcessedHEIF {
         ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
         return ctx.makeImage()!
     }
+    /// Selfies came out up to a stop darker than the viewfinder: the RAW's light is measured against it, before anything is developed.
+    func testARawShotTakesTheViewfindersLightBeforeItIsDeveloped() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let live = grey(100), store = darkroom.store, atDevelop = OSAllocatedUnfairLock<Double?>(initialState: nil)
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, measureLight: { _, _ in 0.6 },
+                             develop: { id, _ in let light = try? await store.negative(id).light; atDevelop.withLock { $0 = light }; return live })
+        var stale: [UUID] = []
+        m.snapshot = { { live } }; m.lightSnapshot = { { live } }; m.onLight = { stale.append($0) }
+        await m.start()
+        _ = await m.fire()
+        await m.matchesSettled()
+        let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept[0].light, 0.6)
+        XCTAssertEqual(atDevelop.withLock { $0 }, 0.6)
+        XCTAssertEqual(stale, [kept[0].id])
+        try await drain(m)
+    }
     func testAFireWithASnapshotKeepsTheMatchOnTheNegative() async throws {
         let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
         let live = grey(100), still = grey(140)

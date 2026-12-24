@@ -144,6 +144,30 @@ final class RawDecoderTests: XCTestCase {
         XCTAssertGreaterThan(flat, 0.005)
         XCTAssertEqual(log2(lifted / flat), 2, accuracy: 0.1)
     }
+    /// A Bayer RAW comes out as bright as the viewfinder: the light found is the stops between them, and the develop puts them in.
+    func testTheLightBringsASensorRAWToTheViewfindersBrightness() async throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), u = try fixture("sensor.dng"), store = try NegativeStore(root: temporaryDirectory())
+        let developer = try Developer(gpu: gpu, store: store)
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        n.recipe.film.grain = 0
+        try await store.add(n, files: [.sensorRAW: u])
+        func shown(_ stops: Double) async throws -> CGImage {
+            var r = n.recipe; r.exposure = stops
+            let t = try await developer.preview(n.id, recipe: r, longEdge: 64)
+            let ci = try XCTUnwrap(CIImage(mtlTexture: t, options: [.colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!])).oriented(.downMirrored)
+            return try XCTUnwrap(CIContext().createCGImage(ci, from: ci.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!))
+        }
+        let same = try await shown(0), brighter = try await shown(0.7)
+        XCTAssertEqual(try XCTUnwrap(d.light(of: u, shown: same)), 0, accuracy: 0.1)
+        let light = try XCTUnwrap(d.light(of: u, shown: brighter))
+        XCTAssertEqual(light, 0.7, accuracy: 0.1)
+        try await store.setLight(light, for: n.id)
+        let kept = try await store.negative(n.id).light
+        XCTAssertEqual(kept, light)
+        XCTAssertEqual(try d.open(u, .init(light: light)).exposure - d.open(u).exposure, Float(light), accuracy: 0.001)
+        let lit = try await shown(0)
+        XCTAssertEqual(try XCTUnwrap(d.light(of: u, shown: lit)), 0.7, accuracy: 0.1)
+    }
     /// A ProRAW's develop adds no exposure of its own on top of the file's.
     func testTheDecoderAddsNoFixedExposure() throws {
         let u = try temporaryDirectory().appendingPathComponent("grey.dng")

@@ -18,8 +18,10 @@ public struct RawDecoder: Sendable {
         /// The store's layer the file is read from (.sensorRAW or .proRAW): the authority on which kind of profile applies.
         /// Nil falls back to the file's own local-tone-map flag.
         public var kind: Source? = nil
-        public init(longEdge: Int? = nil, lensCorrection: Bool = true, kind: Source? = nil) {
-            self.longEdge = longEdge; self.lensCorrection = lensCorrection; self.kind = kind
+        /// Stops a Bayer RAW is developed over `bayerExposure`: the negative's `light`.
+        public var light = 0.0
+        public init(longEdge: Int? = nil, lensCorrection: Bool = true, kind: Source? = nil, light: Double = 0) {
+            self.longEdge = longEdge; self.lensCorrection = lensCorrection; self.kind = kind; self.light = light
         }
         init(classicDecoder: Bool, longEdge: Int? = nil, lensCorrection: Bool = true) {
             self.classicDecoder = classicDecoder
@@ -176,6 +178,26 @@ public struct RawDecoder: Sendable {
     /// says so there: its viewfinder showed that less 0.4, within half a stop on six selfies.
     static func bayerExposure(baseline: Float, isFront: Bool) -> Float { isFront ? max(0.7, baseline - 0.4) : 0.7 }
 
+    /// The stops to add to a sensor RAW so it comes out as bright as `shown`, the viewfinder at the shutter in the neutral recipe.
+    /// The middle half of each picture's tones is compared, not its pixels: the two differ in framing, may be mirrored, and only the
+    /// ends of the range are clipped or lost in noise. Nil when either is all black; at most two stops, past which something else is wrong.
+    public func light(of raw: URL, shown: CGImage) throws -> Double? {
+        let shown = try decode(DisplayCurveUndo.apply(to: CIImage(cgImage: shown)), .init(longEdge: 64))
+        guard let a = middle(shown), let b = middle(try decode(raw, .init(longEdge: 64, kind: .sensorRAW))) else { return nil }
+        return min(2, max(-2, a - b))
+    }
+
+    /// The mean stop of the middle half of a picture's luminances; nil for one with none above black.
+    private func middle(_ image: LinearImage) -> Double? {
+        let t = image.texture
+        var px = [Float16](repeating: 0, count: t.width * t.height * 4)
+        px.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: t.width * 8, from: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0) }
+        let stops = stride(from: 0, to: px.count, by: 4).map { 0.2290 * Double(px[$0]) + 0.6917 * Double(px[$0 + 1]) + 0.0793 * Double(px[$0 + 2]) }
+            .filter { $0 > 1e-5 }.map(log2).sorted()
+        let half = stops.dropFirst(stops.count / 4).dropLast(stops.count / 4)
+        return half.isEmpty ? nil : half.reduce(0, +) / Double(half.count)
+    }
+
     /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets `bayerExposure`. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
         Self.filesOpened.withLock { $0 += 1 }
@@ -194,7 +216,7 @@ public struct RawDecoder: Sendable {
         if !f.isLocalToneMapSupported {
             let exif = f.properties[kCGImagePropertyExifDictionary as String] as? [AnyHashable: Any]
             let lens = (exif?[kCGImagePropertyExifLensModel as String] ?? exif?[kCGImagePropertyExifLensModel]) as? String
-            f.exposure = Self.bayerExposure(baseline: f.baselineExposure, isFront: lens?.localizedCaseInsensitiveContains("front") == true)
+            f.exposure = Self.bayerExposure(baseline: f.baselineExposure, isFront: lens?.localizedCaseInsensitiveContains("front") == true) + Float(options.light)
             f.baselineExposure = 0
         }
         if !options.lensCorrection { f.isLensCorrectionEnabled = false }

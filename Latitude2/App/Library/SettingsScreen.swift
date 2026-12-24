@@ -780,7 +780,7 @@ struct SettingsScreen: View {
 /// The Display and HDR page: the one switch, and what it does.
 struct DisplayPage: View {
     @Binding var on: Bool
-    static let note = "Bright highlights in the editor and viewfinder shine brighter, as they will in an HDR export. Off uses less battery."
+    static let note = "Highlights in the editor and viewfinder shine brighter than in the saved photo, as they will in an HDR export. Off shows the photo as it is saved."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
