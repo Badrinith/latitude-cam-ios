@@ -409,6 +409,8 @@ enum ProcessedHEIF {
         space.withLock { $0 = 10_000_000_000 }
         XCTAssertEqual(controls.lensIsRefusing, "Storage is full.")                // the figure is read again only after 3 s
         clock.withLock { $0 += CaptureModel.spaceInterval }
+        _ = controls.lensIsRefusing                                               // asks, and does not wait for the disk
+        for _ in 0..<100 where m.refusal != nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertNil(controls.lensIsRefusing); XCTAssertTrue(m.canShoot); XCTAssertNil(m.refusal); XCTAssertEqual(m.frame, 0)
     }
     func testADevelopThatFailsIsTriedAgainOnResume() async throws {
@@ -440,6 +442,17 @@ enum ProcessedHEIF {
         reads.withLock { $0 = 0 }
         for _ in 0..<100 { _ = m.checkSpace() }
         XCTAssertLessThanOrEqual(reads.withLock { $0 }, 1)
+    }
+    /// The query can take 400 ms: the shutter and the screen must not wait for it.
+    func testASlowDiskNeverHoldsTheShutter() async throws {
+        let clock = OSAllocatedUnfairLock(initialState: Date()), slow = OSAllocatedUnfairLock(initialState: false)
+        let (m, feed, _, _) = try await make(freeSpace: { if slow.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.4) }; return 10_000_000_000 },
+                                             now: { clock.withLock { $0 } }); defer { feed.stop() }
+        slow.withLock { $0 = true }
+        clock.withLock { $0 += CaptureModel.spaceInterval }
+        let start = ContinuousClock.now
+        XCTAssertNil(m.checkSpace())
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(200))
     }
     func testRefusedPhotosSaysSoOnceCountsNothingAndResumeSendsAllOnceAllowed() async throws {
         let lib = MemoryPhotoLibrary(access: .refused)

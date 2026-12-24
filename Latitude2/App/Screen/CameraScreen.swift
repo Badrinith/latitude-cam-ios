@@ -197,6 +197,17 @@ struct CameraScreen: View {
             blink = true
             Task { try? await Task.sleep(for: .milliseconds(90)); blink = false }
         }
+        // Turned round, the curtain stays down until the other camera's first picture.
+        .onChange(of: deck?.lens?.front) { was, now in
+            guard was != nil, now != nil, status == .running else { return }
+            blink = true
+            Task {
+                await (source as? CameraFeed)?.settled()
+                let drawn = renderer.framesDrawn
+                for _ in 0..<20 where renderer.framesDrawn == drawn { try? await Task.sleep(for: .milliseconds(16)) }
+                blink = false
+            }
+        }
     }
 
     var body: some View {

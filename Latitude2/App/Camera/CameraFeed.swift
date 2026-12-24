@@ -101,12 +101,22 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
     /// The rotation is the coordinator's horizon-level capture angle at the moment of the shot, not when it was asked for.
     func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
-        try await stills.run { [self] in
-            try await pipeline.still(size, format, angle: rotation?.coordinator.videoRotationAngleForHorizonLevelCapture)
+        // The next shot waits for this one's light only, not for its processing.
+        let still = try await stills.run { [self] in
+            let (light, taken) = AsyncStream<Void>.makeStream(), angle = rotation?.coordinator.videoRotationAngleForHorizonLevelCapture
+            let still = Task {
+                defer { taken.finish() }        // a shot that failed took none
+                return try await pipeline.still(size, format, angle: angle) { taken.finish() }
+            }
+            for await _ in light {}
+            return still
         }
+        return try await still.value
     }
 
     func wantDepth(_ on: Bool) { pipeline.wantDepth(on) }
+    /// Returns once the last change of camera is made and the new one runs.
+    func settled() async { await pipeline.settled() }
 
     // MARK: Filming
 
@@ -148,8 +158,13 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
 
     private func run(_ camera: Lens, as lens: Lens) {
         self.lens = lens
-        if camera.device != running { running = camera.device; rotation = nil }
-        pipeline.use(camera.id, near: camera == macro)
+        guard camera.device != running else { return pipeline.use(camera.id, near: camera == macro) }
+        running = camera.device
+        rotation = nil
+        // The new camera's own angle goes with the change: told afterwards, its first frames come turned wrong and the session is built twice.
+        let coordinator = coordinator()
+        pipeline.use(camera.id, near: camera == macro, angle: coordinator?.videoRotationAngleForHorizonLevelPreview)
+        coordinator.map(follow)
     }
 
     /// The back cameras by their zoom relative to the wide, from the switch-over factors of the virtual camera that joins them
@@ -226,8 +241,16 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     /// Follows the system's horizon-level angle for the preview layer, from when both the camera and the layer exist;
     /// made again if the camera it watched has gone. The coordinator reports on the main queue; the angle is applied on the session queue.
     private func coordinate() {
-        guard rotation?.coordinator.device == nil, let previewLayer, let id = running, let device = AVCaptureDevice(uniqueID: id) else { return }
-        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+        guard rotation?.coordinator.device == nil else { return }
+        coordinator().map(follow)
+    }
+
+    private func coordinator() -> AVCaptureDevice.RotationCoordinator? {
+        guard let previewLayer, let id = running, let device = AVCaptureDevice(uniqueID: id) else { return nil }
+        return AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+    }
+
+    private func follow(_ coordinator: AVCaptureDevice.RotationCoordinator) {
         let pipeline = pipeline
         let watch = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { coordinator, _ in
             pipeline.setRotation(coordinator.videoRotationAngleForHorizonLevelPreview)
@@ -290,8 +313,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private let orders = Mutex(Orders())
     private let pacing = Mutex((scheduled: false, last: DispatchTime(uptimeNanoseconds: 0)))   // readbacks at most ten a second
 
-    private let sessionQueue = DispatchQueue(label: "Latitude2.camera.session")
-    private let frameQueue = DispatchQueue(label: "Latitude2.camera.frames")
+    private let sessionQueue = DispatchQueue(label: "Latitude2.camera.session", qos: .userInitiated)
+    private let frameQueue = DispatchQueue(label: "Latitude2.camera.frames", qos: .userInitiated)
     private let soundQueue = DispatchQueue(label: "Latitude2.camera.sound")
     // sessionQueue only, from here down
     private var session: AVCaptureSession?
@@ -381,9 +404,10 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// The camera to run: taken at the next configure, or swapped into the session now if it exists.
-    func use(_ id: String, near: Bool = false) {
+    func use(_ id: String, near: Bool = false, angle: CGFloat? = nil) {
         sessionQueue.async { [self] in
             isNear = near
+            if let angle { self.angle = angle }
             wantedLens = id
             reopen()
         }
@@ -397,6 +421,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             reopen()
         }
     }
+
+    func settled() async { await withCheckedContinuation { done in sessionQueue.async { done.resume() } } }
 
     /// Frames for video, or for photographs again: the lens opens again in the other shape, by the path a lens change takes.
     func film(at rate: Int?, inLog: Bool) {
@@ -481,19 +507,30 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let depth = rate == nil && depthWanted && DepthCamera.opens(type: own?.deviceType, position: own?.position, crop: lens.crop)
         if let device, let opened, opened == (lens.device, depth, rate, inLog) { return crop(lens.crop, on: device) }   // only its crop changes
         guard let session, let own else { return }   // no session yet: `configure` opens it
+        // One change, taken up at once: each committed on its own stops the running picture again. Log's own pixels are known only after a commit.
+        let atOnce = !inLog
+        if atOnce { session.beginConfiguration() }
         if rate == nil, session.sessionPreset != .photo {
             session.beginConfiguration()
             session.automaticallyConfiguresCaptureDeviceForWideColor = true
             session.sessionPreset = .photo
             session.commitConfiguration()
         }
-        guard let new = open(own, depth: depth, in: session) else { return }
+        guard let new = open(own, depth: depth, in: session) else {
+            if atOnce { session.commitConfiguration() }
+            return
+        }
         opened = (lens.device, depth, rate, inLog)
         device = new
         heldAtTap = false
         shape(new, in: session)
-        crop(lens.crop, on: new)
         orient()
+        configurePhoto()
+        if atOnce {
+            session.commitConfiguration()
+            holdRate(new)                   // the format is in force only now, with its own rate and zoom
+        }
+        crop(lens.crop, on: new)
         watch(new)
         guard session.isRunning else { return configurePhoto() }   // `start` reads the limits and gives the orders again
         readColour()
@@ -703,22 +740,25 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         if let connection = output?.connection(with: .video) {
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = device?.position == .front
+                if connection.isVideoMirrored != (device?.position == .front) { connection.isVideoMirrored.toggle() }
             }
             turn(connection, to: angle)
-            if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = rate == nil ? .off : .standard }
+            let steadies: AVCaptureVideoStabilizationMode = rate == nil ? .off : .standard
+            if connection.isVideoStabilizationSupported, connection.preferredVideoStabilizationMode != steadies { connection.preferredVideoStabilizationMode = steadies }
         }
         if let connection = photo?.connection(with: .video) { turn(connection, to: angle) }
     }
 
     private func turn(_ connection: AVCaptureConnection, to wanted: CGFloat) {
-        if let angle = [wanted, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }) {
+        if let angle = [wanted, 90, 270, 0].first(where: { connection.isVideoRotationAngleSupported($0) }), connection.videoRotationAngle != angle {
             connection.videoRotationAngle = angle
         }
     }
 
     /// The quality ceiling is raised first: a shot that asks above it raises an exception Swift cannot catch.
-    /// The quick-shutter modes are off: a still here takes the time it needs. Depth is delivered only on a depth camera, and is
+    /// Zero shutter lag and responsive capture are on where the camera has them: the light is the press's own and the viewfinder runs on.
+    /// Fast capture prioritization stays off, as it lowers the quality of quick shots. Only what differs is set, since each
+    /// setting can stop the running picture: this runs inside a camera change and again once it is live. Depth is delivered only on a depth camera, and is
     /// enabled here, after the output is added and before the session runs; ProRAW is off with it, since Apple gives no depth with a RAW.
     private func configurePhoto() {
         guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false, depthCamera: hasDepthCamera) } }
@@ -727,17 +767,16 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             return
         }
         // A RAW or depth the previous camera had may be gone: off first, so the output never holds a setting this camera cannot take.
-        // Depth is not turned off and on again when it stays: each enabling is a lengthy reconfiguration of the pipeline.
-        let depth = depthInUse && photo.isDepthDataDeliverySupported
-        if !depth { photo.isDepthDataDeliveryEnabled = false }
-        photo.isAppleProRAWEnabled = false
-        photo.maxPhotoQualityPrioritization = .quality
-        photo.isAppleProRAWEnabled = photo.isAppleProRAWSupported && !depthInUse
-        if depth { photo.isDepthDataDeliveryEnabled = true }
-        photo.isZeroShutterLagEnabled = false
-        photo.isResponsiveCaptureEnabled = false
-        photo.isFastCapturePrioritizationEnabled = false
-        if let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
+        let depth = depthInUse && photo.isDepthDataDeliverySupported, proRAW = photo.isAppleProRAWSupported && !depthInUse
+        if !depth, photo.isDepthDataDeliveryEnabled { photo.isDepthDataDeliveryEnabled = false }
+        if photo.maxPhotoQualityPrioritization != .balanced { photo.maxPhotoQualityPrioritization = .balanced }
+        if photo.isAppleProRAWEnabled != proRAW { photo.isAppleProRAWEnabled = proRAW }
+        if depth, !photo.isDepthDataDeliveryEnabled { photo.isDepthDataDeliveryEnabled = true }
+        if photo.isZeroShutterLagEnabled != photo.isZeroShutterLagSupported { photo.isZeroShutterLagEnabled = photo.isZeroShutterLagSupported }
+        if photo.isResponsiveCaptureEnabled != photo.isResponsiveCaptureSupported { photo.isResponsiveCaptureEnabled = photo.isResponsiveCaptureSupported }
+        if photo.isFastCapturePrioritizationEnabled { photo.isFastCapturePrioritizationEnabled = false }
+        if let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }),
+           largest.width != photo.maxPhotoDimensions.width || largest.height != photo.maxPhotoDimensions.height {
             photo.maxPhotoDimensions = largest
         }
         let live = StillAbilities(sensorRAW: photo.availableRawPhotoPixelFormatTypes.contains { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) },
@@ -1113,15 +1152,16 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     // MARK: stills
 
-    func still(_ size: StillSize, _ format: StillFormat, angle: CGFloat?) async throws -> CapturedStill {
+    /// `taken` is called once the light is in, before the photograph is processed.
+    func still(_ size: StillSize, _ format: StillFormat, angle: CGFloat?, taken: @escaping @Sendable () -> Void) async throws -> CapturedStill {
         try await withCheckedThrowingContinuation { done in
-            sessionQueue.async { [self] in shoot(size, format, angle: angle, done) }
+            sessionQueue.async { [self] in shoot(size, format, angle: angle, taken: taken, done) }
         }
     }
 
     /// On the session queue. What the format asks for where the camera offers it (StillPlan), otherwise the processed photograph:
     /// never a refusal for want of RAW. RAW + JPEG is one request; the delegate is called once for each file.
-    private func shoot(_ size: StillSize, _ format: StillFormat, angle: CGFloat?, _ done: CheckedContinuation<CapturedStill, Error>) {
+    private func shoot(_ size: StillSize, _ format: StillFormat, angle: CGFloat?, taken: @escaping @Sendable () -> Void, _ done: CheckedContinuation<CapturedStill, Error>) {
         if let session, session.isInterrupted { return done.resume(throwing: StillError.interrupted(interruption ?? "The camera is paused.")) }
         guard let session, session.isRunning, let device else { return done.resume(throwing: StillError.notReady) }
         guard let photo else { return done.resume(throwing: StillError.failed("The camera cannot take photographs.")) }
@@ -1137,7 +1177,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             if kind == .bayer { settings.photoQualityPrioritization = .speed }   // and no dimensions: Bayer RAW throws on anything higher
         } else {
             settings = AVCapturePhotoSettings(format: codec ?? [AVVideoCodecKey: AVVideoCodecType.jpeg])
-            settings.photoQualityPrioritization = .quality
+            settings.photoQualityPrioritization = .balanced    // .quality stops the viewfinder for 0.3 s at each shot
             raw = nil
         }
         // A ProRAW shot is 12 MP without it. A depth shot is never asked for the largest: 12 MP, as the plan keeps it.
@@ -1161,7 +1201,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
                                         fNumber: Double(device.lensAperture),
                                         lens: DepthCamera.lensName(device.localizedName, constituents: device.constituentDevices.map { ($0.deviceType, $0.localizedName) }))
         let id = settings.uniqueID
-        let delegate = StillDelegate(files: files, known: known, log: log, done: done) { [self] in
+        let delegate = StillDelegate(files: files, known: known, log: log, taken: taken, done: done) { [self] in
             sessionQueue.async { self.stills[id] = nil }
         }
         stills[id] = delegate
@@ -1217,15 +1257,17 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
 
     private let files: [Layer: URL], known: Known, log: Logger   // one file per photograph asked for: a RAW, the processed photo, or both
     private let done: Mutex<CheckedContinuation<CapturedStill, Error>?>
-    private let finished: @Sendable () -> Void
+    private let taken, finished: @Sendable () -> Void
     private var written: [Layer: CaptureMetadata] = [:]
     private var failure: StillError?
 
-    init(files: [Layer: URL], known: Known, log: Logger, done: CheckedContinuation<CapturedStill, Error>, finished: @escaping @Sendable () -> Void) {
+    init(files: [Layer: URL], known: Known, log: Logger, taken: @escaping @Sendable () -> Void, done: CheckedContinuation<CapturedStill, Error>, finished: @escaping @Sendable () -> Void) {
         self.files = files; self.known = known; self.log = log
         self.done = Mutex(done)
-        self.finished = finished
+        self.taken = taken; self.finished = finished
     }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) { taken() }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let layer = photo.isRawPhoto ? files.keys.first { $0 == .sensorRAW || $0 == .proRAW } : .processed
