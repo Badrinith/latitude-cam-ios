@@ -32,8 +32,8 @@ enum LibraryError: Error, Equatable { case refused, couldNotSave(String), assetG
     func replace(clip: String, movie: URL, edit: Data) async throws
     /// Back to what was filmed.
     func revert(clip: String) async throws
-    /// False when the person, asked by Photos, keeps it.
-    func delete(clip: String) async throws -> Bool
+    /// A photo or a clip. False when the person, asked by Photos, keeps it.
+    func delete(_ assetID: String) async throws -> Bool
 }
 
 /// A video in the album.
@@ -157,11 +157,20 @@ struct Clip: Identifiable, Hashable, Sendable {
         }
     }
 
-    func delete(clip: String) async throws -> Bool {
-        let asset = try Self.asset(clip)
-        do { try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets([asset] as NSArray) } }
+    func delete(_ assetID: String) async throws -> Bool {
+        var asked = [try Self.asset(assetID)]
+        if let raw = Self.rawsApart[assetID], let asset = try? Self.asset(raw) { asked.append(asset) }
+        let assets = asked
+        do { try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets(assets as NSArray) } }
         catch let error as PHPhotosError where error.code == .userCancelled { return false }
+        Self.rawsApart[assetID] = nil
         return true
+    }
+
+    /// The RAWs Photos would not take as their photo's alternate, by the photo's identifier, so that they are deleted with it.
+    static var rawsApart: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "latitude2.rawsApart") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "latitude2.rawsApart") }
     }
 
     private nonisolated static func asset(_ id: String) throws -> PHAsset {
@@ -236,13 +245,16 @@ struct Clip: Identifiable, Hashable, Sendable {
             guard let dng else { throw LibraryError.couldNotSave(Self.describe(pairError)) }
             // Photos refuses an alternate whose frame differs from the photo's (a cropped aspect).
             // Two entries in the roll are better than a lost shot.
+            let rawID = OSAllocatedUnfairLock<String?>(initialState: nil)
             do {
                 try await PHPhotoLibrary.shared().performChanges { @Sendable in
-                    let request = Self.add(photo, as: .photo, shotAt: shotAt)
-                    let placeholder = request.placeholderForCreatedAsset?.localIdentifier
+                    let request = Self.add(photo, as: .photo, shotAt: shotAt), apart = Self.add(dng, as: .photo, shotAt: shotAt)
+                    let placeholder = request.placeholderForCreatedAsset?.localIdentifier, rawPlaceholder = apart.placeholderForCreatedAsset?.localIdentifier
                     id.withLock { $0 = placeholder }
-                    Self.file([request, Self.add(dng, as: .photo, shotAt: shotAt)], into: album)
+                    rawID.withLock { $0 = rawPlaceholder }
+                    Self.file([request, apart], into: album)
                 }
+                if let photo = id.withLock({ $0 }) { Self.rawsApart[photo] = rawID.withLock { $0 } }
             } catch {
                 throw LibraryError.couldNotSave("\(Self.describe(pairError)); apart: \(Self.describe(error))")
             }
@@ -356,7 +368,13 @@ private struct Unchecked<T>: @unchecked Sendable { let value: T }
         filmed[i].now = kept; filmed[i].edit = edit; filmed[i].clip.changed = .now
     }
     func revert(clip: String) async throws { let i = try at(clip); filmed[i].now = filmed[i].original; filmed[i].edit = nil; filmed[i].clip.changed = .now }
-    func delete(clip: String) async throws -> Bool { filmed.remove(at: try at(clip)); return true }
+    /// The next delete is answered with Don't Allow.
+    var keepNextDelete = false
+    func delete(_ assetID: String) async throws -> Bool {
+        if keepNextDelete { keepNextDelete = false; return false }
+        if saved.contains(where: { $0.id == assetID }) { forgotten.insert(assetID) } else { filmed.remove(at: try at(assetID)) }
+        return true
+    }
 
     private var forgotten: Set<String> = []
     /// Test hook: the asset is gone from Photos.

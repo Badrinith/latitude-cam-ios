@@ -46,6 +46,7 @@ struct GalleryRoll: Identifiable, Equatable {
     private var generation = 0
     /// Deletes under way, their pictures perhaps still running into the bin: the rolls stay as they are until the last is over.
     private var leaving = 0
+    private var going: Set<UUID> = []
     /// The camera profiles the colour figures read; the shipped list unless a test injects one.
     private let profiles: [CameraProfile]
 
@@ -160,13 +161,29 @@ struct GalleryRoll: Identifiable, Equatable {
     }
 
     /// `gone` runs once it is deleted, before the roll shows it.
-    func delete(_ id: UUID, gone: () async -> Void = {}) async throws {
+    @discardableResult func delete(_ id: UUID, confirmed: Bool = false, gone: () async -> Void = {}) async throws -> Deleted {
+        guard going.insert(id).inserted else { return .kept }
+        defer { going.remove(id) }
+        var result = Deleted.gone
         try await inOneGo {
-            try await darkroom.store.delete(id)
+            // In the queue of develops and edits, so one on its way to Photos lands first and goes too.
+            result = try await darkroom.photos.run { [darkroom] in
+                if let asset = try await darkroom.store.negative(id).photosAssetID, await darkroom.library.existing([asset]).contains(asset) {
+                    guard try await darkroom.library.delete(asset) else { return .kept }
+                } else if !confirmed { return .unasked }
+                try await darkroom.store.delete(id)
+                return .gone
+            }
+            guard result == .gone else { return }
             await images.forget(id)
             await gone()
         }
+        return result
     }
+    /// `unasked`: Photos has no copy to ask about, so the app asks and calls again, confirmed.
+    enum Deleted { case gone, kept, unasked }
+    /// Photos access is off, so its copy of the frame can't be deleted.
+    func isOutOfReach(_ n: Negative) -> Bool { n.photosAssetID != nil && photosAccess == .refused }
 
     /// The rolls change once `work` is over, not as each frame goes.
     private func inOneGo(_ work: () async throws -> Void) async throws {

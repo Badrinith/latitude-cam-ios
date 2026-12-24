@@ -23,6 +23,3 @@
 - [x] Film names are original words (Harvest, Glacier, Crimson, Slate…), none echoing a real film stock or brand; only the ISO numbers are kept
 - [ ] Archive main in Xcode (Product > Archive) and validate it in Organizer. Any archive from before 23 December 2026 is the old design. If App Store Connect already has a build 3, raise `CURRENT_PROJECT_VERSION` in all three targets of `Latitude2/project.yml` first
 - [ ] Upload the build (Xcode Organizer > Distribute App > App Store Connect), then submit for review with `review-notes.md`
-
-## Known issue
-- `EditorRendererTests.testThumbnailsAreNilWhenAnotherFrameOpensFirst` depends on timing; it can fail on the open Duo simulator. It is a test problem, not an app problem.

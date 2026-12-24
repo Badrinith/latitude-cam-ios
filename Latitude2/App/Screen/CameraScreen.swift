@@ -329,33 +329,24 @@ struct CameraScreen: View {
         }
     }
 
-    /// Asked as the gallery asks, in the same words.
-    private func askDelete(_ f: ReelFrame) {
-        guard isFree(), let capture, let deck, bin.leaving == nil else { return }
+    /// Out of the store and Photos, its picture into the bin, and the film closes up behind it. Asked as the gallery asks: by Photos when it has a copy, else here.
+    private func delete(_ f: ReelFrame, confirmed: Bool = false) {
+        guard isFree(), let gallery, let capture, let deck, bin.leaving == nil else { return }
         Task {
-            guard let n = try? await capture.darkroom.store.negative(f.id) else { return controls?.refuse("This photo is still being saved.") ?? () }
-            var kept = false
-            if let asset = n.photosAssetID { kept = await capture.darkroom.library.existing([asset]).contains(asset) }
-            guard deck.shown?.id == f.id else { return }
-            let says = n.photosAssetID == nil && capture.developing > 0 ? "It is still being saved. A copy may stay in Apple Photos."
-                : FrameViewer.deleteMessage(inPhotos: kept, imported: n.imported != nil)
-            withAnimation(Motion.of(Film.sheet, reduceMotion)) { deck.doomed = (f, FrameViewer.deleteTitle(frame: f.number) + "\n" + says) }
-        }
-    }
-
-    /// Out of the store, its picture into the bin, and the film closes up behind it.
-    private func delete(_ f: ReelFrame) {
-        guard let gallery, let deck else { return }
-        Task {
+            guard (try? await capture.darkroom.store.negative(f.id)) != nil else { return controls?.refuse("This photo is still being saved.") ?? () }
             do {
-                try await gallery.delete(f.id) {
+                let result = try await gallery.delete(f.id, confirmed: confirmed) {
                     await bin.take(deck.frames.first { $0.id == f.id }?.image, of: f.id.uuidString, isLast: true, calm: reduceMotion)
                     deck.drop(f.id)
                     // The next one is seen on the film alone while it is pulled in.
                     if bin.leaving != nil { try? await Task.sleep(for: .seconds(1)); bin.settled() }
                 }
+                if result == .unasked, let n = try? await capture.darkroom.store.negative(f.id), deck.shown?.id == f.id {
+                    let says = FrameViewer.deleteMessage(photosOff: gallery.isOutOfReach(n), imported: n.imported != nil)
+                    withAnimation(Motion.of(Film.sheet, reduceMotion)) { deck.doomed = (f, FrameViewer.deleteTitle(frame: f.number) + "\n" + says) }
+                }
                 if let last = deck.frames.last { await deck.see(last.id) }       // the key shows it
-            } catch { controls?.refuse("The frame could not be deleted.") }
+            } catch { feel(.refused); controls?.refuse("The frame could not be deleted.") }
         }
     }
 
@@ -499,7 +490,7 @@ struct CameraScreen: View {
                 if let d = deck.doomed {
                     PictureQuestion(text: d.says, no: "Keep", yes: "Delete") { yes in
                         withAnimation(Motion.of(Film.sheet, reduceMotion)) { deck.doomed = nil }
-                        if yes { delete(d.frame) } else { feel(.keyClick) }
+                        if yes { delete(d.frame, confirmed: true) } else { feel(.keyClick) }
                     }
                     .place(p.insetBy(dx: min(0, (p.width - min(384, layout.film.width)) / 2), dy: 0)).transition(.opacity)
                 }
@@ -511,7 +502,7 @@ struct CameraScreen: View {
             ForEach(deck.flights) { f in
                 FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: slim ? layout.drop : 0), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
             }
-            FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, bin: bin, edit: edit, remove: askDelete,
+            FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, bin: bin, edit: edit, remove: { delete($0) },
                        openRoll: { frame in gallery?.showsClips = deck.films; open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

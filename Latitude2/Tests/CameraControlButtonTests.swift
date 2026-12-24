@@ -61,4 +61,13 @@ import LatitudeKit
         Preferences.buttonOwn = []; d.read(); XCTAssertEqual(d.buttonLadders, [])
         for mode in ButtonMode.allCases { XCTAssertLessThanOrEqual(mode.controls?.count ?? 0, ButtonMode.most) }
     }
+
+    /// A quick slide is ahead of the model, which follows a moment later: what it already said is never pushed back under the finger.
+    func testAQuickSlideIsNotPulledBack() {
+        var e = ButtonEcho(shows: 3)
+        e.heard(5); e.heard(6); e.heard(7)
+        XCTAssertFalse(e.pushes(5)); XCTAssertFalse(e.pushes(6)); XCTAssertFalse(e.pushes(7)); XCTAssertEqual(e.shows, 7)
+        XCTAssertTrue(e.pushes(5), "turned on the screen since")
+        XCTAssertFalse(e.pushes(5)); XCTAssertTrue(e.pushes(7), "and back")
+    }
 }
