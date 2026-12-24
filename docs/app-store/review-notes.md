@@ -3,7 +3,7 @@
 Film-Prograph is a camera app. It needs the camera, so please review it on a physical iPhone; the simulator has no camera.
 
 - No account, sign-in or demo login is needed.
-- There are no in-app purchases. Every feature is free.
+- The app is paid once, up front. There are no in-app purchases and no subscription: every feature is in the download.
 - The app has no networking.
 - Camera shows the viewfinder. Photos adds each photograph and clip to an album called Film-Prograph, shows them, and updates or deletes them when the user edits or deletes them in the app; iOS asks before a deletion.
 - Microphone records the sound of a video. It is asked for the first time Video is turned on, and is in use only while Video is on and the camera is open.
