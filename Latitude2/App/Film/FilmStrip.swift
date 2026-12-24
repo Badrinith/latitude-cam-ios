@@ -402,7 +402,7 @@ struct TakenFrame: View {
             .onBand(layout)
         }
         .accessibilityElement().accessibilityLabel("Photo \(frame.number), \(frame.film)")
-        .task(id: isNear && frame.image == nil) { if isNear { await deck.see(frame.id) } }      // again once an edit has cleared it
+        .task(id: isNear && (frame.image == nil || (frame.isQuick && deck.isWound))) { if isNear, frame.image == nil || deck.isWound { await deck.see(frame.id) } }      // again once an edit has cleared it
     }
 }
 

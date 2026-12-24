@@ -373,7 +373,9 @@ final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
 
     func show(_ image: UIImage?) {
         guard imageView.image !== image else { return }
-        imageView.image = image
+        // The sharper one of the same picture comes up over it, never with a jump.
+        if animates, imageView.image != nil, image != nil { UIView.transition(with: imageView, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.imageView.image = image } }
+        else { imageView.image = image }
         setNeedsLayout()
     }
 

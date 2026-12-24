@@ -65,6 +65,11 @@ enum Preferences {
         get { defaults.bool(forKey: "latitude2.keepDepth") }
         set { defaults.set(newValue, forKey: "latitude2.keepDepth") }
     }
+    /// New selfies are kept as the viewfinder shows them, mirrored. Off until turned on: they are kept as others see you.
+    static var mirrorSelfies: Bool {
+        get { defaults.bool(forKey: "latitude2.mirrorSelfies") }
+        set { defaults.set(newValue, forKey: "latitude2.mirrorSelfies") }
+    }
     /// New shots remember where they were taken. Off until turned on.
     static var location: Bool {
         get { defaults.bool(forKey: "latitude2.location") }

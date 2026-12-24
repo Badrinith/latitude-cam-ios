@@ -103,7 +103,8 @@ actor FrameImages {
     /// 2: stills keep the camera's own exposure and undo its tone curve once. 3: RAW keeps its local tone map. 4: Bayer RAW keeps its +0.7.
     /// 5: Subject and Depth masks read their mattes (before, they were drawn as empty).
     /// 6: bright colours hold their hue, and each film moves each hue on its own.
-    static let developVersion = 6
+    /// 7: a front camera's Bayer RAW is as bright as its viewfinder was.
+    static let developVersion = 7
 
     /// What Photos was last sent for a frame: the recipe's digest, plus the layer when it is not the best one. A frame on its best
     /// layer keeps the plain digest it was stored with, so adding the layer does not make every sent frame look changed.

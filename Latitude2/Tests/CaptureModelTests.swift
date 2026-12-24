@@ -91,6 +91,19 @@ enum ProcessedHEIF {
             return CapturedStill(files: [.sensorRAW: raw, .processed: try ProcessedHEIF.grey(120, in: dir)], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
         }
     }
+    /// A selfie is kept as others see it, and mirrored only when Settings says so; the back camera's photos never are.
+    func testSelfiesAreMirroredOnlyWhenAsked() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let m = CaptureModel(camera: DepthStub(), darkroom: try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                                                         library: MemoryPhotoLibrary(access: .refused)),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
+        var front = true; m.isSelfie = { front }
+        await m.start()
+        _ = await m.fire(); Preferences.mirrorSelfies = true; _ = await m.fire(); front = false; _ = await m.fire()
+        let kept = await m.darkroom.store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept.map(\.recipe.crop.flipped), [false, true, false])
+    }
     /// The camera is told whether depth is wanted: HEIF or JPEG with the switch on. A shot with depth is still a processed negative.
     func testAShotWithDepthKeepsItBesideTheProcessedPhoto() async throws {
         let saved = Preferences.defaults; defer { Preferences.defaults = saved }

@@ -45,6 +45,21 @@ import XCTest
         d.land(last); d.land(last); XCTAssertIdentical(d.pocket, clip); XCTAssertEqual(d.landings, 3); XCTAssertEqual(felt(), [.lockBump, .lockBump, .lockBump])
         take(d, a); XCTAssertIdentical(d.pocket, clip); d.land(d.flights[0].id); XCTAssertIdentical(d.pocket, a)
     }
+    /// The viewfinder's picture stands in only until the photograph itself is developed, and is then not developed again.
+    func testThePhotographTakesTheViewfindersPlace() async {
+        let (d, _) = deck(calm: true), live = image(0.8), real = image(0.4); var asked = 0
+        d.develop = { _, _ in asked += 1; return real }
+        take(d, live); XCTAssertIdentical(d.frames[0].image, live); XCTAssertTrue(d.frames[0].isQuick)
+        await d.see(d.frames[0].id); XCTAssertIdentical(d.frames[0].image, real); XCTAssertFalse(d.frames[0].isQuick)
+        await d.see(d.frames[0].id); XCTAssertEqual(asked, 1)
+    }
+    func testASelfieIsTurnedAsItsPhotographIs() throws {
+        let c = CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        c.setFillColor(gray: 0, alpha: 1); c.fill([CGRect(x: 0, y: 0, width: 4, height: 2)]); c.setFillColor(gray: 1, alpha: 1); c.fill([CGRect(x: 0, y: 1, width: 1, height: 1)])
+        func white(_ i: CGImage) -> [Int] { let d = i.dataProvider!.data! as Data; return (0..<8).filter { d[($0 / 4) * i.bytesPerRow + ($0 % 4) * 4] > 200 } }
+        let was = c.makeImage()!, turned = try XCTUnwrap(was.unmirrored)
+        XCTAssertEqual(white(was), [0]); XCTAssertEqual(white(turned), [3]); XCTAssertEqual(turned.colorSpace, was.colorSpace)
+    }
     func testADeletedPictureRunsIntoTheBinAndThePageWaitsForTheLastOne() async {
         let run = BinRun(); var felt: [ControlFeel] = []; run.feel = { felt.append($0) }
         await run.take(image(0.2), of: "a", isLast: true, calm: false)

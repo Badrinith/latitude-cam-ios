@@ -162,7 +162,13 @@ final class RawDecoderTests: XCTestCase {
         f.localToneMapAmount = 0
         XCTAssertGreaterThan(log2(mapped / (try greenMean(d.decode(f, .init()), gpu))), 0.5)
     }
-    /// A Bayer RAW (no local tone map) carries no rendering intent of the camera's: its BaselineExposure is near zero and not
+    /// The front camera's RAWs came out about 1.5 stops darker than its viewfinder: it is exposed under, and says by how much.
+    func testAFrontBayerRawIsLiftedByItsOwnExposureAndABackOneIsNot() {
+        XCTAssertEqual(RawDecoder.bayerExposure(baseline: 3, isFront: true), 2.6, accuracy: 0.001)
+        XCTAssertEqual(RawDecoder.bayerExposure(baseline: 0.2, isFront: true), 0.7)
+        XCTAssertEqual(RawDecoder.bayerExposure(baseline: 3.9, isFront: false), 0.7)
+    }
+    /// A back camera's Bayer RAW (no local tone map) carries no rendering intent of the camera's: its BaselineExposure is not
     /// what the viewfinder showed. Its develop keeps the +0.7 stop measured on iPhone Bayer RAWs, whatever the tag says.
     func testABayerRawDevelopsSevenTenthsOfAStopOverItsRawDecode() throws {
         let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), dir = try temporaryDirectory()

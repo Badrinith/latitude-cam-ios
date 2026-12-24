@@ -325,6 +325,17 @@ final class ViewfinderRenderer: @unchecked Sendable {
     }
 }
 
+extension CGImage {
+    /// Left for right.
+    var unmirrored: CGImage? {
+        guard let space = colorSpace, let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                                        bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        c.translateBy(x: CGFloat(width), y: 0); c.scaleBy(x: -1, y: 1)
+        c.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return c.makeImage()
+    }
+}
+
 /// One ask for a small picture of the viewfinder: fulfilled once, by the frame that makes it or by a timeout (with nil).
 final class SnapshotRequest: Sendable {
     let longEdge: Int

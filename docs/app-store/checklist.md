@@ -1,9 +1,9 @@
-# Submission checklist: Film-Prograph 2.0 (4), an update
+# Submission checklist: Film-Prograph 2.0 (5), an update
 
 Version 1.0.0 (3), the old design, has been on the App Store since 6 December 2026. Apple takes no more builds of 1.0.0, so the new design goes out as 2.0.
 
 ## Done in the code
-- [x] Version 2.0, build 4 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` in `Latitude2/project.yml`)
+- [x] Version 2.0, build 5 (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` in `Latitude2/project.yml`)
 - [x] iPhone only: `TARGETED_DEVICE_FAMILY` 1 on the app target (XcodeGen's app default 1,2 overrode the project base, so builds 1 and 2 also listed iPad); Mac and Vision Pro "Designed for iPhone" off in the build and in Pricing and Availability
 - [x] Home-screen name "Film-Prograph"; category Photography
 - [x] `ITSAppUsesNonExemptEncryption` = NO (no export compliance question on upload)
@@ -25,4 +25,4 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] Film names are original words (Harvest, Glacier, Crimson, Slate…), none echoing a real film stock or brand; only the ISO numbers are kept
 - [x] Archive and upload 2.0 (4): done 24 December 2026, not submitted. Any archive from before 23 December 2026 is the old design. Every upload of the same version needs a higher `CURRENT_PROJECT_VERSION`, and every update a higher `MARKETING_VERSION`, in all three targets of `Latitude2/project.yml`
 - [ ] Before submitting, update a phone from the store's 1.0.0 to 2.0 and check that its photos and edits are still there
-- [ ] Pick build 4 under version 2.0, paste `review-notes.md`, then submit for review
+- [ ] Pick build 5 (not 4: slow gallery, dark selfies) under version 2.0, paste `review-notes.md`, then submit for review

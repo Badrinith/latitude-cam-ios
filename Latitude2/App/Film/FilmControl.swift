@@ -53,7 +53,10 @@ enum FilmControl: Int, CaseIterable, Identifiable {
 }
 
 /// A photograph on the film behind the frame now in the gate.
-struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let film: String; var recipe: Recipe?; var image: CGImage?; var small: CGImage? }
+struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let film: String; var recipe: Recipe?; var image: CGImage?; var small: CGImage?
+    /// `image` is the viewfinder's at the shutter, until the photograph itself is developed.
+    var isQuick = false
+}
 
 /// The film and everything done to it with a finger: pulled along, laid out whole, opened to one control's scale, wound on and back.
 @MainActor @Observable final class FilmDeck {
@@ -434,8 +437,8 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     }
     @ObservationIgnored var develop: (ReelFrame, Int) async -> CGImage? = { _, _ in nil }     // with the long edge in pixels
     func see(_ id: UUID) async {
-        guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }
-        frames[i].image = image
+        guard let frame = frames.first(where: { $0.id == id && ($0.image == nil || $0.isQuick) }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }
+        frames[i].image = image; frames[i].isQuick = false
         // Of a whole roll only the pictures near this one stay in memory, and the last, which is on the key.
         for j in frames.indices.dropLast() where abs(j - i) > 3 { frames[j].image = nil }
     }
@@ -493,7 +496,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     /// A photograph was taken: it runs into the canister, and the ring turns on by one.
     func took(_ shot: CaptureModel.Preview, number: Int, film: String) {
         let was = newest
-        frames.append(ReelFrame(id: shot.id, roll: shot.roll, number: number, film: film, image: shot.image))
+        frames.append(ReelFrame(id: shot.id, roll: shot.roll, number: number, film: film, image: shot.image, isQuick: true))
         if frames.count > Self.kept { frames.removeFirst() }
         fly(shot.image, before: was, isClip: false)
         if wind > 0 { settle(wind: 0) }

@@ -10,6 +10,8 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
         XCTAssertEqual(Preferences.size, .twelve)
         XCTAssertFalse(Preferences.histogram); XCTAssertTrue(Preferences.edgePrint)
+        XCTAssertFalse(Preferences.mirrorSelfies)
+        Preferences.mirrorSelfies = true; XCTAssertTrue(Preferences.mirrorSelfies)
         XCTAssertFalse(Preferences.keepDepth)
         Preferences.keepDepth = true; XCTAssertTrue(Preferences.keepDepth)
     }

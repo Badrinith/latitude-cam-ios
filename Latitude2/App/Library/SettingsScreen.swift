@@ -81,6 +81,7 @@ struct SettingsScreen: View {
     @State private var size = Preferences.size          // shown while there is no capture model to ask
     @State private var format = Preferences.format
     @State private var keepDepth = Preferences.keepDepth
+    @State private var mirrorSelfies = Preferences.mirrorSelfies
     @State private var location = Preferences.location
     @State private var buttonMode = Preferences.buttonMode
     @State private var buttonOwn = Preferences.buttonOwn
@@ -502,6 +503,7 @@ struct SettingsScreen: View {
             }
             if let note = StillPlan.note(chosenFormat, chosenSize, abilities: abilities) { self.note(note) }
             VStack(alignment: .leading, spacing: 0) { depthSwitch }.padding(.top, 22)
+            VStack(alignment: .leading, spacing: 0) { mirrorSwitch }.padding(.top, 22)
             VStack(alignment: .leading, spacing: 0) { locationSwitch }.padding(.top, 22)
         }
     }
@@ -516,6 +518,14 @@ struct SettingsScreen: View {
                 .accessibilityHint(reason ?? "Keeps the camera's depth beside HEIF and JPEG shots on the 1× lens.")
         }
         if let reason { note(reason) }
+    }
+
+    @ViewBuilder private var mirrorSwitch: some View {
+        SettingsGroup {
+            Toggle("Mirror selfies", isOn: Binding(get: { mirrorSelfies }, set: { ControlHaptics.shared.play($0 ? .fullStop : .tick); mirrorSelfies = $0; Preferences.mirrorSelfies = $0 }))
+                .frame(minHeight: ControlStyle.rowHeight)
+        }
+        note("On keeps new selfies as you see them in the viewfinder. Off keeps them as others see you. Flip in the editor turns any photo.")
     }
 
     /// Off until turned on; iOS asks then. Refused in iPhone Settings, the switch stays off and says where to allow it.
