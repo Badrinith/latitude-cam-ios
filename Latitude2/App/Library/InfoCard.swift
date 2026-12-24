@@ -6,7 +6,7 @@ import SwiftUI
 struct PhotoInfo: View {
     let negative: Negative?, isOut: Bool, model: GalleryModel
     /// Nil over the camera, where a slide on the card winds the film like one beside it.
-    var openPhotos: (() -> Void)?
+    var putAway: (() -> Void)?, openPhotos: (() -> Void)?
     @State private var read: (key: [String], exposure: CaptureMetadata?, file: InfoCard.Fact?)?
     @State private var reading: MeterReading?   // the frame's own meter reading, which takes longer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,7 +16,8 @@ struct PhotoInfo: View {
         ZStack(alignment: .bottom) {
             if let negative, let read, read.key == key {
                 InfoCard(negative: negative, exposure: read.exposure, file: read.file, reading: reading, inPhotos: openPhotos != nil && model.inPhotos(negative)) { openPhotos?() }
-                    .padding(12).transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                    .padding(12).transition(reduceMotion ? .opacity : .move(edge: openPhotos == nil ? .trailing : .bottom).combined(with: .opacity))
+                    .gesture(PutsAway(action: putAway))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

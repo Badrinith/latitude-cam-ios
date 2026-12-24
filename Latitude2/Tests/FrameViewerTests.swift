@@ -3,6 +3,12 @@ import LatitudeKit
 @testable import Latitude2
 
 final class FrameViewerTests: XCTestCase {
+    func testASwipeUpBringsTheInfoAndOneDownPutsItAwayButNeverASidewaysOne() {
+        XCTAssertTrue(UprightPan.starts(CGPoint(x: 100, y: -900), isTold: false))
+        XCTAssertFalse(UprightPan.starts(CGPoint(x: 100, y: 900), isTold: false))      // down with no info out goes back a page
+        XCTAssertTrue(UprightPan.starts(CGPoint(x: 100, y: 900), isTold: true))
+        XCTAssertFalse(UprightPan.starts(CGPoint(x: -900, y: -300), isTold: false))    // the next photo
+    }
     func testClampKeepsTheIndexInsideTheRoll() {
         XCTAssertEqual(FrameViewer.clamp(5, count: 5), 4)     // the last frame went: show the one before
         XCTAssertEqual(FrameViewer.clamp(2, count: 5), 2)     // the next frame took its place

@@ -165,6 +165,7 @@ struct RollView: View {
                 } else {
                     NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }.opens(n.id)
                         .buttonStyle(PressStyle(click: .tick))
+                        .settlesIn()
                 }
             }
         }

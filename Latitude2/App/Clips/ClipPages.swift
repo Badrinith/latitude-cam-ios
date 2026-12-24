@@ -8,7 +8,7 @@ struct ClipsGrid: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
             ForEach(model.clips) { c in
-                NavigationLink(value: GalleryRoute.clip(c.id)) { ClipThumb(clip: c, model: model) }.buttonStyle(PressStyle(click: .tick)).opens(c.id)
+                NavigationLink(value: GalleryRoute.clip(c.id)) { ClipThumb(clip: c, model: model) }.buttonStyle(PressStyle(click: .tick)).opens(c.id).settlesIn()
             }
         }
     }
@@ -80,11 +80,13 @@ struct ClipViewer: View {
                         if c.id == shown { ClipPicture(player: player.player) }
                     }
                     .opacity(c.id == bin.leaving ? 0 : 1)
+                    .passesBy()
                     .contentShape(.rect).onTapGesture { play() }
                     .tag(Optional(c.id))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .coordinateSpace(.named(PassesBy.pager))
             .id(pager).transition(.asymmetric(insertion: .opacity, removal: .identity))
             .roomOf(bin)
             .opens("editing")

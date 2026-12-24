@@ -112,19 +112,7 @@ struct LensRing: View {
     var body: some View {
         let lenses = deck.backs, zooms = lenses.map(\.zoom), first = deck.hasMacro ? 1 : 0, count = lenses.count + first
         let at = deck.isMacro ? 0 : FilmDeck.position(deck.zoom, among: zooms) + Double(first)
-        ZStack {
-            if deck.hasMacro {
-                CameraMark(.flower, size: 21).foregroundStyle(.white.opacity(0.7)).upright().frame(width: 44, height: 44).opacity(at < 0.8 ? 0 : 1).modifier(On(angle: Self.angle(0, of: count), radius: radius))
-                    .accessibilityElement().accessibilityLabel("Macro").accessibilityAddTraits(deck.isMacro ? [.isButton, .isSelected] : .isButton).accessibilityAction { deck.toggleMacro() }
-            }
-            ForEach(Array(lenses.enumerated()), id: \.element.id) { i, l in
-                Text(FilmDeck.written(l.zoom)).font(Barrel.din(16)).foregroundStyle(.white.opacity(0.7)).fixedSize().upright().frame(width: 44, height: 44).opacity(abs(at - Double(i + first)) < 0.8 ? 0 : 1)
-                    .modifier(On(angle: Self.angle(Double(i + first), of: count), radius: radius))
-                    .accessibilityElement().accessibilityLabel(l.spoken)
-                    .accessibilityAddTraits(!deck.isMacro && l.zoom == deck.zoom ? [.isButton, .isSelected] : .isButton).accessibilityAction { deck.choose(l) }
-            }
-            bead.modifier(On(angle: Self.angle(at, of: count), radius: radius)).accessibilityHidden(true)
-        }
+        Engraving(deck: deck, lenses: lenses, first: first, radius: radius, goal: at, at: at)
         .frame(width: 2 * radius + 48, height: 2 * radius + 48)
         .contentShape(Arc(radius: radius, width: 48))
         .gesture(DragGesture(minimumDistance: 0)
@@ -146,16 +134,56 @@ struct LensRing: View {
 
     static func angle(_ i: Double, of count: Int) -> Double { (i - Double(count - 1) / 2) * step }
 
-    private var bead: some View {
-        ZStack {
-            if deck.isMacro { CameraMark(.flower, size: 21).foregroundStyle(.white) }
-            else { Text(FilmDeck.written(deck.zoom)).font(Barrel.din(16)).monospacedDigit().foregroundStyle(.white).fixedSize() }
+    /// The marks and the bead, drawn for each place the bead passes: a mark shrinks away before it and comes back behind it, the zoom counts
+    /// through, and the bead draws out along the ring between two lenses.
+    private struct Engraving: View, Animatable {
+        let deck: FilmDeck, lenses: [Lens], first: Int, radius: CGFloat
+        let goal: Double        // where the bead is going, for the zoom to stop at however the bead settles
+        var at: Double
+        nonisolated var animatableData: Double { get { at } set { at = newValue } }
+
+        var body: some View {
+            let count = lenses.count + first
+            ZStack {
+                if first == 1 {
+                    mark(0, of: count) { CameraMark(.flower, size: 21) }
+                        .accessibilityElement().accessibilityLabel("Macro").accessibilityAddTraits(deck.isMacro ? [.isButton, .isSelected] : .isButton).accessibilityAction { deck.toggleMacro() }
+                }
+                ForEach(Array(lenses.enumerated()), id: \.element.id) { i, l in
+                    mark(i + first, of: count) { Text(FilmDeck.written(l.zoom)).font(Barrel.din(16)).fixedSize() }
+                        .accessibilityElement().accessibilityLabel(l.spoken)
+                        .accessibilityAddTraits(!deck.isMacro && l.zoom == deck.zoom ? [.isButton, .isSelected] : .isButton).accessibilityAction { deck.choose(l) }
+                }
+                bead.modifier(On(angle: LensRing.angle(at, of: count), radius: radius)).accessibilityHidden(true)
+            }
         }
-        .upright()
-        .frame(width: 42, height: 42)
-        .glassEffect(.regular.tint(Film.red.opacity(0.85)).interactive(), in: .circle)
+
+        private func mark(_ i: Int, of count: Int, @ViewBuilder _ what: () -> some View) -> some View {
+            let clear = min(max((abs(at - Double(i)) - 0.7) / 0.3, 0), 1)       // 0 under the bead, 1 a whole step from it
+            return what().foregroundStyle(.white.opacity(0.7)).upright().frame(width: 44, height: 44).scaleEffect(0.6 + 0.4 * clear).opacity(clear)
+                .modifier(On(angle: LensRing.angle(Double(i), of: count), radius: radius))
+        }
+
+        private var bead: some View {
+            let drawn = abs(sin(at * .pi)), flower = first == 1 && at < 0.5
+            return ZStack {
+                Color.clear.glassEffect(.regular.tint(Film.red.opacity(0.85)).interactive(), in: Drop(drawn: drawn, angle: LensRing.angle(at, of: lenses.count + first)))
+                if flower { CameraMark(.flower, size: 21).foregroundStyle(.white).upright() }
+                else { Text(FilmDeck.written(abs(at - goal) < 0.15 ? deck.zoom : FilmDeck.zoom(at: at - Double(first), among: lenses.map(\.zoom)))).font(Barrel.din(16)).monospacedDigit().foregroundStyle(.white).fixedSize().upright() }
+            }
+            .frame(width: 42, height: 42)
+        }
     }
 
+    /// The bead: round on a lens, drawn out along the ring between two. The angle is the shape's own, as glass that is turned swells.
+    private struct Drop: Shape {
+        let drawn: Double, angle: Double
+        func path(in r: CGRect) -> Path {
+            let size = CGSize(width: r.width + 9 * drawn, height: r.height - 4 * drawn)
+            return Path(roundedRect: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height), cornerRadius: size.height / 2)
+                .applying(CGAffineTransform(translationX: r.midX, y: r.midY).rotated(by: angle * .pi / 180))
+        }
+    }
     /// Stands on the ring at an angle and travels along it, never across.
     private struct On: ViewModifier, Animatable {
         var angle: Double

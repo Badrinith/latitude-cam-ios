@@ -179,7 +179,7 @@ The settings, the place and the file, behind one key.
 
 1. Open a photo from its roll, or wind back to it at the camera, and tap the i.
 2. Read the shutter, aperture, ISO, white balance, camera, resolution and file size.
-3. Tap the i again to put the card away.
+3. Tap the i again to put the card away. In a roll you can also swipe up on the photo for it, and down to close it.
 4. To keep the place too, turn on Add location to photos in Settings, Controls.
 
 Export can leave the place out of a copy.

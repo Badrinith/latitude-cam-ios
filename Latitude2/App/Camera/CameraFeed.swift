@@ -3,6 +3,7 @@ import ImageIO
 import LatitudeKit
 import os
 import Synchronization
+import UIKit
 
 /// One upright camera frame. The pixel buffer is kept alive by this value.
 /// Frames come from the capture pool: keep them no longer than it takes to draw, or the camera drops frames.
@@ -145,7 +146,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     /// which are reported, so the ladders follow them. The rotation is followed again for the new camera once it runs.
     func choose(_ lens: Lens) {
         guard lenses.contains(lens) || lens == macro, !isRolling || lens.device == running && lens != macro else { return }
-        run(lens, as: lens)
+        run(lens, as: lens, eased: !UIAccessibility.isReduceMotionEnabled)
         if lens != macro { Preferences.lens = lens.id }
     }
 
@@ -156,9 +157,9 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         if settled { Preferences.lens = at.counts.id }
     }
 
-    private func run(_ camera: Lens, as lens: Lens) {
+    private func run(_ camera: Lens, as lens: Lens, eased: Bool = false) {
         self.lens = lens
-        guard camera.device != running else { return pipeline.use(camera.id, near: camera == macro) }
+        guard camera.device != running else { return pipeline.use(camera.id, near: camera == macro, eased: eased) }
         running = camera.device
         rotation = nil
         // The new camera's own angle goes with the change: told afterwards, its first frames come turned wrong and the session is built twice.
@@ -404,12 +405,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
 
     /// The camera to run: taken at the next configure, or swapped into the session now if it exists.
-    func use(_ id: String, near: Bool = false, angle: CGFloat? = nil) {
+    func use(_ id: String, near: Bool = false, angle: CGFloat? = nil, eased: Bool = false) {
         sessionQueue.async { [self] in
             isNear = near
             if let angle { self.angle = angle }
             wantedLens = id
-            reopen()
+            reopen(eased: eased)
         }
     }
 
@@ -500,12 +501,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     /// Session queue. Swaps the camera for the wanted lens into the session; when the open camera already serves it, only the crop changes.
     /// The 1× lens opens on a depth camera when depth is wanted and one works; its lens id, zoom label and remembered choice stay the wide's.
-    private func reopen() {
+    private func reopen(eased: Bool = false) {
         guard let id = wantedLens else { return }
         let lens = Lens(id: id, zoom: 1)
         let own = AVCaptureDevice(uniqueID: lens.device)
         let depth = rate == nil && depthWanted && DepthCamera.opens(type: own?.deviceType, position: own?.position, crop: lens.crop)
-        if let device, let opened, opened == (lens.device, depth, rate, inLog) { return crop(lens.crop, on: device) }   // only its crop changes
+        if let device, let opened, opened == (lens.device, depth, rate, inLog) { return crop(lens.crop, on: device, eased: eased) }   // only its crop changes
         guard let session, let own else { return }   // no session yet: `configure` opens it
         // One change, taken up at once: each committed on its own stops the running picture again. Log's own pixels are known only after a commit.
         let atOnce = !inLog
@@ -813,9 +814,12 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
     /// A lens that is a crop of its camera (the main's 2×, the telephoto's 8×) zooms the camera; any other sets it back to 1.
-    private func crop(_ factor: Double, on camera: AVCaptureDevice) {
+    /// `eased`, it zooms there in a quarter of a second; a finger that slides meanwhile takes over.
+    private func crop(_ factor: Double, on camera: AVCaptureDevice, eased: Bool = false) {
         guard (try? camera.lockForConfiguration()) != nil else { return log.error("The camera's zoom could not be set") }
-        camera.videoZoomFactor = min(max(CGFloat(factor) * zoomBase, 1), camera.activeFormat.videoMaxZoomFactor)   // zoomBase: the depth camera's wide
+        let zoom = min(max(CGFloat(factor) * zoomBase, 1), camera.activeFormat.videoMaxZoomFactor)   // zoomBase: the depth camera's wide
+        if eased, zoom != camera.videoZoomFactor { camera.ramp(toVideoZoomFactor: zoom, withRate: Float(4 * abs(log2(zoom / camera.videoZoomFactor)))) }
+        else { camera.videoZoomFactor = zoom }
         if camera.isAutoFocusRangeRestrictionSupported { camera.autoFocusRangeRestriction = isNear ? .near : .none }
         camera.unlockForConfiguration()
     }

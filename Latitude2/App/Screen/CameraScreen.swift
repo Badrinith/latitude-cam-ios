@@ -67,6 +67,7 @@ struct CameraScreen: View {
     @State private var bin = BinRun()
     @State private var told: Negative?               // the wound-back frame whose info is asked for
     @State private var blink = false                 // the shutter's black, over the picture
+    @State private var reach: CGFloat = 1            // the picture's own size while the lens changes
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -201,13 +202,25 @@ struct CameraScreen: View {
         .onChange(of: deck?.lens?.front) { was, now in
             guard was != nil, now != nil, status == .running else { return }
             blink = true
+            Task { await nextCamera(); blink = false }
+        }
+        // Another lens: the picture swells towards a longer one until that camera's first picture, and draws back from a wider one's.
+        .onChange(of: deck?.lensTurns) {
+            guard let nearer = deck?.nearer, nearer != 1, status == .running, !reduceMotion else { return }
+            if nearer > 1 { withAnimation(Motion.slide) { reach = min(nearer, 4) } }
             Task {
-                await (source as? CameraFeed)?.settled()
-                let drawn = renderer.framesDrawn
-                for _ in 0..<20 where renderer.framesDrawn == drawn { try? await Task.sleep(for: .milliseconds(16)) }
-                blink = false
+                await nextCamera()
+                if nearer < 1 { reach = min(1 / nearer, 4) }
+                withAnimation(nearer < 1 ? Motion.slide : .spring(duration: 0.01)) { reach = 1 }     // a spring takes over the swell; no animation would run on under it
             }
         }
+    }
+
+    /// Returns with the first picture of the camera just chosen.
+    private func nextCamera() async {
+        await (source as? CameraFeed)?.settled()
+        let drawn = renderer.framesDrawn
+        for _ in 0..<20 where renderer.framesDrawn == drawn { try? await Task.sleep(for: .milliseconds(16)) }
     }
 
     var body: some View {
@@ -472,6 +485,7 @@ struct CameraScreen: View {
                     Film.base.place(layout.base)
                     LiveEdge(deck: deck, number: (capture?.frame ?? 0) + 1).place(layout.print)
                     ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
+                        .scaleEffect(reach).clipped()
                         .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: deck.lensTurns) { feel(.keyClick); controls.focusesByTap() } }
                         .modifier(ExposureSlide(deck: deck, isOn: live && deck.lift == 0))
                         .overlay { if live { TurnedLayer { PictureOverlay(deck: deck, bins: bins, capture: capture) } } }

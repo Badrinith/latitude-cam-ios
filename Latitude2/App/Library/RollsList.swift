@@ -146,6 +146,7 @@ struct RollsList: View {
                 } else {
                     NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }.opens(roll.id)
                         .buttonStyle(PressStyle(click: .tick))
+                        .settlesIn()
                 }
             }
             if !selecting { loadPlate }
