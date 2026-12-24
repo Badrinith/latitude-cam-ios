@@ -67,6 +67,10 @@ struct CameraScreen: View {
     @State private var bin = BinRun()
     @State private var told: Negative?               // the wound-back frame whose info is asked for
     @State private var blink = false                 // the shutter's black, over the picture
+    @State private var reach: CGFloat = 1            // the picture's own size while the lens changes
+    @State private var haze: CGFloat = 0             // and how far out of focus it is
+    @State private var flip = 0.0                    // the picture's turn about its upright while the camera is turned round, in degrees
+    @State private var change: Task<Void, Never>?    // the change of lens that is on
     @State private var firstRun = FirstRunScreen.shouldShow(done: Preferences.firstRunDone)
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -197,6 +201,43 @@ struct CameraScreen: View {
             blink = true
             Task { try? await Task.sleep(for: .milliseconds(90)); blink = false }
         }
+        // Turned round, the picture turns over like a card: its edge is to the eye until the other camera's first picture.
+        .onChange(of: deck?.lens?.front) { was, now in
+            guard was != nil, let now, status == .running else { return }
+            let way = now ? 1.0 : -1
+            swap(leaving: .easeIn(duration: 0.2), for: 0.2) { flip = 90 * way } arriving: { flip = -90 * way } landing: { flip = 0 }
+        }
+        // Another lens: the picture swells towards a longer one, or draws back from a wider one's, out of focus where the two meet.
+        .onChange(of: deck?.lensTurns) {
+            guard let nearer = deck?.nearer, status == .running else { return }
+            swap(leaving: .easeIn(duration: 0.24), for: 0.24) { haze = 14; reach = min(max(nearer, 1), 4) }
+                arriving: { reach = min(max(1 / nearer, 1), 4) } landing: { reach = 1; haze = 0 }
+        }
+    }
+
+    /// One camera's picture leaves, the next one's first picture takes its place unseen, and it lands. Under Reduce Motion it fades through black.
+    private func swap(leaving: Animation, for seconds: Double, _ leave: () -> Void, arriving: @escaping () -> Void, landing: @escaping () -> Void) {
+        change?.cancel()
+        if reduceMotion { blink = true } else { reach = 1; haze = 0; flip = 0; withAnimation(leaving, leave) }
+        change = Task {
+            async let gone: Void? = try? Task.sleep(for: .seconds(seconds))
+            await nextCamera()
+            _ = await gone
+            guard !Task.isCancelled else { return }
+            if reduceMotion { blink = false } else {
+                arriving()
+                try? await Task.sleep(for: .milliseconds(20))       // drawn there once, so that it starts from there
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.46, dampingFraction: 0.86), landing)
+            }
+        }
+    }
+
+    /// Returns with the first picture of the camera just chosen.
+    private func nextCamera() async {
+        await (source as? CameraFeed)?.settled()
+        let drawn = renderer.framesDrawn
+        for _ in 0..<20 where renderer.framesDrawn == drawn { try? await Task.sleep(for: .milliseconds(16)) }
     }
 
     var body: some View {
@@ -283,7 +324,7 @@ struct CameraScreen: View {
         for n in kept {
             numbers[n.rollID, default: 0] += 1
             let was = deck.frames.first { $0.id == n.id && $0.recipe == n.recipe }
-            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image))
+            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image, small: was?.small))
         }
         deck.develop = { frame, edge in
             guard let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == frame.id }) else { return nil }
@@ -447,7 +488,7 @@ struct CameraScreen: View {
 
     private func screen(_ layout: FilmLayout, _ tap: AmbientTap, _ deck: FilmDeck) -> some View {
         let controls = deck.controls, live = status == .running, p = layout.picture
-        let bins: () -> MeterReading = { [renderer] in renderer.reading }, slim = deck.isSlim
+        let bins: () -> MeterReading = { [renderer] in renderer.reading }
         return ZStack(alignment: .topLeading) {
             // The film, moving behind its own gate: the live frame, and the ones taken before it to its left.
             ZStack(alignment: .topLeading) {
@@ -461,6 +502,8 @@ struct CameraScreen: View {
                     Film.base.place(layout.base)
                     LiveEdge(deck: deck, number: (capture?.frame ?? 0) + 1).place(layout.print)
                     ViewfinderView(renderer: renderer, source: tap, hdr: hdr)
+                        .blur(radius: haze, opaque: true).scaleEffect(reach).clipped()
+                        .rotation3DEffect(.degrees(flip), axis: (0, 1, 0), perspective: 0.5)
                         .overlay { FocusTap(feed: source as? CameraFeed, lensTurns: deck.lensTurns) { feel(.keyClick); controls.focusesByTap() } }
                         .modifier(ExposureSlide(deck: deck, isOn: live && deck.lift == 0))
                         .overlay { if live { TurnedLayer { PictureOverlay(deck: deck, bins: bins, capture: capture) } } }
@@ -468,7 +511,7 @@ struct CameraScreen: View {
                         // The curtain: it falls across the frame and leaves at the other side, as a focal-plane shutter's does.
                         .overlay {
                             ZStack { if blink { Color.black.transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .top), removal: .move(edge: .bottom))) } }
-                                .animation(.easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
+                                .animation(reduceMotion ? .easeInOut(duration: 0.18) : .easeInOut(duration: 0.07), value: blink).clipped().allowsHitTesting(false)
                         }
                         .overlay { if deck.lift > 0 { Color.black.opacity(0.35 * deck.lift).contentShape(.rect).onTapGesture { deck.layOut(false) } } }
                         .place(p)
@@ -485,6 +528,12 @@ struct CameraScreen: View {
                 .accessibilityHidden(deck.isWound)
                 Color.clear.roomOf(bin).allowsHitTesting(false).place(p)
                 if !deck.rolls { WindTouch(deck: deck, layout: layout).opacity(bin.leaving == nil ? 1 : 0) }
+                // Always there, off the screen while the camera is live, so it comes and goes with the film.
+                if !deck.rolls, !deck.frames.isEmpty {
+                    RollEdge(deck: deck, layout: layout, leaving: bin.leaving).place(layout.band)
+                        .offset(x: min(deck.wind - 1, 0) * layout.travel.width, y: min(deck.wind - 1, 0) * layout.travel.height)
+                        .allowsHitTesting(deck.isWound).accessibilityHidden(!deck.isWound).transition(.identity)
+                }
                 if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && deck.doomed == nil && told != nil && told?.id == deck.shown?.id, model: gallery) }
                     .place(p.insetBy(dx: min(0, (p.width - min(444, layout.film.width)) / 2), dy: 0)) }      // a small picture's card takes the film's width
                 if let d = deck.doomed {
@@ -497,10 +546,10 @@ struct CameraScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: -layout.film.minX).frame(width: layout.film.width, alignment: .topLeading).clipped().offset(x: layout.film.minX)
-            .offset(y: slim ? layout.drop : 0)
+            .offset(y: deck.sunk(layout))
             // Under the glass keys, over the film.
             ForEach(deck.flights) { f in
-                FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: slim ? layout.drop : 0), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
+                FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: deck.sunk(layout)), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
             }
             FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, bin: bin, edit: edit, remove: { delete($0) },
                        openRoll: { frame in gallery?.showsClips = deck.films; open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })

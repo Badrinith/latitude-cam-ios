@@ -37,7 +37,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let cache: CVMetalTextureCache
     private let state = Mutex(State())
     private var linear: MTLTexture?        // the frame's size, reused until the size changes; owned by whoever set `busy`
-    private let spare = OSAllocatedUnfairLock<MTLTexture?>(uncheckedState: nil)   // while filming: takes `linear`'s place while a metered frame is read, so no frame waits
+    private let spare = OSAllocatedUnfairLock<MTLTexture?>(uncheckedState: nil)   // takes `linear`'s place while a metered frame is read, so no frame waits
     private var developed: MTLTexture?     // the screen's size, for the zebra to read; owned like `linear`
     private let zebraPass: ZebraPass?      // nil if it could not compile: the picture then shows without stripes
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
@@ -63,7 +63,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     /// The clip every frame goes into, from the next one drawn; nil ends it.
     var recorder: FilmRecorder? {
         get { state.withLock { $0.recorder } }
-        set { state.withLock { $0.recorder = newValue }; if newValue == nil { spare.withLockUnchecked { $0 = nil } } }
+        set { state.withLock { $0.recorder = newValue } }
     }
     /// The newest frame's size; nil before one.
     var frameSize: CGSize? { state.withLock { $0.size } }
@@ -239,8 +239,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
             }
             if let intoFilm { claim.film?.add(intoFilm.buffer, at: inFlight.0.time) }
-            // While filming, the metered light is read aside, and the next frame uses the other texture at once.
-            let aside = claim.film != nil && claim.metered ? spare.withLockUnchecked { s -> Bool in
+            // The metered light is read aside, and the next frame uses the other texture at once.
+            let aside = claim.metered ? spare.withLockUnchecked { s -> Bool in
                 guard let other = s else { return false }
                 self.linear = other; s = nil
                 return true
@@ -260,7 +260,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
                     if !aside { $0.busy = false; $0.heldMs = (end - committed) * 1000 }
                     $0.meterMs = (end - start) * 1000
                 }
-                if claim.film != nil, recorder != nil, let next = aside ? linear : try? gpu.texture(width: width, height: height) { spare.withLockUnchecked { $0 = next } }
+                if let next = aside ? linear : try? gpu.texture(width: width, height: height) { spare.withLockUnchecked { $0 = next } }
             }
         }
         commandBuffer.commit()

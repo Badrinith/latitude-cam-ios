@@ -44,7 +44,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     /// Photographs taken in from the locked camera this launch, for what shows the newest ones.
     private(set) var takenIn = 0
     /// A shot is between the shutter and the store: the roll must not change under it.
-    private(set) var firing = false
+    var firing: Bool { taking > 0 }
+    private var taking = 0                     // a quick second shot starts before the first is kept
     /// `start()` has counted the current roll's frames; until then `frame` is not known.
     private(set) var counted = false
     /// The last result, from a shot or from the develop queue.
@@ -163,20 +164,27 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     }
 
     /// Returns the refusal, if any, reading the free space again at most every `spaceInterval` seconds.
-    /// Writes only on a change, so it is safe to call while a view reads it.
+    /// The first reading is waited for; a later one is taken aside, and the last known stands until it is in: the shutter and the screen
+    /// never wait for the disk. Writes only on a change, so it is safe to call while a view reads it.
     @discardableResult func checkSpace() -> String? {
         let t = now()
         if let at = spaceReadAt, t >= at, t.timeIntervalSince(at) < Self.spaceInterval { return refusal }
+        let first = spaceReadAt == nil
         spaceReadAt = t
-        let new: String? = freeSpace() < Self.leastFreeSpace ? Self.storageFull : nil
+        if first { note(space: freeSpace()) }
+        else { Task { [freeSpace] in note(space: await Task.detached { freeSpace() }.value) } }
+        return refusal
+    }
+
+    private func note(space: Int64) {
+        let new: String? = space < Self.leastFreeSpace ? Self.storageFull : nil
         if new != refusal { refusal = new }
-        return new
     }
 
     func fire() async -> CaptureResult {
         if let refusal = checkSpace() { return finish(.notSaved(refusal)) }
-        firing = true
-        defer { firing = false }
+        taking += 1
+        defer { taking -= 1 }
         let white = self.white?()
         let liveBins = bins?()
         // One request, waited on by the match and the preview alike: a request keeps only one waiter.

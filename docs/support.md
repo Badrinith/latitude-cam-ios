@@ -165,7 +165,7 @@ What you filmed is kept. Open Edit again to change any of it or put it all back.
 
 Negatives are always kept, so nothing is final.
 
-1. Tap the last photo beside the button, or pull the film’s printed top edge to the right. The arrow goes back.
+1. Tap the last photo beside the button. Slide the row under it and tap any photo of the last 36. The arrow goes back.
 2. Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
@@ -179,7 +179,7 @@ The settings, the place and the file, behind one key.
 
 1. Open a photo from its roll, or wind back to it at the camera, and tap the i.
 2. Read the shutter, aperture, ISO, white balance, camera, resolution and file size.
-3. Tap the i again to put the card away.
+3. Tap the i again to put the card away. In a roll you can also swipe up on the photo for it, and down to close it.
 4. To keep the place too, turn on Add location to photos in Settings, Controls.
 
 Export can leave the place out of a copy.
@@ -189,7 +189,7 @@ Export can leave the place out of a copy.
 Things grow when you open them and go back where they were.
 
 1. Tap a roll, a photo or a clip. It grows to fill the screen.
-2. Tap the arrow, or swipe down or in from the left, to go back a page. Tap the camera to go all the way.
+2. Tap the arrow, or swipe down, to go back a page. Swipe left on a roll, or past the last photo, for the camera.
 3. Pinch a photo to look closer. Tap it to clear the controls away.
 4. Leave an editor with its cross or its tick. A swipe never closes one, so no work is lost.
 

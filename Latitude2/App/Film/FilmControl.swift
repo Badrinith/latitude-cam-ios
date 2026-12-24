@@ -53,7 +53,7 @@ enum FilmControl: Int, CaseIterable, Identifiable {
 }
 
 /// A photograph on the film behind the frame now in the gate.
-struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let film: String; var recipe: Recipe?; var image: CGImage? }
+struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let film: String; var recipe: Recipe?; var image: CGImage?; var small: CGImage? }
 
 /// The film and everything done to it with a finger: pulled along, laid out whole, opened to one control's scale, wound on and back.
 @MainActor @Observable final class FilmDeck {
@@ -73,7 +73,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     private(set) var frames: [ReelFrame] = []
     /// How the frame in the gate was taken lies over it.
     var tells = false
-    static let kept = 8
+    static let kept = 36          // a roll
     /// What a hold on a perforation, or a slide on the picture, is turning without its scale.
     var held: FilmControl?
     var isZooming = false
@@ -82,6 +82,8 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     @ObservationIgnored private var idle: Task<Void, Never>?
 
     var isWound: Bool { wind > 0.5 }
+    /// How far the film hangs down while its edge is closed up; wound back it rises, for the edge to show the roll.
+    func sunk(_ layout: FilmLayout) -> CGFloat { isSlim ? layout.drop * max(0, 1 - wind) : 0 }
     /// The edge has closed up: the camera sets everything.
     var isSlim: Bool { !controls.isPro && open == nil && lift == 0 }
     private func move(_ a: Animation, _ change: () -> Void) { withAnimation(Motion.of(a, calm()), change) }
@@ -434,6 +436,13 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     func see(_ id: UUID) async {
         guard let frame = frames.first(where: { $0.id == id && $0.image == nil }), let image = await develop(frame, 1200), let i = frames.firstIndex(where: { $0.id == id }) else { return }
         frames[i].image = image
+        // Of a whole roll only the pictures near this one stay in memory, and the last, which is on the key.
+        for j in frames.indices.dropLast() where abs(j - i) > 3 { frames[j].image = nil }
+    }
+    /// Its small picture, for the film's edge.
+    func seeSmall(_ id: UUID) async {
+        guard let frame = frames.first(where: { $0.id == id && $0.small == nil }), let image = await develop(frame, 320), let i = frames.firstIndex(where: { $0.id == id }) else { return }
+        frames[i].small = image
     }
     // MARK: Into the canister
 
@@ -509,12 +518,14 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     private(set) var isMacro = false
     /// Counts the changes of lens, for what must start again with each.
     private(set) var lensTurns = 0
+    /// How many times nearer the last lens taken is, where that is another camera's picture; nil where the camera zooms by itself or is turned round.
+    private(set) var nearer: Double?
     var backs: [Lens] { Lens.sorted(camera?.lenses ?? []).filter { !$0.front } }
     /// The widest the camera a clip is filmed with can show; nil on the front.
     private var leastWhileRolling: Double? { camera.flatMap { c in backs.first { $0.crop == 1 && $0.device == c.runs }?.zoom } }
     var hasMacro: Bool { camera?.macro != nil }
 
-    func readLens() { lens = camera?.lens; zoom = lens?.zoom ?? 1; isMacro = false; lensTurns += 1; clips?.look() }
+    func readLens() { lens = camera?.lens; zoom = lens?.zoom ?? 1; isMacro = false; nearer = nil; lensTurns += 1; clips?.look() }
     func choose(_ l: Lens) {
         guard let camera, isMacro || l != lens || zoom != l.zoom else { return }
         // A clip is one camera's from end to end: another lens is reached by zooming in, or not at all.
@@ -524,6 +535,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
             return move(Film.bead) { zoom(to: l.zoom, settled: true) }
         }
         feel(.fullStop)
+        nearer = l.front || lens?.front != false || l.device == lens?.device ? nil : l.zoom / zoom
         camera.choose(l); clips?.look()
         move(Film.bead) { isMacro = l == camera.macro; lens = l; zoom = l.zoom; lensTurns += 1 }
     }
@@ -544,7 +556,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         isMacro = false; zoom = z
         camera.zoom(to: z, settled: settled); clips?.look()
         if lens != camera.lens { lens = camera.lens }
-        if settled { lensTurns += 1 }
+        if settled { nearer = nil; lensTurns += 1 }
     }
     static func written(_ z: Double) -> String {
         let t = (z * 10).rounded() / 10

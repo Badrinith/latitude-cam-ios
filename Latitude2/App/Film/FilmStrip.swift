@@ -391,7 +391,7 @@ struct TakenFrame: View {
             EdgePrint(film: frame.film, number: frame.number).place(layout.print)
             ZStack {
                 Color.black
-                if let image = frame.image, !isGone { Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit() }
+                if let image = frame.image ?? frame.small, !isGone { Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit() }
             }
             .place(p)
             ZStack(alignment: layout.flips ? .bottomLeading : .topLeading) { if deck.isSlim { Film.base.frame(height: FilmLayout.slim).overlay { Perforations(pitch: layout.pitch) } } else { Film.base; Canvas { c, size in
@@ -402,7 +402,51 @@ struct TakenFrame: View {
             .onBand(layout)
         }
         .accessibilityElement().accessibilityLabel("Photo \(frame.number), \(frame.film)")
-        .task(id: isNear) { if isNear { await deck.see(frame.id) } }
+        .task(id: isNear && frame.image == nil) { if isNear { await deck.see(frame.id) } }      // again once an edit has cleared it
+    }
+}
+
+/// The film's edge wound back: the roll in its perforations, oldest first, the one in the gate ringed red. It slides, and a tap winds to a photo.
+struct RollEdge: View {
+    let deck: FilmDeck, layout: FilmLayout, leaving: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let lies = layout.turn == 0, here = deck.shown?.id
+        ScrollViewReader { roll in
+            ScrollView(lies ? .horizontal : .vertical) {
+                line {
+                    ForEach(Array(deck.frames.enumerated()), id: \.element.id) { i, f in
+                        Button { deck.feel(.fullStop); deck.settle(wind: CGFloat(deck.frames.count - i)) } label: { window(f, isHere: f.id == here) }
+                            .buttonStyle(PressStyle())
+                            .accessibilityLabel("Photo \(f.number), \(f.film)").accessibilityAddTraits(f.id == here ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: here, initial: true) { was, now in
+                guard let now else { return }
+                if was == now || was == nil { roll.scrollTo(now, anchor: .center) } else { withAnimation(Motion.of(Motion.slide, reduceMotion)) { roll.scrollTo(now, anchor: .center) } }
+            }
+        }
+        .background(Film.base, ignoresSafeAreaEdges: [])
+        .accessibilityElement(children: .contain).accessibilityLabel("Photos on the film")
+    }
+
+    /// Lazy: only the pictures in sight are developed, and the one in the gate does not wait for a whole roll.
+    @ViewBuilder private func line(@ViewBuilder _ what: () -> some View) -> some View {
+        if layout.turn == 0 { LazyHStack(spacing: 0, content: what) } else { LazyVStack(spacing: 0, content: what) }
+    }
+    /// A perforation with a photo in it.
+    private func window(_ f: ReelFrame, isHere: Bool) -> some View {
+        let lies = layout.turn == 0, hole = lies ? layout.hole : CGSize(width: layout.hole.height, height: layout.hole.width), shape = RoundedRectangle(cornerRadius: 10)
+        return Film.hole
+            .overlay { if let image = f.small ?? f.image, f.id.uuidString != leaving { Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFill().transition(.opacity) } }
+            .animation(Motion.of(Motion.slide, reduceMotion), value: f.small == nil)
+            .frame(width: hole.width, height: hole.height).clipShape(shape)
+            .overlay { shape.strokeBorder(isHere ? Film.red : .white.opacity(0.16), lineWidth: isHere ? 2.5 : 1) }
+            .frame(width: lies ? layout.pitch : layout.breadth, height: lies ? layout.breadth : layout.pitch).contentShape(.rect)
+            .task(id: deck.isWound && f.small == nil) { if deck.isWound, f.small == nil { await deck.seeSmall(f.id) } }
     }
 }
 
@@ -414,7 +458,7 @@ private struct GatePhoto: View {
     @State private var deep = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        ZoomingImage(image: sharp ?? frame.image.map { UIImage(cgImage: $0) }, animates: !reduceMotion, onTap: {}, onDeep: { deep = true },
+        ZoomingImage(image: sharp ?? (frame.image ?? frame.small).map { UIImage(cgImage: $0) }, animates: !reduceMotion, onTap: {}, onDeep: { deep = true },
                      onShallow: { deep = false; sharp = nil }, onClose: { isClose = $0 })
             .task(id: deep ? frame.id : nil) {
                 sharp = nil
@@ -423,6 +467,14 @@ private struct GatePhoto: View {
             }
             .onDisappear { isClose = false }
     }
+}
+
+/// Seen only once the film stands: until then the photograph is the one on the film, which passes under it. Never quite gone, or a pinch would lose it.
+private struct AtRest: ViewModifier, Animatable {
+    var wind: CGFloat
+    let at: CGFloat
+    nonisolated var animatableData: CGFloat { get { wind } set { wind = newValue } }
+    func body(content: Content) -> some View { content.opacity(abs(wind - at) < 0.004 ? 1 : 0.011).transaction { $0.animation = nil } }      // at once: the wind's own animation would fade it
 }
 
 /// Winding the film by hand: from its printed edge at any time, from anywhere on a frame already taken. Pulled right, or down where the film stands, it goes back.
@@ -438,11 +490,11 @@ struct WindTouch: View {
         ZStack(alignment: .topLeading) {
             Color.clear.contentShape(.rect)
                 .place(deck.isWound ? all : CGRect(x: p.minX, y: p.maxY + 8 - edge, width: p.width, height: edge))
-            if let frame = deck.shown {
-                let off = deck.wind - deck.wind.rounded()
-                GatePhoto(deck: deck, frame: frame, isClose: $isClose).place(layout.picture)
-                    .offset(x: off * layout.travel.width, y: off * layout.travel.height)
+            // Round the condition: a photograph that has just come has no wind to move from.
+            ZStack(alignment: .topLeading) {
+                if let frame = deck.shown { GatePhoto(deck: deck, frame: frame, isClose: $isClose).place(layout.picture).transition(.identity) }
             }
+            .modifier(AtRest(wind: deck.wind, at: deck.wind.rounded()))
         }
             .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
                 .updating($isDown) { _, down, _ in down = true }

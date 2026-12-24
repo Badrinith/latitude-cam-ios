@@ -137,6 +137,14 @@ import XCTest
         let same = UUID(); d.fill((1...3).map { ReelFrame(id: UUID(), roll: same, number: $0, film: "Blush 400") }); d.settle(wind: 3)
         d.drop(d.frames[2].id); XCTAssertEqual(d.shown?.number, 1); d.drop(d.frames[0].id); XCTAssertEqual(d.frames.map(\.number), [1])
         d.fill([]); XCTAssertEqual(d.wind, 0); XCTAssertNil(d.shown)
+        // A whole roll: every frame has its small picture, and only those near the gate, and the last, a large one.
+        let dot = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        d.develop = { _, _ in dot }
+        d.fill((1...12).map { ReelFrame(id: UUID(), roll: same, number: $0, film: "Blush 400") })
+        for f in d.frames { await d.seeSmall(f.id) }
+        XCTAssertTrue(d.frames.allSatisfy { $0.small != nil })
+        await d.see(d.frames[11].id); await d.see(d.frames[6].id); await d.see(d.frames[1].id)
+        XCTAssertEqual(d.frames.filter { $0.image != nil }.map(\.number), [2, 12])
         XCTAssertEqual(FilmSheetRows.aside(0, row: 1), 1); XCTAssertEqual(FilmSheetRows.aside(1, row: 3), 0)
     }
 }

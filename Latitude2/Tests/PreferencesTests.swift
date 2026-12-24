@@ -10,8 +10,8 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(Preferences.hand, .right); XCTAssertTrue(Preferences.clicks)
         XCTAssertEqual(Preferences.size, .twelve)
         XCTAssertFalse(Preferences.histogram); XCTAssertTrue(Preferences.edgePrint)
-        XCTAssertTrue(Preferences.keepDepth)
-        Preferences.keepDepth = false; XCTAssertFalse(Preferences.keepDepth)
+        XCTAssertFalse(Preferences.keepDepth)
+        Preferences.keepDepth = true; XCTAssertTrue(Preferences.keepDepth)
     }
     func testHDROnScreenIsOnByDefault() {
         XCTAssertTrue(Preferences.hdrOnScreen)

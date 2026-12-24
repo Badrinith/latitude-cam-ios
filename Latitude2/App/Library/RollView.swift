@@ -28,6 +28,7 @@ struct RollView: View {
             if let roll { sheet(roll) }
         }
         .scrollIndicators(.hidden)
+        .swipesToCamera(!selecting)
         .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }     // under the pane sheets, so they cover it
         .background(GalleryStyle.background)
         .background { RightPaneReader(right: $right) }
@@ -165,6 +166,7 @@ struct RollView: View {
                 } else {
                     NavigationLink(value: GalleryRoute.frame(roll: roll.id, frame: n.id)) { cell(n, number: i + 1) }.opens(n.id)
                         .buttonStyle(PressStyle(click: .tick))
+                        .settlesIn()
                 }
             }
         }

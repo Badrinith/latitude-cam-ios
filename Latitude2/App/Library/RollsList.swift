@@ -52,6 +52,7 @@ struct RollsList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .swipesToCamera(!selecting, first: true)
         .onScrollPhaseChange { _, new in if new == .interacting { importModel.clearResult() } }
         .sheet(isPresented: $picking) {
             PhotoPicker(onFinish: { picking = false }) { picks, folder in
@@ -146,6 +147,7 @@ struct RollsList: View {
                 } else {
                     NavigationLink(value: GalleryRoute.roll(roll.id)) { card(roll) }.opens(roll.id)
                         .buttonStyle(PressStyle(click: .tick))
+                        .settlesIn()
                 }
             }
             if !selecting { loadPlate }

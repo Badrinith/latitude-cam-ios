@@ -63,20 +63,24 @@ struct FrameViewer: View {
             if chrome { topBar.transition(reduceMotion ? .opacity : .offset(y: -160)) }
             TabView(selection: $current) {
                 ForEach(frames) { n in
-                    FramePage(negative: n, images: images, animates: !reduceMotion, isWhole: n.id == doomed || n.id == going) {
+                    FramePage(negative: n, images: images, animates: !reduceMotion, isWhole: n.id == doomed || n.id == going, onTap: {
                         ControlHaptics.shared.play(.tick); withAnimation(Motion.of(Motion.slide, reduceMotion)) { chrome.toggle() }
-                    }
+                    }, isTold: chrome && details, onTell: tell)
                     .opacity(n.id.uuidString == bin.leaving ? 0 : 1)
+                    .passesBy()
                     .tag(Optional(n.id))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .coordinateSpace(.named(PassesBy.pager))
             .id(pager).transition(.asymmetric(insertion: .opacity, removal: .identity))
+            .swipesToCamera(current == frames.last?.id && going == nil)
             .frame(maxHeight: .infinity)
             .roomOf(bin)
             .opens("editing")
             .overlay(alignment: .bottom) {
-                PhotoInfo(negative: negative, isOut: chrome && details, model: model) { if let url = URL(string: "photos-redirect://") { openURL(url) } }
+                PhotoInfo(negative: negative, isOut: chrome && details, model: model, putAway: { tell(false) }) { if let url = URL(string: "photos-redirect://") { openURL(url) } }
+                    .clipped()      // it rises from the picture's foot, not over the words under it
             }
             if chrome {
                 VStack(spacing: 0) {
@@ -147,12 +151,14 @@ struct FrameViewer: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Frame \(String(format: "%02d", index + 1))").font(Barrel.title(24)).foregroundStyle(ControlStyle.text)
+                        .contentTransition(.numericText(value: Double(index)))
                     Spacer(minLength: 8)
-                    Text(Self.position(index + 1, of: frames.count)).galleryLabel()
+                    Text(Self.position(index + 1, of: frames.count)).galleryLabel().contentTransition(.numericText(value: Double(index)))
                         .accessibilityLabel("Frame \(index + 1) of \(frames.count)")
                 }
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+            .animation(Motion.of(Motion.slide, reduceMotion), value: index)
             .fixedSize(horizontal: false, vertical: true)     // the picture gives way, so the settings are never cut short
             .accessibilityElement(children: .combine)
         }
@@ -178,6 +184,7 @@ struct FrameViewer: View {
                 }
                 .frame(height: 34)
                 .animation(Motion.of(Motion.slide, reduceMotion), value: frames.map(\.id))      // the others close up
+                .animation(Motion.of(Motion.slide, reduceMotion), value: current)               // the red edge moves on with a swipe
             }
             .scrollIndicators(.hidden)
             // Outside the scroll view, so the strip stops at the same edges as the title and Edit, clear of the Duo's side strip.
@@ -222,6 +229,12 @@ struct FrameViewer: View {
         .padding(.bottom, 8)
     }
 
+    /// A swipe up on the whole picture brings its info, one down puts it away.
+    private func tell(_ out: Bool) {
+        ControlHaptics.shared.play(.keyClick)
+        withAnimation(Motion.of(Motion.slide, reduceMotion)) { details = out; if out { chrome = true } }
+    }
+
     private func share() {
         guard let n = negative, let index else { return }
         let title = model.rolls.first { $0.id == rollID }?.title ?? "Roll"
@@ -255,6 +268,7 @@ private struct FramePage: View {
     /// About to be deleted: all of it is seen, and it runs into the bin from there.
     let isWhole: Bool
     let onTap: () -> Void
+    let isTold: Bool, onTell: (Bool) -> Void
     @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var size: CGSize = .zero
@@ -269,7 +283,7 @@ private struct FramePage: View {
         let edge = GalleryStyle.longEdge(points: max(size.width, size.height), scale: scale)
         let n = negative, key = Key(id: negative.id, edge: edge, look: FrameImages.digest(negative.recipe), source: Source.chosen(for: negative))
         ZoomingImage(image: sharp ?? image, animates: animates, onTap: onTap, onDeep: { deep = true },
-                     onShallow: { if deep || sharp != nil { deep = false; sharp = nil } }, isWhole: isWhole)
+                     onShallow: { if deep || sharp != nil { deep = false; sharp = nil } }, isTold: isTold, onTell: onTell, isWhole: isWhole)
             .overlay {
                 if failed {
                     CameraMark(.photo, size: 34).foregroundStyle(GalleryStyle.quietColour)
@@ -312,11 +326,12 @@ struct ZoomingImage: UIViewRepresentable {
     let image: UIImage?, animates: Bool
     let onTap: () -> Void, onDeep: () -> Void, onShallow: () -> Void
     var onClose: (Bool) -> Void = { _ in }      // closer than its own size, or two fingers on the way there
+    var isTold = false, onTell: ((Bool) -> Void)?       // a swipe up on the whole picture brings its info, one down puts it away
     var isWhole = false
 
     func makeUIView(context: Context) -> ZoomScroll { ZoomScroll() }
     func updateUIView(_ view: ZoomScroll, context: Context) {
-        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep; view.onShallow = onShallow; view.onClose = onClose
+        view.animates = animates; view.onTap = onTap; view.onDeep = onDeep; view.onShallow = onShallow; view.onClose = onClose; view.isTold = isTold; view.onTell = onTell
         view.show(image)
         if isWhole, view.zoomScale > 1 { view.setZoomScale(1, animated: animates) }
     }
@@ -329,6 +344,8 @@ final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     var onDeep: () -> Void = {}                 // the zoom passed 1.5x
     var onShallow: () -> Void = {}              // the zoom came back to 1x: the large develop can go
     var onClose: (Bool) -> Void = { _ in }
+    var isTold = false, onTell: ((Bool) -> Void)?
+    private var isPast = false                  // pinched beyond the smallest or the largest
     private var laidOutFor: CGSize = .zero
 
     override init(frame: CGRect) {
@@ -347,6 +364,9 @@ final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
         let single = UITapGestureRecognizer(target: self, action: #selector(tapped))
         single.require(toFail: double)
         addGestureRecognizer(single)
+        let tell = UprightPan(target: self, action: #selector(told))
+        tell.starts = { [weak self] v in self.map { $0.onTell != nil && $0.zoomScale <= 1 && UprightPan.starts(v, isTold: $0.isTold) } ?? false }
+        addGestureRecognizer(tell)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -382,6 +402,8 @@ final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centre()
+        let past = zoomScale < minimumZoomScale || zoomScale > maximumZoomScale
+        if past != isPast { isPast = past; if past, isZooming { ControlHaptics.shared.play(.lockBump) } }      // the end of the pinch, felt
         if !isZooming { onClose(zoomScale > 1) }
         if zoomScale > 1.5 { onDeep() } else if zoomScale <= 1, !isZooming { onShallow() }   // a double-tap back to 1x
     }
@@ -392,17 +414,92 @@ final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     }
 
     @objc private func tapped() { onTap() }
+    @objc private func told(_ g: UIGestureRecognizer) { if g.state == .began { onTell?(!isTold) } }
 
     @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
-        if zoomScale > 1 { return setZoomScale(1, animated: animates) }
-        let p = g.location(in: imageView)
-        let w = bounds.width / 2, h = bounds.height / 2
-        zoom(to: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h), animated: animates)
+        ControlHaptics.shared.play(.keyClick)
+        let p = g.location(in: imageView), w = bounds.width / 2, h = bounds.height / 2
+        let go = { [self] in
+            if zoomScale > 1 { setZoomScale(1, animated: false) } else { zoom(to: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h), animated: false) }
+        }
+        if animates { UIView.animate(springDuration: 0.42, bounce: 0.16, options: .allowUserInteraction, animations: go) } else { go() }
     }
+}
+
+/// A finger going one way, which starts only when `starts` lets its speed. The page's own swipe down to go back waits for it.
+final class UprightPan: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    var starts: (CGPoint) -> Bool = { _ in false }
+    override init(target: Any?, action: Selector?) { super.init(target: target, action: action); delegate = self }
+    /// Up for the info, or down with it out; never sideways, which is the next photo.
+    static func starts(_ v: CGPoint, isTold: Bool) -> Bool { abs(v.y) > 1.5 * abs(v.x) && (v.y > 0) == isTold }
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { starts(velocity(in: view)) }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer }
+}
+/// The same finger on the info card itself.
+struct PutsAway: UIGestureRecognizerRepresentable {
+    let action: (() -> Void)?
+    func makeUIGestureRecognizer(context: Context) -> UprightPan {
+        let pan = UprightPan(target: nil, action: nil)
+        pan.starts = { [on = action != nil] in on && UprightPan.starts($0, isTold: true) }
+        return pan
+    }
+    func handleUIGestureRecognizerAction(_ g: UprightPan, context: Context) { if g.state == .began { action?() } }
+}
+
+extension View {
+    /// The camera lies after the last picture, as on the film: a swipe left goes there. On the gallery's `first` page a swipe right does too, as back.
+    func swipesToCamera(_ on: Bool = true, first: Bool = false) -> some View { modifier(SwipesToCamera(on: on, first: first)) }
+}
+private struct SwipesToCamera: ViewModifier {
+    let on: Bool, first: Bool
+    @Environment(\.toCamera) private var toCamera
+    func body(content: Content) -> some View { content.gesture(ToCamera(on: on && toCamera != nil, first: first) { toCamera?() }) }
+}
+struct ToCamera: UIGestureRecognizerRepresentable {
+    let on: Bool, first: Bool, action: () -> Void
+    /// `x`: where the finger is. The screen's left edge stays the system's, whose page follows the finger.
+    static func starts(_ v: CGPoint, from x: CGFloat, first: Bool) -> Bool { abs(v.x) > 1.5 * abs(v.y) && (v.x < 0 || first && x > 40) }
+
+    func makeUIGestureRecognizer(context: Context) -> UprightPan { UprightPan(target: nil, action: nil) }
+    func updateUIGestureRecognizer(_ g: UprightPan, context: Context) {
+        g.starts = { [weak g, on, first] v in
+            guard on, let g, let view = g.view else { return false }
+            let at = g.location(in: view)
+            var under = view.hitTest(at, with: nil)
+            while let u = under { if let z = u as? ZoomScroll, z.zoomScale > 1 { return false }; under = u.superview }      // a picture held closer is moved about
+            return Self.starts(v, from: g.location(in: nil).x, first: first)
+        }
+    }
+    func handleUIGestureRecognizerAction(_ g: UprightPan, context: Context) { if g.state == .began { action() } }
 }
 
 /// The gap after the bin; none on the Duo, where the bin is in the side strip.
 private struct BesideBin: ViewModifier {
     @Environment(\.sideStrip) private var strip
     func body(content: Content) -> some View { content.padding(.leading, strip ? 0 : 8) }
+}
+
+extension View {
+    /// A page of a pager: the one that leaves sinks back and dims, the one that comes rises to its place.
+    func passesBy() -> some View { modifier(PassesBy()) }
+    /// A picture of a sheet: it settles into place as it is scrolled in.
+    func settlesIn() -> some View { modifier(SettlesIn()) }
+}
+struct PassesBy: ViewModifier {
+    static let pager = "pager"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.visualEffect { [reduceMotion] c, page in
+            let away = reduceMotion || page.size.width == 0 ? 0 : min(abs(page.frame(in: .named(Self.pager)).minX / page.size.width), 1)
+            return c.scaleEffect(1 - 0.14 * away).opacity(1 - 0.55 * away)
+        }
+    }
+}
+private struct SettlesIn: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.scrollTransition(.interactive) { [reduceMotion] c, phase in
+            c.scaleEffect(phase.isIdentity || reduceMotion ? 1 : 0.9).opacity(phase.isIdentity || reduceMotion ? 1 : 0.55)
+        }
+    }
 }
