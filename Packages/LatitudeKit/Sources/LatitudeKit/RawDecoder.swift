@@ -18,8 +18,10 @@ public struct RawDecoder: Sendable {
         /// The store's layer the file is read from (.sensorRAW or .proRAW): the authority on which kind of profile applies.
         /// Nil falls back to the file's own local-tone-map flag.
         public var kind: Source? = nil
-        public init(longEdge: Int? = nil, lensCorrection: Bool = true, kind: Source? = nil) {
-            self.longEdge = longEdge; self.lensCorrection = lensCorrection; self.kind = kind
+        /// The negative's `light`: a RAW is brought to the viewfinder's brightness by it.
+        public var light: Light? = nil
+        public init(longEdge: Int? = nil, lensCorrection: Bool = true, kind: Source? = nil, light: Light? = nil) {
+            self.longEdge = longEdge; self.lensCorrection = lensCorrection; self.kind = kind; self.light = light
         }
         init(classicDecoder: Bool, longEdge: Int? = nil, lensCorrection: Bool = true) {
             self.classicDecoder = classicDecoder
@@ -102,7 +104,7 @@ public struct RawDecoder: Sendable {
     func decode(_ f: CIRAWFilter, _ options: Options) throws -> LinearImage {
         let full = try upright(f, kind: options.kind).extent.size
         guard let longEdge = options.longEdge, longEdge > 0 else {
-            return try render(upright(f, kind: options.kind), size: full, fullSize: full, wholeFrame: true)
+            return try render(upright(f, kind: options.kind, light: options.light), size: full, fullSize: full, wholeFrame: true)
         }
         let scale = CGFloat(longEdge) / max(full.width, full.height)
         let size = full.width >= full.height
@@ -110,7 +112,7 @@ public struct RawDecoder: Sendable {
             : CGSize(width: max(1, (full.width * scale).rounded()), height: CGFloat(longEdge))
         f.scaleFactor = Float(min(1, scale))            // let the decoder do the work at the smaller size
         defer { f.scaleFactor = 1 }
-        let image = try upright(f, kind: options.kind)
+        let image = try upright(f, kind: options.kind, light: options.light)
         // Clamp first so edge pixels sample real neighbours, not transparent ones, then crop back to the target.
         let fit = image.clampedToExtent()
             .transformed(by: CGAffineTransform(scaleX: size.width / image.extent.width, y: size.height / image.extent.height))
@@ -141,7 +143,7 @@ public struct RawDecoder: Sendable {
     public func decode(_ url: URL, region: CGRect, _ options: Options = .init()) throws -> LinearImage {
         let region = try Self.pixelAligned(region)     // checked before opening the file
         if let image = try processed(url) { return try decode(image, region: region) }
-        return try decode(upright(open(url, options), kind: options.kind), region: region)
+        return try decode(upright(open(url, options), kind: options.kind, light: options.light), region: region)
     }
 
     /// One tile, as above, from the upright image of a file already open. A CIImage is a recipe for pixels, not pixels:
@@ -175,6 +177,24 @@ public struct RawDecoder: Sendable {
     /// Back cameras: +0.7, whatever the file's BaselineExposure (0 to 3.9 measured). The front camera is exposed 2 to 3 stops under and
     /// says so there: its viewfinder showed that less 0.4, within half a stop on six selfies.
     static func bayerExposure(baseline: Float, isFront: Bool) -> Float { isFront ? max(0.7, baseline - 0.4) : 0.7 }
+
+    /// What brings a RAW to the brightness and contrast of `shown`, the viewfinder at the shutter in the neutral recipe.
+    /// The camera lifts its own picture by up to four stops in dim light and adds contrast, and the RAW says neither. The spread of tones
+    /// is compared, not the pixels: the two differ in framing and may be mirrored. Nil when either is all black.
+    public func light(of raw: URL, kind: Source, shown: CGImage) throws -> Light? {
+        let shown = try decode(DisplayCurveUndo.apply(to: CIImage(cgImage: shown)), .init(longEdge: 64))
+        return try Light(from: tones(decode(raw, .init(longEdge: 64, kind: kind))), to: tones(shown))
+    }
+
+    /// The stops from mid grey below which 10, 20, ... 90 % of the picture lies; empty for one with nothing above black.
+    private func tones(_ image: LinearImage) -> [Double] {
+        let t = image.texture
+        var px = [Float16](repeating: 0, count: t.width * t.height * 4)
+        px.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: t.width * 8, from: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0) }
+        let stops = stride(from: 0, to: px.count, by: 4).map { 0.2290 * Double(px[$0]) + 0.6917 * Double(px[$0 + 1]) + 0.0793 * Double(px[$0 + 2]) }
+            .filter { $0 > 1e-5 }.map { log2($0 / 0.18) }.sorted()
+        return stops.isEmpty ? [] : (1...9).map { stops[(stops.count - 1) * $0 / 10] }
+    }
 
     /// Opens the file: one CIRAWFilter with the camera's tone curve switched off; a ProRAW keeps its exposure and local tone map, a Bayer RAW gets `bayerExposure`. Its `upright` image renders any number of regions.
     func open(_ url: URL, _ options: Options = .init()) throws -> CIRAWFilter {
@@ -211,9 +231,10 @@ public struct RawDecoder: Sendable {
     }
 
     /// The filter's output, already turned upright by its orientation, moved so its extent starts at zero.
-    func upright(_ f: CIRAWFilter, kind: Source? = nil) throws -> CIImage {
+    func upright(_ f: CIRAWFilter, kind: Source? = nil, light: Light? = nil) throws -> CIImage {
         guard var image = f.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else { throw RawError.unreadable }
         if let profile = profile(for: f, kind: kind) { image = profile.apply(to: image) }   // the one place a RAW is profiled: every path goes through here
+        if let light { image = try light.apply(to: image) }
         return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 

@@ -144,6 +144,40 @@ final class RawDecoderTests: XCTestCase {
         XCTAssertGreaterThan(flat, 0.005)
         XCTAssertEqual(log2(lifted / flat), 2, accuracy: 0.1)
     }
+    /// A Bayer RAW comes out as bright as the viewfinder: the light found is the stops between them, and the develop puts them in.
+    func testTheLightBringsASensorRAWToTheViewfindersBrightness() async throws {
+        let gpu = try GPU.shared(), d = RawDecoder(gpu: gpu), u = try fixture("sensor.dng"), store = try NegativeStore(root: temporaryDirectory())
+        let developer = try Developer(gpu: gpu, store: store)
+        var n = Negative(id: UUID(), rollID: UUID(), shotAt: Date(), recipe: .neutral, layers: [.sensorRAW], processed: false, photosAssetID: nil)
+        n.recipe.film.grain = 0
+        try await store.add(n, files: [.sensorRAW: u])
+        func shown(_ stops: Double) async throws -> CGImage {
+            var r = n.recipe; r.exposure = stops
+            let t = try await developer.preview(n.id, recipe: r, longEdge: 64)
+            let ci = try XCTUnwrap(CIImage(mtlTexture: t, options: [.colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!])).oriented(.downMirrored)
+            return try XCTUnwrap(CIContext().createCGImage(ci, from: ci.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!))
+        }
+        func light(_ image: CGImage) throws -> Light { try XCTUnwrap(d.light(of: u, kind: .sensorRAW, shown: image)) }
+        let same = try await shown(0), brighter = try await shown(1.5)
+        XCTAssertEqual(try light(same).stops, 0, accuracy: 0.1); XCTAssertEqual(try light(same).contrast, 1, accuracy: 0.05)
+        XCTAssertEqual(try light(brighter).stops, 1.5, accuracy: 0.15)
+        try await store.setLight(light(brighter), for: n.id)
+        let kept = try await store.negative(n.id).light
+        XCTAssertEqual(kept, try light(brighter))
+        let lit = try await shown(0)
+        XCTAssertLessThan(try XCTUnwrap(MatchFigure.figure(live: brighter, still: lit)), 1.5)
+        XCTAssertGreaterThan(try XCTUnwrap(MatchFigure.figure(live: brighter, still: same)), 8)
+    }
+    /// Dim shots at 0.5× and 4× needed three stops, and the camera's own contrast.
+    func testTheLightMatchesBrightnessAndContrast() throws {
+        let raw = stride(from: -5.0, through: -3, by: 0.25).map { $0 }
+        let l = try XCTUnwrap(Light(from: raw, to: raw.map { ($0 + 3.5) * 1.5 }))
+        XCTAssertEqual(l.stops, 3.5, accuracy: 1e-9); XCTAssertEqual(l.contrast, 1.5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(Light(from: [-2, -2], to: [-1, -1])), Light(stops: 1))
+        XCTAssertNil(Light(from: [], to: []))
+        let old = "{\"id\":\"\(UUID())\",\"rollID\":\"\(UUID())\",\"shotAt\":0,\"light\":0.5}", n = try JSONDecoder().decode(Negative.self, from: Data(old.utf8))
+        XCTAssertEqual(n.light, Light(stops: 0.5))
+    }
     /// A ProRAW's develop adds no exposure of its own on top of the file's.
     func testTheDecoderAddsNoFixedExposure() throws {
         let u = try temporaryDirectory().appendingPathComponent("grey.dng")

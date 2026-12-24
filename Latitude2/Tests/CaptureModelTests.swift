@@ -209,6 +209,23 @@ enum ProcessedHEIF {
         ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
         return ctx.makeImage()!
     }
+    /// Selfies came out up to a stop darker than the viewfinder: the RAW's light is measured against it, before anything is developed.
+    func testARawShotTakesTheViewfindersLightBeforeItIsDeveloped() async throws {
+        let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
+        let live = grey(100), store = darkroom.store, atDevelop = OSAllocatedUnfairLock<Light?>(initialState: nil)
+        let m = CaptureModel(camera: RawStub(), darkroom: darkroom, freeSpace: { 10_000_000_000 }, measureLost: { _ in 0 }, measureLight: { _, _, _ in Light(stops: 3, contrast: 1.4) },
+                             develop: { id, _ in let light = try? await store.negative(id).light; atDevelop.withLock { $0 = light }; return live })
+        var stale: [UUID] = []
+        m.snapshot = { { live } }; m.lightSnapshot = { { live } }; m.onLight = { stale.append($0) }
+        await m.start()
+        _ = await m.fire()
+        await m.matchesSettled()
+        let kept = await store.negatives(inRoll: try XCTUnwrap(m.roll).id)
+        XCTAssertEqual(kept[0].light, Light(stops: 3, contrast: 1.4))
+        XCTAssertEqual(atDevelop.withLock { $0 }, Light(stops: 3, contrast: 1.4))
+        XCTAssertEqual(stale, [kept[0].id])
+        try await drain(m)
+    }
     func testAFireWithASnapshotKeepsTheMatchOnTheNegative() async throws {
         let darkroom = try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary())
         let live = grey(100), still = grey(140)
@@ -588,8 +605,7 @@ enum ProcessedHEIF {
         for _ in 0..<100 where lib.edits[asset] == nil { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(lib.edits[asset]?.adjustment, try recipe.encoded())
         XCTAssertEqual(lib.saved.count, 1)
-        let back = try await store.negative(shot.id)
-        XCTAssertEqual(back.photosRecipeDigest, FrameImages.digest(recipe))
+        try await waitFor("the link") { (try? await store.negative(shot.id))?.photosRecipeDigest == FrameImages.digest(recipe) }   // written just after Photos has it
     }
 
     /// The bytes a format-2 build wrote for Recipe.neutral, and the digest it stored for a frame sent to Photos.

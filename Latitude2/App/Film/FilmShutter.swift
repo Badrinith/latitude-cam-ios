@@ -219,6 +219,19 @@ struct GlassKey<Label: View>: View {
     }
 }
 
+/// Selfies kept as the viewfinder shows them (red), or as others see you. The same switch as in Settings.
+struct MirrorKey: View {
+    let deck: FilmDeck
+    @AppStorage("latitude2.mirrorSelfies", store: Preferences.defaults) private var mirrors = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        GlassKey(name: "Mirror selfies", lit: mirrors, action: { deck.feel(mirrors ? .tick : .fullStop); withAnimation(Motion.of(Film.bead, reduceMotion)) { mirrors.toggle() } }) {
+            CameraMark(.flip).rotation3DEffect(.degrees(mirrors ? 180 : 0), axis: (0, 1, 0))
+        }
+        .accessibilityValue(mirrors ? "on" : "off").accessibilityHint("On keeps selfies as you see them here. Off keeps them as others see you.")
+    }
+}
+
 /// Photographs or video: a bead of red glass between the two cameras. A tap sends it across, a slide takes it there.
 struct ModeSwitch: View {
     let deck: FilmDeck
@@ -281,6 +294,8 @@ struct FilmButton: View {
             // Filming, the ring counts the clip's minute.
             RollRing(taken: deck.films ? (deck.clips.map { $0.isRolling ? ($0.seconds % 60) * 36 / 60 + 1 : 0 } ?? 0) : taken, wind: max(deck.wind, deck.advance), scale: s).position(layout.shutter)
             if !wound, deck.lens?.front != true, deck.backs.count > 1 { LensRing(deck: deck, radius: layout.lensRadius).position(layout.shutter).transition(.opacity) }
+            // The front camera has no lenses to choose from: its Mirror stands in their place. Clips are never kept mirrored.
+            if !wound, !deck.films, deck.lens?.front == true { MirrorKey(deck: deck).position(layout.mirror).transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity)) }
             ZStack {
                 ShutterKey(model: controls).accessibilityHidden(wound)
                 if wound {

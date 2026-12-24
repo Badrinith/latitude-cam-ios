@@ -38,6 +38,8 @@ struct FilmLayout: Equatable {
     /// From one frame to the next.
     var travel: CGSize { turn == 0 ? CGSize(width: band.width, height: 0) : CGSize(width: 0, height: band.height + 40) }
     var lensRadius: CGFloat { (isColumn ? 83 : 89) * scale }
+    /// The selfie camera's Mirror, where the topmost lens stands for the others.
+    var mirror: CGPoint { CGPoint(x: shutter.x, y: shutter.y - lensRadius) }
     /// How far the film drops towards the button when its edge closes up in Auto.
     var drop: CGFloat { isColumn ? 0 : (breadth - Self.slim) * 0.42 }
 

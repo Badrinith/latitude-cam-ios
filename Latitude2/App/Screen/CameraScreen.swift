@@ -460,6 +460,11 @@ struct CameraScreen: View {
             let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0))
             return { await request.value().flatMap { mirrored ? $0.unmirrored : $0 } }
         }
+        capture.lightSnapshot = { [renderer, weak controls] in
+            let request = renderer.requestSnapshot(timeout: ViewfinderRenderer.snapshotTimeout(shutter: controls?.shutterSeconds ?? 0), longEdge: 64, recipe: .neutral)
+            return { await request.value() }
+        }
+        capture.onLight = { [images] in await images?.forget($0) }
         // The new frame on the film, wound past as it is taken.
         capture.previewSnapshot = { [renderer, weak controls] in
             let mirrored = isSelfie() && !Preferences.mirrorSelfies

@@ -15,8 +15,8 @@ final class PreferencesTests: XCTestCase {
         XCTAssertFalse(Preferences.keepDepth)
         Preferences.keepDepth = true; XCTAssertTrue(Preferences.keepDepth)
     }
-    func testHDROnScreenIsOnByDefault() {
-        XCTAssertTrue(Preferences.hdrOnScreen)
+    func testHDROnScreenIsOffByDefaultSoThePhotoLooksAsTheViewfinderDid() {
+        XCTAssertFalse(Preferences.hdrOnScreen)
     }
     func testHDROnScreenIsKept() {
         Preferences.hdrOnScreen = false; XCTAssertFalse(Preferences.hdrOnScreen)

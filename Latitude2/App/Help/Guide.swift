@@ -31,7 +31,7 @@ enum Guide {
                   steps: ["Pull the film up and tap Timer. Choose 3 or 10 seconds.", "Tap Bracket and choose ±1 or ±2.", "Press the shutter. The bracket takes a darker, a normal and a lighter frame."],
                   tip: "Press the shutter again to stop the countdown.", demo: .timer),
             Topic(title: "Lenses, macro and selfies", mark: .flower, line: "Every lens stands round the shutter.",
-                  steps: ["Tap a lens, from .5× to the longest this iPhone has.", "Slide along them for anything in between.", "Tap the flower for Macro, a few centimetres away.", "Tap the two arrows for the front camera, and again to come back.", "To keep selfies as you see them, turn on Mirror selfies in Settings, under Controls."],
+                  steps: ["Tap a lens, from .5× to the longest this iPhone has.", "Slide along them for anything in between.", "Tap the flower for Macro, a few centimetres away.", "Tap the two arrows for the front camera, and again to come back.", "For a selfie, tap Mirror over the shutter. Red keeps it as you see it, clear keeps it as others see you."],
                   tip: "Where a zoom has no RAW, the processed photo is kept instead.", demo: .lens),
             Topic(title: "Helpers on the picture", mark: .grid, line: "Aids you can see and the photo never keeps.",
                   steps: ["Pull the film up to see all the controls.", "Tap Grid for thirds and a level. The level turns red when you are straight.", "Tap Histogram for the spread of light, or Print for live data on the film’s edge.", "Tap Clipping for stripes on what is too bright, and Peaking for edges on what is sharp."],

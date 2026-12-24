@@ -68,6 +68,7 @@ final class SettingsScreenTests: XCTestCase {
         let saved = Preferences.defaults
         Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!; defer { Preferences.defaults = saved }
 
+        Preferences.hdrOnScreen = true
         struct Host: View { @State var on = true; var body: some View { DisplayPage(on: $on) } }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 900))
         window.rootViewController = UIHostingController(rootView: Host())
@@ -86,7 +87,7 @@ final class SettingsScreenTests: XCTestCase {
         }
         let toggle = try XCTUnwrap(elements().first { $0.label == "HDR on screen" })
         XCTAssertGreaterThanOrEqual(toggle.frame.height, 44); XCTAssertGreaterThanOrEqual(toggle.frame.width, 44)
-        XCTAssertTrue(elements().contains { $0.label == "Bright highlights in the editor and viewfinder shine brighter, as they will in an HDR export. Off uses less battery." })
+        XCTAssertTrue(elements().contains { $0.label == "Highlights in the editor and viewfinder shine brighter than in the saved photo, as they will in an HDR export. Off shows the photo as it is saved." })
         XCTAssertTrue(toggle.object.accessibilityActivate())
         _ = elements()
         XCTAssertFalse(Preferences.hdrOnScreen)

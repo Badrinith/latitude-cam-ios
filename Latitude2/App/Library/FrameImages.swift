@@ -240,7 +240,8 @@ actor FrameImages {
         guard let texture = try? await developer.preview(id, recipe: recipe, source: source, longEdge: longEdge, mattes: mattes),
               let img = Self.cgImage(texture, context) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
-        guard let k, (try? await store.negative(id)) != nil else { return img }
+        // Nor may one whose light was written meanwhile keep the picture made without it.
+        guard let k, let now = try? await store.negative(id), now.light == n.light else { return img }
         write(img, k)
         if inMemory { remember(img, k) }
         return img

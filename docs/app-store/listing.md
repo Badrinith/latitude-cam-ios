@@ -12,10 +12,10 @@ Film-Prograph                  (13)
 Primary: Photo & Video. Secondary: none.
 
 ## Age rating
-4+. Every questionnaire answer is None or No: there is no web access, no user-generated content shared with others, and no purchases.
+4+. Every questionnaire answer is None or No: there is no web access, no user-generated content shared with others, and no in-app purchases.
 
 ## Price
-Free, with no in-app purchases (the code uses StoreKit only to ask for a rating).
+Paid once: US$9.99, the other countries' prices made from it by App Store Connect. No subscription and no in-app purchases (the code uses StoreKit only to ask for a rating). Whoever downloaded the free 1.0.0 keeps the app and gets 2.0 for nothing. Leave the figure out of the texts below: it differs by country.
 
 ## Promotional text (170 max, can change without a new build)
 Load a film and see it on the scene before you shoot, in photos and in 4K video. Twenty-four looks of our own, real manual controls, and nothing leaves your iPhone.
@@ -43,6 +43,9 @@ Pick a tool, turn the dial. Light, curves, colour, grading, detail, crop, halati
 
 MADE FOR IPHONE DUO
 Stand it half open like a laptop, or open it flat for a bigger picture. Held sideways, the controls stand in a column at your thumb. The front screen can show people how they look.
+
+PAY ONCE
+One payment, and everything is yours. No subscription, and nothing more to buy in the app.
 
 PRIVATE BY DESIGN
 No account, no ads, no analytics, no tracking, and no internet connection. Adding your location is off until you turn it on. Your photos and video stay on your iPhone and in Apple Photos.
