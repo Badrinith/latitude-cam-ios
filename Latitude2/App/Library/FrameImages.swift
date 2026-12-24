@@ -6,14 +6,18 @@ import LatitudeKit
 import Metal
 import UniformTypeIdentifiers
 
-/// Developed pictures of stored negatives for the screen: one develop at a time, kept in memory (about 200 MB at most) and on disk.
+/// Developed pictures of stored negatives for the screen: one develop at a time, the largest first, kept in memory (about 200 MB at most) and on disk.
 actor FrameImages {
     private let developer: Developer, store: NegativeStore, folder: URL, memoryLimit: Int, matteMaker: MatteMaker?
     private let profileKey: String
     // The texture already holds display-encoded P3, so Core Image must not convert or re-encode it.
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
     private var memory: [String: CGImage] = [:], order: [String] = [], held = 0
-    private var tail: Task<Void, Never>?
+    /// Those waiting to develop. The page being looked at asks for the largest picture, so it goes before the small ones round it.
+    private var developing = false, waiting: [(edge: Int, go: CheckedContinuation<Void, Never>)] = []
+    /// The names of the pictures on disk, without their extension, by frame; read once, at the first need.
+    private lazy var onDisk: [String: Set<String>] = Dictionary(grouping: ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+        .filter { $0.hasSuffix(".heic") }.map { String($0.dropLast(5)) }) { String($0.prefix(36)) }.mapValues { Set($0) }
     /// Test hook: how many develops have run.
     private(set) var developsRun = 0
     /// Test hook: images held in memory.
@@ -41,10 +45,48 @@ actor FrameImages {
         Self.digest(recipe).map { "\(id.uuidString)-\(longEdge)-\($0)-d\(Self.developVersion)-\(source.rawValue)\(profileKey)" }
     }
 
-    /// The largest picture of this look already in memory: something to show at once while a finer one is made.
+    /// The largest picture of this look already made, in memory or else on disk: something to show at once while a finer one is made.
     func inHand(_ id: UUID, recipe: Recipe, source: Source) -> CGImage? {
-        guard let look = key(id, 0, recipe, source)?.dropFirst("\(id.uuidString)-0".count) else { return nil }
-        return memory.filter { $0.key.hasPrefix(id.uuidString) && $0.key.hasSuffix(look) }.values.max { $0.width < $1.width }
+        guard let k = key(id, 0, recipe, source) else { return nil }
+        if let k = same(k, in: memory.keys).last { return memory[k.name] }
+        return same(k, in: onDisk[id.uuidString] ?? []).last.flatMap { read($0.name) }
+    }
+
+    /// The names that differ from `key` only in the size, smallest first.
+    private func same(_ key: String, in names: some Sequence<String>) -> [(edge: Int, name: String)] {
+        let id = key.prefix(37), look = key.dropFirst(37).drop { $0 != "-" }
+        return names.compactMap { n in
+            guard n.hasPrefix(id), n.hasSuffix(look), let edge = Int(n.dropFirst(37).dropLast(look.count)) else { return nil }
+            return (edge, n)
+        }.sorted { $0.edge < $1.edge }
+    }
+
+    /// `edge`: made smaller, to that long edge at most.
+    private func read(_ k: String, edge: Int? = nil) -> CGImage? {
+        guard let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil) else { return nil }
+        guard let edge else { return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: edge,
+                                                            kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    }
+
+    /// The picture without developing: as it was made before, or from a larger one of the same look.
+    private func made(_ k: String, _ id: UUID, _ longEdge: Int, _ inMemory: Bool) -> CGImage? {
+        if let hit = memory[k] { return hit }
+        guard let names = onDisk[id.uuidString] else { return nil }
+        if names.contains(k), let img = read(k) {
+            if inMemory { remember(img, k) }
+            return img
+        }
+        guard let larger = same(k, in: names).first(where: { $0.edge > longEdge }), let img = read(larger.name, edge: longEdge) else { return nil }
+        write(img, k)
+        if inMemory { remember(img, k) }
+        return img
+    }
+
+    private func write(_ img: CGImage, _ k: String) {
+        guard let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        if CGImageDestinationFinalize(dest) { onDisk[String(k.prefix(36)), default: []].insert(k) } else { try? FileManager.default.removeItem(at: file(k)) }
     }
 
     /// "" for an empty list (keys stay as they were); else `tag` and the FNV-1a 64 of the list's sorted-keys JSON (never `hashValue`, which is seeded per launch).
@@ -149,15 +191,25 @@ actor FrameImages {
     func image(_ id: UUID, recipe: Recipe, source: Source? = nil, longEdge: Int, inMemory: Bool = true) async -> CGImage? {
         guard let source = await resolve(source, id) else { return nil }
         let k = key(id, longEdge, recipe, source)
-        if let k, let hit = memory[k] { return hit }
-        let previous = tail
-        let work = Task { () -> CGImage? in
-            await previous?.value
-            return await self.load(id, recipe, source, longEdge, k, inMemory)
+        if let k, let img = made(k, id, longEdge, inMemory) { return img }
+        if developing { await withCheckedContinuation { waiting.append((longEdge, $0)) } }
+        developing = true
+        defer {
+            if let next = waiting.indices.max(by: { waiting[$0].edge < waiting[$1].edge }) { waiting.remove(at: next).go.resume() } else { developing = false }
         }
-        tail = Task { _ = await work.value }
+        // A ProRAW takes most of a second at any size, so it is developed once, for a page, and the smaller ones are made from that.
+        if source == .proRAW, longEdge > 32, longEdge < Self.page { _ = await load(id, recipe, source, Self.page, key(id, Self.page, recipe, source), false) }
         // A cell scrolled away cancels its wait; its develop is then skipped if it has not started.
-        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        return await load(id, recipe, source, longEdge, k, inMemory)
+    }
+
+    /// The long edge of a page filling the largest iPhone.
+    static let page = 2880
+
+    /// Makes a photo's page ahead of need, so that opening it, or the roll it is in, waits for no develop.
+    func prepare(_ id: UUID) async {
+        guard let n = try? await store.negative(id), let k = key(id, Self.page, n.recipe, Source.chosen(for: n)), onDisk[id.uuidString]?.contains(k) != true else { return }
+        _ = await image(id, recipe: n.recipe, source: Source.chosen(for: n), longEdge: Self.page, inMemory: false)
     }
 
     private func resolve(_ source: Source?, _ id: UUID) async -> Source? {
@@ -168,9 +220,7 @@ actor FrameImages {
     func forget(_ id: UUID) {
         let prefix = id.uuidString + "-"
         for k in memory.keys where k.hasPrefix(prefix) { drop(k) }
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where f.hasPrefix(prefix) {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(f))
-        }
+        for k in onDisk.removeValue(forKey: id.uuidString) ?? [] { try? FileManager.default.removeItem(at: file(k)) }
     }
 
     /// The long edge, in pixels, of the picture the frame develops to, its saved crop applied; nil when it cannot be read.
@@ -180,11 +230,7 @@ actor FrameImages {
     }
 
     private func load(_ id: UUID, _ recipe: Recipe, _ source: Source, _ longEdge: Int, _ k: String?, _ inMemory: Bool) async -> CGImage? {
-        if let k, let hit = memory[k] { return hit }
-        if let k, let src = CGImageSourceCreateWithURL(file(k) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
-            if inMemory { remember(img, k) }
-            return img
-        }
+        if let k, let img = made(k, id, longEdge, inMemory) { return img }     // another wait may have made it
         guard !Task.isCancelled, let n = try? await store.negative(id) else { return nil }
         developsRun += 1
         // Free for a look without Subject or Depth masks; with one, Vision runs once per look, long edge and source, as the picture is then cached on disk.
@@ -194,10 +240,7 @@ actor FrameImages {
               let img = Self.cgImage(texture, context) else { return nil }
         // A frame deleted during its develop must not come back into the cache.
         guard let k, (try? await store.negative(id)) != nil else { return img }
-        if let dest = CGImageDestinationCreateWithURL(file(k) as CFURL, UTType.heic.identifier as CFString, 1, nil) {
-            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
-            if !CGImageDestinationFinalize(dest) { try? FileManager.default.removeItem(at: file(k)) }
-        }
+        write(img, k)
         if inMemory { remember(img, k) }
         return img
     }

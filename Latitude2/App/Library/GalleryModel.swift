@@ -95,17 +95,17 @@ struct GalleryRoll: Identifiable, Equatable {
             if !roll.imported { number += 1 }     // import rolls take no camera roll number; an empty camera roll still does
             guard !frames.isEmpty else { continue }
             built.append(GalleryRoll(roll: roll, number: roll.imported ? 0 : number, frames: frames,
-                                     bytes: await darkroom.store.bytes(inRoll: roll.id),
+                                     bytes: await darkroom.store.bytes(of: frames),
                                      dateText: dates.string(from: roll.startedAt),
                                      importTitle: roll.imported ? importTitle(roll.startedAt) : nil))
         }
-        let linked = negatives.compactMap(\.photosAssetID)
-        let present = await darkroom.library.existing(linked)
         guard mine == generation, leaving == 0 else { return }     // a newer load is under way, or one follows the landing, and wins
         rolls = built.reversed()
         inCamera = known.last { !$0.imported }?.id
-        inPhotosIDs = present
         loaded = true
+        // Photos may take its time to answer: the rolls are not kept waiting for it.
+        let present = await darkroom.library.existing(negatives.compactMap(\.photosAssetID))
+        if mine == generation { inPhotosIDs = present }
     }
 
     /// "Imported 13 Dec", with the year when it is not this one.

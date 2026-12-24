@@ -181,6 +181,12 @@ struct CameraScreen: View {
             if let capture, capture.quick != nil,
                AppReview.photoKept(saving: capture.firing || capture.developing > 0 || controls?.isCapturing == true) { requestReview() }
         }
+        // What was just shot is developed once the shooting pauses, so the gallery opens on it at once; the next press calls it off.
+        .task(id: capture?.quick?.id) {
+            guard capture?.quick != nil, let images, let deck else { return }
+            try? await Task.sleep(for: .seconds(2))
+            for f in deck.frames.suffix(6).reversed() where !Task.isCancelled && !deck.films { await images.prepare(f.id) }
+        }
         // The camera stops while a page is over it, and the page turns with the phone.
         .onChange(of: cover != nil) { _, up in
             OrientationPolicy.pageIsUp = up
