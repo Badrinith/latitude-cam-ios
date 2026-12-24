@@ -189,7 +189,7 @@ Export can leave the place out of a copy.
 Things grow when you open them and go back where they were.
 
 1. Tap a roll, a photo or a clip. It grows to fill the screen.
-2. Tap the arrow, or swipe down or in from the left, to go back a page. Tap the camera to go all the way.
+2. Tap the arrow, or swipe down, to go back a page. Swipe left on a roll, or past the last photo, for the camera.
 3. Pinch a photo to look closer. Tap it to clear the controls away.
 4. Leave an editor with its cross or its tick. A swipe never closes one, so no work is lost.
 

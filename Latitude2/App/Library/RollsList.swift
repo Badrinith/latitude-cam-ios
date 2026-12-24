@@ -52,6 +52,7 @@ struct RollsList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .swipesToCamera(!selecting, first: true)
         .onScrollPhaseChange { _, new in if new == .interacting { importModel.clearResult() } }
         .sheet(isPresented: $picking) {
             PhotoPicker(onFinish: { picking = false }) { picks, folder in

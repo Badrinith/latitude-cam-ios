@@ -509,14 +509,14 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     private(set) var isMacro = false
     /// Counts the changes of lens, for what must start again with each.
     private(set) var lensTurns = 0
-    /// How many times nearer the last lens taken is, where that is another camera's picture; 1 where the camera zooms by itself.
-    private(set) var nearer = 1.0
+    /// How many times nearer the last lens taken is, where that is another camera's picture; nil where the camera zooms by itself or is turned round.
+    private(set) var nearer: Double?
     var backs: [Lens] { Lens.sorted(camera?.lenses ?? []).filter { !$0.front } }
     /// The widest the camera a clip is filmed with can show; nil on the front.
     private var leastWhileRolling: Double? { camera.flatMap { c in backs.first { $0.crop == 1 && $0.device == c.runs }?.zoom } }
     var hasMacro: Bool { camera?.macro != nil }
 
-    func readLens() { lens = camera?.lens; zoom = lens?.zoom ?? 1; isMacro = false; lensTurns += 1; clips?.look() }
+    func readLens() { lens = camera?.lens; zoom = lens?.zoom ?? 1; isMacro = false; nearer = nil; lensTurns += 1; clips?.look() }
     func choose(_ l: Lens) {
         guard let camera, isMacro || l != lens || zoom != l.zoom else { return }
         // A clip is one camera's from end to end: another lens is reached by zooming in, or not at all.
@@ -526,7 +526,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
             return move(Film.bead) { zoom(to: l.zoom, settled: true) }
         }
         feel(.fullStop)
-        nearer = l.front || lens?.front != false || l.device == lens?.device ? 1 : l.zoom / zoom
+        nearer = l.front || lens?.front != false || l.device == lens?.device ? nil : l.zoom / zoom
         camera.choose(l); clips?.look()
         move(Film.bead) { isMacro = l == camera.macro; lens = l; zoom = l.zoom; lensTurns += 1 }
     }
@@ -547,7 +547,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         isMacro = false; zoom = z
         camera.zoom(to: z, settled: settled); clips?.look()
         if lens != camera.lens { lens = camera.lens }
-        if settled { nearer = 1; lensTurns += 1 }
+        if settled { nearer = nil; lensTurns += 1 }
     }
     static func written(_ z: Double) -> String {
         let t = (z * 10).rounded() / 10

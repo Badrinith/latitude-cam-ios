@@ -814,11 +814,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
 
     /// A dim room must not halve the frame rate: hold 30 frames a second when the format allows it.
     /// A lens that is a crop of its camera (the main's 2×, the telephoto's 8×) zooms the camera; any other sets it back to 1.
-    /// `eased`, it zooms there in a quarter of a second; a finger that slides meanwhile takes over.
+    /// `eased`, it zooms there in 0.4 s; a finger that slides meanwhile takes over.
     private func crop(_ factor: Double, on camera: AVCaptureDevice, eased: Bool = false) {
         guard (try? camera.lockForConfiguration()) != nil else { return log.error("The camera's zoom could not be set") }
         let zoom = min(max(CGFloat(factor) * zoomBase, 1), camera.activeFormat.videoMaxZoomFactor)   // zoomBase: the depth camera's wide
-        if eased, zoom != camera.videoZoomFactor { camera.ramp(toVideoZoomFactor: zoom, withRate: Float(4 * abs(log2(zoom / camera.videoZoomFactor)))) }
+        if eased, zoom != camera.videoZoomFactor { camera.ramp(toVideoZoomFactor: zoom, withRate: Float(2.5 * abs(log2(zoom / camera.videoZoomFactor)))) }
         else { camera.videoZoomFactor = zoom }
         if camera.isAutoFocusRangeRestrictionSupported { camera.autoFocusRangeRestriction = isNear ? .near : .none }
         camera.unlockForConfiguration()

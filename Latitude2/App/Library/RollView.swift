@@ -28,6 +28,7 @@ struct RollView: View {
             if let roll { sheet(roll) }
         }
         .scrollIndicators(.hidden)
+        .swipesToCamera(!selecting)
         .safeAreaInset(edge: .bottom) { if let roll { keys(roll) } }     // under the pane sheets, so they cover it
         .background(GalleryStyle.background)
         .background { RightPaneReader(right: $right) }

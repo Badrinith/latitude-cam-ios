@@ -74,6 +74,7 @@ struct FrameViewer: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .coordinateSpace(.named(PassesBy.pager))
             .id(pager).transition(.asymmetric(insertion: .opacity, removal: .identity))
+            .swipesToCamera(current == frames.last?.id && going == nil)
             .frame(maxHeight: .infinity)
             .roomOf(bin)
             .opens("editing")
@@ -425,7 +426,7 @@ final class ZoomScroll: UIScrollView, UIScrollViewDelegate {
     }
 }
 
-/// A finger that goes up or down, which starts only when `starts` lets its speed. The page's own swipe down to go back waits for it.
+/// A finger going one way, which starts only when `starts` lets its speed. The page's own swipe down to go back waits for it.
 final class UprightPan: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     var starts: (CGPoint) -> Bool = { _ in false }
     override init(target: Any?, action: Selector?) { super.init(target: target, action: action); delegate = self }
@@ -443,6 +444,33 @@ struct PutsAway: UIGestureRecognizerRepresentable {
         return pan
     }
     func handleUIGestureRecognizerAction(_ g: UprightPan, context: Context) { if g.state == .began { action?() } }
+}
+
+extension View {
+    /// The camera lies after the last picture, as on the film: a swipe left goes there. On the gallery's `first` page a swipe right does too, as back.
+    func swipesToCamera(_ on: Bool = true, first: Bool = false) -> some View { modifier(SwipesToCamera(on: on, first: first)) }
+}
+private struct SwipesToCamera: ViewModifier {
+    let on: Bool, first: Bool
+    @Environment(\.toCamera) private var toCamera
+    func body(content: Content) -> some View { content.gesture(ToCamera(on: on && toCamera != nil, first: first) { toCamera?() }) }
+}
+struct ToCamera: UIGestureRecognizerRepresentable {
+    let on: Bool, first: Bool, action: () -> Void
+    /// `x`: where the finger is. The screen's left edge stays the system's, whose page follows the finger.
+    static func starts(_ v: CGPoint, from x: CGFloat, first: Bool) -> Bool { abs(v.x) > 1.5 * abs(v.y) && (v.x < 0 || first && x > 40) }
+
+    func makeUIGestureRecognizer(context: Context) -> UprightPan { UprightPan(target: nil, action: nil) }
+    func updateUIGestureRecognizer(_ g: UprightPan, context: Context) {
+        g.starts = { [weak g, on, first] v in
+            guard on, let g, let view = g.view else { return false }
+            let at = g.location(in: view)
+            var under = view.hitTest(at, with: nil)
+            while let u = under { if let z = u as? ZoomScroll, z.zoomScale > 1 { return false }; under = u.superview }      // a picture held closer is moved about
+            return Self.starts(v, from: g.location(in: nil).x, first: first)
+        }
+    }
+    func handleUIGestureRecognizerAction(_ g: UprightPan, context: Context) { if g.state == .began { action() } }
 }
 
 /// The gap after the bin; none on the Duo, where the bin is in the side strip.

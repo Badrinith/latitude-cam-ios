@@ -3,6 +3,13 @@ import LatitudeKit
 @testable import Latitude2
 
 final class FrameViewerTests: XCTestCase {
+    func testASwipeLeftGoesToTheCameraAndOneRightOnlyFromTheFirstPage() {
+        XCTAssertTrue(ToCamera.starts(CGPoint(x: -900, y: 200), from: 300, first: false))
+        XCTAssertFalse(ToCamera.starts(CGPoint(x: -300, y: 900), from: 300, first: true))     // the page scrolls
+        XCTAssertFalse(ToCamera.starts(CGPoint(x: 900, y: 0), from: 300, first: false))       // the photo before
+        XCTAssertTrue(ToCamera.starts(CGPoint(x: 900, y: 0), from: 300, first: true))
+        XCTAssertFalse(ToCamera.starts(CGPoint(x: 900, y: 0), from: 5, first: true))          // the system's own, from the edge
+    }
     func testASwipeUpBringsTheInfoAndOneDownPutsItAwayButNeverASidewaysOne() {
         XCTAssertTrue(UprightPan.starts(CGPoint(x: 100, y: -900), isTold: false))
         XCTAssertFalse(UprightPan.starts(CGPoint(x: 100, y: 900), isTold: false))      // down with no info out goes back a page

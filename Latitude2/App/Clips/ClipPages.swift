@@ -88,6 +88,7 @@ struct ClipViewer: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .coordinateSpace(.named(PassesBy.pager))
             .id(pager).transition(.asymmetric(insertion: .opacity, removal: .identity))
+            .swipesToCamera(current == model.clips.last?.id && bin.leaving == nil)
             .roomOf(bin)
             .opens("editing")
             .overlay {
