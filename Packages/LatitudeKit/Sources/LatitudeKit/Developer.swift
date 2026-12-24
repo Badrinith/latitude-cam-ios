@@ -81,7 +81,7 @@ public struct Developer: Sendable {
         guard longEdge > 0 else { throw RawError.outOfBounds }    // the decoder would read <= 0 as full size
         let url = try await store.url(for: source.layer, of: id)
         let negative = try await store.negative(id), stamp = StampDate(negative.shotAt)
-        let options = RawDecoder.Options(longEdge: longEdge, lensCorrection: lensCorrection, kind: source, light: negative.light ?? 0)
+        let options = RawDecoder.Options(longEdge: longEdge, lensCorrection: lensCorrection, kind: source, light: negative.light)
         // Core Image leaves ~27 MB per RAW until an autorelease pool drains, and async tasks never drain one.
         return try autoreleasepool {
             if let image = try decoder.processed(url) {
@@ -150,9 +150,9 @@ public struct Developer: Sendable {
                 if checkWholeFrame { _ = try decoder.decode(image, .init(longEdge: 256)) }
                 return DevelopSession(image: image, recipe: recipe, asShot: .d65, seed: Self.seed(for: id), stamp: stamp, mattes: mattes, display: display, decoder: decoder, graph: graph)
             }
-            let f = try decoder.open(url, .init(lensCorrection: recipe.optics.lensCorrection, light: negative.light ?? 0))
+            let f = try decoder.open(url, .init(lensCorrection: recipe.optics.lensCorrection))
             if checkWholeFrame { _ = try decoder.decode(f, .init(longEdge: 256, kind: source)) }
-            return DevelopSession(image: try decoder.upright(f, kind: source), recipe: recipe, asShot: decoder.asShot(f), seed: Self.seed(for: id),
+            return DevelopSession(image: try decoder.upright(f, kind: source, light: negative.light), recipe: recipe, asShot: decoder.asShot(f), seed: Self.seed(for: id),
                                   stamp: stamp, mattes: mattes, display: display, decoder: decoder, graph: graph)
         }
     }

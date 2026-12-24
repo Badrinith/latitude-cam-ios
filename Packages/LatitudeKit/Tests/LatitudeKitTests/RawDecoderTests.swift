@@ -157,16 +157,26 @@ final class RawDecoderTests: XCTestCase {
             let ci = try XCTUnwrap(CIImage(mtlTexture: t, options: [.colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!])).oriented(.downMirrored)
             return try XCTUnwrap(CIContext().createCGImage(ci, from: ci.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!))
         }
-        let same = try await shown(0), brighter = try await shown(0.7)
-        XCTAssertEqual(try XCTUnwrap(d.light(of: u, shown: same)), 0, accuracy: 0.1)
-        let light = try XCTUnwrap(d.light(of: u, shown: brighter))
-        XCTAssertEqual(light, 0.7, accuracy: 0.1)
-        try await store.setLight(light, for: n.id)
+        func light(_ image: CGImage) throws -> Light { try XCTUnwrap(d.light(of: u, kind: .sensorRAW, shown: image)) }
+        let same = try await shown(0), brighter = try await shown(1.5)
+        XCTAssertEqual(try light(same).stops, 0, accuracy: 0.1); XCTAssertEqual(try light(same).contrast, 1, accuracy: 0.05)
+        XCTAssertEqual(try light(brighter).stops, 1.5, accuracy: 0.15)
+        try await store.setLight(light(brighter), for: n.id)
         let kept = try await store.negative(n.id).light
-        XCTAssertEqual(kept, light)
-        XCTAssertEqual(try d.open(u, .init(light: light)).exposure - d.open(u).exposure, Float(light), accuracy: 0.001)
+        XCTAssertEqual(kept, try light(brighter))
         let lit = try await shown(0)
-        XCTAssertEqual(try XCTUnwrap(d.light(of: u, shown: lit)), 0.7, accuracy: 0.1)
+        XCTAssertLessThan(try XCTUnwrap(MatchFigure.figure(live: brighter, still: lit)), 1.5)
+        XCTAssertGreaterThan(try XCTUnwrap(MatchFigure.figure(live: brighter, still: same)), 8)
+    }
+    /// Dim shots at 0.5× and 4× needed three stops, and the camera's own contrast.
+    func testTheLightMatchesBrightnessAndContrast() throws {
+        let raw = stride(from: -5.0, through: -3, by: 0.25).map { $0 }
+        let l = try XCTUnwrap(Light(from: raw, to: raw.map { ($0 + 3.5) * 1.5 }))
+        XCTAssertEqual(l.stops, 3.5, accuracy: 1e-9); XCTAssertEqual(l.contrast, 1.5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(Light(from: [-2, -2], to: [-1, -1])), Light(stops: 1))
+        XCTAssertNil(Light(from: [], to: []))
+        let old = "{\"id\":\"\(UUID())\",\"rollID\":\"\(UUID())\",\"shotAt\":0,\"light\":0.5}", n = try JSONDecoder().decode(Negative.self, from: Data(old.utf8))
+        XCTAssertEqual(n.light, Light(stops: 0.5))
     }
     /// A ProRAW's develop adds no exposure of its own on top of the file's.
     func testTheDecoderAddsNoFixedExposure() throws {

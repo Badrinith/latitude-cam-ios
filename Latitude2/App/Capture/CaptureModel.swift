@@ -62,7 +62,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     /// The viewfinder as it is at the shutter, taken as it fires, to compare with the developed still; set by the screen.
     /// Returns at once with a way to wait for the picture, which may come later or never (nil): the shutter never waits for it.
     @ObservationIgnored var snapshot: (@MainActor () -> (@Sendable () async -> CGImage?))?
-    /// Like `snapshot`, but in the neutral recipe: what a sensor RAW's brightness is set from, as its file does not say how bright the viewfinder was.
+    /// Like `snapshot`, but in the neutral recipe: what a RAW's brightness is set from, as its file does not say how bright the viewfinder was.
     @ObservationIgnored var lightSnapshot: (@MainActor () -> (@Sendable () async -> CGImage?))?
     /// A shot's `light` was written after it was kept: a picture of it developed before that is stale.
     @ObservationIgnored var onLight: (@MainActor (UUID) async -> Void)?
@@ -93,8 +93,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     @ObservationIgnored private let now: @Sendable () -> Date
     /// The share of a RAW's pixels that clipped; nil when it cannot be read.
     @ObservationIgnored private let measureLost: @Sendable (URL) async -> Double?
-    /// The stops that bring a sensor RAW to the viewfinder's brightness; nil when either cannot be read.
-    @ObservationIgnored private let measureLight: @Sendable (URL, CGImage) async -> Double?
+    /// What brings a RAW to the viewfinder's brightness; nil when either cannot be read.
+    @ObservationIgnored private let measureLight: @Sendable (URL, Source, CGImage) async -> Light?
     /// The shot's negative developed at a long edge of 32 with the given look; nil when it cannot be.
     @ObservationIgnored private let develop32: @Sendable (UUID, Recipe) async -> CGImage?
     @ObservationIgnored private var newestMatch: UUID?   // the shot whose match may be shown; an older shot finishing late is not
@@ -112,7 +112,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     init(camera: StillCamera, darkroom: Darkroom,
          freeSpace: @escaping @Sendable () -> Int64, now: @escaping @Sendable () -> Date = Date.init,
          measureLost: (@Sendable (URL) async -> Double?)? = nil,
-         measureLight: @escaping @Sendable (URL, CGImage) async -> Double? = { try? decoder?.light(of: $0, shown: $1) },
+         measureLight: @escaping @Sendable (URL, Source, CGImage) async -> Light? = { try? decoder?.light(of: $0, kind: $1, shown: $2) },
          develop: (@Sendable (UUID, Recipe) async -> CGImage?)? = nil) {
         self.camera = camera; self.darkroom = darkroom
         self.freeSpace = freeSpace; self.now = now
@@ -228,7 +228,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
-        if still.files[.sensorRAW] != nil { measure(n.id, file: .sensorRAW, bins: liveBins, lit: lit) }   // whatever Photos says
+        if !n.processed { measure(n.id, source: Source.best(for: n), bins: liveBins, lit: lit) }   // whatever Photos says
         if let live { match(n, live: live) }
         if let picture = bigger ?? live { showQuick(n, live: picture) }
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
@@ -268,17 +268,17 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
 
     /// Reads the RAW's brightness against the viewfinder's and its lost highlights in the background and keeps them on the negative; the live meter's limit moves a third of the way
     /// to what they say. Independent of Photos: a frame the library refuses is measured too.
-    private func measure(_ id: UUID, file layer: Layer, bins: [Float]?, lit: (@Sendable () async -> CGImage?)?) {
+    private func measure(_ id: UUID, source: Source, bins: [Float]?, lit: (@Sendable () async -> CGImage?)?) {
         let before = measureTail
         // Chained on the one before, so a burst decodes one frame at a time, in shot order.
         measureTail = Task { [store, measureLost, measureLight, log] in
             await before?.value
-            guard let url = try? await store.url(for: layer, of: id) else { return }
-            if let shown = await lit?(), let light = await measureLight(url, shown) {
+            guard let url = try? await store.url(for: source.layer, of: id) else { return }
+            if let shown = await lit?(), let light = await measureLight(url, source, shown) {
                 do { try await store.setLight(light, for: id); await onLight?(id) }
                 catch { log.error("the light of \(id, privacy: .public) was not written: \(error, privacy: .public)") }
             }
-            guard let lost = await measureLost(url) else { return }
+            guard source == .sensorRAW, let lost = await measureLost(url) else { return }
             do { try await store.setLost(lost, for: id) } catch { log.error("lost highlights of \(id, privacy: .public) were not written: \(error, privacy: .public)") }
             // Bins are centred on their stop, so the lowest bin's lower edge is half a bin below it.
             guard let bins, let measured = Highlights.limit(bins: bins.map(Double.init), lowestStop: MeterReading.lowestStop - 0.125,
