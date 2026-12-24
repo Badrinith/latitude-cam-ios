@@ -99,15 +99,14 @@ enum ProcessedHEIF {
         let m = CaptureModel(camera: camera, darkroom: try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
                                                                     library: MemoryPhotoLibrary(access: .refused)),
                              freeSpace: { 10_000_000_000 }, measureLost: { _ in nil })
-        XCTAssertTrue(m.keepDepth)
-        XCTAssertEqual(camera.wanted, [false])       // RAW until changed
+        XCTAssertFalse(m.keepDepth)                  // off until turned on
         m.format = .heif
-        m.keepDepth = false
-        XCTAssertFalse(Preferences.keepDepth)
         m.keepDepth = true
+        XCTAssertTrue(Preferences.keepDepth)
         m.size = .full
         m.size = .twelve
-        XCTAssertEqual(camera.wanted, [false, true, false, true, false, true])
+        m.keepDepth = false
+        XCTAssertEqual(camera.wanted, [false, false, true, false, true, false])
         await m.start()
         _ = await m.fire()
         let kept = await m.darkroom.store.negatives(inRoll: try XCTUnwrap(m.roll).id)

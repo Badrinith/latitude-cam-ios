@@ -59,9 +59,10 @@ enum Preferences {
         get { defaults.string(forKey: "latitude2.videoKind").flatMap(ClipKind.init(rawValue:)) ?? .hevc }
         set { defaults.set(newValue.rawValue, forKey: "latitude2.videoKind") }
     }
-    /// Settings → Depth: HEIF and JPEG shots on the 1× lens keep the camera's depth beside the photo. On until turned off.
+    /// Settings → Depth: HEIF and JPEG shots on the 1× lens keep the camera's depth beside the photo. Off until turned on:
+    /// the depth camera takes each shot 0.1–0.3 s after the press, and some a second after.
     static var keepDepth: Bool {
-        get { defaults.object(forKey: "latitude2.keepDepth") as? Bool ?? true }
+        get { defaults.bool(forKey: "latitude2.keepDepth") }
         set { defaults.set(newValue, forKey: "latitude2.keepDepth") }
     }
     /// New shots remember where they were taken. Off until turned on.
