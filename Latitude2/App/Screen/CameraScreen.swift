@@ -324,7 +324,7 @@ struct CameraScreen: View {
         for n in kept {
             numbers[n.rollID, default: 0] += 1
             let was = deck.frames.first { $0.id == n.id && $0.recipe == n.recipe }
-            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image))
+            reel.append(ReelFrame(id: n.id, roll: n.rollID, number: numbers[n.rollID]!, film: FilmStock.stock(id: n.recipe.film.stockID).name, recipe: n.recipe, image: was?.image, small: was?.small))
         }
         deck.develop = { frame, edge in
             guard let n = await capture.darkroom.store.allNegatives().first(where: { $0.id == frame.id }) else { return nil }
@@ -488,7 +488,7 @@ struct CameraScreen: View {
 
     private func screen(_ layout: FilmLayout, _ tap: AmbientTap, _ deck: FilmDeck) -> some View {
         let controls = deck.controls, live = status == .running, p = layout.picture
-        let bins: () -> MeterReading = { [renderer] in renderer.reading }, slim = deck.isSlim
+        let bins: () -> MeterReading = { [renderer] in renderer.reading }
         return ZStack(alignment: .topLeading) {
             // The film, moving behind its own gate: the live frame, and the ones taken before it to its left.
             ZStack(alignment: .topLeading) {
@@ -528,6 +528,12 @@ struct CameraScreen: View {
                 .accessibilityHidden(deck.isWound)
                 Color.clear.roomOf(bin).allowsHitTesting(false).place(p)
                 if !deck.rolls { WindTouch(deck: deck, layout: layout).opacity(bin.leaving == nil ? 1 : 0) }
+                // Always there, off the screen while the camera is live, so it comes and goes with the film.
+                if !deck.rolls, !deck.frames.isEmpty {
+                    RollEdge(deck: deck, layout: layout, leaving: bin.leaving).place(layout.band)
+                        .offset(x: min(deck.wind - 1, 0) * layout.travel.width, y: min(deck.wind - 1, 0) * layout.travel.height)
+                        .allowsHitTesting(deck.isWound).accessibilityHidden(!deck.isWound).transition(.identity)
+                }
                 if let gallery { TurnedLayer { PhotoInfo(negative: told, isOut: deck.tells && deck.doomed == nil && told != nil && told?.id == deck.shown?.id, model: gallery) }
                     .place(p.insetBy(dx: min(0, (p.width - min(444, layout.film.width)) / 2), dy: 0)) }      // a small picture's card takes the film's width
                 if let d = deck.doomed {
@@ -540,10 +546,10 @@ struct CameraScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: -layout.film.minX).frame(width: layout.film.width, alignment: .topLeading).clipped().offset(x: layout.film.minX)
-            .offset(y: slim ? layout.drop : 0)
+            .offset(y: deck.sunk(layout))
             // Under the glass keys, over the film.
             ForEach(deck.flights) { f in
-                FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: slim ? layout.drop : 0), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
+                FlightView(flight: f, picture: p.offsetBy(dx: 0, dy: deck.sunk(layout)), key: layout.place(.last), sideways: layout.turn != 0) { deck.land(f.id) }
             }
             FilmButton(deck: deck, layout: layout, taken: capture?.frame ?? 0, bin: bin, edit: edit, remove: { delete($0) },
                        openRoll: { frame in gallery?.showsClips = deck.films; open(.gallery(start: frame.map { .roll($0.roll) })) }, openSettings: { open(.settings) })

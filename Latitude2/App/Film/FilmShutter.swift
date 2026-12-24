@@ -305,7 +305,7 @@ struct FilmButton: View {
                 }
             } else {
                 GlassKey(name: "Back", action: { deck.feel(.keyClick); deck.settle(wind: 0) }) { CameraMark(.back) }.accessibilityHint("Goes back to the camera.")
-                    .position(layout.place(.back)).offset(y: deck.isSlim ? layout.drop : 0).transition(.opacity)
+                    .position(layout.place(.back)).offset(y: deck.sunk(layout)).transition(.opacity)
                 GlassKey(name: "Delete", action: { deck.feel(.keyClick); if let f = deck.shown { remove(f) } }) { BinFace(run: bin) }
                     .position(layout.place(.bin)).transition(.opacity)
                 word("Edit") { if let f = deck.shown { edit(f) } }.opens("edit").position(layout.place(.edit)).transition(.opacity)

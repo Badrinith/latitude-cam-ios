@@ -165,7 +165,7 @@ What you filmed is kept. Open Edit again to change any of it or put it all back.
 
 Negatives are always kept, so nothing is final.
 
-1. Tap the last photo beside the button, or pull the film’s printed top edge to the right. The arrow goes back.
+1. Tap the last photo beside the button. Slide the row under it and tap any photo of the last 36. The arrow goes back.
 2. Pinch to look closer. Tap Roll for the contact sheet, Edit to change it, or the i to see how it was taken.
 3. Tap Develop roll to put another film on every frame.
 4. In Rolls, tap Import to bring in photos you already have.
