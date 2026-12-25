@@ -21,7 +21,8 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] Business: Paid Apps Agreement, bank and tax forms, all Active on 25 December 2026
 - [x] Apply to the App Store Small Business Program (15% commission instead of 30%): applied 25 December 2026, waiting for Apple's email
 - [x] Version Release: choose "Manually release this version", so that the price and the new design start together
-- [ ] On release day, first set US$9.99 in Pricing and Availability, then release 2.0. Set sooner, the price applies to the old design
+- [x] Release 2.0 and set the price: 2.0 went live on 25 December 2026, free at first, and the price was set later that day. US$4.99 launch price in all 175 countries until 22 January 2027, then US$9.99 by itself
+- [ ] By 22 January 2027, put the promotional text in `listing.md` back in App Store Connect. Until then it opens with "Launch price: US$4.99 until 21 January", which does not change by itself
 - [x] Add version 2.0 to the app in App Store Connect (the + beside iOS App), then paste the listing and What's New from `listing.md`
 - [x] App Privacy: check that the answers given for 1.0.0 still match `docs/app-store-privacy.md` (Data Not Collected)
 - [x] Age rating questionnaire: still 4+
