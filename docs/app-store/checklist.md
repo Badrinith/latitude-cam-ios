@@ -20,14 +20,14 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] `AppInfo.appStoreID` set, so Rate opens the review page
 - [ ] Business: accept the Paid Apps Agreement and fill in the bank and tax forms. Until it is active the app can only be free
 - [ ] Apply to the App Store Small Business Program (15% commission instead of 30%)
-- [ ] Version Release: choose "Manually release this version", so that the price and the new design start together
+- [x] Version Release: choose "Manually release this version", so that the price and the new design start together
 - [ ] On release day, first set US$9.99 in Pricing and Availability, then release 2.0. Set sooner, the price applies to the old design
-- [ ] Add version 2.0 to the app in App Store Connect (the + beside iOS App), then paste the listing and What's New from `listing.md`
-- [ ] App Privacy: check that the answers given for 1.0.0 still match `docs/app-store-privacy.md` (Data Not Collected)
-- [ ] Age rating questionnaire: check it still says all None/No (4+)
-- [ ] Screenshots: the store shows the old design; replace them with `screenshots/01`–`08` (1320 x 2868, the 6.9" slot; App Store Connect scales them for smaller iPhones, or use `screenshots-6.3`). For the Duo use `screenshots-duo` (inner display) once App Store Connect takes them; Apple requires them from April 2027 for apps built with the iOS 27.1 SDK or later. The scenes in them are AI-generated (`scenes/`), fed in with the debug-only `LAT2_FEED_IMAGE` and `LAT2_DEMO_PHOTOS`; the app's screens, films and controls are real
+- [x] Add version 2.0 to the app in App Store Connect (the + beside iOS App), then paste the listing and What's New from `listing.md`
+- [x] App Privacy: check that the answers given for 1.0.0 still match `docs/app-store-privacy.md` (Data Not Collected)
+- [x] Age rating questionnaire: still 4+
+- [x] Screenshots, header and search image: `store-6.3/01`–`07` (iPhone), `store-duo/01`–`07` (iPhone Duo), `creative/header.png` and `creative/search.jpg`. The app's screens are real; the photographs in them are the owner's own (birds, coast, bay, crow) and public-domain (CC0) ones, listed in `creative/photos/credits.json`. Replaced in App Store Connect on 25 December 2026. To change one: put them over the files in `creative/photos/` (same names, 1800 x 2400, and `-wide` 2400 x 1800), run `creative/shoot.sh` for the iPhone and the Duo, then `creative/compose.py`
 - [x] Film names are original words (Harvest, Glacier, Crimson, Slate…), none echoing a real film stock or brand; only the ISO numbers are kept
 - [x] Upload 2.0 (5): done 24 December 2026, not submitted. 2.0 (4) was uploaded that day too and is not to be submitted. Any archive from before 23 December 2026 is the old design. Every upload of the same version needs a higher `CURRENT_PROJECT_VERSION`, and every update a higher `MARKETING_VERSION`, in all three targets of `Latitude2/project.yml`
 - [x] Update from 1.0.0 to 2.0: photos, edits and Photos links kept (24 December 2026, in a simulator, HEIF only, with build 4)
 - [x] Upload 2.0 (6): done 24 December 2026, not submitted. Adds the Mirror key over the shutter for selfies, and photos as bright as the viewfinder
-- [ ] Pick build 6 (not 4: slow gallery, dark selfies; not 5: Mirror selfies is only in Settings, and photos come out darker than the viewfinder) under version 2.0, paste `review-notes.md`, then submit for review
+- [x] Pick build 6 (not 4: slow gallery, dark selfies; not 5: Mirror selfies is only in Settings, and photos come out darker than the viewfinder) under version 2.0, paste `review-notes.md`, then submit for review: submitted 25 December 2026, manual release

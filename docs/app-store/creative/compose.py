@@ -1,50 +1,47 @@
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
-# Draws the two promo images from the screenshots beside it: python3 docs/app-store/creative/compose.py
+"""Draws the App Store images from the app's own screens: python3 compose.py <shots folder> (shoot.sh fills it: phone/ and duo/).
+A strip of film runs behind every phone and joins up from one image to the next. Its frames are cut from the app's viewfinder."""
+import subprocess, sys, tempfile
 from pathlib import Path
-OUT=Path(__file__).parent; R=OUT.parent
-DUO=R/'screenshots-duo/01-viewfinder.jpg'; PHONE=R/'screenshots/03-controls.jpg'
-RED=(240,52,44); WHITE=(245,242,236); GREY=(170,165,158)
-def font(size, w='Bold', mono=False):
-    f=ImageFont.truetype('/System/Library/Fonts/'+('SFNSMono.ttf' if mono else 'SFNS.ttf'), size)
-    try: f.set_variation_by_name(w)
-    except Exception: pass
-    return f
-def device(img, h, radius, bezel):
-    s=img.resize((round(img.width*h/img.height), h), Image.LANCZOS)
-    W,H=s.width+2*bezel, s.height+2*bezel
-    out=Image.new('RGBA',(W,H),(0,0,0,0)); d=ImageDraw.Draw(out)
-    d.rounded_rectangle((0,0,W-1,H-1), radius+bezel, fill=(12,12,14,255), outline=(70,70,76,255), width=max(2,bezel//6))
-    m=Image.new('L',s.size,0); ImageDraw.Draw(m).rounded_rectangle((0,0,s.width-1,s.height-1), radius, fill=255)
-    out.paste(s,(bezel,bezel),m); return out
-def shadow(canvas, im, xy, blur):
-    sh=Image.new('RGBA',canvas.size,(0,0,0,0))
-    a=im.split()[3].point(lambda v: v*0.75)
-    sh.paste((0,0,0,255),(xy[0],xy[1]+blur//2),a)
-    canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(blur))); canvas.alpha_composite(im,xy)
-def centered(d, y, text, f, fill, W, track=0):
-    if track:
-        widths=[d.textlength(c,font=f) for c in text]; tw=sum(widths)+track*(len(text)-1); x=(W-tw)/2
-        for c,w in zip(text,widths): d.text((x,y),c,font=f,fill=fill); x+=w+track
-    else:
-        tw=d.textlength(text,font=f); d.text(((W-tw)/2,y),text,font=f,fill=fill)
-def make(W,H,name,top_frac,dev_frac):
-    bg=Image.open(DUO).convert('RGB')
-    scale=max(W/bg.width,H/bg.height); bg=bg.resize((round(bg.width*scale)+2,round(bg.height*scale)+2))
-    bg=bg.crop((0,0,W,H)).filter(ImageFilter.GaussianBlur(W//60))
-    c=Image.blend(bg, Image.new('RGB',(W,H),(14,12,11)), 0.78).convert('RGBA')
-    d=ImageDraw.Draw(c); u=H/1646
-    eyebrow=font(round(54*u),'Semibold',mono=True); title=font(round(150*u),'Bold'); sub=font(round(58*u),'Regular')
-    y=round(H*top_frac)
-    centered(d,y,'MADE FOR IPHONE DUO',eyebrow,RED,W,track=round(10*u))
-    t='Film-Prograph'; tw=d.textlength(t,font=title); x=(W-tw)/2; ty=y+round(90*u)
-    for part,col in (('Film',WHITE),('-',RED),('Prograph',WHITE)):
-        d.text((x,ty),part,font=title,fill=col); x+=d.textlength(part,font=title)
-    centered(d,ty+round(190*u),'24 films, live in the viewfinder, for photos and video.',sub,GREY,W)
-    dh=round(H*dev_frac); duo=device(Image.open(DUO).convert('RGB'), dh, round(dh*0.035), round(dh*0.02))
-    ph=round(dh*1.02); phone=device(Image.open(PHONE).convert('RGB'), ph, round(ph*0.085), round(ph*0.015))
-    gap=round(50*u); dx=(W-duo.width-gap-phone.width)//2; dy=H-duo.height-round(H*0.06)
-    shadow(c,duo,(dx,dy),round(40*u))
-    shadow(c,phone,(dx+duo.width+gap, dy+(duo.height-phone.height)//2),round(40*u))
-    c.convert('RGB').save(OUT/name); print(name, c.size)
-make(3840,1646,'header-3840x1646.png',0.06,0.52)
-make(3840,2560,'search-3840x2560.png',0.07,0.60)
+from PIL import Image
+S = Path(sys.argv[1]).resolve(); OUT = Path(__file__).parent.parent; TMP = Path(tempfile.mkdtemp())
+CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+SET = [('viewfinder', 'The film is<br>the camera', 'red'), ('films', '24 films, live<br>in the viewfinder', 'black'),
+       ('controls', 'Turn the scale,<br>feel each click', 'white'), ('video', '4K video on<br>the same films', 'red'),
+       ('night', 'A film for<br>every light', 'black'), ('editor', 'Edit it all<br>with one dial', 'white'),
+       ('roll', 'Every photo<br>lands on a roll', 'red')]
+GROUND = dict(red=('#d9201a', '#fff', '#0b0b0b'), black=('#000', '#fff', '#262626'), white=('#fff', '#000', '#0b0b0b'))   # ground, type, film
+VIEW = {'phone': (20, 262, 1300, 1700), 'duo': (22, 256, 1960, 1500)}   # the viewfinder inside each screen, clear of any words
+for kind, box in VIEW.items():
+    for n in ('viewfinder', 'films', 'controls', 'night', 'video'): Image.open(S/kind/f'{n}.png').convert('RGB').crop((300, 280, 1000, 1880) if (kind, n) == ('phone', 'video') else (30, 460, 1955, 1420) if n == 'video' else (20, 680, 1300, 1958) if (kind, n) == ('phone', 'viewfinder') else (*box[:3], 1200) if (kind, n) == ('duo', 'controls') else (*box[:3], 1540) if kind == 'phone' else box).save(TMP/f'{kind}-{n}.jpg', quality=93)
+
+def page(w, h, kind, shot, words, ground, frames, device, top, size, strip, name):
+    """device: the phone's width; strip: the film's height; frames: [(picture, centre x, width)], all in parts of the image's width."""
+    bg, ink, film = GROUND[ground]; iw, ih = Image.open(S/kind/f'{shot}.png').size
+    dw = device*w; dh = dw*ih/iw; bez = dw*(.018 if kind == 'phone' else .011); r = dw*(.135 if kind == 'phone' else .035)
+    dy = top*w; sh = strip*w; sy = dy+dh*(.385 if kind == 'phone' else .46)-sh/2; hole = sh*.085; pitch = w/round(w/(sh*.16))
+    cells = ''.join(f'<img src="file://{TMP}/{kind}-{f}.jpg" style="left:{(c-fw/2)*w}px;width:{fw*w}px;top:{sh*.155}px;height:{sh*.69}px">' for f, c, fw in frames)
+    svg = (f'<svg width="{w}" height="{sh}" style="position:absolute;left:0;top:0"><defs><pattern id="p" width="{pitch}" height="{sh}" patternUnits="userSpaceOnUse">'
+           + ''.join(f'<rect x="{pitch*.24}" y="{y}" width="{pitch*.52}" height="{hole}" rx="{hole*.22}" fill="{bg}"/>' for y in (sh*.035, sh-sh*.035-hole)) + f'</pattern></defs><rect width="{w}" height="{sh}" fill="url(#p)"/></svg>')
+    html = f'''<meta charset="utf-8"><style>*{{margin:0}}body{{width:{w}px;height:{h}px;overflow:hidden;background:{bg};position:relative}}
+h1{{position:absolute;left:0;right:0;text-align:center;font:700 {size*w}px/1.02 "DIN Alternate";letter-spacing:-.015em;color:{ink}}}
+.s{{position:absolute;left:0;top:{sy}px;width:{w}px;height:{sh}px;background:{film}}}.s img{{position:absolute;object-fit:cover;border-radius:{sh*.012}px}}
+.d{{position:absolute;left:{(w-dw)/2-bez}px;top:{dy-bez}px;padding:{bez}px;border-radius:{r+bez}px;background:#050505;box-shadow:0 0 0 {max(2,dw*.0035)}px #6b6b6b,0 {dw*.03}px {dw*.09}px rgba(0,0,0,.45)}}
+.d img{{display:block;width:{dw}px;height:{dh}px;border-radius:{r}px}}</style>
+<h1 style="top:0;height:{dy-bez}px;display:flex;align-items:center;justify-content:center"><span>{words}</span></h1><div class="s">{svg}{cells}</div><div class="d"><img src="file://{S}/{kind}/{shot}.png"></div>'''
+    f = TMP/'p.html'; f.write_text(html); png = TMP/'p.png'
+    subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files', f'--user-data-dir={TMP}/c', '--force-device-scale-factor=1',
+                    f'--window-size={w},{h}', f'--screenshot={png}', f'file://{f}'], check=True, capture_output=True, timeout=60)
+    i = Image.open(png).convert('RGB'); assert i.size == (w, h), (name, i.size)
+    (OUT/name).parent.mkdir(exist_ok=True); i.save(OUT/name, quality=93, subsampling=0); print(name)
+
+JOIN = ['controls', 'night', 'viewfinder', 'films', 'controls', 'night', 'viewfinder', 'films']   # the frame across each seam
+for folder, w, h, kind, k in (('store-6.9', 1320, 2868, 'phone', dict(device=.74, top=.47, size=.118, strip=.44)), ('store-6.3', 1206, 2622, 'phone', dict(device=.74, top=.47, size=.118, strip=.44)),
+                              ('store-duo', 2853, 2007, 'duo', dict(device=.72, top=.165, size=.052, strip=.32))):
+    if len(sys.argv) > 2 and folder not in sys.argv[2:]: continue
+    seam = .22 if kind == 'phone' else .24
+    for n, (shot, words, ground) in enumerate(SET):
+        if kind == 'duo': words = words.replace('<br>', ' ')
+        page(w, h, kind, shot, words, ground, [(JOIN[n], 0, seam), (JOIN[n+1], 1, seam)], name=f'{folder}/{n+1:02}-{shot}.jpg', **k)
+if len(sys.argv) < 3 or 'promo' in sys.argv[2:]:
+    page(5244, 2950, 'duo', 'viewfinder', 'The film is the camera', 'red', [('films', .1, .27), ('night', .9, .27)], device=.5, top=.16, size=.066, strip=.255, name='creative/header.png')   # App Store Connect takes the header as PNG only
+    page(3840, 2560, 'phone', 'films', '24 films, live in the viewfinder', 'red', [('controls', .015, .235), ('viewfinder', .27, .235), ('night', .73, .235), ('video', .985, .235)], device=.33, top=.16, size=.064, strip=.4, name='creative/search.jpg')
