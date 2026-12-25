@@ -18,8 +18,8 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] App Store Connect record: Film-Prograph, app ID 6843756874, English (U.K.), SKU filmprograph-ios
 - [x] Privacy and support pages hosted on GitHub Pages: https://badrinith.github.io/latitude-cam-ios/privacy.html and support.html; the app links to both
 - [x] `AppInfo.appStoreID` set, so Rate opens the review page
-- [ ] Business: accept the Paid Apps Agreement and fill in the bank and tax forms. Until it is active the app can only be free
-- [ ] Apply to the App Store Small Business Program (15% commission instead of 30%)
+- [x] Business: Paid Apps Agreement, bank and tax forms, all Active on 25 December 2026
+- [x] Apply to the App Store Small Business Program (15% commission instead of 30%): applied 25 December 2026, waiting for Apple's email
 - [x] Version Release: choose "Manually release this version", so that the price and the new design start together
 - [ ] On release day, first set US$9.99 in Pricing and Availability, then release 2.0. Set sooner, the price applies to the old design
 - [x] Add version 2.0 to the app in App Store Connect (the + beside iOS App), then paste the listing and What's New from `listing.md`
@@ -31,3 +31,4 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] Update from 1.0.0 to 2.0: photos, edits and Photos links kept (24 December 2026, in a simulator, HEIF only, with build 4)
 - [x] Upload 2.0 (6): done 24 December 2026, not submitted. Adds the Mirror key over the shutter for selfies, and photos as bright as the viewfinder
 - [x] Pick build 6 (not 4: slow gallery, dark selfies; not 5: Mirror selfies is only in Settings, and photos come out darker than the viewfinder) under version 2.0, paste `review-notes.md`, then submit for review: submitted 25 December 2026, manual release
+- [x] Build 6 tried on the phone, 25 December 2026: Mirror on and off, the shutter dial, one Pro photo. All fine
