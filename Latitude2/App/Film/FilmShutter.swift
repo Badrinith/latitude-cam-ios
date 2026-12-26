@@ -314,6 +314,15 @@ struct FilmButton: View {
                     ZStack { if deck.lift > 0.5 { CameraMark(.settings).transition(.opacity) } else { CameraMark(.flipCamera).transition(.opacity) } }
                 }
                 .opens("settings").position(layout.place(.flip)).transition(.opacity)
+                // The films, straight from here; held, the favourites. A clip keeps its film.
+                if !deck.rolls {
+                    GlassKey(name: "Films", lit: deck.open == .film, action: deck.nameTapped) {
+                        CameraMark(.film).background { RoundedRectangle(cornerRadius: 1.5).fill(Barrel.film(deck.seen.id)).frame(width: 8.2, height: 12).offset(x: -3.6, y: 1.6) }
+                    }
+                    .accessibilityValue(deck.seen.name).accessibilityHint(deck.open == .film ? "Closes the films." : "Opens the films. Hold for your favourites.")
+                    .contextMenu { ForEach(deck.favouriteStocks) { s in Button(s.name) { deck.go(to: s) } } }
+                    .position(layout.place(.films)).transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                }
                 // Not while a clip is being filmed.
                 if deck.clips != nil, !deck.rolls {
                     ModeSwitch(deck: deck, lies: layout.isColumn).place(layout.mode).transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))

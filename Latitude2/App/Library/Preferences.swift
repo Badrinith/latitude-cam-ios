@@ -19,6 +19,11 @@ enum Preferences {
         get { defaults.object(forKey: "latitude2.pro") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "latitude2.pro") }
     }
+    /// The ids of the films the owner has starred.
+    static var favouriteFilms: [String] {
+        get { defaults.stringArray(forKey: "latitude2.favouriteFilms") ?? [] }
+        set { defaults.set(newValue, forKey: "latitude2.favouriteFilms") }
+    }
     /// The scene's brightness over the picture.
     static var histogram: Bool {
         get { defaults.bool(forKey: "latitude2.histogram") }

@@ -26,6 +26,7 @@ extension FilmStock {
         let luma = SIMD3(0.2290, 0.6917, 0.0793)
         // A modelled stock develops through its model instead of the gains and power curve, as the kernel does; off at strength 0.
         let film = s > 0 ? model.map { m in let t = m.table().map(Double.init); return (m, t, FilmModel.gamma(t)) } : nil   // once per call
+        let table = s > 0 ? lut?.cube : nil
         func printed(_ stop: Double) -> Double {
             var rgb: SIMD3<Double>
             if let (m, table, gamma) = film {
@@ -36,7 +37,10 @@ extension FilmStock {
             }
             rgb = simd_clamp(rgb, .zero, SIMD3(repeating: 65504))
             if let m = mono { rgb += ((rgb * luma).sum() * m - rgb) * s }
-            return srgbEncode((SIMD3(curve(rgb.x), curve(rgb.y), curve(rgb.z)) * luma).sum())
+            let shown = SIMD3(curve(rgb.x), curve(rgb.y), curve(rgb.z))
+            guard let table else { return srgbEncode((shown * luma).sum()) }
+            let e = SIMD3<Float>(Float(srgbEncode(shown.x)), Float(srgbEncode(shown.y)), Float(srgbEncode(shown.z)))
+            return (SIMD3<Double>(simd_mix(e, table.sample(e), SIMD3(repeating: Float(s)))) * luma).sum()
         }
         let wedge = (-160...96).map { Double($0) / 16 }
         let black = wedge.first { printed($0) >= 0.02 } ?? wedge.last!

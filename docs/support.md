@@ -10,10 +10,11 @@ The same guide is in the app, with a moving example for each feature: open Setti
 
 A film sets the colour, contrast and grain of the whole roll.
 
-1. Slide left on the film’s name under the picture, or tap it.
+1. Tap the film key by the shutter, or slide left on the film’s name under the picture.
 2. Slide on. Each film comes in as three panes of glass: highlights, midtones, then shadows.
-3. In a hurry? Slide on the small marks below the names to run through all 24.
-4. Stop on the one you want and it is loaded.
+3. In a hurry? Slide on the small marks below the names to run through them all.
+4. Tap the star to make one a favourite. Favourites come first, and holding the film key lists them.
+5. Stop on the one you want and it is loaded.
 
 A new film partway through a roll starts a new roll. The app asks first.
 
@@ -236,7 +237,7 @@ Undo and Redo go back and forth as far as you like. The negative is never change
 
 Change the film after the fact.
 
-1. Tap Film and pick one from the strip.
+1. Tap Film and pick one from the strip. The LUTs come after the films.
 2. Turn the dial for its strength.
 3. Tap Effects for push, grain, fade, halation, glow, light leak and dust.
 
@@ -317,6 +318,10 @@ For people, Petal 160 or Blush 400. For landscapes, Canyon 50 or Prism 100. For 
 ### Are these real films?
 
 The films are in the style of classic stocks, not exact copies. Each has its own colour, contrast and grain.
+
+### Can I use my own LUTs?
+
+Yes. In Settings, LUTs, tap Add a LUT and choose .cube files, or open one from Files with Film-Prograph. Use LUTs made for normal pictures (Rec. 709), not for Log. They join your films, for photos and video. On the locked camera the picture shows plain, and the photo gets its LUT when you next open the app. A look you share needs the same LUT on the other iPhone.
 
 ### Why did a new roll start?
 

@@ -5,10 +5,10 @@ import SwiftUI
 
 /// The settings Latitude shows, in order.
 enum SettingsCategory: CaseIterable, Hashable {
-    case controls, button, frontScreen, display, haptics, storage, guide, support, privacy, moreApps, about
+    case controls, luts, button, frontScreen, display, haptics, storage, guide, support, privacy, moreApps, about
 
     /// The list's plates, each under its header (`headers`, by index).
-    static let groups: [[SettingsCategory]] = [[.controls, .button, .frontScreen, .display], [.haptics, .storage], [.guide, .support, .privacy, .moreApps], [.about]]
+    static let groups: [[SettingsCategory]] = [[.controls, .luts, .button, .frontScreen, .display], [.haptics, .storage], [.guide, .support, .privacy, .moreApps], [.about]]
     static let headers: [String?] = ["Camera", "This phone", "Help", nil]
 
     /// The plates as shown: the front screen only on a foldable; Camera Control only on a phone with one; More apps, Privacy and Support once AppInfo has something for them.
@@ -34,6 +34,7 @@ enum SettingsCategory: CaseIterable, Hashable {
     var title: String {
         switch self {
         case .controls: "Controls"
+        case .luts: "LUTs"
         case .button: "Camera Control"
         case .frontScreen: "Front screen"
         case .display: "Display and HDR"
@@ -49,6 +50,7 @@ enum SettingsCategory: CaseIterable, Hashable {
     var symbol: Mark {
         switch self {
         case .controls: .shutter
+        case .luts: .colour
         case .button: .button
         case .frontScreen: .duo
         case .display: .screen
@@ -145,10 +147,11 @@ struct SettingsScreen: View {
     }
 
     /// What a category is set to, shown muted at the end of its row.
-    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, frontScreen: Bool = false, hdrOnScreen: Bool = true,
+    static func value(_ c: SettingsCategory, kept: String, clicks: Bool, bytes: Int64?, version: String, luts: Int = 0, frontScreen: Bool = false, hdrOnScreen: Bool = true,
                       button: ButtonMode = .everyday) -> String {
         switch c {
         case .controls: kept      // what each shot keeps; the hand is on the page
+        case .luts: luts > 0 ? "\(luts) of your own" : ""
         case .button: button.title
         case .frontScreen: frontScreen ? "On" : "Off"
         case .display: hdrOnScreen ? "HDR on" : "HDR off"
@@ -178,7 +181,7 @@ struct SettingsScreen: View {
 
     private func value(_ c: SettingsCategory) -> String {
         Self.value(c, kept: kept, clicks: clicks, bytes: gallery.loaded ? gallery.rolls.reduce(0) { $0 + $1.bytes } : nil,
-                   version: AppInfo.version, frontScreen: frontScreen, hdrOnScreen: hdrOnScreen, button: buttonMode)
+                   version: AppInfo.version, luts: gallery.luts.shown.count, frontScreen: frontScreen, hdrOnScreen: hdrOnScreen, button: buttonMode)
     }
 
     /// A new mail to support, with the app's version and the phone's model under the space for the message.
@@ -402,6 +405,7 @@ struct SettingsScreen: View {
     @ViewBuilder private func content(_ c: SettingsCategory) -> some View {
         switch c {
         case .controls: controls
+        case .luts: LUTPage(shelf: gallery.luts)
         case .button: button
         case .frontScreen: front
         case .display: display

@@ -228,7 +228,7 @@ struct FilmScale: View {
         let controls = deck.controls, position = item.key.map(controls.position) ?? deck.at
         ZStack(alignment: .leading) {
             Film.base
-            ScaleFace(position: position, stops: stops, item: item, pitch: deck.pitch(item), inset: layout.pitch, degrees: degrees)
+            ScaleFace(position: position, stops: stops, item: item, pitch: deck.pitch(item), inset: layout.pitch, degrees: degrees, films: item == .film ? deck.stocks : [], liked: deck.favourites)
                 .animation(isDown || deck.held == item || controls.isCoasting || reduceMotion ? nil : Motion.settle, value: item.key == nil ? 0 : position)
                 .contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0)
@@ -259,7 +259,10 @@ struct FilmScale: View {
     /// Set by hand: the A that gives it back. White left to the camera: a grey card to set it by.
     @ViewBuilder private var trailing: some View {
         let controls = deck.controls
-        if let key = item.key, deck.isSet(item) {
+        if item == .film {
+            let on = deck.favourites.contains(deck.seen.id)
+            end(on ? "Favourite, on" : "Favourite, off", lit: on) { CameraMark(.star, size: 20) } action: { deck.toggleFavourite() }
+        } else if let key = item.key, deck.isSet(item) {
             end(key == .exposure || key == .tint ? "Back to 0" : "Automatic") { if key == .exposure || key == .tint { CameraMark(.reset, size: 18) } else { Text("A").font(Barrel.din(20)) } }
                 action: { controls.toggleAutomatic(key); deck.later() }.transition(.scale(scale: 0.6).combined(with: .opacity))
         } else if item == .white, controls.greyCardSample != nil {
@@ -288,6 +291,8 @@ struct ScaleFace: View, Animatable {
     var inset: CGFloat = 0, degrees = 0.0
     /// Every stop as a word, however many there are.
     var words = false
+    /// The films themselves, and the ones with a star.
+    var films: [FilmStock] = [], liked: Set<String> = []
     /// From one film's mark to the next, along the lower edge: all of them in one slide.
     static let mark: CGFloat = 15
     nonisolated var animatableData: Double { get { position } set { position = newValue } }
@@ -296,7 +301,7 @@ struct ScaleFace: View, Animatable {
         Canvas { c, size in
             let mid = size.width / 2, reach = Int(mid / pitch) + 1, here = Int(position.rounded()), few = words || stops.count <= 8 || item == .film
             guard !stops.isEmpty else { return }
-            let ids = FilmStock.all, named = few ? [] : Self.named(stops, pitch: pitch)
+            let ids = films, named = few ? [] : Self.named(stops, pitch: pitch)
             for i in max(0, here - reach)...max(0, min(stops.count - 1, max(0, here + reach))) where stops.indices.contains(i) && (few || stops[i].value != nil) {
                 let x = mid + (CGFloat(i) - CGFloat(position)) * pitch, on = i == here
                 let near: CGFloat = item == .film ? 16 : 0      // a film's name is long: it has gone before the key covers it
@@ -306,8 +311,9 @@ struct ScaleFace: View, Animatable {
                     // Turned a quarter, the colour is still over the name: along the film, which is then up.
                     let up: CGFloat = Int(degrees) % 180 == 0 ? 0 : degrees < 0 ? -1 : 1
                     let dot = up == 0 ? CGPoint(x: x, y: size.height * 0.24 + 3) : CGPoint(x: x + up * 12, y: size.height / 2)
-                    c.fill(Path(roundedRect: CGRect(x: dot.x - 7, y: dot.y - 7, width: 14, height: 14), cornerRadius: 4), with: .color(Barrel.film(ids[i].id).opacity(fade)))
-                    write(c, ids[i].name, at: up == 0 ? CGPoint(x: x, y: size.height * 0.55) : CGPoint(x: x - up * 10, y: size.height / 2), size: up == 0 ? 15 : 11, colour: Film.print.opacity((on ? 1 : 0.62) * fade))
+                    let label = CGRect(x: dot.x - 7, y: dot.y - 7, width: 14, height: 14)
+                    c.fill(liked.contains(ids[i].id) ? Self.star.applying(.init(translationX: dot.x - 9, y: dot.y - 9)) : Path(roundedRect: label, cornerRadius: 4), with: .color(Barrel.film(ids[i].id).opacity(fade)))
+                    write(c, ids[i].name, room: pitch - 10, at: up == 0 ? CGPoint(x: x, y: size.height * 0.55) : CGPoint(x: x - up * 10, y: size.height / 2), size: up == 0 ? 15 : 11, colour: Film.print.opacity((on ? 1 : 0.62) * fade))
                 } else if few {
                     write(c, stops[i].label, at: CGPoint(x: x, y: size.height / 2), size: on ? 19 : 16, colour: (on ? Film.red : Film.print.opacity(0.6)).opacity(fade))
                 } else {
@@ -330,8 +336,12 @@ struct ScaleFace: View, Animatable {
         }
     }
 
-    private func write(_ c: GraphicsContext, _ text: String, at p: CGPoint, size: CGFloat, colour: Color) {
-        var c = c
+    /// A favourite's label: a star of the film's colour, 18 points across.
+    private static let star = Mark.paths[.star]!.line.applying(.init(scaleX: 0.75, y: 0.75))
+    private func write(_ c: GraphicsContext, _ text: String, room: CGFloat = .infinity, at p: CGPoint, size: CGFloat, colour: Color) {
+        var c = c, size = size
+        // The owner's own names can be long.
+        if room < .infinity { size = max(9, min(size, size * room / max(1, c.resolve(Text(text).font(Barrel.din(size))).measure(in: CGSize(width: 1000, height: 100)).width))) }
         c.translateBy(x: p.x, y: p.y); c.rotate(by: .degrees(degrees))
         c.draw(Text(text).font(Barrel.din(size)).foregroundStyle(colour), at: .zero)
     }

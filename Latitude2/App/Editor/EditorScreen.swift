@@ -18,6 +18,8 @@ struct EditorScreen: View {
     @State var brush = BrushSettings()
     @State var retouch = RetouchSettings()
     @State var recipes = false
+    @State var stocks: [FilmStock]                   // in the strip's order, which holds still while the editor is open
+    @State var favourites = Set(Preferences.favouriteFilms)
     @State var thumbnails: [CGImage?] = []           // one per stock, for the strip of films
     @State private var luma: LumaImage?              // the repair pad's finder input, read when the group opens
     @State private var aspect: CGFloat = 3 / 4
@@ -48,6 +50,7 @@ struct EditorScreen: View {
     init(negative: Negative, darkroom: Darkroom, images: FrameImages, tab: EditorTab? = nil, folder: Folder? = nil, chosen: UUID? = nil, onClose: @escaping () -> Void) {
         _tab = State(initialValue: tab); _folder = State(initialValue: folder); _chosen = State(initialValue: chosen)
         self.negative = negative; self.darkroom = darkroom; self.images = images; self.onClose = onClose
+        _stocks = State(initialValue: FilmStock.offered(keeping: negative.recipe.film.stockID))
         let model = EditorModel(negative: negative, darkroom: darkroom)
         _model = State(initialValue: model)
         _renderer = State(initialValue: (try? GPU.shared()).map { EditorRenderer(developer: darkroom.developer, gpu: $0) })
@@ -197,7 +200,7 @@ struct EditorScreen: View {
     private func choose(_ id: String, _ all: [BarItem]) {
         guard let item = all.first(where: { $0.id == id }) else { return }
         if tab == .film, folder == nil {
-            guard id != model.recipe.film.stockID, let s = FilmStock.all.first(where: { $0.id == id }) else { return }
+            guard id != model.recipe.film.stockID, let s = stocks.first(where: { $0.id == id }) else { return }
             model.change { $0 = EditorModel.picking(s, in: $0) }          // rolled past or tapped: one undo step either way
             return
         }
@@ -279,7 +282,7 @@ struct EditorScreen: View {
         guard let key = thumbnailKey, key != thumbnailsFor, let renderer else { return }
         try? await Task.sleep(for: .milliseconds(200))     // a tap run on the keys renders once
         guard !Task.isCancelled else { return }
-        let recipes = FilmStock.all.map { s -> Recipe in
+        let recipes = stocks.map { s -> Recipe in
             var r = EditorModel.picking(s, in: model.recipe)
             r.film.grain = 0
             return r

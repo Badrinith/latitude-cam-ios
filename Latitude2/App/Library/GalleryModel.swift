@@ -67,6 +67,7 @@ struct GalleryRoll: Identifiable, Equatable {
     /// The pictures the grid has drawn, so a page can grow with one already in it.
     @ObservationIgnored var stills: [String: CGImage] = [:]
     var library: PhotoLibrary { darkroom.library }
+    var luts: LUTShelf { darkroom.luts }
     func loadClips() async { clips = await library.movies(); clipsLoaded = true }
 
     // MARK: Rolls

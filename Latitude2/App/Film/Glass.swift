@@ -139,7 +139,7 @@ final class GlassView: UIView {
     override func didMoveToWindow() { super.didMoveToWindow(); if window == nil { rest() } else { contentScaleFactor = window!.screen.scale } }
 
     private var films: (a: FilmStock, b: FilmStock?, in: Double) {
-        let all = FilmStock.all, (i, f) = motion.films(of: all.count)
+        let all = deck.stocks, (i, f) = motion.films(of: all.count)
         return (all[i], f > 0 ? all[i + 1] : nil, f)
     }
     private func ask() { let f = films, wanted = [f.a] + (f.b.map { [$0] } ?? []); if renderer.glassFilms != wanted { renderer.glassFilms = wanted } }
@@ -178,16 +178,16 @@ final class GlassView: UIView {
         func texture(_ s: FilmStock) -> MTLTexture? { frame.films.firstIndex(of: s.id).map { frame.textures[$0] } }
         guard let a = texture(f.a) ?? frame.textures.first, let b = f.b.map({ texture($0) ?? a }) ?? .some(a),
               let nameA = name(f.a), let nameB = name(f.b ?? f.a), let drawable = metal.nextDrawable(), let commands = gpu.queue.makeCommandBuffer() else { return }
-        Self.encode(motion, picture: picture, stage: bounds, edge: edge, margin: margin, says: says, scale: contentScaleFactor, films: [a, b], names: [nameA, nameB], isLinear: frame.isLinear,
+        Self.encode(motion, picture: picture, stage: bounds, edge: edge, margin: margin, says: says, scale: contentScaleFactor, films: [a, b], count: deck.stocks.count, names: [nameA, nameB], isLinear: frame.isLinear,
                     with: metal.pixelFormat == .rgba16Float ? pipes.wide : pipes.plain, into: drawable.texture, on: commands)
         commands.present(drawable); commands.commit()
         if layer.isHidden { CATransaction.begin(); CATransaction.setDisableActions(true); layer.isHidden = false; CATransaction.commit() }
     }
 
     /// The glass as it stands, in one pass over everything in `target`.
-    static func encode(_ motion: GlassMotion, picture: CGRect, stage: CGRect, edge: CGFloat, margin: CGFloat = 0, says: Bool = false, scale: CGFloat, films: [MTLTexture], names: [(texture: MTLTexture, name: CGFloat)],
+    static func encode(_ motion: GlassMotion, picture: CGRect, stage: CGRect, edge: CGFloat, margin: CGFloat = 0, says: Bool = false, scale: CGFloat, films: [MTLTexture], count: Int = FilmStock.all.count, names: [(texture: MTLTexture, name: CGFloat)],
                        isLinear: Bool, with pipe: MTLRenderPipelineState, into target: MTLTexture, on commands: MTLCommandBuffer) {
-        let f = motion.films(of: FilmStock.all.count), parted = motion.parted, pose = GlassPose(picture: picture, stage: stage, parted: parted, sway: motion.speed)
+        let f = motion.films(of: count), parted = motion.parted, pose = GlassPose(picture: picture, stage: stage, parted: parted, sway: motion.speed)
         var back = pose.back
         let shot = motion.shot.map { $0 / GlassMotion.shotTime }
         let slid = (0..<3).map { (pane: Int) -> Float in Float(GlassMotion.slid(f.in, pane: pane)) }

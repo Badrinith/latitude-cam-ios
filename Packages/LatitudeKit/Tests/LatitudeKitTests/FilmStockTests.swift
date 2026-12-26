@@ -5,7 +5,7 @@ import XCTest
 final class FilmStockTests: XCTestCase {
     func testThereAre24StocksInFiveFamilies() {
         XCTAssertEqual(FilmStock.all.count, 24)
-        XCTAssertEqual(FilmFamily.allCases.map { f in FilmStock.all.filter { $0.family == f }.count }, [9, 2, 6, 5, 2])
+        XCTAssertEqual(FilmFamily.allCases.map { f in FilmStock.all.filter { $0.family == f }.count }, [9, 2, 6, 5, 2, 0, 0])
         XCTAssertEqual(Set(FilmStock.all.map(\.id)).count, 24)
         XCTAssertEqual(Set(FilmStock.all.map(\.name)).count, 24)
         for s in FilmStock.all { XCTAssertEqual(s.id, s.name.lowercased().replacingOccurrences(of: " ", with: "-")) }

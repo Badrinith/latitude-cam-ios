@@ -13,7 +13,7 @@ struct Latitude2App: App {
     @State private var gallery: (model: GalleryModel, images: FrameImages)?   // made with capture, from its darkroom
     @State private var captureFailed = false         // the store or GPU could not be opened; tried again on the next activation
     @State private var opening = false
-    @State private var pendingRecipe: URL?          // a shared recipe that arrived before the shelf was open
+    @State private var pendingRecipe: URL?          // a shared recipe or LUT that arrived before the shelf was open
     @State private var notice = RecipeNotice()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -34,10 +34,14 @@ struct Latitude2App: App {
         }
     }
 
-    /// Reads the shared file and saves it under a free name; held until the shelf is open if it arrives first.
+    /// Reads the shared look or LUT and saves it under a free name; held until the shelves are open if it arrives first.
     @MainActor private func addRecipe(_ url: URL) {
         guard let shelf = capture?.darkroom.shelf else { pendingRecipe = url; return }
         pendingRecipe = nil
+        if LUTShelf.isLUT(url), let luts = capture?.darkroom.luts {
+            Task { notice.alert = await luts.add(url); RecipeImport.discardCopy(url) }
+            return
+        }
         defer { RecipeImport.discardCopy(url) }     // iOS copied it into Documents/Inbox
         notice.alert = RecipeImport.add(url, to: shelf)
     }

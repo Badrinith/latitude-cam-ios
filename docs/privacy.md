@@ -2,7 +2,7 @@
 
 Film-Prograph, the film camera for iPhone, made by Badrinath G ("we").
 
-Last updated: 23 December 2026
+Last updated: 26 December 2026
 
 ## In short
 
@@ -23,7 +23,7 @@ Nothing leaves your iPhone unless you send it yourself, for example by exporting
 
 Film-Prograph keeps these in its own storage on your iPhone:
 - Negatives: the RAW (DNG) or processed file of each shot, with its film, your edits and the details the camera records: date, time and time zone, shutter speed, ISO, aperture, focal length, lens and iPhone model, and the place if you turned location on.
-- Your rolls and your saved recipes.
+- Your rolls, your saved recipes and the LUTs you add.
 - Developed previews. iOS may clear these when space runs low, and Film-Prograph makes them again from the negatives.
 - Your settings, such as the dial side and the file format.
 

@@ -43,7 +43,8 @@ struct FilmSwatch: View {
         v = (v - 0.5) * s.contrast + 0.5
         v += s.shadowTint * (1 - luma) * 2 + s.highlightTint * luma * 2
         v = v * (1 - s.fade) + s.fade * 0.35
-        let c = v.clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 1))
+        var c = v.clamped(lowerBound: SIMD3(repeating: 0), upperBound: SIMD3(repeating: 1))
+        if let table = s.lut?.cube { c = SIMD3<Double>(table.sample(SIMD3<Float>(c))) }
         return Color(.sRGB, red: c.x, green: c.y, blue: c.z)
     }
 }

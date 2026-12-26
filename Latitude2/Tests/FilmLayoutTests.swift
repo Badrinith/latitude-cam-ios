@@ -39,7 +39,7 @@ final class FilmLayoutTests: XCTestCase {
 
             // Nothing round the button lies on the film, on another key, or off the screen: a finger on the film never finds the shutter.
             func round(_ c: CGPoint, _ d: CGFloat) -> CGRect { CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d) }
-            let shutter = round(l.shutter, 82 * l.scale), keys = [FilmLayout.Key.auto, .all, .last, .flip].map { round(l.place($0), 44) }
+            let shutter = round(l.shutter, 82 * l.scale), keys = [FilmLayout.Key.auto, .all, .last, .flip, .films].map { round(l.place($0), 44) }
             XCTAssertGreaterThanOrEqual(min(l.mode.width, l.mode.height), 44, what); XCTAssertGreaterThanOrEqual(max(l.mode.width, l.mode.height), 88, what)
             for (i, k) in (keys + [shutter, l.mode]).enumerated() {
                 XCTAssertTrue(all.contains(k), "\(what) key \(i) \(k)"); XCTAssertFalse(k.intersects(l.band), "\(what) key \(i)"); XCTAssertFalse(k.intersects(p), what)

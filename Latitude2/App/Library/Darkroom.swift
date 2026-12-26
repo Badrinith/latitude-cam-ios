@@ -6,6 +6,7 @@ import LatitudeKit
 @MainActor @Observable final class Darkroom {
     let store: NegativeStore, rolls: RollBook, developer: Developer, exporter: Exporter, library: PhotoLibrary
     let shelf: RecipeShelf
+    let luts: LUTShelf
     /// Brings photos picked from Apple Photos into the store as negatives.
     let importer: Importer
     /// Subject and Depth mattes, for the editor and every export.
@@ -25,5 +26,6 @@ import LatitudeKit
         matteMaker = MatteMaker(gpu: gpu, store: store, developer: developer)
         self.library = library
         shelf = RecipeShelf(file: root.appendingPathComponent("recipes.json"))
+        luts = LUTShelf(folder: root.appendingPathComponent("LUTs", isDirectory: true))
     }
 }
