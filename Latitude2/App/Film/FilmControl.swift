@@ -133,6 +133,8 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     var stock = FilmStock.stock(id: CaptureModel.firstStock) { didSet { if open != .film { at = Double(filmIndex(stock)) } } }
     /// The film chosen that would end a roll, until it is answered.
     private(set) var asks: FilmStock?
+    /// The film the picture is shown in: the one being chosen, or the roll's.
+    var seen: FilmStock { asks ?? (open == .film ? FilmStock.all[index(.film)] : stock) }
     @ObservationIgnored var preview: (FilmStock) -> Void = { _ in }
     @ObservationIgnored var load: (FilmStock) -> Void = { _ in }
 
@@ -325,8 +327,11 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     func answer(_ yes: Bool) {
         guard let film = asks else { return }
         move(Film.open) { asks = nil }
-        if yes { load(film) } else { preview(stock) }
+        if yes { load(film) } else { preview(stock); at = Double(filmIndex(stock)) }
     }
+
+    /// The film's name, tapped: its scale, or back.
+    func nameTapped() { if open == .film { feel(.keyClick); fold() } else { pick(.film) } }
 
     /// The scale folds back by itself once it is left alone.
     func later() {
@@ -471,7 +476,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
 
     private func fly(_ image: CGImage, before: CGImage?, isClip: Bool) {
         if calm() { if isClip { clipFrame = image }; return }
-        flights.append(Flight(image: image, before: before, isClip: isClip))
+        flights.append(Flight(image: image, before: before, isClip: isClip, wait: isClip ? 0 : GlassMotion.shotTime * 0.4))
     }
     func land(_ id: UUID) {
         guard let i = flights.firstIndex(where: { $0.id == id }) else { return }

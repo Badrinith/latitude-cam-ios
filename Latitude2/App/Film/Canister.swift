@@ -9,6 +9,8 @@ struct Flight: Identifiable {
     /// What the key showed when it left: it shows that until this one has landed.
     let before: CGImage?
     var isClip = false
+    /// How long it stays unseen: the glass is still over the picture it leaves from.
+    var wait = 0.0
 }
 
 /// How the film runs in. Its near edge is drawn to the mouth first, the film narrowing as it goes; the rest follows as a chain slides off a
@@ -46,19 +48,19 @@ struct FlightView: View {
     var body: some View {
         // Only as much of the screen as it crosses.
         let area = picture.union(CGRect(x: key.x - 24, y: key.y - 24, width: 48, height: 48)).insetBy(dx: -24, dy: 0)
-        FlightSurface(image: flight.image, picture: picture.offsetBy(dx: -area.minX, dy: -area.minY), key: CGPoint(x: key.x - area.minX, y: key.y - area.minY), sideways: sideways, half: half)
+        FlightSurface(image: flight.image, wait: flight.wait, picture: picture.offsetBy(dx: -area.minX, dy: -area.minY), key: CGPoint(x: key.x - area.minX, y: key.y - area.minY), sideways: sideways, half: half)
             .place(area)
             .allowsHitTesting(false).accessibilityHidden(true)
             .task {
                 guard CanisterLayer.held == nil else { return }
-                try? await Task.sleep(for: .seconds(Canister.time + 0.02))
+                try? await Task.sleep(for: .seconds(flight.wait + Canister.time + 0.02))
                 landed()                     // also when the view goes away half way
             }
     }
 }
 private struct FlightSurface: UIViewRepresentable {
-    let image: CGImage, picture: CGRect, key: CGPoint, sideways: Bool, half: CGFloat
-    func makeUIView(context: Context) -> CanisterLayer { CanisterLayer(image) }
+    let image: CGImage, wait: Double, picture: CGRect, key: CGPoint, sideways: Bool, half: CGFloat
+    func makeUIView(context: Context) -> CanisterLayer { CanisterLayer(image, wait: wait) }
     func updateUIView(_ v: CanisterLayer, context: Context) { v.picture = picture; v.key = key; v.sideways = sideways; v.half = half }
 }
 
@@ -66,7 +68,7 @@ private struct FlightSurface: UIViewRepresentable {
 final class CanisterLayer: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var picture = CGRect.zero, key = CGPoint.zero, sideways = false, half: CGFloat = 17
-    private let texture: MTLTexture?
+    private let texture: MTLTexture?, wait: Double
     private var link: CADisplayLink?, start: CFTimeInterval?
 
     /// LAT2_FLIGHT=0.3 (debug builds) holds it at that moment, for screenshots.
@@ -78,7 +80,8 @@ final class CanisterLayer: UIView {
         #endif
     }()
 
-    init(_ image: CGImage) {
+    init(_ image: CGImage, wait: Double = 0) {
+        self.wait = wait
         texture = Self.gpu?.picture(image)
         super.init(frame: .zero)
         isOpaque = false
@@ -99,12 +102,13 @@ final class CanisterLayer: UIView {
     }
 
     @objc private func draw(at link: CADisplayLink) {
+        // From the first time it is asked for, so a busy moment at the shutter does not eat into the motion.
+        if start == nil { start = link.targetTimestamp + wait }
+        guard Self.held != nil || link.targetTimestamp >= start! else { return }
         guard let gpu = Self.gpu, let texture, let metal = layer as? CAMetalLayer, bounds.width > 0, bounds.height > 0 else { return }
         let size = CGSize(width: bounds.width * contentScaleFactor, height: bounds.height * contentScaleFactor)
         if metal.drawableSize != size { metal.drawableSize = size }
         guard let drawable = metal.nextDrawable(), let commands = gpu.queue.makeCommandBuffer() else { return }
-        // From the first time it is drawn, so a busy moment at the shutter does not eat into the motion.
-        if start == nil { start = link.targetTimestamp }
         let sign: CGFloat = sideways && key.x < picture.midX ? -1 : 1
         let from = sideways ? (sign > 0 ? picture.minX...picture.maxX : -picture.maxX ... -picture.minX) : picture.minY...picture.maxY
         let c = Canister(at: Self.held ?? link.targetTimestamp - start!, from: from, mouth: sign * (sideways ? key.x : key.y))

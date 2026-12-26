@@ -1,8 +1,8 @@
 import CoreGraphics
 import LatitudeKit
 
-/// Where the film and the button go, for a screen and the hand. Geometry only. The film runs across the screen: its edge print, the frame
-/// (a true 4:3 or 16:9 picture, either way up, never cropped, never under a control) and the edge with the perforations, which are the controls. The
+/// Where the film and the button go, for a screen and the hand. Geometry only. The film runs across the screen: the frame
+/// (a true 4:3 or 16:9 picture, either way up, never cropped, never under a control), its holder's edge with the film's name, and the edge with the perforations, which are the controls. The
 /// button stands clear of it, below on a phone. On the open Duo held sideways the film runs down the screen instead: the perforations
 /// stand in a column beside the picture, next to the button's, all under one thumb.
 struct FilmLayout: Equatable {
@@ -32,7 +32,7 @@ struct FilmLayout: Equatable {
     /// All of the film, and what of it lies behind the print and the picture.
     var film: CGRect { print.union(band) }
     var base: CGRect {
-        turn == 0 ? CGRect(x: band.minX, y: print.minY, width: band.width, height: picture.maxY - print.minY + 6)
+        turn == 0 ? CGRect(x: band.minX, y: picture.minY - 6, width: band.width, height: print.maxY - picture.minY + 6)
             : CGRect(x: print.minX, y: band.minY, width: print.width, height: band.height).insetBy(dx: abs(band.midX - print.midX) - (band.width + print.width) / 2 <= Self.gap + 0.5 ? -Self.gap : 0, dy: 0)
     }
     /// From one frame to the next.
@@ -79,9 +79,9 @@ struct FilmLayout: Equatable {
         func film(_ x0: CGFloat, _ x1: CGFloat, top: CGFloat, foot: CGFloat, band: CGFloat?, scale: CGFloat, shutter: CGPoint, column: Bool) -> FilmLayout {
             let across = x1 - x0, head = column ? 22 : 28 * scale
             let w = max(0, min(across - 12, (foot - top - head) * aspect)), h = w / aspect
-            let picture = CGRect(x: x0 + (across - w) / 2, y: top + head, width: w, height: h)
-            return FilmLayout(print: CGRect(x: x0, y: top, width: across, height: head), picture: picture,
-                              band: CGRect(x: x0, y: band ?? picture.maxY + gap, width: across, height: 88 * scale), per: max(4, Int((across / (across > 600 ? 64 : 73)).rounded())),     // ten on the open Duo: all of them in two rows
+            let picture = CGRect(x: x0 + (across - w) / 2, y: top, width: w, height: h)
+            return FilmLayout(print: CGRect(x: x0, y: picture.maxY, width: across, height: head), picture: picture,
+                              band: CGRect(x: x0, y: band ?? picture.maxY + head + gap, width: across, height: 88 * scale), per: max(4, Int((across / (across > 600 ? 64 : 73)).rounded())),     // ten on the open Duo: all of them in two rows
                               shutter: shutter, scale: scale, isColumn: column, reach: min(170, across / 2 - 50))
         }
         if OrientationPolicy.isLarge(size), size.width > size.height {
@@ -92,7 +92,7 @@ struct FilmLayout: Equatable {
             let x1 = right ? min(band.minX - gap, (parted?.minX ?? .infinity) - 4) : size.width - safe.right
             var made = film(x0, x1, top: top, foot: bottom, band: nil, scale: scale,
                             shutter: CGPoint(x: right ? size.width - columnWidth / 2 : safe.left + columnWidth / 2, y: max(306, (top + bottom) / 2)), column: true)
-            let spare = max(0, (bottom - made.picture.maxY) / 2)      // the picture in the middle of its length of film
+            let spare = max(0, (bottom - made.print.maxY) / 2)      // the picture in the middle of its length of film
             made.print.origin.y += spare; made.picture.origin.y += spare
             made.band = band; made.per = max(4, Int((band.height / 64).rounded())); made.turn = 90; made.flips = right
             return made

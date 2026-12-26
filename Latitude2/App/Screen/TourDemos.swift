@@ -85,11 +85,14 @@ struct Shot: View {
 
 // MARK: Film
 
-/// A strip of film, wound on a frame at a time: the same view in the next film, whose cartridge drops in below.
+/// The picture in its holder: the next film's three panes of glass slide in one after another, and its cartridge drops in below.
 private struct FilmDemo: View {
     let u: CGFloat
     static let films = ["harvest-200", "petal-160", "slate-400", "neon-500", "seaglass-400", "ember-400", "onyx-100"]
     @State private var at = 0
+    @State private var was = 0
+    @State private var way = 1.0
+    @State private var open = false
     @State private var taken = false
     @Environment(\.feel) private var feel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -98,15 +101,22 @@ private struct FilmDemo: View {
     var body: some View {
         let w = 226 * u, h = 152 * u
         VStack(spacing: 26 * u) {
-            ZStack {
-                ForEach((at - 2)...(at + 2), id: \.self) { i in
-                    VStack(spacing: 7 * u) { holes; Shot(film: film(i), radius: 4).frame(width: w - 10 * u, height: h); holes }
-                        .frame(width: w).padding(.vertical, 7 * u).background(Film.base)
-                        .offset(x: CGFloat(i - at) * w)
-                        .transition(.identity)
+            VStack(spacing: 0) {
+                ZStack {
+                    Shot(film: film(was), radius: 4)
+                    // Over the film before: a third of the new one with each pane.
+                    ForEach(0..<3, id: \.self) { k in
+                        Shot(film: film(at), radius: 4).overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(open ? 0.5 : 0), lineWidth: 1) }
+                            .opacity(1 / Double(3 - k)).id("\(at) \(k)")
+                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(x: way * (w + 20 * u)).animation(Motion.slide.delay(0.12 * Double(k))), removal: .identity))
+                    }
                 }
+                .frame(width: w, height: h).clipShape(.rect(cornerRadius: 4)).padding([.horizontal, .top], 9 * u)
+                Circle().fill(Film.red).frame(width: 6 * u, height: 6 * u).frame(width: w - 8 * u, height: 26 * u, alignment: .leading)
             }
-            .frame(width: 340 * u, height: h + 46 * u).mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.14), .init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
+            .background(Film.base, in: .rect(cornerRadius: 12 * u))
+            .rotation3DEffect(.degrees(open ? -20 : 0), axis: (0.2, 1, 0), perspective: 0.6)
+            .frame(width: 340 * u, height: h + 46 * u)
             ZStack {
                 Cartridge(stock: FilmStock.stock(id: film(at)), loaded: false, picked: true).id(at)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -40 * u).combined(with: .opacity), removal: .offset(y: 40 * u).combined(with: .opacity)))
@@ -120,10 +130,11 @@ private struct FilmDemo: View {
         .plays(!taken, every: 1.5) { wind(1) }
     }
 
-    private var holes: some View {
-        HStack(spacing: 0) { ForEach(0..<8, id: \.self) { _ in RoundedRectangle(cornerRadius: 2 * u).fill(FirstRunScreen.stage).frame(width: 13 * u, height: 9 * u).frame(maxWidth: .infinity) } }
+    private func wind(_ by: Int) {
+        way = Double(by); was = at
+        withAnimation(Motion.of(Motion.slide, reduceMotion)) { at += by; open = !reduceMotion }
+        Task { try? await Task.sleep(for: .seconds(0.65)); withAnimation(Motion.slide) { open = false } }
     }
-    private func wind(_ by: Int) { withAnimation(Motion.of(Motion.slide, reduceMotion)) { at += by } }
 }
 
 // MARK: The film's edge

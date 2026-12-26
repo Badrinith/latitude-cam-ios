@@ -35,6 +35,7 @@ struct PictureOverlay: View {
     let capture: CaptureModel?
 
     @State private var level = LevelSource()
+    @Environment(\.uprightDegrees) private var degrees
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var model: ControlsModel { deck.controls }
 
@@ -91,6 +92,7 @@ struct PictureOverlay: View {
     private var figure: (value: String, name: String)? {
         if deck.isZooming { return (FilmDeck.written(deck.zoom), "Zoom") }
         guard let c = deck.held ?? deck.open, !model.measuresWhite else { return nil }
+        if c == .film, degrees == 0 { return nil }      // the edge under the picture says it, unless the phone is held sideways
         return (deck.value(c), c == .film ? FilmStock.all[deck.index(.film)].character : c.name)
     }
 

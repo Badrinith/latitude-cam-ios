@@ -29,7 +29,7 @@ final class FilmLayoutTests: XCTestCase {
                 XCTAssertTrue(all.insetBy(dx: -0.01, dy: -0.01).contains(r), what)
                 if let fold = s.fold { XCTAssertFalse(r.intersects(fold), what) }
             }
-            XCTAssertLessThanOrEqual(l.print.maxY, p.minY + 0.01, what); XCTAssertFalse(l.band.intersects(p.union(l.print)), what)
+            XCTAssertGreaterThanOrEqual(l.print.minY, p.maxY - 0.01, what); XCTAssertTrue(l.base.contains(l.print.intersection(l.base)) && l.base.maxY >= l.print.maxY - 0.01, what); XCTAssertFalse(l.band.intersects(p.union(l.print)), what)
             // On the open Duo sideways the controls stand between the picture and the button.
             XCTAssertEqual(l.turn, s.size.width > s.size.height ? 90 : 0, what); XCTAssertEqual(l.flips, l.turn != 0 && hand == .right, what)      // pulled out, they lie over the picture
             XCTAssertEqual(l.lying.pitch, l.pitch, accuracy: 0.001, what)
@@ -69,7 +69,7 @@ final class FilmLayoutTests: XCTestCase {
 
     func testTheApprovedPhone() {
         let l = FilmLayout.resolve(size: CGSize(width: 440, height: 956), safe: Insets(top: 62, bottom: 34), wide: false, hand: .right)
-        XCTAssertEqual(l.picture.integral, CGRect(x: 6, y: 86, width: 428, height: 571)); XCTAssertEqual(l.shutter, CGPoint(x: 220, y: 862)); XCTAssertEqual(l.per, 6)
+        XCTAssertEqual(l.picture.integral, CGRect(x: 6, y: 58, width: 428, height: 571)); XCTAssertEqual(l.shutter, CGPoint(x: 220, y: 862)); XCTAssertEqual(l.per, 6)
         for (size, safe) in [(CGSize(width: 669, height: 951), Insets(top: 82, bottom: 34)), (CGSize(width: 951, height: 669), Insets(bottom: 34, right: 84))] {
             XCTAssertEqual(FilmLayout.resolve(size: size, safe: safe, wide: false, hand: .right).per, 10)      // all nineteen in two rows on the open Duo
         }

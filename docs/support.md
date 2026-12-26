@@ -10,9 +10,10 @@ The same guide is in the app, with a moving example for each feature: open Setti
 
 A film sets the colour, contrast and grain of the whole roll.
 
-1. Tap the film cartridge under the picture.
-2. Slide through the films. The picture shows each one live.
-3. Stop on the one you want and it is loaded.
+1. Slide left on the film’s name under the picture, or tap it.
+2. Slide on. Each film comes in as three panes of glass: highlights, midtones, then shadows.
+3. In a hurry? Slide on the small marks below the names to run through all 24.
+4. Stop on the one you want and it is loaded.
 
 A new film partway through a roll starts a new roll. The app asks first.
 
@@ -56,7 +57,7 @@ The shutter fires when you lift, not when you press.
 2. Move the phone to frame it.
 3. Lift to shoot, or slide off to let it go.
 
-The photo runs along the film into the Photos key. A red thread goes round the key until the photo is in Photos.
+Light runs through the glass, then the photo runs along the film into the Photos key. A red thread goes round the key until the photo is in Photos.
 
 ### Self-timer and bracket
 
