@@ -23,19 +23,25 @@ struct Cartridge: View {
     }
 }
 
-/// Every film, by family. A tap picks one.
+/// Every film: the favourites, then the rest by family. A tap picks one.
 struct FilmRack: View {
     let loaded: String
     @Binding var picked: String
     @Environment(\.feel) private var feel
     @Environment(\.panelScroll) private var scroll
 
+    private var groups: [(title: String, films: [FilmStock])] {
+        let all = FilmStock.offered(keeping: loaded), liked = Set(Preferences.favouriteFilms)
+        return ([("Favourites", all.filter { liked.contains($0.id) })] + FilmFamily.allCases.map { f in (f.rawValue, all.filter { $0.family == f && !liked.contains($0.id) }) }).filter { !$0.1.isEmpty }
+    }
+
     var body: some View {
+        let groups = groups
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(FilmFamily.allCases, id: \.self) { family in
-                Text(family.rawValue).font(.footnote).foregroundStyle(ControlStyle.muted).dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.top, family == FilmFamily.allCases.first ? 0 : 16).padding(.bottom, 4)
+            ForEach(groups, id: \.title) { group in
+                Text(group.title).font(.footnote).foregroundStyle(ControlStyle.muted).dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.top, group.title == groups.first?.title ? 0 : 16).padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(FilmStock.all.filter { $0.family == family }) { stock in
+                ForEach(group.films) { stock in
                     Button { if picked != stock.id { feel(.fullStop); withAnimation(Motion.key) { picked = stock.id } } } label: {
                         Cartridge(stock: stock, loaded: stock.id == loaded, picked: stock.id == picked)
                     }

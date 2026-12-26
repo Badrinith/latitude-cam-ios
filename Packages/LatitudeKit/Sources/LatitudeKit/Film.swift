@@ -1,7 +1,7 @@
 import simd
 
 public enum FilmFamily: String, CaseIterable, Sendable {
-    case negative = "Colour negative", cinema = "Cinema", slide = "Slide", blackAndWhite = "Black & white", instant = "Instant"
+    case negative = "Colour negative", cinema = "Cinema", slide = "Slide", blackAndWhite = "Black & white", instant = "Instant", lut = "LUTs", own = "Your LUTs"
 }
 
 /// A film look, in the style of a kind of film: a tone curve around mid grey, a highlight shoulder, a colour balance,
@@ -20,15 +20,16 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
     public let hues: [SIMD3<Double>]
     public let shoulder: Double          // white point in multiples of mid grey; larger keeps more highlight
     public let model: FilmModel?         // nil unless a passed, valid model of the real film ships for this stock
+    public let lut: LUT?                 // on the finished picture, after the film's own curve
 
     init(id: String, name: String, contrast: Double, shoulder: Double, gains: SIMD3<Double>,
          family: FilmFamily = .negative, character: String = "", saturation: Double = 1,
          shadowTint: SIMD3<Double> = .zero, highlightTint: SIMD3<Double> = .zero, fade: Double = 0,
-         mono: SIMD3<Double>? = nil, grain: Double = 0.18, halation: Double = 0, hues: [SIMD3<Double>] = [], model: FilmModel? = nil) {
+         mono: SIMD3<Double>? = nil, grain: Double = 0.18, halation: Double = 0, hues: [SIMD3<Double>] = [], model: FilmModel? = nil, lut: LUT? = nil) {
         self.id = id; self.name = name; self.family = family; self.character = character
         self.gains = gains; self.contrast = contrast; self.saturation = saturation
         self.shadowTint = shadowTint; self.highlightTint = highlightTint; self.fade = fade
-        self.mono = mono; self.grain = grain; self.halation = halation; self.hues = hues; self.shoulder = shoulder; self.model = model
+        self.mono = mono; self.grain = grain; self.halation = halation; self.hues = hues; self.shoulder = shoulder; self.model = model; self.lut = lut
     }
 
     /// One row in the mockup's order; grain and halation as the mockup gives them, 0...100.
@@ -98,7 +99,7 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
         let real = m.passed && m.cleared
         return FilmStock(id: id, name: real ? m.realName : name, contrast: contrast, shoulder: shoulder, gains: gains, family: family,
                          character: real ? "Modelled on \(m.realName)" : character, saturation: saturation, shadowTint: shadowTint, highlightTint: highlightTint, fade: fade, mono: mono,
-                         grain: grain, halation: halation, hues: hues, model: m)
+                         grain: grain, halation: halation, hues: hues, model: m, lut: lut)
     }
 
     /// The highlight shoulder at a film strength: Neutral's own at 0.
@@ -128,9 +129,9 @@ public struct FilmStock: Sendable, Equatable, Identifiable {
 
     public static let neutral200 = all[0]
 
-    /// Unknown ids give neutral200, so a recipe from a newer build still renders.
+    /// Unknown ids give neutral200, so a recipe from a newer build, or with a LUT this phone does not have, still renders.
     public static func stock(id: String) -> FilmStock {
-        all.first { $0.id == id } ?? neutral200
+        all.first { $0.id == id } ?? luts.first { $0.id == id } ?? brought(id) ?? neutral200
     }
 }
 

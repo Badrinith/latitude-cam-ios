@@ -66,6 +66,7 @@ struct DevelopParams {
     uint huesOn;           // 1: the film moves each hue on its own (filmBands). 0 skips it, so no bit changes.
     float brightness;      // the mid tones, -1...1
     float grainRoughness;  // 0...1, 0 skips it
+    float lutStrength;     // 0...1, 0 skips the film's LUT
 };
 
 // The tone tools a mask can move. Must match LocalTone in RenderGraph.swift.
@@ -193,7 +194,7 @@ static float3 bandShift(constant float4* bands, float hue) {
 
 // One development of a pixel, stage 3 to the Curve: the base with its own tone, and each mask's variant with the mask's.
 static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, constant float4* curve, constant float4* bands,
-                          constant float4* filmBands, constant float* film, float2 framePos, thread float& gain) {
+                          constant float4* filmBands, constant float* film, texture3d<float, access::sample> lut, float2 framePos, thread float& gain) {
     // Stages in the order of spec section 8. Stages 1 and 2 (RAW to linear colour in the working space) are the decoder's work.
 
     // Stage 3. White balance, a chromatic adaptation from the as-shot white. Infinite light is capped first: inf * 0 is NaN.
@@ -367,6 +368,14 @@ static float3 developCore(float4 px, constant DevelopParams& p, LocalTone tone, 
     }
     float3 encoded = float3(srgbEncode(d.r), srgbEncode(d.g), srgbEncode(d.b));
 
+    // The film's LUT, on display values. shortcut: read with Display P3 values though most are made for sRGB, whose primaries are a little
+    // less strong, so very vivid colours turn slightly further than the maker saw; convert round the read if that ever shows.
+    if (p.lutStrength > 0.0) {
+        constexpr sampler steps(coord::normalized, filter::linear, address::clamp_to_edge);
+        float n = float(lut.get_width());
+        encoded = mix(encoded, lut.sample(steps, (saturate(encoded) * (n - 1.0) + 0.5) / n).rgb, p.lutStrength);
+    }
+
     // Curve: five-point tone curve on display values, all-channel first (already in the table), read with linear interpolation.
     if (tone.curveOn != 0) {
         float3 pos = saturate(encoded) * 255.0;
@@ -423,6 +432,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
                     texture2d<float, access::write> target [[texture(1)]],
                     array<texture2d<float, access::sample>, 8> variants [[texture(2)]],   // each mask's source
                     array<texture2d<float, access::sample>, 8> brushes [[texture(10)]],   // each brush mask's raster, or its matte
+                    texture3d<float, access::sample> lut [[texture(18)]],                 // the film's, unread at lutStrength 0
                     constant DevelopParams& p [[buffer(0)]],
                     constant float4* curve [[buffer(1)]],
                     constant float4* bands [[buffer(2)]],   // mixer: x centre in radians; y, z, w hue, saturation, brightness shifts
@@ -438,7 +448,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
     LocalTone baseTone = { p.whiteBalance, p.exposure, p.white, p.toneContrast, p.highlights, p.shadows, p.blacks, p.saturation,
                            p.vibrance, p.curveOn, p.brightness };
     float gain;
-    float3 encoded = developCore(px, p, baseTone, curve, bands, filmBands, film, framePos, gain);
+    float3 encoded = developCore(px, p, baseTone, curve, bands, filmBands, film, lut, framePos, gain);
 
     // Masks add: each moves the base towards its own development by its weight. A mask's core runs only where it selects.
     float shown = 0.0;
@@ -450,7 +460,7 @@ kernel void develop(texture2d<float, access::sample> source [[texture(0)]],
             if (int(i) == p.showMask) shown = selected;
             if (masks[i].apply == 0 || w <= 0.0) continue;
             float maskGain;
-            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, filmBands, film, framePos, maskGain) - base);
+            acc += w * (developCore(fetch(variants[i], gid, size), p, masks[i].tone, maskCurves + 256 * i, bands, filmBands, film, lut, framePos, maskGain) - base);
             accGain += w * (maskGain - baseGain);
         }
         encoded = saturate(base + acc);

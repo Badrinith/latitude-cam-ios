@@ -130,11 +130,35 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     private(set) var buttonControls = Preferences.buttonControls
 
     /// The film in the camera; the chooser's stands on another until it is loaded.
-    var stock = FilmStock.stock(id: CaptureModel.firstStock) { didSet { if open != .film { at = Double(filmIndex(stock)) } } }
+    var stock = FilmStock.stock(id: CaptureModel.firstStock) { didSet { if !stocks.contains(where: { $0.id == stock.id }) { sortFilms() }; if open != .film { at = Double(filmIndex(stock)) } } }
+    /// The films in the order they come along the scale, the favourites first. It holds still while they are open.
+    private(set) var stocks = FilmStock.offered(keeping: CaptureModel.firstStock)
+    private(set) var favourites = Set(Preferences.favouriteFilms)
+    var favouriteStocks: [FilmStock] { FilmStock.offered(keeping: stock.id).filter { favourites.contains($0.id) } }
+    private func sortFilms() {
+        favourites = Set(Preferences.favouriteFilms)
+        let next = FilmStock.offered(keeping: stock.id)
+        if next != stocks { stocks = next }
+        if open != .film { at = Double(filmIndex(stock)) }
+    }
+    /// Stars the film being looked at, or takes its star away. Its place changes the next time the films are opened.
+    func toggleFavourite() {
+        let film = seen, on = favourites.insert(film.id).inserted
+        if !on { favourites.remove(film.id) }
+        Preferences.favouriteFilms = favourites.sorted()
+        feel(on ? .fullStop : .tick); controls.announce(on ? "\(film.name) is a favourite" : "\(film.name) is not a favourite")
+        later()
+    }
+    /// Straight to a film from outside its scale, which opens to show it come in.
+    func go(to film: FilmStock) {
+        if open != .film { unfold(.film) }
+        guard open == .film, let i = stocks.firstIndex(where: { $0.id == film.id }) else { return }
+        choose(.film, i)
+    }
     /// The film chosen that would end a roll, until it is answered.
     private(set) var asks: FilmStock?
     /// The film the picture is shown in: the one being chosen, or the roll's.
-    var seen: FilmStock { asks ?? (open == .film ? FilmStock.all[index(.film)] : stock) }
+    var seen: FilmStock { asks ?? (open == .film ? stocks[index(.film)] : stock) }
     @ObservationIgnored var preview: (FilmStock) -> Void = { _ in }
     @ObservationIgnored var load: (FilmStock) -> Void = { _ in }
 
@@ -151,12 +175,12 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     private(set) var last = ControlKey.shutter
 
     static let timers = [0, 3, 10], brackets = [0, 1, 2], formats = [StillFormat.heif, .jpeg, .raw, .rawJPEG]
-    private func filmIndex(_ s: FilmStock) -> Int { FilmStock.all.firstIndex { $0.id == s.id } ?? 0 }
+    private func filmIndex(_ s: FilmStock) -> Int { stocks.firstIndex { $0.id == s.id } ?? 0 }
 
     /// A choice's stops, and the one it is on.
     func labels(_ c: FilmControl) -> [String] {
         switch c {
-        case .film: FilmStock.all.map(\.name)
+        case .film: stocks.map(\.name)
         case .rate: VideoFormat.rates.map(String.init)
         case .kind: clips?.kinds.map(\.title) ?? []
         case .timer: ["Off", "3 s", "10 s"]
@@ -167,7 +191,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     }
     func index(_ c: FilmControl) -> Int {
         switch c {
-        case .film: open == .film ? min(max(Int(at.rounded()), 0), FilmStock.all.count - 1) : filmIndex(stock)
+        case .film: open == .film ? min(max(Int(at.rounded()), 0), stocks.count - 1) : filmIndex(stock)
         case .rate: VideoFormat.rates.firstIndex(of: clips?.rate ?? 30) ?? 0
         case .kind: clips.flatMap { $0.kinds.firstIndex(of: $0.kind) } ?? 0
         case .timer: Self.timers.firstIndex(of: timer) ?? 0
@@ -178,7 +202,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     }
     private func put(_ c: FilmControl, _ i: Int) {
         switch c {
-        case .film: preview(FilmStock.all[i])
+        case .film: preview(stocks[i])
         case .rate: clips?.set(rate: VideoFormat.rates[i])
         case .kind: if let clips, clips.kinds.indices.contains(i) { clips.set(kind: clips.kinds[i]) }
         case .timer: timer = Self.timers[i]; Preferences.timer = timer
@@ -194,6 +218,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         format = Preferences.format; size = Preferences.size; keepDepth = Preferences.keepDepth; timer = Preferences.timer; bracket = Preferences.bracket
         histogram = Preferences.histogram; print = Preferences.edgePrint; grid = Preferences.grid; peaking = Preferences.peaking; clipping = Preferences.warnClipping
         buttonControls = Preferences.buttonControls
+        if open != .film { sortFilms() }
     }
     func isOn(_ c: FilmControl) -> Bool {
         switch c {
@@ -296,6 +321,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         guard !isKept(c) else { return }
         idle?.cancel()
         if open == .film, c != .film { fold() }
+        if c == .film, open != .film { sortFilms() }
         if let key = c.key { controls.show(key); note(key) } else { controls.finish(); at = Double(index(c)) }
         let i = CGFloat(items.firstIndex(of: c) ?? 0)
         move(Film.open) {
@@ -316,7 +342,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         idle?.cancel()
         guard let was = open else { return }
         if controls.isCoasting { controls.dragCancelled() }
-        let chosen = FilmStock.all[index(.film)]
+        let chosen = stocks[index(.film)]
         controls.finish()
         move(Film.open) {
             open = nil

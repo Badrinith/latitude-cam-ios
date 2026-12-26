@@ -64,6 +64,7 @@ private struct DevelopParams {
     var huesOn: UInt32 = 0        // 1: the stock's own hues move
     var brightness: Float = 0     // the mid tones, -1...1
     var grainRoughness: Float = 0
+    var lutStrength: Float = 0    // 0 skips the film's LUT
 }
 
 /// The tone tools a mask can move. Must match LocalTone in Develop.metal, whose size is padded to 96.
@@ -99,6 +100,9 @@ public struct RenderGraph: Sendable {
     /// A 1 x 1 texture of zeros, bound where no brush is. Made once: the viewfinder encodes several times a frame.
     nonisolated(unsafe) private let empty: MTLTexture     // MTLTexture is not Sendable; this one is never written after init
 
+    /// The same for a film without a LUT.
+    nonisolated(unsafe) private let noLUT: MTLTexture
+
     /// Compiles Develop.metal once.
     public init(gpu: GPU) throws {
         guard let url = Bundle.module.url(forResource: "Develop", withExtension: "metal", subdirectory: "Shaders") else { throw RenderGraphError.shaderMissing }
@@ -112,6 +116,8 @@ public struct RenderGraph: Sendable {
         self.maskRaster = try MaskRaster(gpu: gpu)
         self.retouchPass = try RetouchPass(gpu: gpu)
         self.empty = try Self.zeroTexture(gpu)
+        guard let none = LUT.texture(Cube(size: 1, values: [.zero]), gpu) else { throw GPUError.outOfMemory }
+        self.noLUT = none
     }
 
     /// `frame` says where this image sits in the full frame, so a tile gets the same grain as the whole.
@@ -310,6 +316,9 @@ public struct RenderGraph: Sendable {
         var filmBands = strength > 0 && model == nil ? stock.bands(strength: strength) : []
         if filmBands.isEmpty { filmBands = [.zero] } else { params.huesOn = 1 }
 
+        let lut = strength > 0 ? stock.lut?.texture(gpu) : nil
+        if lut != nil { params.lutStrength = Float(strength) }
+
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RenderGraphError.couldNotStart }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(source, index: 0)
@@ -340,6 +349,7 @@ public struct RenderGraph: Sendable {
             encoder.setBuffer(curves, offset: 0, index: 4)
         }
         encoder.setTextures((0..<Mask.limit).map { $0 < brushes.count ? brushes[$0] ?? empty : empty }, range: 10..<(10 + Mask.limit))
+        encoder.setTexture(lut ?? noLUT, index: 18)
         let group = MTLSize(width: 16, height: 16, depth: 1)
         encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1), threadsPerThreadgroup: group)
         encoder.endEncoding()

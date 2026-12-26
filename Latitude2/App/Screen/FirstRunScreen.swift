@@ -33,7 +33,7 @@ struct FirstRunScreen: View {
         }
         var text: String {
             switch self {
-            case .films: "Slide on the film’s name under the picture. Each film comes in as three panes of glass, with its own colour and grain. The duck is Gerald. He models for bread."
+            case .films: "Tap the film key by the shutter, then slide. Each film comes in as three panes of glass, with its own colour and grain. The duck is Gerald. He models for bread."
             case .pro: "Tap a hole in the film’s edge to open its scale, or hold it and slide. Pull the film sideways for more, or up for everything. Yes, the holes are the buttons."
             case .auto: "Tap A and the camera sets everything, while you think about lunch. Tap A again and your own settings come back."
             case .focus: "Tap what should be sharp. Slide across the picture for lighter or darker. Gerald would like it known that he is ticklish."

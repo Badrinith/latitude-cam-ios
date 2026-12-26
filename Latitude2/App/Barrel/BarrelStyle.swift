@@ -11,6 +11,11 @@ enum Barrel {
 
     static func face(lit: Bool) -> Color { lit ? .accentFill : key }
 
+    /// The owner's LUTs take a colour from their table's own number, so each keeps its.
+    private static func own(_ id: String) -> UInt32 {
+        guard id.hasPrefix("lut-"), let n = Int(id.dropFirst(4).prefix(6), radix: 16) else { return 0xB9B9B4 }
+        return [0x6FA3C4, 0xC48A6F, 0x8FB06A, 0xB07AA8, 0x5FB3A0, 0xC9B458, 0x8A86C9, 0xC76F7E][n % 8]
+    }
     /// A film's label colour, as on its cartridge.
     static func film(_ id: String) -> Color {
         Color(hex: ["neutral-200": 0xB9B9B4, "petal-160": 0xE9A6A0, "blush-400": 0xF2937E, "harvest-200": 0xEDB02E, "ember-400": 0xEA6A2B,
@@ -18,7 +23,8 @@ enum Barrel {
                     "canyon-50": 0xB4532A, "atlas-100": 0x7D93A8, "glacier-100": 0x5FA8DC, "crimson-64": 0xB3202E, "courier-200": 0xA39B7C, "boulevard-160": 0x7A2F4B,
                     "grit-400": 0x77736E,
                     "slate-400": 0x97A0A8, "silk-100": 0xC9CACC, "onyx-100": 0x2B2C30, "umber-100": 0x8A6A4E, "snap-640": 0x8FB7B2,
-                    "snap-cream": 0xE6D3AE][id] ?? 0xB9B9B4)
+                    "snap-cream": 0xE6D3AE,
+                    "afterglow": 0x1F8A8C, "silver-bath": 0x8E9396, "moonlit": 0x2B3F73, "rosewood": 0x9C4A55, "crossfade": 0xA8B83C, "linen": 0xDCCFC0][id] ?? own(id))
     }
 }
 

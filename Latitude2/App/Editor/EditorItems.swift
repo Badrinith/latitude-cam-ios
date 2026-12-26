@@ -65,13 +65,19 @@ extension EditorScreen {
     private var films: [BarItem] {
         let r = model.recipe, strength = Tool.tools(.film)[0]
         let more = (Array(Tool.tools(.film).dropFirst()) + Tool.tools(.effects)).contains { changed($0) }
-        return FilmStock.all.enumerated().map { i, s in
+        return stocks.enumerated().map { i, s in
             BarItem(id: s.id, label: s.name, icon: .film(s, i < thumbnails.count ? thumbnails[i] : nil),
                     parts: [BarPart(label: s.name, dial: dial(strength, label: "Strength")),
+                            BarPart(label: "Favourite", on: favourites.contains(s.id), hint: "Favourites come first among the films.") { like(s) },
                             BarPart(label: "Effects", on: more, hint: "Grain, fade, glow and more.") { enter(.effects) },
                             BarPart(label: "Looks", hint: "Saved looks, copy, paste and start over.") { enter(.looks) }],
                     value: s.id == r.film.stockID ? "On the photo" : "")
         }
+    }
+
+    private func like(_ s: FilmStock) {
+        if !favourites.insert(s.id).inserted { favourites.remove(s.id) }
+        Preferences.favouriteFilms = favourites.sorted()
     }
 
     private var looks: [BarItem] {

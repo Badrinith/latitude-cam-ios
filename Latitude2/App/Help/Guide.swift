@@ -13,7 +13,7 @@ enum Guide {
     static let groups: [(title: String, topics: [Topic])] = [
         ("Taking photos", [
             Topic(title: "Choose a film", mark: .film, line: "A film sets the colour, contrast and grain of the whole roll.",
-                  steps: ["Slide left on the film’s name under the picture, or tap it.", "Slide on. Each film comes in as three panes of glass: highlights, midtones, then shadows.", "In a hurry? Slide on the small marks below the names to run through all 24.", "Stop on the one you want and it is loaded."],
+                  steps: ["Tap the film key by the shutter, or slide left on the film’s name under the picture.", "Slide on. Each film comes in as three panes of glass: highlights, midtones, then shadows.", "In a hurry? Slide on the small marks below the names to run through them all.", "Tap the star to make one a favourite. Favourites come first, and holding the film key lists them.", "Stop on the one you want and it is loaded."],
                   tip: "A new film partway through a roll starts a new roll. The app asks first.", demo: .film),
             Topic(title: "Use the film’s edge", mark: .edit, line: "Each hole under the picture is a control.",
                   steps: ["Tap a hole to open its scale, then slide.", "Or hold a hole and slide, to change it without opening it.", "Pull the film sideways for more holes, or up to see them all.", "Tap the A at the end of a scale to give that control back to the camera."],
@@ -79,7 +79,7 @@ enum Guide {
                   steps: ["Open a photo and tap Edit.", "Tap a group on the bar: Film, Light, Colour, Detail, Frame or Repair.", "Tap a tool, then turn the dial, or slide sideways on the photo.", "Swipe up or down on the photo for the next tool.", "Hold the photo to see it without your edits. Then tap Save."],
                   tip: "Undo and Redo go back and forth as far as you like. The negative is never changed.", demo: .edit(.first)),
             Topic(title: "Film and effects", mark: .film, line: "Change the film after the fact.",
-                  steps: ["Tap Film and pick one from the strip.", "Turn the dial for its strength.", "Tap Effects for push, grain, fade, halation, glow, light leak and dust."],
+                  steps: ["Tap Film and pick one from the strip. The LUTs come after the films.", "Turn the dial for its strength.", "Tap Effects for push, grain, fade, halation, glow, light leak and dust."],
                   tip: "Halation is the red glow film gets round bright lights.", demo: .edit(.films)),
             Topic(title: "Light and curve", mark: .light, line: "Save a bright sky, open a dark corner.",
                   steps: ["Tap Light, then Auto for a good start.", "Turn Highlights down to bring back a bright sky.", "Turn Shadows up to see into the dark.", "Open Curve and drag its points for finer control, in all colours or in red, green or blue."],

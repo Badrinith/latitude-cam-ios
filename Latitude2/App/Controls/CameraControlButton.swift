@@ -107,7 +107,7 @@ extension FilmDeck {
         case .exposure:
             if open != nil, open != .exposure { fold() }
             controls.select(.exposure, index: stop)
-        case .film: if open != .film { unfold(.film) }; choose(.film, stop)
+        case .film: if stocks.indices.contains(stop) { go(to: stocks[stop]) }      // opened, their order may change
         case let c:
             let key = c.control?.key ?? last
             if let c = FilmControl(key) { controls.show(key); choose(c, stop); if open == nil { controls.finish() } }

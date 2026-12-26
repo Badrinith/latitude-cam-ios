@@ -17,7 +17,29 @@ import XCTest
     }
 
     func testEveryFilmHasItsOwnLabelColour() {
-        XCTAssertEqual(Set(FilmStock.all.map { Barrel.film($0.id) }).count, FilmStock.all.count)
+        let films = FilmStock.all + FilmStock.luts
+        XCTAssertEqual(Set(films.map { Barrel.film($0.id) }).count, films.count)
+    }
+    /// A star puts a film first the next time the films open; while they are open nothing moves under the finger.
+    func testFavouritesComeFirstButNeverMoveWhileOpen() async throws {
+        let (d, _, cam) = try await deck(); defer { cam.stop() }
+        d.unfold(.film); d.choose(.film, 6)
+        let was = d.stocks, liked = was[6]
+        d.toggleFavourite()
+        XCTAssertEqual(Preferences.favouriteFilms, [liked.id]); XCTAssertEqual(d.stocks, was); XCTAssertEqual(d.seen, liked)
+        d.fold(); d.unfold(.film)
+        XCTAssertEqual(d.stocks.first, liked); XCTAssertEqual(d.seen, d.stock); XCTAssertEqual(Set(d.stocks.map(\.id)), Set(was.map(\.id)))
+        XCTAssertEqual(d.labels(.film), d.stocks.map(\.name))
+        d.fold(); d.go(to: was[9]); XCTAssertEqual(d.seen, was[9]); XCTAssertEqual(d.open, .film)
+        d.go(to: liked); d.toggleFavourite(); XCTAssertEqual(Preferences.favouriteFilms, [])
+        d.fold(); d.unfold(.film); XCTAssertEqual(d.stocks, was)
+    }
+    /// A loaded film that was taken off the list is still there to see.
+    func testTheLoadedFilmIsAlwaysOnTheScale() async throws {
+        let (d, _, cam) = try await deck(); defer { cam.stop(); FilmStock.bring([]) }
+        let mine = FilmStock.own(id: "lut-000001aa", name: "Mine") { nil }
+        FilmStock.bring([], away: [mine]); d.stock = mine
+        XCTAssertEqual(d.seen, mine); d.unfold(.film); XCTAssertEqual(d.seen, mine); XCTAssertEqual(d.stocks.filter { $0 == mine }.count, 1)
     }
     /// Auto lets go of everything set by hand, and the same key brings it back.
     func testAutoKeepsTheSettingsAndGivesThemBack() async throws {
