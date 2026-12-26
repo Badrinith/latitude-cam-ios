@@ -130,7 +130,7 @@ struct CameraScreen: View {
         .background(Film.stage)
         .onAppear {
             guard tap == nil else { return }
-            CanisterLayer.warm()
+            CanisterLayer.warm(); GlassView.warm()
             // The renderer was made on the shared GPU, so it exists here; without it the ambient copy still works on the CPU.
             let made = AmbientTap(source, device: (try? GPU.shared())?.device)
             tap = made
@@ -541,6 +541,8 @@ struct CameraScreen: View {
                         FilmBand(deck: deck, layout: layout.lying)
                     }
                     .onBand(layout)
+                    // Over the picture and its name, under the controls' scales: the film as glass, while it changes and as a photograph is taken.
+                    if live { GlassStage(deck: deck, layout: layout, renderer: renderer, hdr: hdr) }
                     if deck.asks != nil { RollQuestion(deck: deck).place(p.insetBy(dx: min(0, (p.width - min(384, layout.film.width)) / 2), dy: 0)).transition(.opacity) }
                 }
                 .offset(x: deck.wind * layout.travel.width, y: deck.wind * layout.travel.height)
@@ -626,7 +628,7 @@ struct CameraScreen: View {
     }
 
     /// LAT2_DEMO_FILM=<stock id> loads that film. LAT2_FILM then puts the screen in a state, for screenshots: open (every control laid
-    /// out), video, log (Format open on Log; LAT2_PRO=1), rolling (a clip being filmed), shot and clip (one taken; with LAT2_FLIGHT held on its way into the key), auto, back (wound back a frame), bin (two taken, wound back to the last), info (one taken, wound back to, and its card), macro, ask, or a control's name to open its scale (film, iso, focus…).
+    /// out), video, log (Format open on Log; LAT2_PRO=1), rolling (a clip being filmed), shot and clip (one taken; with LAT2_FLIGHT held on its way into the key), auto, back (wound back a frame), bin (two taken, wound back to the last), info (one taken, wound back to, and its card), macro, glass (half way to the next film), glassrun, ask, or a control's name to open its scale (film, iso, focus…).
     private static func demoFilm(_ capture: CaptureModel, _ deck: FilmDeck) {
         let env = ProcessInfo.processInfo.environment
         guard env["LAT2_DEMO_FILM"] != nil || env["LAT2_FILM"] != nil else { return }
@@ -647,6 +649,12 @@ struct CameraScreen: View {
             case "shot"?: deck.controls.lensRested(); deck.controls.lensLifted(fired: true)
             case "clip"?: deck.flip(.video); try? await Task.sleep(for: .seconds(2)); for _ in 0..<2 { deck.controls.lensRested(); deck.controls.lensLifted(fired: true); try? await Task.sleep(for: .seconds(2)) }
             case "zoom"?: deck.zoom(to: 2.4, settled: true)
+            case "glass"?: deck.unfold(.film); deck.grab(.film); deck.turn(.film, by: -deck.pitch(.film) * 0.5)      // held half way to the next film
+            case "glassrun"?:      // for a film of it: a slide to the next film, one of the last on the marks, and a photograph
+                try? await Task.sleep(for: .seconds(3)); deck.unfold(.film); deck.grab(.film)
+                for _ in 0..<40 { deck.turn(.film, by: -deck.pitch(.film) / 40); try? await Task.sleep(for: .milliseconds(16)) }
+                deck.release(.film, velocity: 0); try? await Task.sleep(for: .seconds(1.2)); deck.choose(.film, deck.at < 12 ? 16 : 6)
+                try? await Task.sleep(for: .seconds(1.6)); deck.fold(); try? await Task.sleep(for: .seconds(1.2)); deck.answer(true); try? await Task.sleep(for: .seconds(1.5)); deck.controls.lensRested(); deck.controls.lensLifted(fired: true)
             case "ask"?: deck.unfold(.film); deck.choose(.film, 4); deck.fold()
             case let name?: if let c = FilmControl.allCases.first(where: { "\($0)" == name }) { deck.unfold(c); deck.stay() }
             case nil: break

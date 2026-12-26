@@ -49,6 +49,16 @@ final class ViewfinderRendererTests: XCTestCase {
         let off = try draw(255, zebra: false)
         XCTAssertEqual(Int(off[0]), Int(off[2]), accuracy: 3, "off, nothing is striped")
     }
+    /// The glass has each frame in the films it asked for, in the viewfinder's own look, and costs nothing once it asks for none.
+    func testTheGlassGetsItsFilmsAndNothingWhenItAsksForNone() throws {
+        let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu), films = [FilmStock.stock(id: "neutral-200"), .stock(id: "neon-500")]
+        func draw() throws { let done = expectation(description: "presented"); XCTAssertTrue(r.draw(try greyFrame(119), into: try target(gpu, 64, 48)) { done.fulfill() }); wait(for: [done], timeout: 5) }
+        try draw(); XCTAssertNil(r.glassFrame)
+        r.glassFilms = films; try draw()
+        let made = try XCTUnwrap(r.glassFrame); XCTAssertEqual(made.films, films.map(\.id)); XCTAssertEqual(made.textures.count, 2); XCTAssertEqual(made.textures[0].width, 64)
+        try draw(); XCTAssertFalse(try XCTUnwrap(r.glassFrame).textures[0] === made.textures[0], "the one on screen is not drawn over")
+        r.glassFilms = []; XCTAssertNil(r.glassFrame); try draw(); XCTAssertNil(r.glassFrame)
+    }
     func testTheZebraMarksPastTheFilmInDarkStripesAndUnderItInWhiteDots() throws {
         let saved = Preferences.defaults; Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!; defer { Preferences.defaults = saved }   // no measured sensor limit
         let gpu = try GPU.shared(), r = try ViewfinderRenderer(gpu: gpu)

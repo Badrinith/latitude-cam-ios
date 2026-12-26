@@ -23,6 +23,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var heldMs = 0.0, meterMs = 0.0  // the last frame's claim to release, and the last meter read; for the stats line
         var wanted: [SnapshotRequest] = []   // snapshots the next frame drawn is to make
         var recorder: FilmRecorder?      // the clip being filmed, which gets every frame at its full size
+        var films: [FilmStock] = []      // what the glass over the picture shows each frame in
+        var glass: GlassFrame?           // the newest frame in them
         var size: CGSize?                // the newest frame's
         var inLog = false                // and whether it is Log
         var lastStats = 0.0, lastError = 0.0, lastAspect = 0.0   // when each kind of log line was last written
@@ -40,6 +42,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let spare = OSAllocatedUnfairLock<MTLTexture?>(uncheckedState: nil)   // takes `linear`'s place while a metered frame is read, so no frame waits
     private var developed: MTLTexture?     // the screen's size, for the zebra to read; owned like `linear`
     private let zebraPass: ZebraPass?      // nil if it could not compile: the picture then shows without stripes
+    private var glass = [[MTLTexture]](repeating: [], count: 3)   // the glass's frames, in turn: one shown, one before it, one drawn; owned like `linear`
     private let meterQueue = DispatchQueue(label: "Latitude2.viewfinder.meter", qos: .userInitiated)
     private let log = Logger(subsystem: "com.latitude.cam.two", category: "viewfinder")
 
@@ -65,6 +68,13 @@ final class ViewfinderRenderer: @unchecked Sendable {
         get { state.withLock { $0.recorder } }
         set { state.withLock { $0.recorder = newValue } }
     }
+    /// The films the glass wants each frame in, from the next one on, besides the viewfinder's own: none, one or two.
+    var glassFilms: [FilmStock] {
+        get { state.withLock { $0.films } }
+        set { state.withLock { s in s.films = newValue; if newValue.isEmpty { s.glass = nil } } }
+    }
+    /// The newest frame drawn for it. Never waits.
+    var glassFrame: GlassFrame? { state.withLock { $0.glass } }
     /// The newest frame's size; nil before one.
     var frameSize: CGSize? { state.withLock { $0.size } }
     var isLog: Bool { state.withLock { $0.inLog } }
@@ -136,7 +146,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             return false
         }
         // Claim the renderer, and the linear intermediate with it, or drop the frame.
-        let claim: (recipe: Recipe, metered: Bool, wanted: [SnapshotRequest], marks: ZebraPass.Marks, hdr: Bool, film: FilmRecorder?, seed: UInt32)? = state.withLock { s in
+        let claim: (recipe: Recipe, metered: Bool, wanted: [SnapshotRequest], marks: ZebraPass.Marks, hdr: Bool, film: FilmRecorder?, seed: UInt32, glass: [FilmStock])? = state.withLock { s in
             guard !s.busy else { s.dropped += 1; return nil }
             s.busy = true
             s.drawn += 1
@@ -144,7 +154,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // Every fourth frame is metered; when frames come slower than ten a second, every one is, or the reading would be seconds old.
             let now = CACurrentMediaTime(), slow = s.lastDrawAt > 0 && now - s.lastDrawAt > 0.1
             s.lastDrawAt = now
-            return (s.recipe, s.drawn % 4 == 0 || slow, s.wanted, s.marks, s.hdr, s.recorder, UInt32(truncatingIfNeeded: s.drawn))
+            return (s.recipe, s.drawn % 4 == 0 || slow, s.wanted, s.marks, s.hdr, s.recorder, UInt32(truncatingIfNeeded: s.drawn), s.films)
         }
         guard let claim else { return false }
 
@@ -152,6 +162,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let limit = frame.colour.isLog ? LiveMeter.logLimit : LiveMeter.limit
         var small: [Int: MTLTexture] = [:]
         var filmed: (buffer: CVPixelBuffer, held: CVMetalTexture)?
+        var shown: GlassFrame?
         var own: [ObjectIdentifier: MTLTexture] = [:]     // a snapshot asked for in a recipe of its own
         do {
             if let l = linear, l.width != width || l.height != height { linear = nil }
@@ -181,6 +192,13 @@ final class ViewfinderRenderer: @unchecked Sendable {
                                      linearLight: claim.hdr, on: cb)
             } else if let target {
                 try graph.encode(linear, fullSize: frame.size, recipe: claim.recipe, display: claim.hdr ? .screen : .sdr, into: target, on: cb, spatial: false)
+            }
+            if let target, !claim.glass.isEmpty {
+                let slot = claim.seed % 3, textures = try glassTextures(Int(slot), like: target, count: claim.glass.count)
+                for (stock, texture) in zip(claim.glass, textures) {
+                    try graph.encode(linear, fullSize: frame.size, recipe: CaptureModel.liveRecipe(stock), display: claim.hdr ? .screen : .sdr, into: texture, on: cb, spatial: false)
+                }
+                shown = GlassFrame(films: claim.glass.map(\.id), textures: textures, isLinear: claim.hdr)
             }
             // The clip's own frame: the same light through the same film, whole, without the marks and with the grain, new for each frame.
             if let film = claim.film, !film.kind.isLog, let empty = film.empty() {
@@ -219,6 +237,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         nonisolated(unsafe) let inFlight = (frame, held)   // not Sendable; used only by the one handler below
         nonisolated(unsafe) let intoFilm = filmed
         let shows = target != nil
+        let intoGlass = shown
         nonisolated(unsafe) let smallTextures = small
         nonisolated(unsafe) let ownTextures = own
         commandBuffer.addCompletedHandler { [self] cb in
@@ -236,6 +255,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             let gpuTime = cb.gpuEndTime - cb.gpuStartTime
             state.withLock {
                 $0.wallTime = gpuTime <= 0
+                if let intoGlass, !$0.films.isEmpty { $0.glass = intoGlass }
                 $0.milliseconds = (gpuTime > 0 ? gpuTime : CACurrentMediaTime() - committed) * 1000
             }
             if let intoFilm { claim.film?.add(intoFilm.buffer, at: inFlight.0.time) }
@@ -277,6 +297,18 @@ final class ViewfinderRenderer: @unchecked Sendable {
         state.withLock { $0.wanted.append(request) }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { request.fulfil(nil) }
         return request
+    }
+
+    /// `seed` counts the frames drawn, so the one before stays untouched while the screen may still be reading it.
+    private func glassTextures(_ slot: Int, like target: MTLTexture, count: Int) throws -> [MTLTexture] {
+        if let t = glass[slot].first, t.width != target.width || t.height != target.height || t.pixelFormat != target.pixelFormat { glass[slot] = [] }
+        while glass[slot].count < count {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: target.pixelFormat, width: target.width, height: target.height, mipmapped: false)
+            d.usage = [.shaderWrite, .shaderRead]; d.storageMode = .private
+            guard let made = gpu.device.makeTexture(descriptor: d) else { throw RenderGraphError.couldNotStart }
+            glass[slot].append(made)
+        }
+        return Array(glass[slot].prefix(count))
     }
 
     private func snapshotTarget(for frame: CGSize, longEdge: Int) -> MTLTexture? {
@@ -334,6 +366,13 @@ extension CGImage {
         c.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
         return c.makeImage()
     }
+}
+
+/// One camera frame, in each of the films the glass asked for.
+struct GlassFrame: @unchecked Sendable {     // its textures are only read, until two frames later
+    let films: [String], textures: [MTLTexture]
+    /// Drawn for an HDR layer: linear light.
+    let isLinear: Bool
 }
 
 /// One ask for a small picture of the viewfinder: fulfilled once, by the frame that makes it or by a timeout (with nil).

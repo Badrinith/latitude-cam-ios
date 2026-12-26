@@ -25,7 +25,7 @@ final class FirstRunTests: XCTestCase {
         XCTAssertEqual(Set(Page.allCases.map(\.title)).count, Page.allCases.count)
         XCTAssertEqual(Set(Page.allCases.map(\.demo)).count, Page.allCases.count)      // each shows its own feature
         for p in Page.allCases { XCTAssertFalse(p.text.isEmpty, "\(p)") }
-        XCTAssertTrue(Page.films.text.contains("film cartridge"))
+        XCTAssertTrue(Page.films.text.contains("film’s name"))
         XCTAssertTrue(Page.duo.text.contains("front screen"))
         XCTAssertEqual(Page.camera.text, "Film-Prograph needs the camera to take pictures. There is no account, and your photos stay on this iPhone.")
         XCTAssertEqual(FirstRunScreen.key, "Allow camera")

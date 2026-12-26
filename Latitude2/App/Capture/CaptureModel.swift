@@ -346,7 +346,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
     var liveRecipe: Recipe { Self.liveRecipe(FilmStock.stock(id: roll?.stockID ?? Self.firstStock)) }
 
     /// The viewfinder's recipe for a film: neutral exposure, the film at full strength, without grain.
-    static func liveRecipe(_ stock: FilmStock) -> Recipe {
+    nonisolated static func liveRecipe(_ stock: FilmStock) -> Recipe {
         var r = Recipe.neutral
         r.film = .picking(stock)
         r.film.grain = 0

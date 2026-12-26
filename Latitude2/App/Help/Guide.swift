@@ -13,7 +13,7 @@ enum Guide {
     static let groups: [(title: String, topics: [Topic])] = [
         ("Taking photos", [
             Topic(title: "Choose a film", mark: .film, line: "A film sets the colour, contrast and grain of the whole roll.",
-                  steps: ["Tap the film cartridge under the picture.", "Slide through the films. The picture shows each one live.", "Stop on the one you want and it is loaded."],
+                  steps: ["Slide left on the film’s name under the picture, or tap it.", "Slide on. Each film comes in as three panes of glass: highlights, midtones, then shadows.", "In a hurry? Slide on the small marks below the names to run through all 24.", "Stop on the one you want and it is loaded."],
                   tip: "A new film partway through a roll starts a new roll. The app asks first.", demo: .film),
             Topic(title: "Use the film’s edge", mark: .edit, line: "Each hole under the picture is a control.",
                   steps: ["Tap a hole to open its scale, then slide.", "Or hold a hole and slide, to change it without opening it.", "Pull the film sideways for more holes, or up to see them all.", "Tap the A at the end of a scale to give that control back to the camera."],
@@ -26,7 +26,7 @@ enum Guide {
                   tip: "Turn on Peaking to keep the red edges on all the time.", demo: .focus),
             Topic(title: "Take the picture", mark: .shutter, line: "The shutter fires when you lift, not when you press.",
                   steps: ["Rest a finger on the shutter. Light and focus lock.", "Move the phone to frame it.", "Lift to shoot, or slide off to let it go."],
-                  tip: "The photo runs along the film into the Photos key. A red thread goes round the key until the photo is in Photos.", demo: .shutter),
+                  tip: "Light runs through the glass, then the photo runs along the film into the Photos key. A red thread goes round the key until the photo is in Photos.", demo: .shutter),
             Topic(title: "Self-timer and bracket", mark: .timer, line: "Time to run, and three chances to get the light right.",
                   steps: ["Pull the film up and tap Timer. Choose 3 or 10 seconds.", "Tap Bracket and choose ±1 or ±2.", "Press the shutter. The bracket takes a darker, a normal and a lighter frame."],
                   tip: "Press the shutter again to stop the countdown.", demo: .timer),
