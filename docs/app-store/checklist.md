@@ -7,7 +7,7 @@ The films button, favourites, LUTs and the films as three panes of glass.
 - [x] Images: `store-6.3/01`–`08`, `store-duo/01`–`08`, `creative/header.png`, `creative/search.jpg`. New: `03-luts`
 - [x] All tests, 27 December 2026. App: 580, 1 skipped (ProRes). LatitudeKit: all
 - [x] Archived, 27 December 2026
-- [ ] Try on a phone: a photo and a clip with a LUT, and Settings, LUTs, Add a LUT
+- [x] Try on a phone: a photo and a clip with a LUT, and Settings, LUTs, Add a LUT: tried by the owner, all fine, 29 December 2026
 - [x] Upload 2.1 (7): done 27 December 2026, not submitted
 - [x] Add version 2.1 in App Store Connect, paste the texts, replace the images, pick build 7: done 27 December 2026, manual release
 - [x] App Privacy: still Data Not Collected (`docs/app-store-privacy.md`)
