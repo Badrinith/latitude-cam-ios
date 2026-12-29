@@ -6,13 +6,13 @@ from PIL import Image
 S = Path(sys.argv[1]).resolve(); OUT = Path(__file__).parent.parent; TMP = Path(tempfile.mkdtemp())
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 SET = [('viewfinder', 'The film is<br>the camera', 'red'), ('films', '24 films, live<br>in the viewfinder', 'black'),
-       ('controls', 'Turn the scale,<br>feel each click', 'white'), ('video', '4K video on<br>the same films', 'red'),
-       ('night', 'A film for<br>every light', 'black'), ('editor', 'Edit it all<br>with one dial', 'white'),
-       ('roll', 'Every photo<br>lands on a roll', 'red')]
+       ('luts', 'Six LUTs, and<br>room for yours', 'white'), ('controls', 'Turn the scale,<br>feel each click', 'red'),
+       ('video', '4K video on<br>the same films', 'black'), ('night', 'A film for<br>every light', 'white'),
+       ('editor', 'Edit it all<br>with one dial', 'red'), ('roll', 'Every photo<br>lands on a roll', 'black')]
 GROUND = dict(red=('#d9201a', '#fff', '#0b0b0b'), black=('#000', '#fff', '#262626'), white=('#fff', '#000', '#0b0b0b'))   # ground, type, film
 VIEW = {'phone': (20, 262, 1300, 1700), 'duo': (22, 256, 1960, 1500)}   # the viewfinder inside each screen, clear of any words
 for kind, box in VIEW.items():
-    for n in ('viewfinder', 'films', 'controls', 'night', 'video'): Image.open(S/kind/f'{n}.png').convert('RGB').crop((300, 280, 1000, 1880) if (kind, n) == ('phone', 'video') else (30, 460, 1955, 1420) if n == 'video' else (20, 680, 1300, 1958) if (kind, n) == ('phone', 'viewfinder') else (*box[:3], 1200) if (kind, n) == ('duo', 'controls') else (*box[:3], 1540) if kind == 'phone' else box).save(TMP/f'{kind}-{n}.jpg', quality=93)
+    for n in ('viewfinder', 'films', 'luts', 'controls', 'night', 'video'): Image.open(S/kind/f'{n}.png').convert('RGB').crop((300, 280, 1000, 1780) if (kind, n) == ('phone', 'video') else (30, 460, 1955, 1420) if n == 'video' else (20, 590, 1300, 1868) if (kind, n) == ('phone', 'viewfinder') else (*box[:3], 1200) if (kind, n) == ('duo', 'controls') else (*box[:3], 1540) if kind == 'phone' else box).save(TMP/f'{kind}-{n}.jpg', quality=93)
 
 def page(w, h, kind, shot, words, ground, frames, device, top, size, strip, name):
     """device: the phone's width; strip: the film's height; frames: [(picture, centre x, width)], all in parts of the image's width."""
@@ -34,7 +34,7 @@ h1{{position:absolute;left:0;right:0;text-align:center;font:700 {size*w}px/1.02 
     i = Image.open(png).convert('RGB'); assert i.size == (w, h), (name, i.size)
     (OUT/name).parent.mkdir(exist_ok=True); i.save(OUT/name, quality=93, subsampling=0); print(name)
 
-JOIN = ['controls', 'night', 'viewfinder', 'films', 'controls', 'night', 'viewfinder', 'films']   # the frame across each seam
+JOIN = ['controls', 'night', 'viewfinder', 'video', 'night', 'luts', 'controls', 'viewfinder', 'luts']   # the frame across each seam
 for folder, w, h, kind, k in (('store-6.9', 1320, 2868, 'phone', dict(device=.74, top=.47, size=.118, strip=.44)), ('store-6.3', 1206, 2622, 'phone', dict(device=.74, top=.47, size=.118, strip=.44)),
                               ('store-duo', 2853, 2007, 'duo', dict(device=.72, top=.165, size=.052, strip=.32))):
     if len(sys.argv) > 2 and folder not in sys.argv[2:]: continue
@@ -43,5 +43,5 @@ for folder, w, h, kind, k in (('store-6.9', 1320, 2868, 'phone', dict(device=.74
         if kind == 'duo': words = words.replace('<br>', ' ')
         page(w, h, kind, shot, words, ground, [(JOIN[n], 0, seam), (JOIN[n+1], 1, seam)], name=f'{folder}/{n+1:02}-{shot}.jpg', **k)
 if len(sys.argv) < 3 or 'promo' in sys.argv[2:]:
-    page(5244, 2950, 'duo', 'viewfinder', 'The film is the camera', 'red', [('films', .1, .27), ('night', .9, .27)], device=.5, top=.16, size=.066, strip=.255, name='creative/header.png')   # App Store Connect takes the header as PNG only
+    page(5244, 2950, 'duo', 'viewfinder', 'The film is the camera', 'red', [('luts', .1, .27), ('night', .9, .27)], device=.5, top=.16, size=.066, strip=.255, name='creative/header.png')   # App Store Connect takes the header as PNG only
     page(3840, 2560, 'phone', 'films', '24 films, live in the viewfinder', 'red', [('controls', .015, .235), ('viewfinder', .27, .235), ('night', .73, .235), ('video', .985, .235)], device=.33, top=.16, size=.064, strip=.4, name='creative/search.jpg')

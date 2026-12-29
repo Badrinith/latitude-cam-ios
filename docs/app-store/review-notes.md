@@ -11,6 +11,7 @@ Film-Prograph is a camera app. It needs the camera, so please review it on a phy
 - Location is optional and off. It is asked for only when the user turns on Add location to photos in Settings, Controls, and the place is written only into the user's own photographs and video.
 - None of these is required to look around: without them the app explains what is missing and opens Settings.
 - The app has a Lock Screen camera, opened with Camera Control when the user chooses Film-Prograph in the iPhone's Settings, Camera, Camera Control. It takes photographs only; they join the app's roll when it is next opened.
+- The six LUTs in the app are our own, computed in the code. Users can add their own .cube files from Files (Settings, LUTs); these are read as colour tables only and stay on the device.
 - Film looks are original colour recipes, described as "in the style of" classic films. They use no other company's names, files or trademarks.
 - The full help guide is in Settings, Help guide.
 - The layouts for a foldable iPhone (closed, half open, open, front screen) appear only on devices that report a hinge. On other iPhones the app uses the standard single-screen layout.
