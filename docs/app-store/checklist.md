@@ -1,4 +1,20 @@
-# Submission checklist: Film-Prograph 2.0 (6), an update
+# Submission checklist: Film-Prograph 2.1 (7), an update
+
+The films button, favourites, LUTs and the films as three panes of glass.
+
+- [x] Version 2.1, build 7, in all three targets
+- [x] Texts in `listing.md`: subtitle, promotional text, description, keywords, What's New. `review-notes.md` says where the LUTs come from
+- [x] Images: `store-6.3/01`–`08`, `store-duo/01`–`08`, `creative/header.png`, `creative/search.jpg`. New: `03-luts`
+- [x] All tests, 27 December 2026. App: 580, 1 skipped (ProRes). LatitudeKit: all
+- [x] Archived, 27 December 2026
+- [ ] Try on a phone: a photo and a clip with a LUT, and Settings, LUTs, Add a LUT
+- [x] Upload 2.1 (7): done 27 December 2026, not submitted
+- [x] Add version 2.1 in App Store Connect, paste the texts, replace the images, pick build 7: done 27 December 2026, manual release
+- [x] App Privacy: still Data Not Collected (`docs/app-store-privacy.md`)
+- [ ] Submit for review
+- [ ] Release, and update the promotional text: until 21 January 2027 the one with the launch price
+
+# 2.0 (6), live since 25 December 2026
 
 Version 1.0.0 (3), the old design, has been on the App Store since 6 December 2026. Apple takes no more builds of 1.0.0, so the new design goes out as 2.0.
 
@@ -26,7 +42,7 @@ Version 1.0.0 (3), the old design, has been on the App Store since 6 December 20
 - [x] Add version 2.0 to the app in App Store Connect (the + beside iOS App), then paste the listing and What's New from `listing.md`
 - [x] App Privacy: check that the answers given for 1.0.0 still match `docs/app-store-privacy.md` (Data Not Collected)
 - [x] Age rating questionnaire: still 4+
-- [x] Screenshots, header and search image: `store-6.3/01`–`07` (iPhone), `store-duo/01`–`07` (iPhone Duo), `creative/header.png` and `creative/search.jpg`. The app's screens are real; the photographs in them are the owner's own (birds, coast, bay, crow) and public-domain (CC0) ones, listed in `creative/photos/credits.json`. Replaced in App Store Connect on 25 December 2026. To change one: put them over the files in `creative/photos/` (same names, 1800 x 2400, and `-wide` 2400 x 1800), run `creative/shoot.sh` for the iPhone and the Duo, then `creative/compose.py`
+- [x] Screenshots, header and search image: `store-6.3` (iPhone), `store-duo` (iPhone Duo), `creative/header.png` and `creative/search.jpg`. The app's screens are real; the photographs in them are the owner's own (birds, coast, bay, crow) and public-domain (CC0) ones, listed in `creative/photos/credits.json`. Replaced in App Store Connect on 25 December 2026. To change one: put them over the files in `creative/photos/` (same names, 1800 x 2400, and `-wide` 2400 x 1800), run `creative/shoot.sh` for the iPhone and the Duo, then `creative/compose.py`
 - [x] Film names are original words (Harvest, Glacier, Crimson, Slate…), none echoing a real film stock or brand; only the ISO numbers are kept
 - [x] Upload 2.0 (5): done 24 December 2026, not submitted. 2.0 (4) was uploaded that day too and is not to be submitted. Any archive from before 23 December 2026 is the old design. Every upload of the same version needs a higher `CURRENT_PROJECT_VERSION`, and every update a higher `MARKETING_VERSION`, in all three targets of `Latitude2/project.yml`
 - [x] Update from 1.0.0 to 2.0: photos, edits and Photos links kept (24 December 2026, in a simulator, HEIF only, with build 4)
