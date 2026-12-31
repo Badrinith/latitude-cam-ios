@@ -1,4 +1,20 @@
-# Submission checklist: Film-Prograph 2.1 (7), an update
+# Submission checklist: Film-Prograph 2.1.1 (8), an update
+
+The flash and steady light, and Camera Control on a locked iPhone. App Store Connect takes a new version only once 2.1 is released.
+
+- [x] Version 2.1.1, build 8, in all three targets
+- [x] Texts in `listing.md`: What's New, and the flash in the description. The rest is as in 2.1
+- [x] Images: as in 2.1
+- [x] All tests, 31 December 2026. App: 585 run, 1 skipped (ProRes). LatitudeKit: unchanged since 2.1, not run again
+- [x] Archived, 31 December 2026
+- [ ] Try on a phone: the flash (done by the owner, 30 December 2026), and Camera Control on a locked iPhone: eight presses, eight photos on 31 December 2026; opening it a second time after locking again is still to try
+- [x] App Privacy: still Data Not Collected (`docs/app-store-privacy.md`)
+- [ ] Upload 2.1.1 (8)
+- [ ] Add version 2.1.1 in App Store Connect, paste the texts, pick build 8, manual release
+- [ ] Submit for review
+- [ ] Release
+
+# 2.1 (7), waiting for review on 31 December 2026
 
 The films button, favourites, LUTs and the films as three panes of glass.
 

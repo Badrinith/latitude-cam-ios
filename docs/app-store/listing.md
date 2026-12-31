@@ -35,7 +35,7 @@ LUTS, OURS AND YOURS
 Six LUTs of our own, from the teal and warm Afterglow to the blue night of Moonlit. Add your own .cube files, made for normal Rec. 709 pictures, and they work like any film: live in the viewfinder, in photos, in video and in the editor.
 
 REAL MANUAL CONTROLS
-Shutter, ISO, focus, white balance and exposure, with a click for every step, and aperture on iPhones that have one to change. Add a histogram, a level, focus peaking and clipping stripes. Shoot HEIF, JPEG or RAW, at up to 48 MP where your iPhone supports it. Bracket, self-timer and macro are there too, and Camera Control works from the Lock Screen.
+Shutter, ISO, focus, white balance and exposure, with a click for every step, and aperture on iPhones that have one to change. Add a histogram, a level, focus peaking and clipping stripes. Shoot HEIF, JPEG or RAW, at up to 48 MP where your iPhone supports it. Flash, steady light, bracket, self-timer and macro are there too, and Camera Control works from the Lock Screen.
 
 FILM IN MOTION
 Film video through the same films and LUTs, in 4K at 24, 25, 30 or 60 frames a second where your iPhone supports it. Pro iPhones can film in ProRes, or in Apple Log with the film shown live, straight to a drive if you like. Trim a clip, change its speed, set the sound and adjust its colour. What you filmed is kept, so you can always go back.
@@ -60,14 +60,14 @@ analog,35mm,grain,retro,vintage,manual,raw,shutter,darkroom,preset,lut,cube,nega
 
 "Film", "photo", "video" and "camera" are left out: the name, subtitle and category already cover them. Leave out film-maker brand names: they are other companies' trademarks and a common reason for rejection.
 
-## What's New (version 2.1, 4000 max)
-Your films, closer to hand, and LUTs.
+## What's New (version 2.1.1, 4000 max)
+A flash, and a better Lock Screen camera.
 
-- A films button beside the shutter: one tap and you are choosing.
-- Films now come in as three panes of glass, for highlights, midtones and shadows, live on the scene.
-- Star your favourite films and they come first. Hold the films button for a short list.
-- Six LUTs of our own: Afterglow, Silver Bath, Moonlit, Rosewood, Crossfade and Linen.
-- Add your own .cube LUTs in Settings, or open them from Files. They work like any film, in photos, video and the editor.
+- Flash: Auto fires it only when it is dark, On fires it at every photo.
+- A steady light at 25, 50, 75 or 100%, for photos and video. In video, Auto lights a clip that starts in the dark.
+- Camera Control on a locked iPhone: once the camera is open, press to shoot and slide to change zoom, exposure or film.
+- The app no longer waits for the location service as it opens.
+- The help guide says more about Camera Control and the flash.
 
 ## URLs
 - Privacy Policy URL: https://badrinith.github.io/latitude-cam-ios/privacy.html

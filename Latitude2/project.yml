@@ -34,8 +34,8 @@ targets:
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Info.plist
-        MARKETING_VERSION: "2.1"
-        CURRENT_PROJECT_VERSION: "7"
+        MARKETING_VERSION: "2.1.1"
+        CURRENT_PROJECT_VERSION: "8"
         INFOPLIST_KEY_CFBundleDisplayName: "Film-Prograph"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO   # no encryption beyond Apple's own: no export compliance documents
@@ -60,8 +60,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"          # as the app's
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: LockedCamera/Info.plist
-        MARKETING_VERSION: "2.1"
-        CURRENT_PROJECT_VERSION: "7"         # both as the app's
+        MARKETING_VERSION: "2.1.1"
+        CURRENT_PROJECT_VERSION: "8"         # both as the app's
         INFOPLIST_KEY_CFBundleDisplayName: "Film-Prograph"
         INFOPLIST_KEY_NSCameraUsageDescription: "Film-Prograph uses the camera to take photographs."
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Film-Prograph adds where you are to the photographs you take, as you chose in its settings."
@@ -77,8 +77,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"          # as the app's
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: CaptureWidget/Info.plist
-        MARKETING_VERSION: "2.1"
-        CURRENT_PROJECT_VERSION: "7"
+        MARKETING_VERSION: "2.1.1"
+        CURRENT_PROJECT_VERSION: "8"
         INFOPLIST_KEY_CFBundleDisplayName: "Film-Prograph"
         SKIP_INSTALL: YES
   Latitude2Tests:
