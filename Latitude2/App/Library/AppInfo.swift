@@ -90,7 +90,7 @@ enum AppInfo {
         Section(title: "How do I blur the background?",
                 body: "Turn on Depth before you shoot: pull the film up and tap it. It uses the 1× lens at 12 MP in HEIF or JPEG, and sets those for you. Then in the editor open Detail, Lens blur. Photos taken without depth can’t be blurred this way."),
         Section(title: "Camera Control opens another camera",
-                body: "In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone. Once the picture shows, press again to shoot, and slide for the controls you chose in Settings, Camera Control. Open the app once after you change them."),
+                body: "In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone. Press and let go: a long press can open Apple’s Camera. On a dark screen, the first press only wakes the iPhone. Once the picture shows, press again to shoot, and slide for the controls you chose in Settings, Camera Control. Open the app once after you change them."),
         Section(title: "Why didn’t the flash fire?",
                 body: "On Auto it fires only when it is dark; choose On to fire every time. An iPhone that is too warm rests its flash and light until it cools. On the front camera the screen is the flash, so there is no steady light. Turning on Bracket turns the flash off."),
         Section(title: "What is written into my photos?",

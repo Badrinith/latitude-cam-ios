@@ -112,6 +112,7 @@ The button on the side of the iPhone can do more than shoot.
 2. Slide on it to change zoom, exposure, film or the control you used last.
 3. Choose what it changes in Settings, Camera Control: Everyday, Manual, Zoom only or Your own.
 4. To open the app with it, choose Film-Prograph in the iPhone’s Settings, Camera, Camera Control.
+5. Press and let go: a long press can open Apple’s Camera. On a dark screen, the first press only wakes the iPhone.
 
 It works from a locked iPhone too, with your film on the picture. Those photos join your roll when you next open the app.
 
@@ -371,7 +372,7 @@ Turn on Depth before you shoot: pull the film up and tap it. It uses the 1× len
 
 ### Camera Control opens another camera
 
-In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone.
+In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone. Press and let go: a long press can open Apple’s Camera. On a dark screen, the first press only wakes the iPhone. Once the picture shows, press again to shoot, and slide for the controls you chose in Settings, Camera Control. Open the app once after you change them.
 
 ### Why didn’t the flash fire?
 
