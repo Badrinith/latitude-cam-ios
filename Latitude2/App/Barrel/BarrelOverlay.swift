@@ -75,7 +75,7 @@ struct PictureOverlay: View {
         .animation(Motion.of(Film.pull, reduceMotion), value: shown == nil)
         .animation(Motion.of(Motion.slide, reduceMotion), value: sentence)
         .animation(Motion.of(Motion.key, reduceMotion), value: model.isLocked)
-        .animation(Motion.of(Motion.slide, reduceMotion), value: [deck.films, deck.rolls, model.isPro, model.bias != 0, model.showsMeter, deck.timer > 0, deck.bracket > 0, model.measuresWhite, deck.histogram])
+        .animation(Motion.of(Motion.slide, reduceMotion), value: [deck.films, deck.rolls, model.isPro, model.bias != 0, model.showsMeter, deck.light != .off, deck.timer > 0, deck.bracket > 0, model.measuresWhite, deck.histogram])
         .clipped()                      // what comes in comes over the picture's own edge
         .allowsHitTesting(false)
         .accessibilityHidden(true)      // each is said where it is raised, or read from the film's edge
@@ -97,10 +97,11 @@ struct PictureOverlay: View {
     }
 
     /// What is set and would otherwise be forgotten, as the film's edge may not show it: compensation in Auto, the meter's offset by
-    /// hand, a timer, a bracket.
+    /// hand, the flash, a timer, a bracket.
     @ViewBuilder private var states: some View {
         if !model.isPro, model.bias != 0 { PictureTag { Text(Ladder.thirds(Int((model.bias * 3).rounded()))) }.transition(.opacity) }
         if model.showsMeter, model.bias == 0 { PictureTag { Text(model.ev) }.transition(.opacity) }
+        if deck.light != .off { PictureTag { HStack(spacing: 4) { CameraMark(.flash, size: 16); Text(deck.light.label) } }.transition(.opacity) }
         if deck.timer > 0, !deck.rolls { PictureTag { HStack(spacing: 5) { CameraMark(.timer, size: 16); Text("\(deck.timer)") }.accessibilityElement().accessibilityLabel("Self-timer, \(deck.timer) seconds") }.transition(.opacity) }
         if deck.bracket > 0, !deck.films { PictureTag { Text("±\(deck.bracket)") }.transition(.opacity) }
     }

@@ -70,4 +70,18 @@ import LatitudeKit
         XCTAssertTrue(e.pushes(5), "turned on the screen since")
         XCTAssertFalse(e.pushes(5)); XCTAssertTrue(e.pushes(7), "and back")
     }
+
+    /// Everything that can be picked in Settings works on the locked phone too; only the one used last is left out there.
+    func testTheLockedCameraOffersWhatSettingsChose() {
+        XCTAssertEqual(ButtonMode.picks.map(\.rawValue).sorted(), LockedControl.allCases.map(\.rawValue).sorted())
+        XCTAssertEqual(LockedControl.chosen(ButtonMode.manual.controls?.map(\.rawValue)), [.shutter, .iso, .focus, .white])
+        XCTAssertEqual(LockedControl.chosen(ButtonMode.everyday.controls?.map(\.rawValue)), [.zoom, .exposure, .film])
+        XCTAssertEqual(LockedControl.chosen(nil), [.zoom, .exposure, .film])
+    }
+    /// The locked camera takes this for a press when it is already up: iOS can hand it the button as "open".
+    func testOpeningIsHeardByACameraAlreadyUp() async throws {
+        let heard = expectation(forNotification: CaptureIntent.asked, object: nil)
+        _ = try await CaptureIntent().perform()
+        await fulfillment(of: [heard], timeout: 1)
+    }
 }

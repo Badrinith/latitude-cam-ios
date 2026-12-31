@@ -104,6 +104,23 @@ import XCTest
         d.abilities = StillAbilities(sensorRAW: true, proRAW: true); d.pick(.depth); XCTAssertEqual(m.refusal, "This iPhone has no depth camera.")
     }
 
+    /// The flash as each lens and video can give it; the one chosen comes back with the lens, and a steady light is not remembered.
+    func testTheFlashAndTheSteadyLight() async throws {
+        let (d, m, cam) = try await deck(); defer { cam.stop() }
+        XCTAssertFalse(d.items.contains(.flash))                                  // a lens with neither
+        d.abilities = StillAbilities(sensorRAW: true, proRAW: true, flash: true, torch: true)
+        XCTAssertTrue(d.items.contains(.flash)); XCTAssertEqual(d.labels(.flash), ["Off", "Auto", "On", "25%", "50%", "75%", "100%"]); XCTAssertEqual(d.brief(.flash), "–"); XCTAssertFalse(d.isSet(.flash))
+        d.choose(.bracket, 1); d.choose(.flash, 1); XCTAssertEqual(d.light, .auto); XCTAssertEqual(Preferences.flash, .auto); XCTAssertTrue(d.isSet(.flash))
+        XCTAssertEqual(d.bracket, 0); XCTAssertEqual(Preferences.bracket, 0); XCTAssertEqual(m.refusal, "Bracket is off: the flash sets its own light.")
+        d.choose(.bracket, 2); XCTAssertEqual(d.light, .off); XCTAssertEqual(Preferences.flash, .off)
+        d.choose(.flash, 4); XCTAssertEqual(d.light, .half); XCTAssertEqual(d.value(.flash), "Steady 50%"); XCTAssertEqual(d.bracket, 2)      // steady, the bracket still works
+        XCTAssertEqual(Preferences.flash, .off)
+        d.abilities.torch = false; XCTAssertEqual(d.light, .off); XCTAssertEqual(d.labels(.flash), ["Off", "Auto", "On"])      // the front camera
+        d.abilities.torch = true; XCTAssertEqual(d.light, .half)
+        XCTAssertEqual(Flash.offered(films: true, flash: true, torch: true).map(\.label), ["Off", "Auto", "25%", "50%", "75%", "100%"])
+        XCTAssertEqual(Flash.offered(films: true, flash: true, torch: false), [.off])
+    }
+
     /// Each scale opens, and moves what it is for.
     func testEveryScaleOpensAndSets() async throws {
         let (d, _, cam) = try await deck(); defer { cam.stop() }

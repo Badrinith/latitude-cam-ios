@@ -28,6 +28,25 @@ struct CameraLimits: Sendable, Equatable {
         apertureStops: [], kelvinCoolest: 5500, kelvinWarmest: 5500, canSetFocus: false)
 }
 
+/// The phone's own light: a flash at each photograph, or a steady light, which the viewfinder shows too. Steady is never remembered:
+/// the app must not open with a light in someone's eyes.
+enum Flash: String, CaseIterable, Sendable {
+    case off, auto, on, quarter, half, most, full
+
+    /// How strong the steady light is; nil for the rest.
+    var level: Float? { switch self { case .quarter: 0.25; case .half: 0.5; case .most: 0.75; case .full: 1; default: nil } }
+    /// It may fire at the photograph, which then takes the flash's light, not the viewfinder's.
+    var fires: Bool { self == .auto || self == .on }
+    var label: String { switch self { case .off: "Off"; case .auto: "Auto"; case .on: "On"; default: "\(Int((level ?? 0) * 100))%" } }
+
+    /// What there is to choose from. While filming there is no flash: Auto lights the clip where it is dark.
+    static func offered(films: Bool, flash: Bool, torch: Bool) -> [Flash] {
+        allCases.filter { f in
+            switch f { case .off: true; case .auto: films ? torch : flash; case .on: !films && flash; default: torch }
+        }
+    }
+}
+
 @MainActor protocol CameraControl: AnyObject {
     var limits: CameraLimits { get }
     var onLimits: (@MainActor (CameraLimits) -> Void)? { get set }

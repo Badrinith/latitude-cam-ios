@@ -62,6 +62,10 @@ final class PreferencesTests: XCTestCase {
         Preferences.lens = "a lens this phone lacks"
         XCTAssertEqual(Lens.chosen(id: Preferences.lens, in: Lens.synthetic)?.id, "synthetic.1")
     }
+    /// The app must not open with a light on.
+    func testTheFlashIsKeptAndASteadyLightIsNot() {
+        XCTAssertEqual(Preferences.flash, .off); Preferences.flash = .on; Preferences.flash = .full; XCTAssertEqual(Preferences.flash, .on)
+    }
     func testTheShootingOptions() {
         XCTAssertEqual(Preferences.timer, 0); XCTAssertEqual(Preferences.bracket, 0)
         XCTAssertFalse(Preferences.peaking); XCTAssertFalse(Preferences.grid); XCTAssertFalse(Preferences.warnClipping)

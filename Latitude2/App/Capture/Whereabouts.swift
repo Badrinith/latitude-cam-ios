@@ -14,7 +14,7 @@ import Observation
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         manager.distanceFilter = 10
-        read()
+        // Whether it is allowed is told to the delegate at once. Asked here, a busy iOS would hold up the launch until it answered.
     }
 
     /// The switch: iOS asks the first time it is turned on.
