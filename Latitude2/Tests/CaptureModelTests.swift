@@ -61,10 +61,12 @@ enum ProcessedHEIF {
     /// A camera that hands back a RAW-named file whose contents the injected measure never reads.
     @MainActor private final class RawStub: StillCamera {
         let stillAbilities = StillAbilities(sensorRAW: true, proRAW: false)
+        var flashes = false
         func capture(_ size: StillSize, _ format: StillFormat) async throws -> CapturedStill {
             let f = FileManager.default.temporaryDirectory.appendingPathComponent("raw-\(UUID().uuidString).dng")
             try Data([0]).write(to: f)
-            return CapturedStill(files: [.sensorRAW: f], metadata: CaptureMetadata(shotAt: Date(), model: "Stub"))
+            var said = CaptureMetadata(shotAt: Date(), model: "Stub"); if flashes { said.numbers["Flash"] = 25 }
+            return CapturedStill(files: [.sensorRAW: f], metadata: said)
         }
     }
     /// HEIF with depth: the photo and its depth file, as the camera feed hands them over; remembers what depth it was asked for.
@@ -152,8 +154,13 @@ enum ProcessedHEIF {
         XCTAssertEqual(kept.map(\.recipe.film.stockID), [roll.stockID, roll.stockID])
         XCTAssertNil(kept[0].place); XCTAssertEqual(try XCTUnwrap(kept[1].place).latitude, -33.8568, accuracy: 1e-4)      // only what the file says
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), [])
+        // One taken on a film chosen on the locked phone keeps that film.
+        let other = try XCTUnwrap(FilmStock.all.last { $0.id != roll.stockID })
+        try fm.moveItem(at: ProcessedHEIF.grey(120, in: dir), to: dir.appendingPathComponent(LockedShot.name(at: Date(timeIntervalSince1970: 1_700_000_003), film: other.id)))
+        let more = await m.takeIn(dir), last = await m.darkroom.store.negatives(inRoll: roll.id).last
+        XCTAssertTrue(more); XCTAssertEqual(last?.recipe.film.stockID, other.id); XCTAssertEqual(last?.shotAt.timeIntervalSince1970, 1_700_000_003)
         let again = await m.takeIn(dir)
-        XCTAssertTrue(again); XCTAssertEqual(m.frame, 2)
+        XCTAssertTrue(again); XCTAssertEqual(m.frame, 3)
         // A folder that cannot be read is not reported empty.
         let missing = await m.takeIn(dir.appendingPathComponent("gone"))
         XCTAssertFalse(missing)
@@ -224,6 +231,24 @@ enum ProcessedHEIF {
         XCTAssertEqual(kept[0].light, Light(stops: 3, contrast: 1.4))
         XCTAssertEqual(atDevelop.withLock { $0 }, Light(stops: 3, contrast: 1.4))
         XCTAssertEqual(stale, [kept[0].id])
+        try await drain(m)
+    }
+    /// The viewfinder was dark when the flash fired: the photograph is not made as dark, and the meter learns nothing from it.
+    func testAFlashShotIsNotMatchedToTheDarkViewfinder() async throws {
+        let saved = Preferences.defaults; defer { Preferences.defaults = saved }
+        Preferences.defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let camera = RawStub(), live = grey(8); camera.flashes = true
+        let m = CaptureModel(camera: camera, darkroom: try Darkroom(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), library: MemoryPhotoLibrary()),
+                             freeSpace: { 10_000_000_000 }, measureLost: { _ in 0.03 }, measureLight: { _, _, _ in Light(stops: -4, contrast: 1) }, develop: { _, _ in live })
+        var bins = [Float](repeating: 0, count: 56); bins[55] = 0.015; bins[54] = 0.015; bins[20] = 0.97
+        m.bins = { bins }; m.snapshot = { { live } }; m.lightSnapshot = { { live } }
+        await m.start(); _ = await m.fire()
+        let id = try XCTUnwrap(m.roll).id, store = m.darkroom.store
+        try await waitFor("lost") { await store.negatives(inRoll: id).first?.lost != nil }
+        try await waitFor("the quick picture") { m.quick != nil }
+        await m.matchesSettled()
+        let kept = await store.negatives(inRoll: id)
+        XCTAssertNil(kept[0].light); XCTAssertNil(m.lastMatch); XCTAssertNil(Preferences.meterLimit)
         try await drain(m)
     }
     func testAFireWithASnapshotKeepsTheMatchOnTheNegative() async throws {

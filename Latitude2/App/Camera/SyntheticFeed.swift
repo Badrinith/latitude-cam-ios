@@ -48,7 +48,7 @@ import Synchronization
     private static let autoShutter = 1.0 / 60, autoISO = 100.0, autoFocus = 0.5, autoKelvin = 5500.0
 
     /// No RAW here: every still is the processed HEIF or JPEG. The back lenses claim 48 MP so the full-resolution setting can be shown.
-    var stillAbilities: StillAbilities { StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: lens?.front == true ? 12 : 48) }
+    var stillAbilities: StillAbilities { StillAbilities(sensorRAW: false, proRAW: false, fullMegapixels: lens?.front == true ? 12 : 48, flash: true, torch: lens?.front != true) }
     var failNextCapture: StillError?                                         // the next capture throws this, once
     private let stills = OneAtATime()
 

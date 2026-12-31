@@ -206,6 +206,10 @@ struct CameraScreen: View {
         .onChange(of: deck?.clipping == true || controls?.isTurning == true, initial: true) { (_: Bool, on: Bool) in renderer.zebra = on }
         .onChange(of: deck?.peaking == true || controls?.rings == .focus, initial: true) { (_: Bool, on: Bool) in renderer.peaking = on }
         .onChange(of: [deck?.lensTurns ?? 0, status == .running ? 1 : 0, hinge == .none ? 0 : 1], initial: true) { readAbilities() }
+        // Asked again once the camera has changed: until then it answers for the lens before.
+        .task(id: [deck?.lensTurns ?? 0, deck?.films == true ? 1 : 0]) { await (source as? CameraFeed)?.settled(); readAbilities() }
+        .onChange(of: controls == nil, initial: true) { (source as? CameraFeed)?.onNoLight = { [weak controls] in controls?.refuse("The light is off until the iPhone cools down.") } }
+        .onChange(of: deck?.light ?? .off, initial: true) { (_: Flash, now: Flash) in (source as? CameraFeed)?.setFlash(now) }
         .onChange(of: controls?.shots ?? 0) { (_: Int, _: Int) in
             blink = true
             Task { try? await Task.sleep(for: .milliseconds(90)); blink = false }

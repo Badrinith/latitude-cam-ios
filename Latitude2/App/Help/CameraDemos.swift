@@ -105,6 +105,54 @@ struct FocusDemo: View {
     private func to(_ b: Beat) { withAnimation(Motion.of(.spring(response: 0.55, dampingFraction: 0.85), reduceMotion)) { beat = b; light = b == .lighter ? 0.2 : b == .darker ? -0.28 : 0 } }
 }
 
+// MARK: Flash
+
+/// Gerald after dark: a flash that lights him for the photo, then a light that stays on.
+struct FlashDemo: View {
+    let u: CGFloat
+    private static let all: [(name: String, says: String)] = [("Off", "Where is Gerald?"), ("Auto", "Dark? It fires by itself"), ("50%", "A light that stays on"), ("100%", "Brighter")]
+    @State private var at = 0
+    @State private var lit = 0.0
+    @State private var run: Task<Void, Never>?
+    @State private var taken = false
+    @Environment(\.feel) private var feel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 14 * u) {
+            Pond(film: "harvest-200").brightness(-0.1)
+                .overlay { GeometryReader { g in
+                    RadialGradient(colors: [.black.opacity(0.86 * (1 - lit)), .black.opacity(0.86 - 0.3 * lit)], center: UnitPoint(x: Gerald.place.x, y: Gerald.place.y), startRadius: 0, endRadius: g.size.width * 0.5)
+                } }
+                .frame(width: 270 * u, height: 180 * u).clipShape(.rect(cornerRadius: 8))
+            Says(text: Self.all[at].says, u: u)
+            HStack(spacing: 8 * u) {
+                CameraMark(.flash, size: 22 * u).foregroundStyle(at == 0 ? ControlStyle.muted : Color.accent)
+                ForEach(Self.all.indices, id: \.self) { i in
+                    Text(Self.all[i].name).font(Barrel.din(16 * u)).foregroundStyle(i == at ? Color.onAccent : .white)
+                        .frame(width: 54 * u, height: 44 * u).background(RoundedRectangle(cornerRadius: 10 * u).fill(i == at ? Color.accent : Color(hex: 0x1B1B1B)))
+                        .onTapGesture { taken = true; feel(.keyClick); to(i) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .plays(!taken, every: 1.9) { to((at + 1) % Self.all.count) }
+        .onDisappear { run?.cancel() }
+    }
+    private func to(_ i: Int) {
+        run?.cancel()
+        withAnimation(Motion.of(.easeInOut(duration: 0.3), reduceMotion)) { at = i; lit = [0, 0, 0.6, 1][i] }
+        guard i == 1 else { return }
+        // One soft swell, never a hard flash.
+        run = Task {
+            try? await Task.sleep(for: .milliseconds(500)); guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { lit = 0.95 }
+            try? await Task.sleep(for: .milliseconds(700)); guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.4)) { lit = 0 }
+        }
+    }
+}
+
 // MARK: Timer and bracket
 
 /// Three, two, one, while Gerald hurries into the picture; then three frames of it, darker, as metered and lighter.

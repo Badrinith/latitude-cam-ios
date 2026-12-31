@@ -4,8 +4,8 @@ import LatitudeKit
 /// The resolution asked for: 12 MP, or the sensor's largest (48 MP on most recent iPhones).
 enum StillSize: Sendable, Equatable { case twelve, full }
 /// What the camera can keep. `fullMegapixels` is the largest the photo output offers. `depth`: the camera running now delivers depth;
-/// `depthCamera`: this phone has a camera that can open the 1× lens with depth.
-struct StillAbilities: Sendable, Equatable { var sensorRAW: Bool; var proRAW: Bool; var fullMegapixels = 12; var depth = false; var depthCamera = false }
+/// `depthCamera`: this phone has a camera that can open the 1× lens with depth. `flash` and `torch`: this lens has the flash (the front camera's is the screen), and a steady light.
+struct StillAbilities: Sendable, Equatable { var sensorRAW: Bool; var proRAW: Bool; var fullMegapixels = 12; var depth = false; var depthCamera = false; var flash = false; var torch = false }
 
 /// The files a shot is kept as.
 enum StillFormat: String, CaseIterable, Sendable {

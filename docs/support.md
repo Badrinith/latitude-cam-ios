@@ -60,6 +60,17 @@ The shutter fires when you lift, not when you press.
 
 Light runs through the glass, then the photo runs along the film into the Photos key. A red thread goes round the key until the photo is in Photos.
 
+### Flash and steady light
+
+A flash for the moment, or a light that stays on.
+
+1. Pull the film up and tap Flash.
+2. Choose Auto and it fires only when it is dark, or On to fire at every photo.
+3. Go on to 25, 50, 75 or 100% for a steady light. What you see is what you get.
+4. In video, Auto lights a clip that starts in the dark. A steady light works there too.
+
+The flash sets its own exposure, so it and a bracket take turns. A steady light is off while you are away from the app.
+
 ### Self-timer and bracket
 
 Time to run, and three chances to get the light right.
@@ -361,6 +372,10 @@ Turn on Depth before you shoot: pull the film up and tap it. It uses the 1× len
 ### Camera Control opens another camera
 
 In the iPhone’s Settings, open Camera, then Camera Control, and choose Film-Prograph. A press then opens it, even from a locked iPhone.
+
+### Why didn’t the flash fire?
+
+On Auto it fires only when it is dark; choose On to fire every time. An iPhone that is too warm rests its flash and light until it cools. On the front camera the screen is the flash, so there is no steady light. Turning on Bracket turns the flash off.
 
 ### What is written into my photos?
 

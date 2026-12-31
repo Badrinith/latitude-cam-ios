@@ -100,6 +100,11 @@ enum Preferences {
         get { defaults.integer(forKey: "latitude2.timer") }
         set { defaults.set(newValue, forKey: "latitude2.timer") }
     }
+    /// The flash, as it was left; a steady light is never kept.
+    static var flash: Flash {
+        get { defaults.string(forKey: "latitude2.flash").flatMap(Flash.init(rawValue:)).flatMap { $0.level == nil ? $0 : nil } ?? .off }
+        set { if newValue.level == nil { defaults.set(newValue.rawValue, forKey: "latitude2.flash") } }
+    }
     /// Stops between a bracket's three frames; 0 is off.
     static var bracket: Int {
         get { defaults.integer(forKey: "latitude2.bracket") }

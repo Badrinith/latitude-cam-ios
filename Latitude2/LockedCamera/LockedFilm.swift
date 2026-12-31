@@ -10,7 +10,8 @@ import Synchronization
 /// @unchecked: everything mutable is used on `queue` only, but for `busy` and the layer, whose nextDrawable() may be called off the main thread.
 final class LockedFilm: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let layer = CAMetalLayer(), output = AVCaptureVideoDataOutput()
-    private let recipe: Recipe, onShape: @MainActor @Sendable (CGSize) -> Void
+    private var recipe: Recipe
+    private let onShape: @MainActor @Sendable (CGSize) -> Void
     private let queue = DispatchQueue(label: "com.latitude.cam.two.locked.film", qos: .userInteractive)
     private let busy = Mutex(false)
     private var tools: (gpu: GPU, lineariser: FrameLineariser, graph: RenderGraph, cache: CVMetalTextureCache)?
@@ -19,15 +20,21 @@ final class LockedFilm: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     /// `onShape` hears the frames' size, so the layer can be given their shape.
     @MainActor init(_ stock: FilmStock, onShape: @escaping @MainActor @Sendable (CGSize) -> Void) {
-        var r = Recipe.neutral
-        r.film = .picking(stock); r.film.grain = 0       // as the viewfinder's (CaptureModel.liveRecipe)
-        recipe = r; self.onShape = onShape
+        recipe = Self.recipe(stock); self.onShape = onShape
         super.init()
         layer.pixelFormat = .bgra8Unorm; layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
         layer.framebufferOnly = false; layer.isOpaque = true; layer.isHidden = true      // a compute kernel writes the drawable
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.setSampleBufferDelegate(self, queue: queue)
+    }
+
+    /// Another film, from the next frame on.
+    func load(_ stock: FilmStock) { queue.async { [self] in recipe = Self.recipe(stock) } }
+    private static func recipe(_ stock: FilmStock) -> Recipe {
+        var r = Recipe.neutral
+        r.film = .picking(stock); r.film.grain = 0       // as the viewfinder's (CaptureModel.liveRecipe)
+        return r
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {

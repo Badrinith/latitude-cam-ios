@@ -3,6 +3,7 @@ import AVKit
 import ExtensionKit
 import LatitudeKit
 import LockedCameraCapture
+import os
 import SwiftUI
 
 /// Film-Prograph on a locked phone, opened by the Camera Control, the Lock Screen button or the Action button. iOS closes it soon after
@@ -24,6 +25,7 @@ struct LockedCameraScreen: View {
     @State private var sentence: String?
     @State private var film: LockedFilm?
     @State private var filmName = ""
+    private static let log = Logger(subsystem: "com.latitude.cam.two", category: "locked")
     @State private var shape = CGSize.zero           // the film's frames, for its layer
     private let red = Color(red: 0xF0 / 255, green: 0x32 / 255, blue: 0x2B / 255)
 
@@ -55,7 +57,16 @@ struct LockedCameraScreen: View {
         .foregroundStyle(.white)
         .background(.black)
         .environment(\.colorScheme, .dark)
-        .onCameraCaptureEvent { if $0.phase == .ended { take() } }
+        .onCameraCaptureEvent { event in
+            Self.log.notice("press \(String(describing: event.phase), privacy: .public)")
+            if event.phase == .ended { take() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: CaptureIntent.asked)) { _ in
+            Self.log.notice("asked to open, running \(camera?.isRunning == true)")
+            if camera?.isRunning == true { take() }        // not at launch: the camera is not up yet
+        }
+        // iOS takes the screen down and puts it back when it gives the button away. A photograph on its way is not cut off.
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in if busy == 0 { camera?.renew() } }
         .sensoryFeedback(.impact(weight: .medium), trigger: taken)
         .sensoryFeedback(.error, trigger: refused)
         .onAppear(perform: begin)
@@ -67,23 +78,29 @@ struct LockedCameraScreen: View {
         Task {
             let told = (try? await CaptureIntent.appContext) ?? nil       // nil until the app has been opened once
             guard camera == nil else { return }
+            Self.log.notice("opened; film \(told?.film ?? "none", privacy: .public), controls \(told?.controls?.joined(separator: " ") ?? "none", privacy: .public)")
             if let told {
                 let stock = FilmStock.stock(id: told.film)
                 film = LockedFilm(stock) { shape = $0 }; filmName = stock.name
             }
-            let made = LockedCamera(folder: session.sessionContentURL, film: film, places: told?.places == true) { kept in
+            let made = LockedCamera(folder: session.sessionContentURL, film: film, loaded: told?.film, places: told?.places == true, controls: LockedControl.chosen(told?.controls),
+                                    onFilm: { filmName = $0.name }) { kept in
                 busy -= 1
                 if kept { withAnimation { taken += 1 } } else { refused += 1; sentence = "The photograph could not be kept." }
             }
             camera = made
             // Asking also keeps iOS from closing the extension; a locked phone sends the person to the app to answer.
-            guard await AVCaptureDevice.requestAccess(for: .video) else { sentence = "Open Film-Prograph to allow the camera."; return }
+            guard await AVCaptureDevice.requestAccess(for: .video) else {
+                Self.log.error("the camera is not allowed")
+                sentence = "Open Film-Prograph to allow the camera."; return
+            }
             made.start()
         }
     }
 
     private func take() {
-        guard let camera, busy < 3 else { return }           // a held button or a fast finger does not pile up shots
+        guard let camera else { Self.log.error("press before the camera was made"); sentence = "Getting ready."; return }
+        guard busy < 3 else { Self.log.notice("press left out: three on their way"); return }     // a held button or a fast finger does not pile up shots
         busy += 1; sentence = nil; blink = true
         camera.take()
         Task { try? await Task.sleep(for: .milliseconds(90)); blink = false }

@@ -122,7 +122,7 @@ struct InfoCard: View {
     static func facts(_ m: CaptureMetadata?, of n: Negative, reading: MeterReading?, file: Fact?) -> [Fact] {
         var all: [Fact] = []
         let model = m?.model ?? "", lens = lensName(m?.lensModel ?? "", model: model)
-        let flash = m?.numbers["Flash"].map { Int($0) & 1 == 1 } == true ? "Flash fired" : ""
+        let flash = m?.flashFired == true ? "Flash fired" : ""
         let camera = [model, lens, flash].filter { !$0.isEmpty }
         if let first = camera.first { all.append(Fact(name: "Camera", mark: .camera, value: first, note: camera.dropFirst().joined(separator: ", "))) }
         if let file { all.append(file) }

@@ -5,6 +5,11 @@ import LatitudeKit
 import Observation
 import os
 
+extension CaptureMetadata {
+    /// The first bit of EXIF's Flash.
+    var flashFired: Bool { numbers["Flash"].map { Int($0) & 1 == 1 } == true }
+}
+
 /// What the pill says after a firing. The reasons are plain sentences.
 enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: Int, why: String), notSaved(String) }
 
@@ -228,8 +233,10 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         }
         frame += 1                                 // fires are serial: the camera takes one still at a time
         let shot = frame
-        if !n.processed { measure(n.id, source: Source.best(for: n), bins: liveBins, lit: lit) }   // whatever Photos says
-        if let live { match(n, live: live) }
+        // The flash lit the photograph and not the viewfinder: neither its brightness nor the meter is learnt from the other.
+        let flashed = still.metadata.flashFired
+        if !n.processed { measure(n.id, source: Source.best(for: n), bins: flashed ? nil : liveBins, lit: flashed ? nil : lit) }   // whatever Photos says
+        if let live { if flashed { newestMatch = n.id } else { match(n, live: live) } }
         if let picture = bigger ?? live { showQuick(n, live: picture) }
         // With Photos refused the shot is kept but not queued: resume() queues it once access is given. Said once a launch.
         if library.access == .refused, !toldPhotosOff {
@@ -240,7 +247,7 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
         return finish(.saved(frame: shot))
     }
 
-    /// Puts the photographs taken on a locked phone (LockedCamera) on the current roll with its film, oldest first, and queues them for
+    /// Puts the photographs taken on a locked phone (LockedCamera) on the current roll with its film, or the one chosen there, oldest first, and queues them for
     /// Photos like any other shot. True when nothing is left behind, so the folder may be thrown away: a file that could not be kept
     /// stays where it is for the next launch, as it is the only copy.
     func takeIn(_ folder: URL) async -> Bool {
@@ -251,8 +258,8 @@ enum CaptureResult: Equatable { case saved(frame: Int), savedNotInPhotos(frame: 
             do {
                 let roll = try await currentRoll()
                 var recipe = Recipe.neutral
-                recipe.film = .picking(FilmStock.stock(id: roll.stockID))
-                let at = Double(file.deletingPathExtension().lastPathComponent).map { Date(timeIntervalSince1970: $0 / 1000) } ?? now()   // named by its time
+                let told = LockedShot.read(file), at = told.at ?? now()
+                recipe.film = .picking(FilmStock.stock(id: told.film ?? roll.stockID))
                 var n = Negative(id: UUID(), rollID: roll.id, shotAt: at, recipe: recipe, layers: [.processed], processed: true, photosAssetID: nil)
                 n.place = Place(file: file, at: at)
                 try await store.add(n, files: [.processed: file], moving: true)

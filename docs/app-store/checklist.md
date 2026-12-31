@@ -11,7 +11,7 @@ The films button, favourites, LUTs and the films as three panes of glass.
 - [x] Upload 2.1 (7): done 27 December 2026, not submitted
 - [x] Add version 2.1 in App Store Connect, paste the texts, replace the images, pick build 7: done 27 December 2026, manual release
 - [x] App Privacy: still Data Not Collected (`docs/app-store-privacy.md`)
-- [ ] Submit for review
+- [x] Submit for review (2.1 (7) submitted 30 December 2026)
 - [ ] Release, and update the promotional text: until 21 January 2027 the one with the launch price
 
 # 2.0 (6), live since 25 December 2026

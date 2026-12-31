@@ -14,7 +14,7 @@ enum Film {
 
 /// One perforation of the film's edge: a control. In the order they come along it.
 enum FilmControl: Int, CaseIterable, Identifiable {
-    case film, video, rate, kind, exposure, shutter, aperture, iso, focus, white, tint, timer, bracket, format, size, histogram, print, grid, peaking, clipping, depth, front
+    case film, video, rate, kind, exposure, flash, shutter, aperture, iso, focus, white, tint, timer, bracket, format, size, histogram, print, grid, peaking, clipping, depth, front
     var id: Int { rawValue }
 
     /// The camera's own ring for it; nil for a choice.
@@ -31,7 +31,7 @@ enum FilmControl: Int, CaseIterable, Identifiable {
     /// Under its icon, and in full.
     var word: String {
         switch self {
-        case .film: "Film"; case .video: "Video"; case .rate: "Frames"; case .kind: "Format"; case .exposure: "Exposure"; case .shutter: "Shutter"; case .aperture: "Aperture"; case .iso: "ISO"; case .focus: "Focus"; case .white: "White"
+        case .film: "Film"; case .video: "Video"; case .rate: "Frames"; case .kind: "Format"; case .exposure: "Exposure"; case .flash: "Flash"; case .shutter: "Shutter"; case .aperture: "Aperture"; case .iso: "ISO"; case .focus: "Focus"; case .white: "White"
         case .tint: "Tint"; case .timer: "Timer"; case .bracket: "Bracket"; case .format: "Format"; case .size: "Size"; case .histogram: "Histogram"; case .print: "Print"
         case .grid: "Grid"; case .peaking: "Peaking"; case .clipping: "Clipping"; case .depth: "Depth"; case .front: "Front"
         }
@@ -45,7 +45,7 @@ enum FilmControl: Int, CaseIterable, Identifiable {
     }
     var mark: Mark {
         switch self {
-        case .film: .film; case .video: .video; case .rate: .frames; case .kind: .clapper; case .exposure: .light; case .shutter: .speed; case .aperture: .iris; case .iso: .grains; case .focus: .area; case .white: .warmth; case .tint: .drop
+        case .film: .film; case .video: .video; case .rate: .frames; case .kind: .clapper; case .exposure: .light; case .flash: .flash; case .shutter: .speed; case .aperture: .iris; case .iso: .grains; case .focus: .area; case .white: .warmth; case .tint: .drop
         case .timer: .timer; case .bracket: .bracket; case .format: .format; case .size: .size; case .histogram: .histogram; case .print: .print; case .grid: .grid
         case .peaking: .peaking; case .clipping: .zebra; case .depth: .depth; case .front: .duo
         }
@@ -114,6 +114,11 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     var front = Preferences.frontScreen
     private(set) var timer = Preferences.timer
     private(set) var bracket = Preferences.bracket
+    /// The one chosen, kept while this lens or video cannot give it.
+    private var flash = Preferences.flash
+    private var flashes: [Flash] { Flash.offered(films: films, flash: abilities.flash, torch: abilities.torch) }
+    /// What the camera is to do now.
+    var light: Flash { flashes.contains(flash) ? flash : .off }
     private(set) var histogram = Preferences.histogram
     private(set) var print = Preferences.edgePrint
     private(set) var grid = Preferences.grid
@@ -166,7 +171,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     var items: [FilmControl] {
         FilmControl.allCases.filter { c in
             switch c {
-            case .depth: hasDepth && !films; case .front: hasFront; case .video: false; case .rate: films; case .kind: films && (clips?.kinds.count ?? 0) > 1; case .bracket, .format, .size: !films
+            case .flash: flashes.count > 1; case .depth: hasDepth && !films; case .front: hasFront; case .video: false; case .rate: films; case .kind: films && (clips?.kinds.count ?? 0) > 1; case .bracket, .format, .size: !films
             default: true
             }
         }
@@ -183,6 +188,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         case .film: stocks.map(\.name)
         case .rate: VideoFormat.rates.map(String.init)
         case .kind: clips?.kinds.map(\.title) ?? []
+        case .flash: flashes.map(\.label)
         case .timer: ["Off", "3 s", "10 s"]
         case .bracket: ["Off", "±1", "±2"]
         case .format: ["HEIF", "JPEG", "RAW", "RAW+J"]
@@ -194,6 +200,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         case .film: open == .film ? min(max(Int(at.rounded()), 0), stocks.count - 1) : filmIndex(stock)
         case .rate: VideoFormat.rates.firstIndex(of: clips?.rate ?? 30) ?? 0
         case .kind: clips.flatMap { $0.kinds.firstIndex(of: $0.kind) } ?? 0
+        case .flash: flashes.firstIndex(of: light) ?? 0
         case .timer: Self.timers.firstIndex(of: timer) ?? 0
         case .bracket: Self.brackets.firstIndex(of: bracket) ?? 0
         case .format: Self.formats.firstIndex(of: format) ?? 0
@@ -206,7 +213,14 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         case .rate: clips?.set(rate: VideoFormat.rates[i])
         case .kind: if let clips, clips.kinds.indices.contains(i) { clips.set(kind: clips.kinds[i]) }
         case .timer: timer = Self.timers[i]; Preferences.timer = timer
-        case .bracket: bracket = Self.brackets[i]; Preferences.bracket = bracket
+        // A flash sets its own exposure, so a bracket's three would be the same one: the one chosen last stands, and the other says it is off.
+        case .flash:
+            guard flashes.indices.contains(i) else { return }
+            flash = flashes[i]; Preferences.flash = flash
+            if flash.fires, bracket > 0 { bracket = 0; Preferences.bracket = 0; if !films { controls.refuse("Bracket is off: the flash sets its own light.") } }
+        case .bracket:
+            bracket = Self.brackets[i]; Preferences.bracket = bracket
+            if bracket > 0, flash.fires { flash = .off; Preferences.flash = .off; controls.refuse("Flash is off: it would light a bracket’s three the same.") }
         case .format:
             format = Self.formats[i]; capture?.format = format
             if let note = StillPlan.note(format, size, abilities: abilities) { controls.refuse(note) }      // what is kept instead
@@ -280,6 +294,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         switch c {
         case .exposure, .tint: controls.dial.stop(for: c.key!).value ?? 0 != 0
         case .shutter, .aperture, .iso, .focus, .white: !controls.isAutomatic(c.key!) && controls.dial.ladders[c.key!]?.isFixed == false
+        case .flash: light != .off
         case .timer: timer > 0
         case .bracket: bracket > 0
         default: c.isFlip && isOn(c)
@@ -291,6 +306,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
         case .film: stock.name.split(separator: " ").last.map(String.init) ?? stock.name
         case .exposure, .tint: controls.dial.stop(for: c.key!).label
         case .focus, .white: controls.isAutomatic(c.key!) ? "A" : controls.face(c.key!).value.replacingOccurrences(of: "K", with: "")
+        case .flash: light == .off ? "–" : light.label
         case .size: isOn(.size) ? "\(fullMegapixels)" : "12"      // what this camera really takes
         case .kind: clips.map { $0.kind == .log ? "Log" : $0.kind == .proResLog ? "PR Log" : $0.kind.title } ?? "HEVC"
         case .rate, .timer, .bracket, .format: labels(c)[index(c)].replacingOccurrences(of: "Off", with: "–").replacingOccurrences(of: " s", with: "")
@@ -301,6 +317,7 @@ struct ReelFrame: Identifiable { let id: UUID, roll: UUID; var number: Int; let 
     /// The value in full, for the large figure and for VoiceOver.
     func value(_ c: FilmControl) -> String {
         if let key = c.key { let v = controls.face(key).value; return key == .whiteBalance && v.hasSuffix("K") ? v.dropLast() + " K" : v }
+        if c == .flash, light.level != nil { return "Steady \(light.label)" }
         if c == .rate { return "\(brief(c)) fps" }
         if c == .kind { return clips?.kind.title ?? "" }
         if c == .size { return "\(brief(c)) MP" }

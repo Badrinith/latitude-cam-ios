@@ -46,6 +46,8 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     var onLimits: (@MainActor (CameraLimits) -> Void)?
     var onReadback: (@MainActor (CameraReadback) -> Void)?
     var onRefused: (@MainActor (ControlKey) -> Void)?
+    /// The flash or the steady light was asked for, and the phone is too warm to give it.
+    var onNoLight: (@MainActor () -> Void)?
     private(set) var readback: CameraReadback?    // nil until the camera has reported
     private let stills = OneAtATime()
     var stillAbilities: StillAbilities { pipeline.stillAbilities.withLock { $0 } }
@@ -74,6 +76,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
                 case let .limits(limits): self.limits = limits
                 case let .readback(readback): self.readback = readback; onReadback?(readback)
                 case let .refused(key): onRefused?(key)
+                case .noLight: onNoLight?()
                 }
             }
         }
@@ -85,6 +88,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
     func setWhiteBalance(kelvin: Double?, tint: Double) { pipeline.order(.whiteBalance) { $0.kelvin = kelvin; $0.tint = tint } }
     func measureWhite(centre: SIMD3<Double>) async -> (kelvin: Double, tint: Double)? { await pipeline.measureWhite(centre: centre) }
     func setLocked(_ locked: Bool) { pipeline.order(.lock) { $0.locked = locked } }
+    func setFlash(_ flash: Flash) { pipeline.order(.light) { $0.flash = flash } }
     /// Where to focus and meter, in the upright picture (0...1, origin top-left); nil is the centre.
     /// A set focus or a set exposure is left alone: the point steers only what is automatic.
     func setPoint(_ point: CGPoint?) { pipeline.order(.point) { $0.point = point } }
@@ -135,7 +139,7 @@ struct CameraFrame: @unchecked Sendable {   // CVPixelBuffer is not Sendable; th
         return VideoFormat.kinds(of: formats?.all ?? [], rate: rate)
     }
     func askForSound() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
-    func hold(_ on: Bool) { pipeline.order(.hold) { $0.held = on } }
+    func hold(_ on: Bool) { pipeline.hold(on) }
     func roll(_ on: Bool) { isRolling = on; pipeline.roll(on) }
     var levelling: (turn: CGFloat, mirrored: Bool) {
         let c = rotation?.coordinator
@@ -270,6 +274,7 @@ enum DepthCamera {
         guard var wide else { return live }
         wide.depth = live.depth
         wide.depthCamera = live.depthCamera
+        wide.flash = live.flash; wide.torch = live.torch
         return wide
     }
     /// Only the back wide at its own field: not its 2× crop, not the front camera, not another lens.
@@ -297,13 +302,13 @@ enum DepthCamera {
 // @unchecked: session state is touched only on `sessionQueue`; what other threads touch is in the `sink`, `orders` and `pacing` Mutexes.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, AVCaptureSessionControlsDelegate, @unchecked Sendable {
     struct Sink { var onFrame: (@Sendable (CameraFrame) -> Void)?; var onSound: (@Sendable (CMSampleBuffer, [Float]) -> Void)?; var colour = FrameColour.sRGB }
-    enum Part: Hashable, CaseIterable { case exposure, bias, focus, whiteBalance, lock, point, hold }
+    enum Part: Hashable, CaseIterable { case exposure, bias, focus, whiteBalance, lock, point, hold, light }
     /// The last command of each kind, and the kinds given since they were last carried out.
     struct Orders: Sendable {
-        var exposure = ExposureCommand.automatic, bias = 0.0, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, held = false, point: CGPoint?
+        var exposure = ExposureCommand.automatic, bias = 0.0, focus: Double?, kelvin: Double?, tint = 0.0, locked = false, held = false, point: CGPoint?, flash = Flash.off
         var waiting: Set<Part> = []
     }
-    enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey) }
+    enum Report: Sendable { case limits(CameraLimits), readback(CameraReadback), refused(ControlKey), noLight }
 
     let sink = Mutex(Sink())
     let stillAbilities = Mutex(StillAbilities(sensorRAW: false, proRAW: false))
@@ -335,6 +340,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     private var rate: Int?                        // filming at this many frames a second; nil is photographs
     private var inLog = false                     // and in Apple Log, where the camera has it
     private var isRolling = false                 // a clip is being filmed: the frames are not turned
+    private var litClip = false                   // Auto found it dark as the clip began, and lit it
     private var ears: (input: AVCaptureDeviceInput, output: AVCaptureAudioDataOutput)?   // the microphone, in the session only for video
     private var depthInUse = false                // `device` is a depth camera opening the 1× lens
     private var zoomBase: CGFloat = 1             // the zoom on `device` that shows its lens's own field
@@ -438,6 +444,38 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         sessionQueue.async { [self] in
             isRolling = on
             if !on { orient() }
+            lightClip(on)
+        }
+    }
+    /// What the camera sets by itself stays as it is from now; a clip just lit waits for the camera to settle on that light first.
+    func hold(_ on: Bool) {
+        sessionQueue.async { [self] in
+            guard on, litClip else { return order(.hold) { $0.held = on } }
+            sessionQueue.asyncAfter(deadline: .now() + 0.6) { [self] in if isRolling { order(.hold) { $0.held = true } } }
+        }
+    }
+    /// iOS's own automatic light comes on only for its own movie file, which these clips are not: it says whether it is dark, and the light is turned on here.
+    private func lightClip(_ on: Bool) {
+        guard let device, on ? orders.withLock({ $0.flash }) == .auto && device.hasTorch : litClip else { return }
+        let system = device.isTorchActive, offset = Double(device.exposureTargetOffset)
+        litClip = on && (system || device.exposureMode == .continuousAutoExposure && offset < -1)      // or the camera's own exposure has run out; one set dark is meant dark
+        log.notice("Auto light: \(self.litClip ? "on" : "off", privacy: .public), iOS says \(system, privacy: .public), metered \(offset, privacy: .public)")
+        guard (try? device.lockForConfiguration()) != nil else { return log.error("The light could not be set") }
+        setLight(orders.withLock { $0.flash }, on: device)
+        device.unlockForConfiguration()
+    }
+
+    /// Session queue, inside the configuration lock. The steady light; a flash for photographs is asked for with the shot.
+    private func setLight(_ flash: Flash, on device: AVCaptureDevice) {
+        guard device.hasTorch else { return }
+        if let level = flash.level ?? (litClip && flash == .auto ? 1 : nil) {
+            guard device.isTorchAvailable else { report.yield(.noLight); return }
+            // A warm phone may not give all of it: then what it has.
+            do { try device.setTorchModeOn(level: level == 1 ? AVCaptureDevice.maxAvailableTorchLevel : level) }
+            catch { do { try device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel) } catch { report.yield(.noLight) } }
+        } else {
+            let mode: AVCaptureDevice.TorchMode = flash == .auto && rate != nil && device.isTorchModeSupported(.auto) ? .auto : .off
+            if device.torchMode != mode { device.torchMode = mode }
         }
     }
 
@@ -765,7 +803,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         guard let photo, let device else { return stillAbilities.withLock { $0 = StillAbilities(sensorRAW: false, proRAW: false, depthCamera: hasDepthCamera) } }
         guard rate == nil else {      // no photographs while filming: nothing slow or large is kept ready, and what photographs can be stays as it was
             photo.isDepthDataDeliveryEnabled = false; photo.isAppleProRAWEnabled = false; photo.maxPhotoQualityPrioritization = .speed
-            return
+            return stillAbilities.withLock { $0.torch = device.hasTorch }
         }
         // A RAW or depth the previous camera had may be gone: off first, so the output never holds a setting this camera cannot take.
         let depth = depthInUse && photo.isDepthDataDeliverySupported, proRAW = photo.isAppleProRAWSupported && !depthInUse
@@ -783,7 +821,8 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
         let live = StillAbilities(sensorRAW: photo.availableRawPhotoPixelFormatTypes.contains { !AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) },
                                   proRAW: photo.isAppleProRAWSupported,
                                   fullMegapixels: Int((Double(photo.maxPhotoDimensions.width) * Double(photo.maxPhotoDimensions.height) / 1e6).rounded()),
-                                  depth: photo.isDepthDataDeliveryEnabled, depthCamera: hasDepthCamera)
+                                  depth: photo.isDepthDataDeliveryEnabled, depthCamera: hasDepthCamera,
+                                  flash: photo.supportedFlashModes.contains(.on), torch: device.hasTorch)
         if !depthInUse, device.deviceType == .builtInWideAngleCamera, device.position == .back { wideAbilities = live }
         // The depth camera is a virtual camera with no Bayer RAW of its own: the 1× lens's RAW and size are the wide's.
         stillAbilities.withLock { $0 = DepthCamera.reported(live: live, wide: depthInUse ? wideAbilities ?? wideEstimate(device, live: live) : nil) }
@@ -911,6 +950,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             log.error("The camera refused a command: \(error.localizedDescription, privacy: .public)")
             return publish()   // the readback shows what it is still doing
         }
+        if parts.contains(.light) { setLight(o.flash, on: device) }
         if !parts.isDisjoint(with: [.whiteBalance, .hold]) {
             if o.held, o.kelvin == nil { if device.isWhiteBalanceModeSupported(.locked) { device.whiteBalanceMode = .locked } }
             else { setWhiteBalance(o.kelvin, tint: o.tint, on: device) }
@@ -927,11 +967,11 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             }
         } else {
             let tapped = parts.contains(.point) && o.point != nil, starts = parts.contains(.hold)
-            if !parts.isDisjoint(with: [.exposure, .lock, .point, .hold]) || o.held && parts.contains(.bias) {
+            if !parts.isDisjoint(with: [.exposure, .lock, .point, .hold]) || o.held && !parts.isDisjoint(with: [.bias, .light]) {
                 if !o.held { setExposure(o.exposure, on: device) }
                 else if let kept = o.exposure.held { setExposure(kept, on: device) }
-                // Held, a tap or a slide for the light meters once more, and stays there.
-                else if !starts, tapped || parts.contains(.bias) { if device.isExposureModeSupported(.autoExpose) { device.exposureMode = .autoExpose } }
+                // Held, a tap, a slide for the light or a change of the lamp meters once more, and stays there.
+                else if !starts, tapped || !parts.isDisjoint(with: [.bias, .light]) { if device.isExposureModeSupported(.autoExpose) { device.exposureMode = .autoExpose } }
                 else if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
             }
             if !parts.isDisjoint(with: [.focus, .lock, .point, .hold]) {
@@ -1184,6 +1224,9 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
             settings.photoQualityPrioritization = .balanced    // .quality stops the viewfinder for 0.3 s at each shot
             raw = nil
         }
+        // Only a mode the output has: any other raises an exception Swift cannot catch.
+        let flash: AVCaptureDevice.FlashMode = switch orders.withLock({ $0.flash }) { case .auto: .auto; case .on: .on; default: .off }
+        if photo.supportedFlashModes.contains(flash) { settings.flashMode = flash; if flash == .on, !device.isFlashAvailable { report.yield(.noLight) } }
         // A ProRAW shot is 12 MP without it. A depth shot is never asked for the largest: 12 MP, as the plan keeps it.
         if raw != .sensorRAW { settings.maxPhotoDimensions = dimensions(full: plan.full && !plan.depth, device: device, photo: photo) }
         if plan.depth {
@@ -1280,7 +1323,9 @@ private final class StillDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
         guard let data = photo.fileDataRepresentation() else { return failure = .failed("The camera returned no photograph.") }
         do {
             try data.write(to: file)
-            written[layer] = metadata(photo.metadata)
+            var made = metadata(photo.metadata)
+            if photo.resolvedSettings.isFlashEnabled, made.numbers["Flash"] == nil { made.numbers["Flash"] = 1 }
+            written[layer] = made
         } catch {
             log.error("The photograph could not be written: \(error.localizedDescription, privacy: .public)")
             failure = .failed("The photograph could not be written.")

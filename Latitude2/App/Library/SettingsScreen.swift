@@ -456,7 +456,7 @@ struct SettingsScreen: View {
                 }
             }
             note("A press always takes the picture. A control this lens can't change, such as a fixed aperture, is left out.")
-            note("To open Film-Prograph with the button, choose it in the iPhone's Settings, Camera, Camera Control. On a locked iPhone a slide zooms.")
+            note("To open Film-Prograph with the button, choose it in the iPhone's Settings, Camera, Camera Control. On a locked iPhone it offers the same, but for the control used last.")
         }
     }
     private static func detail(_ m: ButtonMode) -> String {
